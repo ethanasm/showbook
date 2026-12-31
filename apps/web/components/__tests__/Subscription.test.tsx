@@ -219,9 +219,11 @@ describe('paying with Stripe', () => {
     assert.deepEqual(state.calls, [['manage', undefined]]);
     assert.equal(queryByText('You cancel'), null);
     assert.equal(queryByText(/Pay and save/), null);
-    state.status = { ...state.status, state: 'payment_problem' };
+    // Apple's payment failed, and Stripe has nothing to pay.
+    state.status = { ...state.status, state: 'payment_problem', stores: ['app_store', 'stripe'] };
     rerender(<SubscriptionView />);
-    assert.ok(getByText('Update payment method'));
+    assert.ok(getByText('Manage subscription'));
+    assert.equal(queryByText(/Pay and save/), null);
   });
 
   it('asks for the card of a failed payment, not for a second subscription', () => {

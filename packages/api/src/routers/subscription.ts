@@ -257,7 +257,7 @@ export const subscriptionRouter = router({
       return { open };
     }),
 
-  /** The address of Stripe's page for cancelling, the card and invoices. */
+  /** The address of Stripe's page for cancelling, changing the card and paying a failed bill. */
   manage: protectedProcedure.mutation(async ({ ctx }) => {
     const userId = ctx.session.user.id;
     const billing = await requireStripe(ctx.db, userId);

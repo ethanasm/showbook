@@ -104,7 +104,9 @@ export function SubscriptionView({
   const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);
   const failed = checkout.error ?? manage.error;
   const unpaid = status.state === "unpaid";
-  const fixing = unpaid || status.state === "payment_problem";
+  // The state is the first store's: Stripe's page can't fix an Apple payment.
+  const fixing =
+    (unpaid || status.state === "payment_problem") && status.stores[0] === "stripe";
   const notice = subscriptionNotice(status);
   const [title, intro] = confirming
     ? [
