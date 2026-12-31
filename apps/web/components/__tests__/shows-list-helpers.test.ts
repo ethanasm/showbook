@@ -197,6 +197,68 @@ test("computeStats totals, tops and superlatives", () => {
   assert.equal(empty.superlatives[2]?.detail, "");
 });
 
+test("computeStats Last 5 yrs excludes future-year shows beyond currentYear", () => {
+  const chase = { id: "v-chase", name: "Chase Center", city: "San Francisco" };
+  const levis = { id: "v-levis", name: "Levi's Stadium", city: "Santa Clara" };
+  const dec30 = new Date(2026, 11, 30, 21, 30);
+  const shows = [
+    show({
+      id: "past-2023",
+      date: "2023-07-28",
+      pricePaid: "0",
+      venue: levis,
+      showPerformers: [
+        {
+          role: "headliner",
+          characterName: null,
+          sortOrder: 0,
+          performer: { id: "p-ts", name: "Taylor Swift", imageUrl: null },
+        },
+      ],
+    }),
+    show({
+      id: "future-2027",
+      date: "2027-08-15",
+      state: "ticketed",
+      pricePaid: "240",
+      venue: chase,
+      showPerformers: [
+        {
+          role: "headliner",
+          characterName: null,
+          sortOrder: 0,
+          performer: { id: "p-cp", name: "Coldplay", imageUrl: null },
+        },
+      ],
+    }),
+  ];
+
+  const thisYear = computeStats(shows, "year", dec30);
+  assert.equal(thisYear.total, 0);
+  assert.equal(thisYear.totalSpent, 0);
+
+  const last5 = computeStats(shows, "5years", dec30);
+  assert.equal(last5.timeframeLabel, "2022–2026");
+  assert.equal(last5.total, 1);
+  assert.equal(last5.totalSpent, 0);
+  assert.equal(last5.uniqueVenues, 1);
+  assert.equal(last5.uniqueArtists, 1);
+  assert.equal(last5.rotationVenues, 0);
+  assert.deepEqual(
+    last5.topVenues.map((v) => v.name),
+    ["Levi's Stadium"],
+  );
+  assert.deepEqual(
+    last5.topArtists.map((a) => a.name),
+    ["Taylor Swift"],
+  );
+
+  const allTime = computeStats(shows, "all", dec30);
+  assert.equal(allTime.total, 2);
+  assert.equal(allTime.totalSpent, 240);
+  assert.equal(allTime.rotationVenues, 0);
+});
+
 test("timeframeLabelFor and formatSpent", () => {
   assert.equal(timeframeLabelFor("5years", 2026), "2022–2026");
   assert.equal(formatSpent(0, false), "$0");

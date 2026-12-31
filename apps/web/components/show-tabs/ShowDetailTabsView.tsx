@@ -80,7 +80,14 @@ interface ShowDetailTabsViewProps {
     setlists: unknown;
     coverImageUrl: string | null;
     notes: string | null;
-    venue: { id: string; name: string; city: string; stateRegion?: string | null };
+    venue: {
+      id: string;
+      name: string;
+      city: string;
+      stateRegion?: string | null;
+      latitude?: number | null;
+      longitude?: number | null;
+    };
     showPerformers: Array<{
       role: "headliner" | "support" | "cast";
       sortOrder: number;
@@ -520,8 +527,18 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
 
   const mediaPanel = (
     <MediaTab
+      showId={show.id}
       isPast={isPast}
       isMusicKind={isMusicKind}
+      musicEnabled={musicEnabled}
+      syncedSongCount={isFestival ? festivalActualSongCount : actualSongCount}
+      hypePlaylistEnabled={hypePlaylistEnabled}
+      venue={{
+        id: show.venue.id,
+        name: show.venue.name,
+        hasCoords:
+          show.venue.latitude != null && show.venue.longitude != null,
+      }}
       mediaCount={mediaCount}
       mediaSection={
         <MediaSection
