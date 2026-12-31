@@ -577,37 +577,44 @@ export async function checkStalledScrapes(): Promise<CheckResult> {
 export const EXPECTED_TEST_ACCOUNTS = 2;
 
 /**
- * How many accounts have the live app open through an App Store test purchase.
- * TestFlight and App Review make those, and nobody pays for them. The dates follow
- * `hasEnded` in packages/api/src/subscription.ts: one that will renew, with no
- * failed payment, stays open a day longer.
+ * How many accounts have a running App Store test purchase and pay for nothing.
+ * TestFlight and App Review make those. The dates follow `hasEnded` in
+ * packages/api/src/subscription.ts: one that will renew, with no failed payment, runs
+ * a day longer. Only the latest 10 open the app, but all of them count here, so that
+ * a flood of them shows.
  */
 export async function checkTestPurchases(): Promise<CheckResult> {
   try {
+    const running = (row: string) => sql.raw(
+      `${row}.expires_at > now() - case
+        when ${row}.will_renew and ${row}.payment_failed_at is null then interval '24 hours'
+        else interval '0'
+      end`,
+    );
     const result = await db.execute(sql`
-      select count(distinct user_id)::int as cnt
-      from user_subscriptions
-      where store = 'app_store' and sandbox
-        and expires_at > now() - case
-          when will_renew and payment_failed_at is null then interval '24 hours'
-          else interval '0'
-        end
+      select count(distinct test.user_id)::int as cnt
+      from user_subscriptions test
+      where test.store = 'app_store' and test.sandbox and ${running('test')}
+        and not exists (
+          select 1 from user_subscriptions paid
+          where paid.user_id = test.user_id and not paid.sandbox and ${running('paid')}
+        )
     `);
     const row = (result as unknown as { rows?: { cnt: number }[] }).rows?.[0] ??
       (result as unknown as { cnt: number }[])[0];
-    const open = Number(row?.cnt ?? 0);
+    const count = Number(row?.cnt ?? 0);
     return {
       name: 'test_purchases',
-      status: open > EXPECTED_TEST_ACCOUNTS ? 'warn' : 'ok',
-      summary: `${open} account${open === 1 ? '' : 's'} open on test purchases`,
-      detail: { open },
+      status: count > EXPECTED_TEST_ACCOUNTS ? 'warn' : 'ok',
+      summary: `${count} account${count === 1 ? '' : 's'} with a running test purchase`,
+      detail: { count },
     };
   } catch (err) {
     log.warn({ err, event: 'health.check.test_purchases.query_failed' }, 'Could not count test purchases');
     return {
       name: 'test_purchases',
       status: 'warn',
-      summary: `Could not count test purchases: ${formatErrSummary(err)}`,
+      summary: `Could not query user_subscriptions: ${formatErrSummary(err)}`,
     };
   }
 }

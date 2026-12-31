@@ -189,7 +189,7 @@ const COPY: Record<string, CheckCopy> = {
   },
   test_purchases: {
     label: 'Test purchases',
-    down: 'too many accounts are open on test purchases',
+    down: 'too many accounts have a test purchase',
     fix: "Normal while testing or during App Review. Otherwise look up who they are: the sandbox rows for app_store in user_subscriptions.",
   },
   error_volume: {

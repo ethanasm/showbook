@@ -445,17 +445,17 @@ describe('checkTestPurchases', () => {
       const { status, summary } = await checks.checkTestPurchases();
       return [status, summary];
     };
-    assert.deepEqual(await at(0), ['ok', '0 accounts open on test purchases']);
-    assert.deepEqual(await at(1), ['ok', '1 account open on test purchases']);
-    assert.deepEqual(await at(2), ['ok', '2 accounts open on test purchases']);
-    assert.deepEqual(await at(3), ['warn', '3 accounts open on test purchases']);
+    assert.deepEqual(await at(0), ['ok', '0 accounts with a running test purchase']);
+    assert.deepEqual(await at(1), ['ok', '1 account with a running test purchase']);
+    assert.deepEqual(await at(2), ['ok', '2 accounts with a running test purchase']);
+    assert.deepEqual(await at(3), ['warn', '3 accounts with a running test purchase']);
   });
 
   it('warns when it could not count', async () => {
     EXECUTE.shouldThrow = new Error('no table');
     const r = await checks.checkTestPurchases();
     assert.equal(r.status, 'warn');
-    assert.match(r.summary, /Could not count test purchases: no table/);
+    assert.match(r.summary, /Could not query user_subscriptions: no table/);
   });
 });
 

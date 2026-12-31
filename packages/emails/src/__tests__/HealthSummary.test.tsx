@@ -62,12 +62,20 @@ describe('renderHealthSummary spend section', () => {
 });
 
 describe('renderHealthSummary', () => {
-  it('shows how many accounts are open on test purchases when that is fine too', async () => {
-    const test = { name: 'test_purchases', status: 'ok' as const, summary: '1 account open on test purchases' };
+  it('shows how many accounts have a test purchase when that is fine too', async () => {
+    const test = { name: 'test_purchases', status: 'ok' as const, summary: '1 account with a running test purchase' };
     const html = await renderHealthSummary({ ...baseProps, checks: [...baseProps.checks, test] });
-    assert.match(html, /Also fine:<\/span> database, job queue and 1 account open on test purchases\./);
+    assert.match(html, /Also fine:<\/span> database, job queue and 1 account with a running test purchase\./);
   });
 
+  it('explains test purchases above the usual number, but not when they could not be counted', async () => {
+    const tile = (summary: string) =>
+      renderHealthSummary({ ...baseProps, checks: [{ name: 'test_purchases', status: 'warn', summary }] });
+    const many = await tile('3 accounts with a running test purchase');
+    assert.match(many, /3 accounts with a running test purchase/);
+    assert.match(many, /Normal while testing/);
+    assert.ok(!(await tile('Could not query user_subscriptions: no table')).includes('Normal while testing'));
+  });
 
   it('renders OK summary with passing checks', async () => {
     const html = await renderHealthSummary(baseProps);

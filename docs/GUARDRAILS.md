@@ -754,7 +754,8 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   - A running Apple sandbox purchase opens the account that made it, always, not only
     during a review: every update is reviewed, and a forgotten switch is a rejection.
   - At most 10 accounts are open through test purchases at once, those that bought or renewed
-    last. A new reviewer always gets in, and TestFlight can't become a free version.
+    last. A new reviewer always gets in, and TestFlight can't become a free version. The
+    morning health email says how many accounts have one, and warns above 2.
   - Apart from reviewers, only development builds and TestFlight
     [use the sandbox](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox),
     never the App Store app. A TestFlight subscription
@@ -763,10 +764,8 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
     and there must never be a public TestFlight link that uses the live server.
   - RevenueCat's [sandbox setting](https://www.revenuecat.com/docs/projects/sandbox-access)
     stays on "Anybody". Until the app's first real sale it then also takes purchases
-    from an Xcode configuration file, which Apple hasn't signed, so anyone could make
-    one. Never send `X-Is-Sandbox` from the live server, and check before launch that
-    such a purchase opens nothing there. If it does, let only named accounts in until
-    the first sale.
+    from an Xcode configuration file. That is accepted for the launch: they fall under the
+    limit of 10 and show in the daily count. Never send `X-Is-Sandbox` from the live server.
   - Stripe's test mode opens nothing.
   - A real purchase is never ended, replaced or outranked by a sandbox one.
     RevenueCat's v1 answer has one entry per product, so a real and a sandbox purchase
