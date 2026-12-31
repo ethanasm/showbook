@@ -209,8 +209,8 @@ export async function checkPinpoints(now: number, waitMs = RETRY_AFTER_MS): Prom
     checkData(`${site}/data/app.json`, now, waitMs),
     checkWorkflow('pinpoints', 'ci.yml', 'Tests on main'),
     checkWorkflow('pinpoints', 'deploy.yml', 'Deploy to GitHub Pages'),
-    // The private test site and then the site's Worker, which visitors get once the address moves to Cloudflare.
-    checkWorkflow('pinpoints', 'deploy-test.yml', 'Deploy to Cloudflare'),
+    // What visitors get. GitHub Pages is behind it, for when its route in Cloudflare is taken away.
+    checkWorkflow('pinpoints', 'deploy-worker.yml', 'Deploy to Cloudflare'),
     checkWorkflow('pinpoints', 'data.yml', 'Hotel refresh'),
     checkWorkflow('pinpoints', 'flights.yml', 'Flight refresh'),
     checkWorkflow('pinpoints', 'trains.yml', 'Train refresh'),
