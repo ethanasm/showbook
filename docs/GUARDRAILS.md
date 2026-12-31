@@ -632,6 +632,10 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   too. "Pay and save" on the plan's own page changes the card. Link still emails every invoice.
   The settings go to Stripe the first time someone opens that page after a restart, so deploying a
   change to them changes live Stripe: try it in the sandbox first.
+- **A link to that page works in any browser** (`browser_binding` is off), because a payment app such
+  as Cash App can come back in a different one. The link is made when someone presses the button and
+  opens in the same tab. Never email, log or store it. Stripe recommends turning the setting on; we
+  leave it off because that breaks those payments.
 - **One Stripe account sells several apps, and test servers share a sandbox.**
   What Showbook makes carries `app` and `server` (`NEXTAUTH_URL`), and subscriptions
   marked otherwise are ignored.
