@@ -205,9 +205,10 @@ function isFree(account: { email: string | null; createdAt: Date }): boolean {
 }
 
 /**
- * For the sign-in log lines: `free: true` keeps an account that never pays, or one of the
- * operator's test accounts, off the money dashboard. Nothing for anyone else, or when it
- * can't be read: a log line must not fail the sign-in.
+ * For the sign-in log lines: `free: true` keeps an account that is free for good, or one of
+ * the operator's test accounts, off the money dashboard, even while a subscription it bought
+ * earlier runs. Nothing for anyone else, or when it can't be read: a log line must not fail
+ * the sign-in.
  */
 export async function signInMark(db: Db, userId: string | undefined): Promise<{ free?: true }> {
   if (!userId) return {};
@@ -219,7 +220,8 @@ export async function signInMark(db: Db, userId: string | undefined): Promise<{ 
     if (!account) return {};
     const email = account.email?.trim().toLowerCase();
     return isFree(account) || (email !== undefined && testEmails().includes(email)) ? { free: true } : {};
-  } catch {
+  } catch (err) {
+    log.warn({ event: 'auth.signin_mark_failed', userId, err }, 'Could not tell whether a sign-in is from a free account');
     return {};
   }
 }

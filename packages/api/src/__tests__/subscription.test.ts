@@ -342,13 +342,18 @@ describe('who is locked', () => {
     process.env.BILLING_FREE_BEFORE = '2026-12-30T00:00:00Z';
     assert.deepEqual(await mark(day(-1)), { free: true });
     assert.deepEqual(await mark(day(1)), {});
+    // Whether or not anything is sold here.
+    delete process.env.BILLING_MODE;
+    assert.deepEqual(await mark(day(-1)), { free: true });
   });
 
   it('leaves the mark out when the account is missing or the lookup fails', async () => {
     process.env.BILLING_TEST_EMAILS = 'u@test.local';
     assert.deepEqual(await signInMark(dbWith(null), 'u'), {});
     assert.deepEqual(await signInMark(noDb, undefined), {});
-    const broken = { select: () => { throw new Error('down'); } } as never;
+    const broken = {
+      select: () => ({ from: () => ({ where: () => Promise.reject(new Error('down')) }) }),
+    } as never;
     assert.deepEqual(await signInMark(broken, 'u'), {});
   });
 

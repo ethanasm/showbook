@@ -596,7 +596,9 @@ The demo account is never locked.
 - **Free and test accounts are marked when they sign in.** `auth.signin` and `auth.mobile_signin`
   carry `free: true` for accounts that are free for good and for those in `BILLING_TEST_EMAILS`, so
   that the money dashboard can leave them out. That setting only changes the log line: a test
-  account on it subscribes and pays like anyone else. Keep its addresses out of the repository too.
+  account on it subscribes and pays like anyone else. It matches the address the account holds, so
+  list the relay address of one made with Hide My Email. An account that is free for good is marked
+  even while a subscription it bought earlier still runs. Keep these addresses out of the repository too.
 - **Live mode doesn't open sign-in.** `AUTH_ALLOWED_EMAILS` still decides who may sign in. The terms, privacy
   and account deletion pages say "not open yet" until live mode is on and that list is
   empty (`apps/web/lib/subscriptions-open.ts`). Change their "Last updated" date that day.
