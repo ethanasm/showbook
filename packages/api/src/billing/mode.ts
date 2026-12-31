@@ -72,7 +72,19 @@ export function freeBefore(): Date | null {
 
 /** Whoever signs in with one of these has the app free. Never write one in the repository. */
 export function freeEmails(): string[] {
-  return (process.env.BILLING_FREE_EMAILS ?? '')
+  return emailList(process.env.BILLING_FREE_EMAILS);
+}
+
+/**
+ * The operator's own test accounts. They get nothing from this and pay like anyone else;
+ * only their sign-ins are left out of the numbers. Never write one in the repository.
+ */
+export function testEmails(): string[] {
+  return emailList(process.env.BILLING_TEST_EMAILS);
+}
+
+function emailList(raw: string | undefined): string[] {
+  return (raw ?? '')
     .split(',')
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean);
