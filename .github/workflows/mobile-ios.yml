@@ -135,7 +135,7 @@ jobs:
             apps/mobile/ios/showbook-app.tgz
             apps/mobile/ios/xcodebuild.log
           retention-days: 7
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -173,7 +173,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
