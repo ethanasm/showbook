@@ -87,10 +87,11 @@ export function parseValidTicketCount(raw: string): number {
 
 /**
  * A price as an import or a model wrote it, in the form the price field takes:
- * "$1,095.00" becomes "1095.00". Anything that isn't an amount becomes ''.
+ * "$1,095.00" becomes "1095.00". Anything that isn't an amount becomes '', and
+ * so does "85,00": dropping that comma would save a price 100 times too high.
  */
 export function cleanImportedPrice(raw: string | null | undefined): string {
-  const cleaned = raw?.replace(/[$,\s]/g, '') ?? '';
+  const cleaned = raw?.replace(/[$\s]/g, '').replace(/,(?=\d{3}(?:\D|$))/g, '') ?? '';
   return PRICE_PAID_RE.test(cleaned) ? cleaned : '';
 }
 

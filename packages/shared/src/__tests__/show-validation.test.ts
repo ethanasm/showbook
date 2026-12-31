@@ -63,7 +63,10 @@ describe('show-validation', () => {
 
   it('cleans imported prices', () => {
     assert.equal(cleanImportedPrice('$1,095.00'), '1095.00');
+    assert.equal(cleanImportedPrice('1,234,567'), '1234567');
     assert.equal(cleanImportedPrice(' 85 '), '85');
+    assert.equal(cleanImportedPrice('85,00'), '');
+    assert.equal(cleanImportedPrice('1.095,00'), '');
     assert.equal(cleanImportedPrice('two at $40'), '');
     assert.equal(cleanImportedPrice('-5'), '');
     assert.equal(cleanImportedPrice(null), '');
