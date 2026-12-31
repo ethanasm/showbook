@@ -211,6 +211,7 @@ ask for more than 13, choose "Override to Higher Age Rating":
 ## App Privacy
 
 For every row: linked to the person, never used for tracking.
+The privacy page says the same under "Cookies and tracking"; change both together.
 
 | Data type | What it is | Purposes |
 |:--|:--|:--|
@@ -265,8 +266,9 @@ The text above is written for launch day. These have to be true first:
 - [ ] No stored photo holds a GPS position. New uploads have it removed on the server
   (`packages/api/src/strip-location.ts`); one photo from before that still has it.
 - [ ] The terms describe the subscription, and the privacy policy no longer says
-  "You can't pay for Showbook yet". It also has to say that RevenueCat gets the
-  account ID when the iPhone's subscribe screen opens, and works out a country.
+  "You can't pay for Showbook yet". It already says that RevenueCat gets the
+  account ID when the iPhone's subscribe screen opens and, for someone who
+  subscribed through Apple, when the app opens, and that it works out a country.
 - [ ] `SHOWBOOK_DEMO_ENABLED=1` in production.
 - [x] The app asks before it sends anything to Groq (5.1.2(i)): one question
   covers typed shows, uploads, saved shows and the daily email. Gmail import and
