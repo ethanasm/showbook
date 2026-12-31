@@ -6,6 +6,7 @@ export * from './utils';
 export * from './feature-flags';
 export * from './entity-limits';
 export * from './input-limits';
+export * from './show-validation';
 export * from './show-accessors';
 export * from './setlist-helpers';
 export * from './discover-feed';

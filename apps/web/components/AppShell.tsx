@@ -12,6 +12,7 @@ import { DemoBanner } from "@/components/DemoBanner";
 import { SiteFooter } from "@/components/SiteFooter";
 import { ThanksForSubscribing } from "@/components/ThanksForSubscribing";
 import { trpc } from "@/lib/trpc";
+import { DemoProvider } from "@/lib/demo-context";
 import { isDemoUserId } from "@showbook/shared";
 import { useSession } from "next-auth/react";
 import type { ReactNode } from "react";
@@ -59,17 +60,19 @@ export function AppShell({ children, user }: { children: ReactNode; user?: Shell
   // holds the signed-out answer it fetched on the sign-in page. The layout's
   // copy is from this request.
   const sessionUser = session?.user ?? user;
+  const isDemo = isDemoUserId(sessionUser?.id);
   const userName = sessionUser?.name ?? sessionUser?.email ?? undefined;
   const userInitials = deriveInitials(sessionUser?.name, sessionUser?.email);
 
   return (
-    <ThemeProvider>
-      <PrefsServerSync />
-      <div className="app-shell">
-        <a href="#main-content" className="skip-link">
-          Skip to content
-        </a>
-        {isDemoUserId(sessionUser?.id) ? <DemoBanner /> : null}
+    <DemoProvider isDemo={isDemo}>
+      <ThemeProvider>
+        <PrefsServerSync />
+        <div className="app-shell">
+          <a href="#main-content" className="skip-link">
+            Skip to content
+          </a>
+          {isDemo ? <DemoBanner /> : null}
         <TopBar
           active={activeId}
           onSearchClick={openGlobalSearch}
@@ -114,7 +117,8 @@ export function AppShell({ children, user }: { children: ReactNode; user?: Shell
             })}
           </div>
         </nav>
-      </div>
-    </ThemeProvider>
+        </div>
+      </ThemeProvider>
+    </DemoProvider>
   );
 }

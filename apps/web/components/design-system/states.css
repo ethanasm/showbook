@@ -130,18 +130,15 @@
 
 /* ── Pagination footer ── */
 .dbk-pager {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
   margin: auto var(--page-pad-x) 0;
-  padding: 12px 0;
+  padding: 16px 0 8px;
   background: var(--bg);
-  box-shadow: 0 -1px 0 var(--rule-faint);
+  border-top: 1px solid var(--rule-faint);
   font-size: var(--fs-body);
 }
 .dbk-pager__count {
@@ -161,8 +158,7 @@
 
 /* Under 500 tall a sticky bar eats too much of the window. */
 @media (max-height: 499px) {
-  .dbk-listsearch,
-  .dbk-pager {
+  .dbk-listsearch {
     position: static;
   }
 }

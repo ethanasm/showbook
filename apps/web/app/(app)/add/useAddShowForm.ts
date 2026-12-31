@@ -8,7 +8,12 @@ import {
   localIsoDate,
   deriveFollowSuggestions,
   hasShowDayArrived,
+  parseValidTicketCount,
   setlistTotalSongs,
+  validatePricePaid,
+  validateShowDate,
+  validateShowEndDate,
+  validateTicketCount,
   type PerformerSetlist,
 } from "@showbook/shared";
 import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
@@ -223,8 +228,9 @@ export function useAddShowForm() {
   // venue and its city by hand instead.
   const venueSearchUnavailable = venueLimit !== null || venueSearch.isSearchError;
 
-  // Auto-fetch headliner setlist for past concerts
-  const isPastConcert = kind === "concert" && classifyShowDate(date) === "past";
+  // Auto-fetch headliner setlist for past concerts (skip out-of-range dates like 1800-01-01).
+  const isPastConcert =
+    kind === "concert" && validateShowDate(date) === null && classifyShowDate(date) === "past";
 
   // Media staging opens on the day of the show (see
   // hasShowDayArrived), so photos taken at the venue can be attached the same
@@ -766,12 +772,28 @@ export function useAddShowForm() {
     }
   }, [performers, date, isPastConcert, utils, fillAutoSetlist]);
 
+  const dateError = useMemo(() => validateShowDate(date), [date]);
+  const endDateError = useMemo(
+    () => (kind === "festival" ? validateShowEndDate(date, endDate) : null),
+    [kind, date, endDate],
+  );
+  const ticketCountError = useMemo(() => validateTicketCount(ticketCount), [ticketCount]);
+  const pricePaidError = useMemo(() => validatePricePaid(pricePaid), [pricePaid]);
+  const validationErrorCount = [
+    dateError,
+    endDateError,
+    ticketCountError,
+    pricePaidError,
+  ].filter(Boolean).length;
+  const hasValidationErrors = validationErrorCount > 0;
+
   const handleFormSave = useCallback(async () => {
     const needsHeadliner = kind !== "theatre" && kind !== "festival";
     const needsProductionName = kind === "theatre" || kind === "festival";
     if (!kind || !venue.name || !venue.city || !date) return;
     if (needsHeadliner && !headliner.name) return;
     if (needsProductionName && !productionName) return;
+    if (hasValidationErrors) return;
 
     let allPerformers = lineupToSave({
       kind,
@@ -836,8 +858,8 @@ export function useAddShowForm() {
         date,
         endDate: endDateToSave || undefined,
         seat: kind === "festival" ? undefined : (seat || undefined),
-        pricePaid: pricePaid || undefined,
-        ticketCount: parseInt(ticketCount) || 1,
+        pricePaid: pricePaid.trim() || undefined,
+        ticketCount: parseValidTicketCount(ticketCount),
         tourName: kind === "festival" ? undefined : (tourName || undefined),
         productionName: productionName || undefined,
         notes: notes || undefined,
@@ -903,6 +925,7 @@ export function useAddShowForm() {
     pricePaid,
     ticketCount,
     hasTickets,
+    hasValidationErrors,
     tourName,
     productionName,
     notes,
@@ -1191,7 +1214,7 @@ export function useAddShowForm() {
   // Determine if form can save
   const hasValidVenue = venue.name.length > 0 && venue.city.length > 0;
   const hasIdentity = (kind === "theatre" || kind === "festival") ? productionName.length > 0 : headliner.name.length > 0;
-  const canSave = kind !== null && hasIdentity && hasValidVenue && date.length > 0;
+  const canSave = kind !== null && hasIdentity && hasValidVenue && date.length > 0 && !hasValidationErrors;
 
   return {
     // routing
@@ -1210,6 +1233,7 @@ export function useAddShowForm() {
     debouncedVenueQuery,
     date, setDate,
     endDate, setEndDate,
+    dateError, endDateError, ticketCountError, pricePaidError, validationErrorCount,
     tmEnriched,
     selectedTmEvent,
     importUrlOpen, setImportUrlOpen,

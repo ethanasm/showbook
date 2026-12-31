@@ -22,6 +22,8 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { trpc } from "@/lib/trpc";
+import { useIsDemo } from "@/lib/demo-context";
+import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { useWidthClass } from "@/lib/useWidthClass";
 import { effectiveShowState } from "@showbook/shared";
 import {
@@ -393,6 +395,10 @@ function YearSelect({
   return (
     <label className="map-year">
       <span className="sr-only">Year</span>
+      <span className="map-year__label" aria-hidden="true">
+        {year}
+      </span>
+      <ChevronDown size={16} aria-hidden="true" className="map-year__chevron" />
       <select
         className="map-year__select"
         value={year}
@@ -404,7 +410,6 @@ function YearSelect({
           </option>
         ))}
       </select>
-      <ChevronDown size={16} aria-hidden="true" className="map-year__chevron" />
     </label>
   );
 }
@@ -532,6 +537,7 @@ function VenueInspector({
   // cycle. Touch drags and cancelled pointers fire no click, so the flag is
   // cleared on the next task rather than by the click that may never come.
   const justDragged = useRef(false);
+  const isDemo = useIsDemo();
   const sheetInset = useWidthClass() === "medium" ? SHEET_MEDIUM_INSET_PX : SHEET_TOP_GAP_PX;
 
   const isFollowed = useMemo(
@@ -684,7 +690,14 @@ function VenueInspector({
       <div className="venue-inspector__header">
         <div className="venue-inspector__photo">
           <RemoteImage
-            src={venue.photoUrl || venue.googlePlaceId ? `/api/venue-photo/${venue.venueId}` : null}
+            src={venuePhotoSrc(
+              {
+                id: venue.venueId,
+                photoUrl: venue.photoUrl,
+                googlePlaceId: venue.googlePlaceId,
+              },
+              isDemo,
+            )}
             alt={`${venue.name} venue photo`}
             kind="venue"
             name={venue.name}

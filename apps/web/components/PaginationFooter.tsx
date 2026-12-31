@@ -20,9 +20,9 @@ interface PaginationFooterProps {
 
 /**
  * The Datebook pager (C-Shows-Past): the range on the left, Previous and
- * Next on the right. Pinned to the bottom of the scroll container with
- * `position: sticky` (`margin-top: auto` keeps it at the bottom when the
- * list is short); under 500 tall it scrolls with the page instead.
+ * Next on the right. Hidden when everything fits on one page, and placed
+ * cleanly in document flow below the list (`margin-top: auto` pushes it
+ * to the bottom of short flex containers) so it never overlaps list cards.
  */
 export function PaginationFooter({
   currentPage,
@@ -33,6 +33,8 @@ export function PaginationFooter({
   onPageChange,
   maxWidth,
 }: PaginationFooterProps) {
+  if (totalPages <= 1) return null;
+
   const atStart = currentPage === 0;
   const atEnd = currentPage >= totalPages - 1;
   const start = currentPage * pageSize + 1;

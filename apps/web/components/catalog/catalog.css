@@ -10,7 +10,7 @@
   max-width: var(--content-max);
   min-height: 100%;
   margin: 0 auto;
-  padding: 36px 32px 0;
+  padding: 36px 32px 36px;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -22,7 +22,7 @@
 }
 @media (max-width: 899px) {
   .cat-page {
-    padding: 20px 16px 0;
+    padding: 20px 16px 24px;
     gap: 18px;
   }
   .cat-page--detail {
@@ -35,7 +35,7 @@
   }
 }
 
-/* The sticky pager spans the list, not the list less the page padding. */
+/* The in-flow pager aligns with the list edges. */
 .cat-page > [data-testid="pagination-footer"] {
   margin-left: 0 !important;
   margin-right: 0 !important;

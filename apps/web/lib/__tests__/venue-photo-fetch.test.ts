@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchUpstream } from '../image-proxy';
 import { DEMO_USER_ID } from '@showbook/shared';
-import { demoSkipsVenuePhoto, fetchVenuePhoto } from '../venue-photo-fetch';
+import { demoSkipsVenuePhoto, fetchVenuePhoto, venuePhotoSrc } from '../venue-photo-fetch';
 
 const CDN = 'https://lh3.googleusercontent.com/p/1';
 const google = (name: string) => `https://places.googleapis.com/v1/${name}/media`;
@@ -95,5 +95,33 @@ describe('demoSkipsVenuePhoto', () => {
     for (const venue of [byPlaceId, byName, ticketmaster]) {
       assert.equal(demoSkipsVenuePhoto('user-1', venue), false);
     }
+  });
+});
+
+describe('venuePhotoSrc', () => {
+  it('omits proxy URL for Google-backed venues in demo mode', () => {
+    assert.equal(
+      venuePhotoSrc({ id: 'v1', photoUrl: null, googlePlaceId: 'place-1' }, true),
+      null,
+    );
+    assert.equal(
+      venuePhotoSrc({ id: 'v2', photoUrl: 'places/1/photos/2', googlePlaceId: null }, true),
+      null,
+    );
+  });
+
+  it('keeps free http photos in demo mode and all photos for signed-in users', () => {
+    assert.equal(
+      venuePhotoSrc({ id: 'v3', photoUrl: 'https://s1.ticketm.net/a.jpg', googlePlaceId: 'place-1' }, true),
+      '/api/venue-photo/v3',
+    );
+    assert.equal(
+      venuePhotoSrc({ id: 'v1', photoUrl: null, googlePlaceId: 'place-1' }, false),
+      '/api/venue-photo/v1',
+    );
+    assert.equal(
+      venuePhotoSrc({ id: 'v4', photoUrl: null, googlePlaceId: null }, false),
+      null,
+    );
   });
 });

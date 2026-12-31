@@ -425,17 +425,13 @@ h1.sd-ticket__title {
   gap: 4px;
 }
 
-/* compact: the Actions card becomes a bottom bar over the tab bar. */
+/* compact: the Actions card becomes an inline button bar directly beneath
+   the summary cards so it never floats over Paid/State or leaves a gap
+   above the bottom tab bar. */
 .sd-actionbar {
-  position: sticky;
-  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-  z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 0 -16px -24px;
-  padding: 10px 16px;
-  background: var(--bg);
-  border-top: 1px solid var(--rule-faint);
 }
 .sd-actionbar .dbk-btn {
   flex: 1 1 auto;

@@ -39,9 +39,15 @@ import {
   type PerformerSetlist,
   type PerformerSetlistsMap,
   hasShowDayArrivedAnywhere,
+  isRealCalendarDate,
   isSetlistEmpty,
+  isShowDateInRange,
   InputMaxCount,
   InputMaxLength,
+  SHOW_DATE_MAX_YEAR,
+  SHOW_DATE_MIN_YEAR,
+  TICKET_COUNT_MAX,
+  TICKET_COUNT_MIN,
 } from '@showbook/shared';
 
 const clientTodaySchema = z
@@ -49,18 +55,21 @@ const clientTodaySchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .optional();
 
-// A calendar day in YYYY-MM-DD form, validated as a *real* date. The `date` /
-// `end_date` columns are Postgres `date`, so an unchecked junk string reached
-// the driver and came back as a 500 that echoed the failing SQL; validating
-// here turns it into a 400 at the tRPC boundary. The round-trip check rejects
-// impossible days like 2026-13-45 that the regex alone would admit.
+// A calendar day in YYYY-MM-DD form, validated as a *real* date within a
+// sensible year range. The `date` / `end_date` columns are Postgres `date`, so
+// an unchecked junk string reached the driver and came back as a 500 that
+// echoed the failing SQL; validating here turns it into a 400 at the tRPC
+// boundary. The round-trip check rejects impossible days like 2026-13-45 that
+// the regex alone would admit, and the year range rejects implausible dates
+// like 1800-01-01.
 const calendarDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD form')
-  .refine((s) => {
-    const d = new Date(`${s}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-  }, 'Not a real calendar date');
+  .refine(isRealCalendarDate, 'Not a real calendar date')
+  .refine(
+    isShowDateInRange,
+    `Date must be between ${SHOW_DATE_MIN_YEAR} and ${SHOW_DATE_MAX_YEAR}`,
+  );
 
 // A non-negative money amount matching the numeric(10,2) `price_paid` column
 // (≤8 integer digits, ≤2 decimals). Keeps a non-numeric string from reaching
@@ -638,7 +647,7 @@ export const showsRouter = router({
         endDate: calendarDateSchema.optional(),
         seat: z.string().max(InputMaxLength.seat).optional(),
         pricePaid: pricePaidSchema.optional(), // decimal as string
-        ticketCount: z.number().int().min(1).default(1),
+        ticketCount: z.number().int().min(TICKET_COUNT_MIN).max(TICKET_COUNT_MAX).default(1),
         tourName: z.string().max(InputMaxLength.tourName).optional(),
         productionName: z.string().max(InputMaxLength.productionName).optional(),
         notes: z.string().max(InputMaxLength.notes).optional(),
@@ -649,6 +658,10 @@ export const showsRouter = router({
         hasTickets: z.boolean().optional(),
         /** The client's local calendar day, so "today" matches what the form showed. */
         clientToday: clientTodaySchema,
+      })
+      .refine((v) => v.kind !== 'festival' || !v.endDate || v.endDate >= v.date, {
+        message: 'End date must be on or after the start date',
+        path: ['endDate'],
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1152,13 +1165,17 @@ export const showsRouter = router({
         endDate: calendarDateSchema.optional(),
         seat: z.string().max(InputMaxLength.seat).optional(),
         pricePaid: pricePaidSchema.optional(),
-        ticketCount: z.number().int().min(1).default(1),
+        ticketCount: z.number().int().min(TICKET_COUNT_MIN).max(TICKET_COUNT_MAX).default(1),
         tourName: z.string().max(InputMaxLength.tourName).optional(),
         productionName: z.string().max(InputMaxLength.productionName).optional(),
         notes: z.string().max(InputMaxLength.notes).nullable().optional(),
         performers: performerListSchema.optional(),
         sourceRefs: sourceRefsSchema,
         clientToday: clientTodaySchema,
+      })
+      .refine((v) => v.kind !== 'festival' || !v.endDate || v.endDate >= v.date, {
+        message: 'End date must be on or after the start date',
+        path: ['endDate'],
       })
     )
     .mutation(async ({ ctx, input }) => {

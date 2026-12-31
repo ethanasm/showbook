@@ -373,7 +373,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     setConfirmingDelete(true);
   }, []);
   const handleConfirmDelete = useCallback(() => {
-    void deleteShow.mutateAsync({ showId: show.id });
+    deleteShow.mutate({ showId: show.id });
   }, [deleteShow, show.id]);
   const handleCancelDelete = useCallback(() => {
     setConfirmingDelete(false);
@@ -393,7 +393,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       // Toggle: clicking the active status clears it, otherwise set it
       // (which also replaces the other status since it's one column).
       const next = show.ticketStatus === status ? null : status;
-      void setTicketStatus.mutateAsync({ showId: show.id, status: next });
+      setTicketStatus.mutate({ showId: show.id, status: next });
     },
     [show.id, show.ticketStatus, setTicketStatus],
   );
@@ -404,14 +404,14 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   }));
 
   // Music-layer slot for the Overview tab. Only rendered when the
-  // FanLoyaltyRing is going to mount — past show. The pre-show
-  // VibeRadar placeholder is gone (Phase 8 deferred — Spotify
-  // audio-features probe returned 403 on 2026-05-17).
-  // FanLoyaltyRing owns its own loading/empty/disconnected states.
-  // The ring compares the setlist with the user's music library, so an
-  // account with no music service on gets no slot (and no connect prompt).
+  // FanLoyaltyRing is going to mount — past concerts and festivals.
+  // Comedy, theatre, film, and unknown shows do not have song setlists,
+  // so they omit the music-library loyalty prompt.
+  const isMusicKind = show.kind === "concert" || show.kind === "festival";
   const musicLayerPlaceholder =
-    isPast && musicEnabled ? <FanLoyaltyRings showId={show.id} /> : null;
+    isPast && musicEnabled && isMusicKind ? (
+      <FanLoyaltyRings showId={show.id} />
+    ) : null;
 
   const showLikeForGate: ShowLike = show;
   const isUnsupportedKind =
@@ -521,6 +521,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   const mediaPanel = (
     <MediaTab
       isPast={isPast}
+      isMusicKind={isMusicKind}
       mediaCount={mediaCount}
       mediaSection={
         <MediaSection
@@ -562,7 +563,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
         <ChevronLeft size={18} aria-hidden="true" />
         Shows
       </Link>
-      <ShowTicketHeader show={show} showPrimingStat={isPast} />
+      <ShowTicketHeader show={show} showPrimingStat={isPast && isMusicKind} />
       <ShowTabs
         showId={show.id}
         badges={badges}

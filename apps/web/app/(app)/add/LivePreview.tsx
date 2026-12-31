@@ -11,8 +11,12 @@ import {
   classifyShowDate,
   destinationName,
   KIND_LABELS,
+  parseValidTicketCount,
   relativeDayLabel,
   setlistTotalSongs,
+  validatePricePaid,
+  validateShowDate,
+  validateShowEndDate,
 } from "@showbook/shared";
 
 /**
@@ -80,9 +84,14 @@ export function LivePreview({
 }: LivePreviewProps) {
   const titled = kind === "theatre" || kind === "festival";
   const title = titled ? productionName : headliner.name;
-  const runEnd = kind === "festival" ? endDate : undefined;
-  const timing = classifyShowDate(date, undefined, runEnd);
-  const count = parseInt(ticketCount) || 1;
+  const validDate = date && validateShowDate(date) === null ? date : "";
+  const validEndDate =
+    kind === "festival" && endDate && validateShowEndDate(validDate, endDate) === null
+      ? endDate
+      : undefined;
+  const runEnd = validEndDate;
+  const timing = classifyShowDate(validDate, undefined, runEnd);
+  const count = parseValidTicketCount(ticketCount);
 
   const status = isEditMode
     ? null
@@ -104,11 +113,12 @@ export function LivePreview({
 
   const details: [string, string][] = [];
   if (seat && kind !== "festival") details.push(["Seat", seat]);
-  if (pricePaid) {
-    const perTicket = (parseFloat(pricePaid) / count).toFixed(2);
+  const validPrice = pricePaid.trim() && validatePricePaid(pricePaid) === null ? pricePaid.trim() : "";
+  if (validPrice) {
+    const perTicket = (parseFloat(validPrice) / count).toFixed(2);
     details.push([
       "Paid",
-      `$${pricePaid}${count > 1 ? ` ($${perTicket} each × ${count})` : ""}`,
+      `$${validPrice}${count > 1 ? ` ($${perTicket} each × ${count})` : ""}`,
     ]);
   }
   if (tourName && kind !== "festival") details.push(["Tour", tourName]);
@@ -119,7 +129,7 @@ export function LivePreview({
   if (totalSongs > 0) details.push(["Setlist", `${totalSongs} songs`]);
 
   const venueLine = [venue.name, venue.city].filter(Boolean).join(", ");
-  const relative = date ? relativeDayLabel(date, undefined, runEnd) : "";
+  const relative = validDate ? relativeDayLabel(validDate, undefined, runEnd) : "";
 
   return (
     <section
@@ -138,7 +148,10 @@ export function LivePreview({
         }
       >
         <div className="add-ticket__eyebrow">{isEditMode ? "Preview" : "Live preview"}</div>
-        <div className={`add-ticket__title${title ? "" : " add-ticket__title--empty"}`}>
+        <div
+          className={`add-ticket__title${title ? "" : " add-ticket__title--empty"}`}
+          title={title || undefined}
+        >
           {title || (titled ? "Title" : "Artist")}
         </div>
         {titled && headliner.name && (
@@ -149,9 +162,9 @@ export function LivePreview({
             with {performers.map((p) => p.name).join(", ")}
           </div>
         )}
-        {date && (
+        {validDate && (
           <div className="add-ticket__line add-ticket__line--strong">
-            {formatPreviewDate(date, kind === "festival" ? endDate : undefined)}
+            {formatPreviewDate(validDate, validEndDate)}
             {relative ? ` · ${relative}` : ""}
           </div>
         )}

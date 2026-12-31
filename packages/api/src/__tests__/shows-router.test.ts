@@ -653,4 +653,48 @@ describe('showsRouter (unit)', () => {
       assert.equal(result.deleted, 3);
     });
   });
+
+  describe('create/update input validation', () => {
+    const baseInput = {
+      kind: 'concert' as const,
+      headliner: { name: 'Test Artist' },
+      venue: { name: 'The Fillmore', city: 'San Francisco' },
+      date: '2026-06-15',
+    };
+
+    it('rejects out-of-range dates like 1800-01-01', async () => {
+      await assert.rejects(
+        () => caller(makeFakeDb()).create({ ...baseInput, date: '1800-01-01' }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+      await assert.rejects(
+        () => caller(makeFakeDb()).update({ showId: SHOW_ID, ...baseInput, date: '1800-01-01' }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+    });
+
+    it('rejects negative ticketCount and negative pricePaid', async () => {
+      await assert.rejects(
+        () => caller(makeFakeDb()).create({ ...baseInput, ticketCount: -3 }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+      await assert.rejects(
+        () => caller(makeFakeDb()).create({ ...baseInput, pricePaid: '-50' }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+    });
+
+    it('rejects festival endDate earlier than start date', async () => {
+      await assert.rejects(
+        () =>
+          caller(makeFakeDb()).create({
+            ...baseInput,
+            kind: 'festival',
+            date: '2026-08-15',
+            endDate: '2026-08-10',
+          }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+    });
+  });
 });

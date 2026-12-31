@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useIsDemo } from "@/lib/demo-context";
+import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
@@ -46,6 +48,7 @@ const SORT_FIELDS: Array<[SortField, string]> = [
 ];
 
 export default function VenuesView() {
+  const isDemo = useIsDemo();
   const [sort, setSort] = useState<SortConfig<SortField>>({
     field: "past",
     dir: "desc",
@@ -220,7 +223,7 @@ export default function VenuesView() {
                       {editingVenueId === v.id ? (
                         <div className="cat-row__main">
                           <CatalogPhoto
-                            src={v.photoUrl || v.googlePlaceId ? `/api/venue-photo/${v.id}` : null}
+                            src={venuePhotoSrc(v, isDemo)}
                             name={v.name}
                             kind="venue"
                           />
@@ -238,7 +241,7 @@ export default function VenuesView() {
                       ) : (
                         <Link href={`/venues/${v.id}`} className="cat-row__main">
                           <CatalogPhoto
-                            src={v.photoUrl || v.googlePlaceId ? `/api/venue-photo/${v.id}` : null}
+                            src={venuePhotoSrc(v, isDemo)}
                             name={v.name}
                             kind="venue"
                           />

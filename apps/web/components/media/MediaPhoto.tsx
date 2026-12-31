@@ -51,13 +51,25 @@ export function MediaPhoto({
   assetId,
   urls,
   style,
+  className,
+  alt = "",
+  variant = "card",
 }: {
   assetId: string;
   urls: Record<string, string>;
   style?: CSSProperties;
+  className?: string;
+  alt?: string;
+  variant?: "card" | "full";
 }) {
-  const sized = urls.card ?? urls.full ?? urls.thumb;
-  const direct = sized ?? urls.source;
+  const sized =
+    variant === "full"
+      ? urls.full
+      : (urls.card ?? urls.full ?? urls.thumb);
+  const direct =
+    variant === "full"
+      ? (urls.full ?? urls.source ?? urls.card ?? urls.thumb)
+      : (sized ?? urls.source);
   const imgRef = useRef<HTMLImageElement>(null);
   const [state, setState] = useState<"direct" | "loading" | "converted" | "failed">("direct");
   const [converted, setConverted] = useState<string | null>(null);
@@ -109,6 +121,14 @@ export function MediaPhoto({
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img ref={imgRef} src={src} alt="" loading={sized ? undefined : "lazy"} style={style} onError={onError} />
+    <img
+      ref={imgRef}
+      src={src}
+      alt={alt}
+      loading={sized || variant === "full" ? undefined : "lazy"}
+      className={className}
+      style={style}
+      onError={onError}
+    />
   );
 }

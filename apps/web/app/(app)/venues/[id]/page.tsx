@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Map as MapIcon } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useIsDemo } from "@/lib/demo-context";
+import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { FollowButton } from "@/components/FollowButton";
 import { ScrapeConfigSection } from "@/components/ScrapeConfigSection";
@@ -58,6 +60,7 @@ type ShowData = ShowLike & {
 export default function VenueDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const isDemo = useIsDemo();
   const venueId = params?.id ?? "";
 
   const utils = trpc.useUtils();
@@ -250,7 +253,7 @@ export default function VenueDetailPage() {
               photo={
                 <CatalogPhoto
                   hero
-                  src={venue.photoUrl || venue.googlePlaceId ? `/api/venue-photo/${venue.id}` : null}
+                  src={venuePhotoSrc(venue, isDemo)}
                   alt={`${venue.name} venue photo`}
                   name={venue.name}
                   kind="venue"
