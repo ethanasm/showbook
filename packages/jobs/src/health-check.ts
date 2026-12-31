@@ -7,6 +7,7 @@ import {
   generateHealthSummaryPreamble,
   countersUsable,
   webBilling,
+  stripeIsSandbox,
   logDailyLimitUsage,
   recordEmailsSent,
 } from '@showbook/api';
@@ -22,6 +23,7 @@ import {
   checkPgBossQueue,
   checkDataFreshness,
   checkStalledScrapes,
+  checkTestPurchases,
   checkExternalApis,
   checkCiHealth,
   type CheckResult,
@@ -237,6 +239,8 @@ export async function runHealthCheck(
     checkCriticalEvents(),
     checkExternalApis(pings),
     checkCiHealth(),
+    // Elsewhere every purchase is a test one, or there are none.
+    ...(webBilling() && !stripeIsSandbox() ? [checkTestPurchases()] : []),
   ]);
 
   for (const c of checks) logCheckOutcome(c);

@@ -195,6 +195,39 @@ describe('runHealthCheck', () => {
     assert.equal(result.emailSent, false); // no recipient configured
   });
 
+  it('counts test purchases only where real subscriptions are sold', async () => {
+    const env = { ...process.env };
+    const names = async () =>
+      (
+        await runHealthCheck({ costMeterReady, loadSpend: noSpend, pings: noopPings, resend: null, generatePreamble: noPreamble })
+      ).checks.map((c) => c.name);
+    try {
+      Object.assign(process.env, {
+        BILLING_MODE: 'test',
+        STRIPE_SECRET_KEY: 'rk_test_x',
+        REVENUECAT_SECRET_KEY: 'x',
+        REVENUECAT_STRIPE_PUBLIC_KEY: 'x',
+        STRIPE_WEBHOOK_SECRET: 'x',
+        REVENUECAT_WEBHOOK_AUTH: 'x',
+        REVENUECAT_WEBHOOK_SIGNING_SECRET: 'x',
+        DATABASE_URL: 'postgresql://u:p@db:5432/showbook',
+      });
+      delete process.env.BILLING_FREE_BEFORE;
+      delete process.env.BILLING_FREE_EMAILS;
+      assert.equal((await names()).includes('test_purchases'), false);
+      Object.assign(process.env, {
+        BILLING_MODE: 'live',
+        STRIPE_SECRET_KEY: 'rk_live_x',
+        // Only its name counts: the database is a fake here.
+        DATABASE_URL: 'postgresql://u:p@db:5432/showbook_prod',
+      });
+      assert.equal((await names()).includes('test_purchases'), true);
+    } finally {
+      for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key];
+      Object.assign(process.env, env);
+    }
+  });
+
   it('skips email when Resend is null', async () => {
     process.env.ADMIN_EMAILS = 'ops@example.com';
     const result = await runHealthCheck({ costMeterReady, loadSpend: noSpend,  pings: noopPings, resend: null, generatePreamble: noPreamble });
