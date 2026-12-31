@@ -1,7 +1,10 @@
 /**
- * `keyboardVerticalOffset` for a screen whose `KeyboardAvoidingView` sits
- * below its header. Put `onRootLayout` on the screen's root view and
- * `onHeaderLayout` on a direct child of it that holds the header.
+ * `keyboardVerticalOffset` for a screen whose `KeyboardAvoidingView` is inside
+ * a wrapper that starts below the header. Put `onRootLayout` on the screen's
+ * root view and `onHeaderLayout` on a direct child of it that holds the header.
+ *
+ * Not for an avoiding view that is itself a sibling of the header (Edit show):
+ * its own position already counts the header, so `useBannerOffset` is enough.
  */
 
 import React from 'react';

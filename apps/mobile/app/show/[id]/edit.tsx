@@ -23,7 +23,7 @@ import { NestableScrollContainer } from 'react-native-draggable-flatlist';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { EditorHeader, SavePill } from '../../../components/show-tabs/EditorHeader';
-import { useKeyboardOffset } from '../../../components/useKeyboardOffset';
+import { useBannerOffset } from '../../../components/BannerLayout';
 import { ContentColumn } from '../../../components/design-system/ContentColumn';
 import {
   ShowFormFields,
@@ -58,7 +58,7 @@ export default function EditShowScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
-  const keyboard = useKeyboardOffset({ modal: true });
+  const bannerOffset = useBannerOffset();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
   const showId = typeof params.id === 'string' ? params.id : '';
@@ -265,28 +265,23 @@ export default function EditShowScreen(): React.JSX.Element {
   return (
     <>
       {stackOptions}
-      <View
-        style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}
-        onLayout={keyboard.onRootLayout}
-      >
-        <View onLayout={keyboard.onHeaderLayout}>
-          <EditorHeader
-            title="Edit show"
-            subtitle={dirty ? 'Unsaved changes' : null}
-            onBack={() => router.back()}
-            right={
-              <SavePill
-                onPress={() => void submit()}
-                saving={saving}
-                disabled={!dirty}
-              />
-            }
-          />
-        </View>
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
+        <EditorHeader
+          title="Edit show"
+          subtitle={dirty ? 'Unsaved changes' : null}
+          onBack={() => router.back()}
+          right={
+            <SavePill
+              onPress={() => void submit()}
+              saving={saving}
+              disabled={!dirty}
+            />
+          }
+        />
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={keyboard.offset}
+          keyboardVerticalOffset={bannerOffset}
           style={{ flex: 1 }}
         >
           <NestableScrollContainer

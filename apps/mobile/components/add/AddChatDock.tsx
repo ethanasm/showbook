@@ -138,9 +138,19 @@ export function AddChatDock({
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const show = Keyboard.addListener(showEvent, (e) => setKeyboardHeight(e.endCoordinates.height));
     const hide = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    // iOS animates the thread shorter along with the keyboard, and a scroll
+    // sent before that ends is measured against the old height. So bring the
+    // newest reply into view once both have settled.
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => threadRef.current?.scrollToEnd({ animated: true }), 50);
+    });
     return () => {
       show.remove();
       hide.remove();
+      shown.remove();
+      clearTimeout(settle);
     };
   }, []);
 
@@ -295,8 +305,6 @@ export function AddChatDock({
       contentContainerStyle={styles.thread}
       keyboardShouldPersistTaps="handled"
       onContentSizeChange={() => threadRef.current?.scrollToEnd({ animated: true })}
-      // Opening the keyboard shortens the thread; keep the newest reply in view.
-      onLayout={() => threadRef.current?.scrollToEnd({ animated: false })}
     >
       {isPanel ? null : <Bubble role="assistant" text={GREETING} />}
       {starting ? (

@@ -29,8 +29,9 @@ export function keyboardOffset({
   rootHeight,
   headerBottom,
 }: KeyboardOffsetInput): number {
-  // iOS shows a modal as a sheet that starts below the status bar and runs to
-  // the bottom of the window, over any banner. Its height gives its top.
+  // iOS can show a modal as a sheet that starts below the top of the window and
+  // runs to its bottom, over any banner. Its height gives its top (0 when it
+  // fills the window).
   const top =
     os === 'ios' && modal
       ? rootHeight > 0
