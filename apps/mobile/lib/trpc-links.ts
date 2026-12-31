@@ -20,13 +20,13 @@ import {
 
 export function buildTrpcHttpLink(
   url: string,
-  headers: () => HTTPHeaders,
+  headers: () => HTTPHeaders | Promise<HTTPHeaders>,
   fetchImpl?: typeof fetch,
 ) {
   // The server decides what is still upcoming by the phone's own day.
-  const withTimeZone = (): HTTPHeaders => {
+  const withTimeZone = async (): Promise<HTTPHeaders> => {
     const timeZone = deviceTimeZone();
-    return { ...headers(), ...(timeZone ? { [TIME_ZONE_HEADER]: timeZone } : {}) };
+    return { ...(await headers()), ...(timeZone ? { [TIME_ZONE_HEADER]: timeZone } : {}) };
   };
   return splitLink<AppRouter>({
     condition: (op) => shouldSkipTrpcBatch(op.path),

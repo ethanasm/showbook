@@ -432,11 +432,22 @@ function PendingWritesDrawerHost(): React.JSX.Element {
 }
 
 function TrpcProviders({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { token, user } = useAuth();
+  const { token, user, isLoading } = useAuth();
   // Set while rendering, not in an effect: a child query enabled by the new
   // token starts from its own effect, which runs before this component's.
   const tokenRef = React.useRef<string | null>(token);
   tokenRef.current = token;
+  // A link can open the app on a screen that asks the server before the saved
+  // session has been read. Without its token that is a 401, and a false
+  // "Session expired" banner.
+  const [sessionRead] = React.useState(() => {
+    let done: () => void = () => undefined;
+    const promise = new Promise<void>((resolve) => (done = resolve));
+    return { promise, done };
+  });
+  React.useEffect(() => {
+    if (!isLoading) sessionRead.done();
+  }, [isLoading, sessionRead]);
 
   // Both the QueryClient and the tRPC client are created exactly once.
   // The headers function on the http link reads tokenRef.current on every
@@ -464,7 +475,7 @@ function TrpcProviders({ children }: { children: React.ReactNode }): React.JSX.E
   );
   const [trpcClient] = React.useState(() =>
     createTrpcClient(
-      () => tokenRef.current,
+      () => sessionRead.promise.then(() => tokenRef.current),
       () => showToastRef.current({ kind: 'info', text: DEMO_READ_ONLY_MESSAGE }),
       // `SubscriptionGate` asks again and takes them to the subscribe screen.
       () => void queryClient.invalidateQueries({ queryKey: [['subscription', 'status']] }),

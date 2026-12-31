@@ -87,4 +87,21 @@ describe('buildTrpcHttpLink (mobile)', () => {
     assert.deepEqual(zones, [deviceTimeZone(), deviceTimeZone()]);
     assert.ok(zones[0]);
   });
+
+  it('sends nothing until the saved session has been read', async () => {
+    let read = (_: Record<string, string>) => {};
+    const headers = new Promise<Record<string, string>>((resolve) => {
+      read = resolve;
+    });
+    const { auth, fetchImpl } = fakeServer();
+    const client = createTRPCUntypedClient({
+      links: [buildTrpcHttpLink('http://test.local/api/trpc', () => headers, fetchImpl)],
+    });
+    const answers = Promise.all([client.query('shows.detail'), client.query('search.futureShows')]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(auth, []);
+    read({ authorization: 'Bearer t' });
+    await answers;
+    assert.deepEqual(auth, ['Bearer t', 'Bearer t']);
+  });
 });
