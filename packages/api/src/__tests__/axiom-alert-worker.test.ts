@@ -580,7 +580,7 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
   });
 
   it("watches both of Pinpoints' deploys", async () => {
-    const { pinpoints } = await check({ 'pinpoints/actions/workflows/deploy-test.yml/badge.svg': () => badge('failing') });
+    const { pinpoints } = await check({ 'pinpoints/actions/workflows/deploy-worker.yml/badge.svg': () => badge('failing') });
     assert.equal(pinpoints.subject, '[Pinpoints health] WARN — 1 warning');
     assert.match(pinpoints.text, /Needs a look: Deploy to Cloudflare/);
     assert.match(pinpoints.text, /Fine: Deploy to GitHub Pages/);
