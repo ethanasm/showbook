@@ -6,11 +6,11 @@ import { ShowbookMark } from "@/components/design-system";
 /**
  * Public-pages shell. Used by `/privacy`, `/terms`, `/support`,
  * `/account-deletion` and the `/oauth/authorize` consent card, all of which must be
- * reachable signed-out (footer link from `/`, list-
+ * reachable signed-out (linked from the home page, list-
  * unsubscribe destinations from the daily digest, etc.). Mounts no
  * SessionProvider — these pages don't need auth context.
  *
- * Visual treatment intentionally mirrors `/`'s brand mark so a
+ * Visual treatment intentionally mirrors the home page's brand mark so a
  * user arriving from the email or footer feels they're on the same
  * surface. The consent page hides this header and carries the brand
  * link inside its card instead (`.public-shell:has(.mcp-consent)`).

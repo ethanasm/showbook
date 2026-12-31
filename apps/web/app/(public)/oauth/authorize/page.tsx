@@ -29,7 +29,7 @@ function Brand() {
 }
 
 // OAuth consent screen for MCP clients (Claude, Claude Code, ...). Lives in
-// the public route group so the signed-out case can bounce through /
+// the public route group so the signed-out case can sign in on the home page
 // and come back here with the same query string.
 export default async function AuthorizePage({
   searchParams,

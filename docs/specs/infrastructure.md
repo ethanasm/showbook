@@ -297,7 +297,8 @@ showbook/
 │   ├── web/                    # Next.js 15 (App Router)
 │   │   ├── Dockerfile
 │   │   └── app/
-│   │       ├── (auth)/
+│   │       ├── page.tsx        # public home page and sign-in
+│   │       ├── _landing/
 │   │       ├── (app)/
 │   │       │   ├── home/
 │   │       │   ├── discover/

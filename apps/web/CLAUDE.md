@@ -6,8 +6,8 @@ conventions; this file covers what's specific to the web app.
 
 ## Layout
 
-- `app/` — App Router routes. `(app)` is the authed shell, `(auth)` is
-  sign-in / sign-out, `api/` holds REST endpoints (NextAuth, mobile
+- `app/` — App Router routes. `(app)` is the authed shell, `page.tsx`
+  with `_landing/` is the public home page and sign-in, `api/` holds REST endpoints (NextAuth, mobile
   token bridge, media upload helpers, the gated `/api/test/*` routes,
   webhook receivers).
 - `components/` — UI primitives + page-level components. `design-system/`

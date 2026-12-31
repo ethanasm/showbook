@@ -17,6 +17,8 @@ test.describe('Public home page', () => {
   });
 
   test('Google sign-in starts here and keeps where to go afterwards', async ({ page, context }) => {
+    // The server still reads Google's public configuration to build the address,
+    // so this needs the network; Google's own page is faked.
     await page.route('https://accounts.google.com/**', (route) => route.fulfill({ body: 'Google' }));
     await page.goto('/?callbackUrl=%2Fshows%3Fview%3Dpast');
     await page.getByRole('button', { name: 'Sign in with Google' }).click();
