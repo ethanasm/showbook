@@ -37,30 +37,16 @@ describe('buildCspDirectives', () => {
   });
 
   it('appends a valid https R2_PUBLIC_URL origin to media-src and ignores invalid or http values', () => {
-    const withCustom = buildCspDirectives({
-      isDev: false,
-      r2PublicUrl: 'https://media.showbook.example/uploads/',
-    });
-    assert.ok(
-      directiveValue(withCustom, 'media-src')
-        .split(/\s+/)
-        .includes('https://media.showbook.example'),
-    );
+    const mediaSrcFor = (r2PublicUrl?: string) =>
+      directiveValue(buildCspDirectives({ isDev: false, r2PublicUrl }), 'media-src');
+    const base = mediaSrcFor();
 
-    const withHttp = buildCspDirectives({
-      isDev: false,
-      r2PublicUrl: 'http://media.showbook.example',
-    });
     assert.equal(
-      directiveValue(withHttp, 'media-src').includes('media.showbook.example'),
-      false,
+      mediaSrcFor('https://media.showbook.example/uploads/'),
+      `${base} https://media.showbook.example`,
     );
-
-    const withGarbage = buildCspDirectives({
-      isDev: false,
-      r2PublicUrl: 'not a url',
-    });
-    assert.equal(directiveValue(withGarbage, 'media-src').includes('not'), false);
+    assert.equal(mediaSrcFor('http://media.showbook.example'), base);
+    assert.equal(mediaSrcFor('not a url'), base);
   });
 });
 
