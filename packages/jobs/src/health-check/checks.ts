@@ -573,6 +573,45 @@ export async function checkStalledScrapes(): Promise<CheckResult> {
   }
 }
 
+/** Ethan testing, and one of Apple's reviewers. More than that is worth a look. */
+export const EXPECTED_TEST_ACCOUNTS = 2;
+
+/**
+ * How many accounts have the live app open through an App Store test purchase.
+ * TestFlight and App Review make those, and nobody pays for them. The dates follow
+ * `hasEnded` in packages/api/src/subscription.ts: one that will renew, with no
+ * failed payment, stays open a day longer.
+ */
+export async function checkTestPurchases(): Promise<CheckResult> {
+  try {
+    const result = await db.execute(sql`
+      select count(distinct user_id)::int as cnt
+      from user_subscriptions
+      where store = 'app_store' and sandbox
+        and expires_at > now() - case
+          when will_renew and payment_failed_at is null then interval '24 hours'
+          else interval '0'
+        end
+    `);
+    const row = (result as unknown as { rows?: { cnt: number }[] }).rows?.[0] ??
+      (result as unknown as { cnt: number }[])[0];
+    const open = Number(row?.cnt ?? 0);
+    return {
+      name: 'test_purchases',
+      status: open > EXPECTED_TEST_ACCOUNTS ? 'warn' : 'ok',
+      summary: `${open} account${open === 1 ? '' : 's'} open on test purchases`,
+      detail: { open },
+    };
+  } catch (err) {
+    log.warn({ err, event: 'health.check.test_purchases.query_failed' }, 'Could not count test purchases');
+    return {
+      name: 'test_purchases',
+      status: 'warn',
+      summary: `Could not count test purchases: ${formatErrSummary(err)}`,
+    };
+  }
+}
+
 // ── External-API ping check ───────────────────────────────────────────
 
 export interface ExternalPingFns {

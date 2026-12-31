@@ -438,6 +438,27 @@ describe('checkStalledScrapes', () => {
   });
 });
 
+describe('checkTestPurchases', () => {
+  it('says how many, and warns above what testing explains', async () => {
+    const at = async (cnt: number) => {
+      EXECUTE.results = [[{ cnt }]];
+      const { status, summary } = await checks.checkTestPurchases();
+      return [status, summary];
+    };
+    assert.deepEqual(await at(0), ['ok', '0 accounts open on test purchases']);
+    assert.deepEqual(await at(1), ['ok', '1 account open on test purchases']);
+    assert.deepEqual(await at(2), ['ok', '2 accounts open on test purchases']);
+    assert.deepEqual(await at(3), ['warn', '3 accounts open on test purchases']);
+  });
+
+  it('warns when it could not count', async () => {
+    EXECUTE.shouldThrow = new Error('no table');
+    const r = await checks.checkTestPurchases();
+    assert.equal(r.status, 'warn');
+    assert.match(r.summary, /Could not count test purchases: no table/);
+  });
+});
+
 describe('checkExternalApis', () => {
   function pings(overrides: Partial<ExternalPingFns> = {}): ExternalPingFns {
     return {

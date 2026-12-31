@@ -89,7 +89,7 @@ export {
 } from './google-places';
 export { runAsUser, runAsSystem, currentCostActor, isCostExemptEmail } from './cost-actor';
 export { runAsUserId, UnknownCostActorError } from './cost-actor-db';
-export { canUseApp, getSubscriptionStatus, webBilling } from './subscription';
+export { canUseApp, getSubscriptionStatus, stripeIsSandbox, webBilling } from './subscription';
 export { isSignedBy } from './billing/http';
 export { sendRenewalReminders, type RenewalReminder } from './billing/reminders';
 export { checkSubscriptions, closeBilling, completeCheckout, chargeRefunded, refreshAccount, subscriptionChanged, syncAccount } from './billing/sync';

@@ -62,6 +62,13 @@ describe('renderHealthSummary spend section', () => {
 });
 
 describe('renderHealthSummary', () => {
+  it('shows how many accounts are open on test purchases when that is fine too', async () => {
+    const test = { name: 'test_purchases', status: 'ok' as const, summary: '1 account open on test purchases' };
+    const html = await renderHealthSummary({ ...baseProps, checks: [...baseProps.checks, test] });
+    assert.match(html, /Also fine:<\/span> database, job queue and 1 account open on test purchases\./);
+  });
+
+
   it('renders OK summary with passing checks', async () => {
     const html = await renderHealthSummary(baseProps);
     assert.match(html, /<html[^>]*>/i);

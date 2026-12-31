@@ -112,6 +112,7 @@ const PRIORITY = [
   'data_freshness',
   'ci_health',
   'stalled_scrapes',
+  'test_purchases',
   'error_volume',
 ];
 
@@ -185,6 +186,11 @@ const COPY: Record<string, CheckCopy> = {
     label: 'Venue scrapes',
     down: 'venue scrapes are stuck',
     fix: 'Check the scraper logs in Axiom for the stuck runs.',
+  },
+  test_purchases: {
+    label: 'Test purchases',
+    down: 'too many accounts are open on test purchases',
+    fix: "Normal while testing or during App Review. Otherwise look up who they are: the sandbox rows for app_store in user_subscriptions.",
   },
   error_volume: {
     label: 'Error logs',
@@ -716,7 +722,10 @@ export function HealthSummary({
         .filter((r) => ciOutcome(r.status, r.conclusion) === 'passed')
         .map((r) => r.workflowName)
     : [];
-  const fineItems = fine.map((r) => inSentence(copyFor(r.name).label));
+  // The number of test purchases is the point of that check, so it shows every day.
+  const fineItems = fine.map((r) =>
+    r.name === 'test_purchases' ? r.summary : inSentence(copyFor(r.name).label),
+  );
   if (ciPassed.length > 0) {
     fineItems.push(`the ${joinAnd(ciPassed)} workflow${ciPassed.length === 1 ? '' : 's'}`);
   }
