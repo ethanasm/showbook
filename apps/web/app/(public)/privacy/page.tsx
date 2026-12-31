@@ -31,7 +31,7 @@ export default function PrivacyPage() {
   const open = subscriptionsOpen();
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-30</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-31</p>
       <h1>Privacy policy</h1>
       <p>
         Showbook is a personal tracker for live shows. It only collects
@@ -118,7 +118,10 @@ export default function PrivacyPage() {
           <strong>IP address</strong> — held briefly in memory to stop
           one address from flooding the service. We don&apos;t save it
           to your account. Cloudflare, which carries our traffic, also
-          sees it.
+          sees it. We use Cloudflare&apos;s records to count how many
+          different people open our front page. For that count we tell
+          visitors apart by IP address and browser, and keep only the
+          totals.
         </li>
       </ul>
       <p>
@@ -146,7 +149,7 @@ export default function PrivacyPage() {
         <li>
           <strong>To keep Showbook working, safe and affordable</strong>{" "}
           (legitimate interests) — logs, usage counters, the days you use
-          Showbook, IP addresses, backups, keeping free trials to one per
+          Showbook, IP addresses, counting visitors, backups, keeping free trials to one per
           person{open ? "" : " once there are any"}, and the daily email,
           which you can turn off.
         </li>
