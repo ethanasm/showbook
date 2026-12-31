@@ -43,7 +43,6 @@ export interface ApplePurchase {
 
 const OTHER_ACCOUNT =
   "This Apple account's subscription belongs to another Showbook account. Sign in to that one, or contact support if you deleted it.";
-const NOT_COMPLETED = 'Purchase not completed. Nothing was bought.';
 /** How often to look while a purchase waits: the server hears of it by itself. */
 const LOOK_MS = 20_000;
 
@@ -80,13 +79,14 @@ export function useAppleRenewals(status: SubscriptionStatus | null | undefined):
   }, [apiKey, userId]);
 }
 
-function report(stage: string, err: unknown): void {
-  const cancelled = isCancelled(err);
+/** `elapsedMs`: how long a cancelled purchase took, to tell a closed sheet from an instant refusal. */
+function report(stage: string, err: unknown, elapsedMs?: number): void {
+  const cancelled = elapsedMs !== undefined;
   reportClientEvent({
     event: cancelled ? 'apple_purchase.cancelled' : 'apple_purchase.failed',
     message: purchaseErrorText(err),
     level: cancelled ? 'warn' : 'error',
-    context: { stage, code: purchaseErrorCode(err) },
+    context: { stage, code: purchaseErrorCode(err), elapsedMs },
   });
 }
 
@@ -150,9 +150,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       .catch((err: unknown) => {
         if (isOtherAccounts(err)) return say(OTHER_ACCOUNT);
         report(stage, err);
-        // Mostly someone who closed Apple's sheet, so not shown as an error.
-        if (stage === 'buy' && isCancelled(err)) showToast({ kind: 'info', text: NOT_COMPLETED });
-        else say(failed);
+        say(failed);
       })
       .finally(() => {
         running.current = false;
@@ -176,7 +174,23 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       if ('refused' in before) return say(before.refused);
       if (before.open) return opened();
       await signInToStore(store, apiKey, userId);
-      const result = await buy(store, plan);
+      const started = Date.now();
+      const result = await buy(store, plan).catch((err: unknown) => {
+        if (!isCancelled(err)) throw err;
+        report('buy', err, Date.now() - started);
+        return 'cancelled' as const;
+      });
+      if (result === 'cancelled') {
+        // Apple can say so of a purchase that then goes through, so look before saying more.
+        const now = await refresh().catch(() => null);
+        if (now?.open) return opened();
+        // Mostly someone who closed Apple's sheet, so not shown as an error.
+        showToast({
+          kind: 'info',
+          text: `Purchase not completed.${now ? ' Nothing was bought.' : ''}`,
+        });
+        return;
+      }
       if (result === 'pending') return setWaiting('approval');
       if (await waitUntilOpen(refresh)) return opened();
       reportClientEvent({

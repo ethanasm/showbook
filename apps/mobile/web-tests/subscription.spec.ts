@@ -282,12 +282,31 @@ test('closing the sheet says that nothing was bought, and an earlier purchase ca
   );
   await page.getByTestId('subscribe-button').click({ timeout: 20_000 });
   await expect(page.getByText('Purchase not completed. Nothing was bought.')).toBeVisible();
-  await reported;
+  const report = (await reported).postData();
+  expect(report).toContain('"level":"warn"');
+  expect(report).toContain('"stage":"buy"');
   await expect(page.getByTestId('subscription-restore')).toBeEnabled();
   await expect(page.getByTestId('subscribe-button')).toBeEnabled();
   await expect(page.getByTestId('subscription-waiting')).toHaveCount(0);
   await page.getByTestId('subscription-restore').click();
   await expect(page).not.toHaveURL(/\/subscribe$/);
+});
+
+test('a purchase that went through after all opens the app', async ({ page }) => {
+  await fakeAppStore(page, { buy: '1' });
+  await start(page, WITH_APPLE);
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('subscribe-button')).toBeEnabled({ timeout: 20_000 });
+  await page.evaluate(() => {
+    const store = (window as unknown as { __appStore: { purchaseStoreProduct: unknown } }).__appStore;
+    store.purchaseStoreProduct = async () => {
+      await fetch('/api/trpc/fake.paid', { method: 'POST' });
+      throw { code: '1' };
+    };
+  });
+  await page.getByTestId('subscribe-button').click();
+  await expect(page).not.toHaveURL(/\/subscribe$/);
+  await expect(page.getByText('Purchase not completed')).toHaveCount(0);
 });
 
 test('without prices from Apple there is no subscribe button', async ({ page }) => {
