@@ -266,6 +266,25 @@ test.describe('mobile web — Add one screen', () => {
     expect(errors).toEqual([]);
   });
 
+  // The browser has no on-screen keyboard; a short window squeezes the dock the
+  // same way. The thread gives up the height, never the composer.
+  test('a short window shrinks the chat thread and keeps the composer in view', async ({ page }) => {
+    const { errors } = await setup(page);
+    await page.getByTestId('add-chat-input').fill('wolf parade at the castro in two months');
+    await page.getByTestId('add-chat-send').click();
+    await expect(page.getByTestId('chat-tm-match')).toHaveCount(1);
+
+    await page.setViewportSize({ width: 390, height: 300 });
+    await expect
+      .poll(async () => {
+        const send = await page.getByTestId('add-chat-send').boundingBox();
+        const tab = await page.getByTestId('add-tab').boundingBox();
+        return send && tab ? tab.y - (send.y + send.height) : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
+    expect(errors).toEqual([]);
+  });
+
   test('saving in place clears the form and confirms', async ({ page }) => {
     const { calls, errors } = await setup(page);
 

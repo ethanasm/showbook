@@ -331,7 +331,8 @@ export function chatThreadMaxHeight(windowHeight: number, keyboardHeight: number
 }
 
 const CHAT_THREAD_RESERVE = 300;
-const CHAT_THREAD_MIN = 120;
+// The "Chat" heading plus a three-line reply.
+const CHAT_THREAD_MIN = 136;
 
 // ---------------------------------------------------------------------------
 // Datebook layout: preview ticket and chat dock width

@@ -377,7 +377,7 @@ describe('chatThreadMaxHeight', () => {
     assert.equal(chatThreadMaxHeight(874, 336), 238);
   });
   it('never goes below a few lines on a small screen', () => {
-    assert.equal(chatThreadMaxHeight(667, 260), 120);
+    assert.equal(chatThreadMaxHeight(667, 260), 136);
   });
   it('keeps the 45% cap on a tall screen with the keyboard up', () => {
     assert.equal(chatThreadMaxHeight(1366, 400), 615);

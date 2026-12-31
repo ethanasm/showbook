@@ -138,9 +138,19 @@ export function AddChatDock({
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const show = Keyboard.addListener(showEvent, (e) => setKeyboardHeight(e.endCoordinates.height));
     const hide = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    // iOS animates the thread shorter along with the keyboard, and a scroll
+    // sent before that ends is measured against the old height. So bring the
+    // newest reply into view once both have settled.
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => threadRef.current?.scrollToEnd({ animated: true }), 150);
+    });
     return () => {
       show.remove();
       hide.remove();
+      shown.remove();
+      clearTimeout(settle);
     };
   }, []);
 
@@ -251,6 +261,7 @@ export function AddChatDock({
   const shortcuts = (
     <ScrollView
       horizontal
+      style={styles.shortcutsRow}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.shortcuts}
       keyboardShouldPersistTaps="handled"
@@ -498,7 +509,7 @@ export function AddChatDock({
       >
         {expanded ? (
           <View
-            style={{ maxHeight: chatThreadMaxHeight(height, keyboardHeight) }}
+            style={[styles.dockThread, { maxHeight: chatThreadMaxHeight(height, keyboardHeight) }]}
             testID="add-chat-thread"
           >
             <View style={styles.threadHeader}>
@@ -563,9 +574,13 @@ function Bubble({
 }
 
 const styles = StyleSheet.create({
-  dockOuter: {},
+  // The dock, its column and the thread all shrink, so a short window takes
+  // height from the thread and never from the composer.
+  dockOuter: { flexShrink: 1, minHeight: 0 },
   // Datebook `.float`: the chat sits on the page as a floating surface.
   dock: {
+    flexShrink: 1,
+    minHeight: 0,
     borderWidth: 1,
     borderBottomWidth: 0,
     paddingTop: 10,
@@ -584,6 +599,7 @@ const styles = StyleSheet.create({
     right: -1,
     height: 160,
   },
+  dockThread: { flexShrink: 1, minHeight: 0 },
   threadHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -624,6 +640,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 500',
     fontSize: 14,
   },
+  shortcutsRow: { flexShrink: 0 },
   shortcuts: {
     gap: 6,
   },
