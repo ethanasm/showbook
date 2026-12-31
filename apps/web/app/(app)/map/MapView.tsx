@@ -846,7 +846,8 @@ export default function MapView() {
   const yearInFilters = widthClass === "wide" || widthClass === "compact";
   const deepLinkVenueId = searchParams.get("venue");
   const [selectedVenueId, setSelectedVenueId] = useState<string | null>(deepLinkVenueId);
-  const [mode, setMode] = useState<MapMode>("past");
+  // A link to one venue has to find it, whether its shows are past or upcoming.
+  const [mode, setMode] = useState<MapMode>(deepLinkVenueId ? "all" : "past");
   const [yearFilter, setYearFilter] = useState("All time");
   const [kindFilter, setKindFilter] = useState("all");
   const [activeView, setActiveView] = useState<number | null>(null);

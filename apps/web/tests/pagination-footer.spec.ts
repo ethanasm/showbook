@@ -19,7 +19,7 @@ test.describe('Pagination footer layout', () => {
       await page.setViewportSize(viewport);
       await gotoSettled(page, '/shows?view=past');
       const main = page.getByRole('main');
-      const rows = main.locator('a[href^="/shows/"]:visible');
+      const rows = main.locator('.show-row:visible');
       const footer = main.getByTestId('pagination-footer');
       await expect(footer).toBeVisible({ timeout: 10_000 });
 
@@ -38,7 +38,7 @@ test.describe('Pagination footer layout', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await gotoSettled(page, '/shows?view=past');
     const main = page.getByRole('main');
-    const rows = main.locator('a[href^="/shows/"]:visible');
+    const rows = main.locator('.show-row:visible');
     await main.getByTestId('pagination-next').click();
     await expect(rows).toHaveCount(1);
 
@@ -53,7 +53,7 @@ test.describe('Pagination footer layout', () => {
   test('is hidden when the list fits on one page', async ({ page }) => {
     await gotoSettled(page, '/shows?view=upcoming');
     const main = page.getByRole('main');
-    await expect(main.locator('a[href^="/shows/"]:visible').first()).toBeVisible({ timeout: 10_000 });
+    await expect(main.locator('.show-row:visible').first()).toBeVisible({ timeout: 10_000 });
     await expect(main.getByTestId('pagination-footer')).toHaveCount(0);
   });
 });
