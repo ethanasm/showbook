@@ -9,6 +9,11 @@ const DEFAULT_BRANCH = 'main';
 /** Cap the number of workflows we drill into so a repo with many rarely
  *  used workflows can't fan the daily check out into dozens of API calls. */
 const MAX_WORKFLOWS = 12;
+/** Dependabot's update jobs run on GitHub's side and also show up as workflow
+ *  runs on the trunk. A failed one says nothing about the app: usually a new
+ *  package version is still inside Dependabot's waiting period. It would stay
+ *  "the latest run" until the next weekly update and fail the check daily. */
+const DEPENDABOT_PATH_PREFIX = 'dynamic/dependabot/';
 
 export interface GitHubConfig {
   /** Read token with `actions:read`. Defaults to `GITHUB_HEALTH_TOKEN`
@@ -101,6 +106,7 @@ interface RunsResponse {
   workflow_runs?: Array<{
     id?: number;
     name?: string | null;
+    path?: string | null;
     workflow_id?: number;
     head_branch?: string | null;
     head_sha?: string | null;
@@ -162,7 +168,7 @@ async function ghFetch<T>(
 
 /**
  * Fetch the latest run of each workflow on the configured branch and its
- * per-job breakdown. Returns `skipped` when no token is configured (dev,
+ * per-job breakdown, leaving out Dependabot's own update jobs. Returns `skipped` when no token is configured (dev,
  * tests) so the check renders "unknown". Never throws — failures surface
  * through `ok: false` + `error`.
  */
@@ -205,6 +211,7 @@ export async function fetchCiHealth(cfg?: GitHubConfig): Promise<CiHealthResult>
   for (const run of runsRes.body.workflow_runs ?? []) {
     const wfId = run.workflow_id;
     if (wfId === undefined) continue;
+    if (run.path?.startsWith(DEPENDABOT_PATH_PREFIX)) continue;
     if (!latestByWorkflow.has(wfId)) latestByWorkflow.set(wfId, run);
   }
 

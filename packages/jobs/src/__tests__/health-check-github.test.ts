@@ -199,6 +199,50 @@ describe('fetchCiHealth', () => {
     assert.match(headers['Accept'] ?? '', /github/);
   });
 
+  it("leaves out Dependabot's update jobs but keeps GitHub's code scan", async () => {
+    process.env.GITHUB_TOKEN = 'tok';
+    const [ci] = runsPayload().workflow_runs;
+    const jobCalls: string[] = [];
+    installFetch((url) => {
+      if (url.includes('/actions/runs?')) {
+        return new Response(
+          JSON.stringify({
+            workflow_runs: [
+              {
+                ...ci,
+                id: 300,
+                workflow_id: 3,
+                name: 'npm_and_yarn in /. - Update #1',
+                path: 'dynamic/dependabot/dependabot-updates',
+                event: 'dynamic',
+                conclusion: 'failure',
+              },
+              {
+                ...ci,
+                id: 400,
+                workflow_id: 4,
+                name: 'Push on main',
+                path: 'dynamic/github-code-scanning/codeql',
+                event: 'dynamic',
+              },
+              { ...ci, path: '.github/workflows/ci.yml' },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      jobCalls.push(url);
+      return new Response(JSON.stringify(jobsPayload('101')), { status: 200 });
+    });
+    const res = await fetchCiHealth();
+    assert.deepEqual(
+      res.data!.runs.map((r) => r.workflowName),
+      ['CI', 'Push on main'],
+    );
+    assert.equal(jobCalls.some((u) => u.includes('/runs/300/')), false);
+    assert.equal((await checkCiHealth(async () => res)).status, 'ok');
+  });
+
   it('reports an http error on the runs call without throwing', async () => {
     process.env.GITHUB_TOKEN = 'tok';
     installFetch(() => new Response('forbidden', { status: 403 }));
