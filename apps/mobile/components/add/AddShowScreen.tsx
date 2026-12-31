@@ -62,7 +62,7 @@ import { SavedShowCard } from './SavedShowCard';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
 import { Ticket, useTicketInk } from '../design-system/Ticket';
 import { ContentColumn } from '../design-system/ContentColumn';
-import { useBannerOffset } from '../BannerLayout';
+import { useKeyboardOffset } from '../useKeyboardOffset';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { breakpointForWidth, type Breakpoint } from '@/lib/responsive';
@@ -135,13 +135,15 @@ export function AddShowScreen({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
-  const bannerOffset = useBannerOffset();
+  const keyboard = useKeyboardOffset({ modal: variant === 'modal' });
+  const measureKeyboardRoot = keyboard.onRootLayout;
   const window = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = React.useState(0);
   const onRootLayout = React.useCallback((e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width);
     setMeasuredWidth((prev) => (prev === w ? prev : w));
-  }, []);
+    measureKeyboardRoot(e);
+  }, [measureKeyboardRoot]);
   const width = measuredWidth || window.width;
   const layout = breakpointForWidth(width);
   const columnMax = COLUMN_MAX[layout];
@@ -460,6 +462,7 @@ export function AddShowScreen({
       testID="add-screen"
     >
       <View
+        onLayout={keyboard.onHeaderLayout}
         style={[
           styles.headerWrap,
           // TopBar pads its content 20pt; on medium widen the header by that
@@ -501,7 +504,7 @@ export function AddShowScreen({
       <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={bannerOffset}
+          keyboardVerticalOffset={keyboard.offset}
           style={{ flex: 1 }}
         >
           {/*
@@ -529,7 +532,7 @@ export function AddShowScreen({
               </ContentColumn>
             </NestableScrollContainer>
             <View
-              style={isTablet ? styles.sideColumn : undefined}
+              style={isTablet ? styles.sideColumn : styles.dockWrap}
               testID={isTablet ? 'add-side-column' : undefined}
             >
               {isTablet ? <AddPreviewTicket values={values} hasTickets={hasTickets} /> : null}
@@ -648,6 +651,12 @@ const styles = StyleSheet.create({
   formColumn: { gap: 16 },
   stackBody: {
     flex: 1,
+  },
+  // The keyboard can leave less room than the chat wants: shrink the thread
+  // rather than push the composer under it.
+  dockWrap: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   formScroll: {
     flex: 1,

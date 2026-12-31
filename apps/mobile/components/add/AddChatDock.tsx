@@ -295,6 +295,8 @@ export function AddChatDock({
       contentContainerStyle={styles.thread}
       keyboardShouldPersistTaps="handled"
       onContentSizeChange={() => threadRef.current?.scrollToEnd({ animated: true })}
+      // Opening the keyboard shortens the thread; keep the newest reply in view.
+      onLayout={() => threadRef.current?.scrollToEnd({ animated: false })}
     >
       {isPanel ? null : <Bubble role="assistant" text={GREETING} />}
       {starting ? (
@@ -498,7 +500,7 @@ export function AddChatDock({
       >
         {expanded ? (
           <View
-            style={{ maxHeight: chatThreadMaxHeight(height, keyboardHeight) }}
+            style={[styles.dockThread, { maxHeight: chatThreadMaxHeight(height, keyboardHeight) }]}
             testID="add-chat-thread"
           >
             <View style={styles.threadHeader}>
@@ -563,9 +565,13 @@ function Bubble({
 }
 
 const styles = StyleSheet.create({
-  dockOuter: {},
+  // The dock, its column and the thread all shrink, so a short window takes
+  // height from the thread and never from the composer.
+  dockOuter: { flexShrink: 1, minHeight: 0 },
   // Datebook `.float`: the chat sits on the page as a floating surface.
   dock: {
+    flexShrink: 1,
+    minHeight: 0,
     borderWidth: 1,
     borderBottomWidth: 0,
     paddingTop: 10,
@@ -584,6 +590,7 @@ const styles = StyleSheet.create({
     right: -1,
     height: 160,
   },
+  dockThread: { flexShrink: 1, minHeight: 0 },
   threadHeader: {
     flexDirection: 'row',
     alignItems: 'center',
