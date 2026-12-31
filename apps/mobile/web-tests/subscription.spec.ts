@@ -273,11 +273,16 @@ test("Apple's renewals go to the account that pays, from the start", async ({ pa
   await expect.poll(calls, { timeout: 20_000 }).toEqual(['appl_test sub-user']);
 });
 
-test('closing the sheet changes nothing, and an earlier purchase can be restored', async ({ page }) => {
+test('closing the sheet says that nothing was bought, and an earlier purchase can be restored', async ({ page }) => {
   await fakeAppStore(page, { buy: '1' });
   await start(page, WITH_APPLE);
   await page.goto('/subscribe');
+  const reported = page.waitForRequest((request) =>
+    (request.postData() ?? '').includes('apple_purchase.cancelled'),
+  );
   await page.getByTestId('subscribe-button').click({ timeout: 20_000 });
+  await expect(page.getByText('Purchase not completed. Nothing was bought.')).toBeVisible();
+  await reported;
   await expect(page.getByTestId('subscription-restore')).toBeEnabled();
   await expect(page.getByTestId('subscribe-button')).toBeEnabled();
   await expect(page.getByTestId('subscription-waiting')).toHaveCount(0);

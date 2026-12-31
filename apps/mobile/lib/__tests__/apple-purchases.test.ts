@@ -6,6 +6,8 @@ import {
   appleOffer,
   buy,
   purchaseErrorCode,
+  purchaseErrorText,
+  isCancelled,
   isOtherAccounts,
   readPlans,
   restore,
@@ -119,7 +121,8 @@ describe('buying', () => {
 
   it('tells a closed sheet and a parent’s approval from a failure', async () => {
     assert.equal(await buy(fakeStore().store, plan), 'bought');
-    assert.equal(await buy(failingWith({ code: '1' }), plan), 'cancelled');
+    await assert.rejects(buy(failingWith({ code: '1' }), plan), isCancelled);
+    assert.equal(isCancelled({ code: '7' }), false);
     assert.equal(await buy(failingWith({ code: '20' }), plan), 'pending');
     await assert.rejects(buy(failingWith(new Error('no network')), plan), /no network/);
   });
@@ -137,6 +140,16 @@ describe('buying', () => {
     assert.equal(purchaseErrorCode({ code: 10 }), '10');
     assert.equal(purchaseErrorCode(new Error('x')), null);
     assert.equal(purchaseErrorCode(undefined), null);
+    const err = Object.assign(new Error('Purchase was cancelled.'), {
+      code: '1',
+      userInfo: { readableErrorCode: 'PURCHASE_CANCELLED', underlyingErrorMessage: 'SKErrorDomain 2' },
+    });
+    assert.equal(
+      purchaseErrorText(err),
+      'Purchase was cancelled. | PURCHASE_CANCELLED | SKErrorDomain 2',
+    );
+    assert.equal(purchaseErrorText(new Error('no network')), 'no network');
+    assert.equal(purchaseErrorText(undefined), 'Unknown error');
   });
 
   it('asks the server a few times, through an outage, before giving up', async () => {

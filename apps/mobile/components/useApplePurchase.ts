@@ -9,8 +9,10 @@ import { TRPCClientError } from '@trpc/client';
 import type { SubscriptionPeriod, SubscriptionStatus } from '@showbook/shared';
 import {
   buy,
+  isCancelled,
   isOtherAccounts,
   purchaseErrorCode,
+  purchaseErrorText,
   readPlans,
   restore as restoreFrom,
   signInToStore,
@@ -20,7 +22,7 @@ import {
 import { loadAppStore } from '@/lib/apple-purchases-native';
 import { useAuth } from '@/lib/auth';
 import { useFeedback } from '@/lib/feedback';
-import { describeError, reportClientEvent } from '@/lib/telemetry';
+import { reportClientEvent } from '@/lib/telemetry';
 import { trpc } from '@/lib/trpc';
 
 export interface ApplePurchase {
@@ -41,6 +43,7 @@ export interface ApplePurchase {
 
 const OTHER_ACCOUNT =
   "This Apple account's subscription belongs to another Showbook account. Sign in to that one, or contact support if you deleted it.";
+const NOT_COMPLETED = 'Purchase not completed. Nothing was bought.';
 /** How often to look while a purchase waits: the server hears of it by itself. */
 const LOOK_MS = 20_000;
 
@@ -78,10 +81,11 @@ export function useAppleRenewals(status: SubscriptionStatus | null | undefined):
 }
 
 function report(stage: string, err: unknown): void {
+  const cancelled = isCancelled(err);
   reportClientEvent({
-    event: 'apple_purchase.failed',
-    message: describeError(err),
-    level: 'error',
+    event: cancelled ? 'apple_purchase.cancelled' : 'apple_purchase.failed',
+    message: purchaseErrorText(err),
+    level: cancelled ? 'warn' : 'error',
     context: { stage, code: purchaseErrorCode(err) },
   });
 }
@@ -146,7 +150,9 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       .catch((err: unknown) => {
         if (isOtherAccounts(err)) return say(OTHER_ACCOUNT);
         report(stage, err);
-        say(failed);
+        // Mostly someone who closed Apple's sheet, so not shown as an error.
+        if (stage === 'buy' && isCancelled(err)) showToast({ kind: 'info', text: NOT_COMPLETED });
+        else say(failed);
       })
       .finally(() => {
         running.current = false;
@@ -171,7 +177,6 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       if (before.open) return opened();
       await signInToStore(store, apiKey, userId);
       const result = await buy(store, plan);
-      if (result === 'cancelled') return;
       if (result === 'pending') return setWaiting('approval');
       if (await waitUntilOpen(refresh)) return opened();
       reportClientEvent({
