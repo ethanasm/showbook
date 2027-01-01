@@ -31,6 +31,7 @@ describe('readTmListing', () => {
     assert.deepEqual(listing, {
       eventId: 'e1',
       localDate: '2027-03-12',
+      dateSettled: true,
       localTime: '20:00:00',
       timeZone: 'America/Los_Angeles',
       endsAt: null,
