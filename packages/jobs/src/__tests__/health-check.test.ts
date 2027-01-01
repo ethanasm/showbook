@@ -43,11 +43,13 @@ import type { ExternalPingFns } from '../health-check/checks';
 
 let runHealthCheck: typeof import('../health-check').runHealthCheck;
 let defaultExternalPings: typeof import('../health-check').defaultExternalPings;
+let checkLogFields: typeof import('../health-check').checkLogFields;
 
 before(async () => {
   const mod = await import('../health-check');
   runHealthCheck = mod.runHealthCheck;
   defaultExternalPings = mod.defaultExternalPings;
+  checkLogFields = mod.checkLogFields;
 });
 
 const noopPings: ExternalPingFns = {
@@ -474,5 +476,18 @@ describe('defaultExternalPings.resend', () => {
     };
     const pings = defaultExternalPings(fake);
     await assert.rejects(pings.resend(), /rate limited/);
+  });
+});
+
+describe('checkLogFields', () => {
+  it("keeps the event name when a check's detail has an event of its own", () => {
+    const fields = checkLogFields({
+      name: 'backup',
+      status: 'ok',
+      summary: 'fine',
+      detail: { event: 'backup.ok', loggedAt: 'today' },
+    });
+    assert.equal(fields.event, 'health.check.backup.ok');
+    assert.equal(fields.loggedAt, 'today');
   });
 });

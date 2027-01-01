@@ -562,7 +562,10 @@ describe('checkBackup', () => {
       return ok([]);
     }) as unknown as QueryAxiomFn;
     await checks.checkBackup(spy);
-    assert.match(apl, /ago\(24h\) and app == "showbook" and env == "production"/);
+    assert.match(
+      apl,
+      /ago\(24h\) and app == "showbook" and service == "showbook-backup" and env == "production"/,
+    );
     assert.match(apl, /order by last desc/);
   });
 

@@ -384,7 +384,7 @@ export async function checkBackup(
   queryAxiom: QueryAxiomFn = defaultQueryAxiom,
 ): Promise<CheckResult> {
   const apl = `["${axiomDataset()}"]
-    | where _time > ago(24h) and app == "showbook" and env == "production" and event in ("backup.ok", "backup.failed")
+    | where _time > ago(24h) and app == "showbook" and service == "showbook-backup" and env == "production" and event in ("backup.ok", "backup.failed")
     | summarize last = max(_time) by event
     | order by last desc`;
 
@@ -415,7 +415,7 @@ export async function checkBackup(
       : newest
         ? 'The newest database backup failed'
         : 'No database backup was logged in the last day',
-    detail: { event: newest?.event ?? null, loggedAt: newest?.last ?? null },
+    detail: { newest: newest?.event ?? null, loggedAt: newest?.last ?? null },
   };
 }
 

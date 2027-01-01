@@ -117,9 +117,17 @@ function rollupStatus(checks: readonly CheckResult[]): CheckStatus {
   return 'ok';
 }
 
+/** The event name goes last, so a check's own detail can't replace it. */
+export function checkLogFields(check: CheckResult): Record<string, unknown> {
+  return {
+    ...check.detail,
+    event: `health.check.${check.name}.${check.status}`,
+    summary: check.summary,
+  };
+}
+
 function logCheckOutcome(check: CheckResult): void {
-  const event = `health.check.${check.name}.${check.status}`;
-  const payload = { event, summary: check.summary, ...check.detail };
+  const payload = checkLogFields(check);
   if (check.status === 'fail') log.error(payload, check.summary);
   else if (check.status === 'warn') log.warn(payload, check.summary);
   else log.info(payload, check.summary);
