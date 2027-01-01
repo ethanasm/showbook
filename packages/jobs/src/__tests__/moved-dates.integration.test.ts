@@ -297,5 +297,24 @@ describe('a show that Ticketmaster moves', () => {
     const [row, ...rest] = await ingest(...nights(day(50), day(41), 'rescheduled'));
     assert.equal(rest.length, 0);
     assert.deepEqual(row!.performanceDates, [day(40), day(42), day(50)]);
+    const [again] = await ingest(...nights(day(50), day(41), 'rescheduled'));
+    assert.deepEqual(again!.performanceDates, [day(40), day(42), day(50)], 'the package does not bring the old night back');
+  });
+
+  it('moves a night of a run that was stored under its VIP package', async () => {
+    await ingest(play('1', day(40)), play('2-a-vip', day(41)), play('2-show', day(41)), play('3', day(42)));
+    const listed = [play('1', day(40)), play('2-show', day(50), 'rescheduled'), play('3', day(42))];
+    assert.deepEqual((await ingest(...listed))[0]!.performanceDates, [day(40), day(42), day(50)]);
+  });
+
+  it('moves a festival with only one pass still listed', async () => {
+    const pass = (id: string, date: string, status?: string) => tmEvent(id, date, { name: 'Outside Lands Music Festival', status });
+    const [first] = await ingest(pass('a', day(40)), pass('b', day(40)));
+    assert.equal(first!.sourceEventId, null);
+    const watched = await save(first!.id, { kind: 'festival', date: day(40), endDate: day(40) });
+    const [moved, ...rest] = await ingest(pass('a', day(75), 'rescheduled'));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(moved!.performanceDates, [day(75)]);
+    assert.equal(await watched(), day(75));
   });
 });

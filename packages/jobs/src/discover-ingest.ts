@@ -348,7 +348,7 @@ async function upsertRun(
  * Finds the nights of runs we already store that no longer make a run on their
  * own: the last ones left, or one moved weeks away. Inserted as single nights,
  * they would be listed twice. A run that stores its nights' ids doesn't need
- * this, and festivals are merged by `consolidateFestivalDuplicates`.
+ * this.
  */
 async function nightsOfStoredRuns(
   singles: NormalizedEvent[],
@@ -364,10 +364,7 @@ async function nightsOfStoredRuns(
   const today = nowISO().slice(0, 10);
   for (const events of acts.values()) {
     const { venueId, headliner, kind } = events[0]!;
-    const row =
-      kind === 'festival'
-        ? undefined
-        : await findExistingRunRow({ venueId, productionName: headliner, kind });
+    const row = await findExistingRunRow({ venueId, productionName: headliner, kind });
     if (!row || row.sourceEventId) {
       rest.push(...events);
       continue;

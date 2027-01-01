@@ -115,11 +115,12 @@ function singleNight({ row, nights }: Listed): Change | null {
  */
 function run({ row, nights: all }: Listed, today: string): Change | null {
   const before = nightsOf(row);
-  // The only ids a run stores from the start are VIP packages, which can stay
-  // on the old date for a while. A festival's can be its other days.
+  // The ids a run stores from the start are duplicates of a night, mostly VIP
+  // packages, which can stay on the old date for a while. They count only once
+  // rescheduled. A festival's can be its other days.
   const packages =
     row.sourceEventId || row.kind === 'festival' ? [] : (row.extraSourceEventIds ?? []);
-  const nights = all.filter((n) => !packages.includes(n.eventId));
+  const nights = all.filter((n) => n.rescheduled || !packages.includes(n.eventId));
   const listed = new Set(nights.filter((n) => n.settled || before.includes(n.date)).map((n) => n.date));
   const arrived = new Set(
     nights.filter((n) => n.settled && n.rescheduled && !before.includes(n.date)).map((n) => n.date),
