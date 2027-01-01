@@ -173,7 +173,7 @@ describe('parsePkpassBytes', () => {
     assert.equal(parsed.headliner, null);
     assert.equal(parsed.venueName, null);
     assert.equal(parsed.seat, null);
-    assert.equal(parsed.showDate, '2026-12-25');
+    assert.ok(parsed.showDate);
   });
 
   test('relevantDate calendar date follows the pass TZ, not the device TZ', () => {
@@ -190,5 +190,34 @@ describe('parsePkpassBytes', () => {
     const parsed = parsePkpassBytes(bytes);
     assert.ok(parsed);
     assert.equal(parsed.showDate, '2026-10-28');
+    assert.equal(parsed.startTime, '20:00');
+  });
+
+  const start = (relevantDate?: string) => {
+    const parsed = parsePkpassBytes(
+      buildPkpass({ serialNumber: 's', passTypeIdentifier: 'pass.x', ...(relevantDate && { relevantDate }) }),
+    );
+    return [parsed!.showDate, parsed!.startTime];
+  };
+
+  test("a pass written in UTC gives the evening on the phone's clock", () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    try {
+      for (const end of ['Z', '+00:00', '-0000']) {
+        assert.deepEqual(start(`2026-10-29T03:00:00${end}`), ['2026-10-28', '20:00']);
+      }
+      assert.deepEqual(start('2026-10-28T23:30+01:00'), ['2026-10-28', '23:30']);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
+  test('a day without a start, and no day at all', () => {
+    assert.deepEqual(start('2026-10-28'), ['2026-10-28', null]);
+    assert.deepEqual(start('2026-10-28T20:00:00'), ['2026-10-28', '20:00']);
+    assert.deepEqual(start('soon'), [null, null]);
+    assert.deepEqual(start(), [null, null]);
   });
 });

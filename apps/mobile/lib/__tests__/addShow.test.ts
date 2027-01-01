@@ -15,6 +15,7 @@ import {
   paramString,
   parsePerformersJson,
   validateShowForm,
+  walletSourceRefs,
   type ChatParse,
 } from '../addShow';
 import { emptyShowFormValues } from '../showForm';
@@ -400,5 +401,16 @@ describe('a festival being added while it is on', () => {
     assert.equal(addSaveLabel('2026-12-08', NOW, '2026-12-10'), 'Add to Upcoming');
     assert.equal(hasTicketsForCreate('2026-12-08', true, NOW, '2026-12-10'), true);
     assert.equal(dateStatus('2026-12-06', NOW, '2026-12-08').timing, 'past');
+  });
+});
+
+describe('walletSourceRefs', () => {
+  const pass = { serialNumber: 'w1', passTypeIdentifier: '', date: '2026-12-20', startTime: '19:30' };
+  const wallet = { passTypeIdentifier: null, serialNumber: 'w1', importedAt: NOW.toISOString() };
+
+  it("sends the start with the pass's own day only", () => {
+    assert.deepEqual(walletSourceRefs(pass, '2026-12-20', NOW), { wallet, startTime: '19:30' });
+    assert.deepEqual(walletSourceRefs(pass, '2026-12-21', NOW), { wallet });
+    assert.deepEqual(walletSourceRefs({ ...pass, startTime: '' }, '2026-12-20', NOW), { wallet });
   });
 });

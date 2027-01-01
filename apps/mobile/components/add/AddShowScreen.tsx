@@ -88,6 +88,8 @@ import {
   dateStatus,
   describeFill,
   hasTicketsForCreate,
+  walletSourceRefs,
+  type WalletPass,
   paramString,
   validateShowForm,
   type ChatFilledField,
@@ -101,7 +103,7 @@ export interface AddShowScreenProps {
   variant: 'tab' | 'modal';
   initialValues: ShowFormValues;
   importSource?: ImportSourceVariant | null;
-  wallet?: { serialNumber: string; passTypeIdentifier: string } | null;
+  wallet?: WalletPass | null;
 }
 
 /** The tab bar's raised Add button pokes 16pt above the bar (see (tabs)/_layout). */
@@ -301,13 +303,7 @@ export function AddShowScreen({
     const tickets = hasTicketsForCreate(checked.date, hasTickets, undefined, payload.endDate);
     const sourceRefs =
       importSource === 'wallet' && wallet?.serialNumber
-        ? {
-            wallet: {
-              passTypeIdentifier: wallet.passTypeIdentifier || null,
-              serialNumber: wallet.serialNumber,
-              importedAt: new Date().toISOString(),
-            },
-          }
+        ? walletSourceRefs(wallet, checked.date)
         : undefined;
     showIdRef.current ??= randomUUID();
     const input: CreateInput = {

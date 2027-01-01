@@ -761,6 +761,43 @@ describe('shows router', () => {
     for (const id of [watched.id, matinee.id, byHand.id, other.id]) await db.delete(shows).where(eq(shows.id, id));
   });
 
+  it('puts a Wallet pass on the show they have, with what they typed next to it', async () => {
+    const caller = callerFor(USER);
+    const play = {
+      kind: 'theatre' as const,
+      headliner: { name: `${PREFIX} Wallet Play` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-04-03',
+      ticketCount: 1,
+    };
+    const watched = (await caller.shows.create({ ...play, hasTickets: false, notes: 'with Sam' }))!;
+    // A pass doesn't say the city or that it is a play.
+    const pass = {
+      ...play,
+      kind: 'concert' as const,
+      venue: { name: `${PREFIX} Venue`, city: 'Unknown' },
+      seat: 'SEC 1 · ROW A · SEAT 5',
+      notes: 'Meet at 7',
+      hasTickets: true,
+      sourceRefs: { wallet: { serialNumber: `${PREFIX}-w1`, passTypeIdentifier: 'pass.x' }, startTime: '20:00' },
+    };
+    for (let sent = 0; sent < 2; sent++) {
+      const show = (await caller.shows.create(pass))!;
+      assert.deepEqual(
+        [show.id, show.state, show.kind, show.seat, show.notes],
+        [watched.id, 'ticketed', 'theatre', pass.seat, 'with Sam\n\nMeet at 7'],
+      );
+    }
+    assert.deepEqual(await caller.shows.findByWalletSerial({ serialNumber: `${PREFIX}-w1` }), { id: watched.id });
+
+    const matinee = (await caller.shows.create({
+      ...pass,
+      sourceRefs: { wallet: { serialNumber: `${PREFIX}-w2` }, startTime: '14:00' },
+    }))!;
+    assert.notEqual(matinee.id, watched.id);
+    for (const id of [watched.id, matinee.id]) await db.delete(shows).where(eq(shows.id, id));
+  });
+
   it('keeps a Gmail ticket for another night off a show with a leftover end date', async () => {
     const caller = callerFor(USER);
     const play = {

@@ -260,3 +260,9 @@ fills it in: only the tests do so far.
 Tickets from the Gmail import follow the same rules inside `shows.create`. The
 scan marks each with `duplicate` and `unsure` first. Phone apps from before this
 ignore the marks, and still can't tick a ticket for a concert they are watching.
+
+An Apple Wallet pass shared to the phone app follows them too. It opens the add
+form first, and the phone sends the start the pass gives. What the person types
+under Notes is added below the saved show's notes. Here an unclear match is
+saved as a show of its own, as it was before. An order for two seats is often
+two passes: the second one changes nothing, so the show keeps the first seat.

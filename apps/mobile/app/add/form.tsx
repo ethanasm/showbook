@@ -29,6 +29,8 @@ export default function AddFormScreen(): React.JSX.Element {
         ? {
             serialNumber: paramString(params.walletSerial),
             passTypeIdentifier: paramString(params.walletPassType),
+            date: paramString(params.walletDate),
+            startTime: paramString(params.walletTime),
           }
         : null,
     };

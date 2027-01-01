@@ -1,6 +1,7 @@
 /**
  * Putting a ticket on a show the person already has. Which show it is for is
- * decided in `ticket-match.ts`. Used by forwarded mail and the Gmail import.
+ * decided in `ticket-match.ts`. Used by forwarded mail, the Gmail import and Wallet
+ * passes.
  */
 
 import { and, eq, exists, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
@@ -25,6 +26,8 @@ export interface TicketInput {
   seat?: string;
   pricePaid?: string;
   ticketCount: number;
+  /** Typed in the form a Wallet pass opens. */
+  notes?: string;
   sourceRefs?: unknown;
   /** The client's calendar day, as in `shows.create`. */
   clientToday?: string;
@@ -137,6 +140,7 @@ export async function addToSavedShow(
   input: TicketInput,
 ): Promise<boolean> {
   const adds = ticketAdds(show, input);
+  const notes = input.notes?.trim() || null;
   const state = deriveShowState({
     date: show.date ?? input.date,
     endDate: show.endDate,
@@ -152,6 +156,13 @@ export async function addToSavedShow(
       pricePaid: sql`coalesce(${shows.pricePaid}, ${adds.pricePaid ?? null}::numeric)`,
       ...(adds.ticketCount && {
         ticketCount: sql`CASE WHEN ${shows.ticketCount} = 1 THEN ${adds.ticketCount}::int ELSE ${shows.ticketCount} END`,
+      }),
+      // Added below what is there, once however often this is sent.
+      ...(notes && {
+        notes: sql`CASE
+          WHEN coalesce(${shows.notes}, '') = '' THEN ${notes}::text
+          WHEN strpos(${shows.notes}, ${notes}::text) > 0 THEN ${shows.notes}
+          ELSE ${shows.notes} || E'\\n\\n' || ${notes}::text END`,
       }),
       // What the show came from first stays: the Wallet import reads it.
       sourceRefs: sql`${JSON.stringify(input.sourceRefs)}::jsonb || coalesce(${shows.sourceRefs}, '{}'::jsonb)`,

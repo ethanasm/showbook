@@ -678,9 +678,9 @@ export const showsRouter = router({
         if (already) return already;
       }
 
-      // A ticket found in Gmail goes on the show it is for, when that is
-      // certain. Done here so the phone apps already out there do it too.
-      if (input.sourceRefs?.gmail) {
+      // A ticket from Gmail or Apple Wallet goes on the show it is for, when
+      // that is certain. Done here so the phone apps already out there do it too.
+      if (input.sourceRefs?.gmail || input.sourceRefs?.wallet) {
         const ticket = {
           headliner: input.headliner.name,
           production_name: input.productionName ?? null,
@@ -694,7 +694,7 @@ export const showsRouter = router({
         if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, input))) {
           const show = await loadCreatedShow(ctx.db, userId, match.show.id);
           if (show) {
-            log.info({ event: 'shows.create.ticket_matched', userId, showId: show.id }, 'Gmail ticket put on a saved show');
+            log.info({ event: 'shows.create.ticket_matched', userId, showId: show.id }, 'Ticket put on a saved show');
             return show;
           }
         }
