@@ -122,7 +122,7 @@ async function start(
         'subscription.status': status,
         'subscription.refresh': open,
         'pass.status': plan && { ...plan, tier: pass ? 'pass' : 'free', passAvailable: !pass, pass },
-        'pass.shows': [WILCO, MATINEE, PLAY],
+        'pass.shows': [WILCO, MATINEE, PLAY, { ...PLAY, id: 'twin' }],
       };
       const json = answers[name] ?? null;
       return { result: { data: { json } } };
@@ -379,7 +379,8 @@ test('with plans, the app stays open and the Pro screen previews and uses the fr
   await expect(page.getByTestId('pro-pass-cutoff')).toContainText('until 7 PM PST on Sat, Feb 20');
   await page.getByTestId('pro-pass-pick').click();
   await expect(page.getByTestId('pro-pass-show-matinee')).toContainText('Sat, Feb 20, 1 PM: The Play');
-  await page.getByRole('button', { name: 'Sat, Feb 20, 7 PM: The Play, Fox Theater' }).click();
+  await page.getByRole('button', { name: 'Sat, Feb 20, 7 PM: The Play, Fox Theater' }).first().click();
+  await expect(page.getByTestId('pro-pass')).toContainText('another show that looks the same');
   await expect(page.getByTestId('pro-pass')).toContainText('Sat, Feb 20, 7 PM: The Play, Fox Theater');
   await expect(page.getByTestId('pro-pass')).not.toContainText('A predicted setlist');
   await page.getByTestId('pro-pass-pick').click();

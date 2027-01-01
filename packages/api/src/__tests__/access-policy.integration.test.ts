@@ -281,6 +281,24 @@ describe('00D the pass', () => {
     );
   });
 
+  it('says the new day of a show that moved after the pass was used on it', async () => {
+    const id = await account('pass-moved', ['pass-moved']);
+    const set = (values: Partial<typeof shows.$inferInsert>) =>
+      db.update(shows).set(values).where(eq(shows.id, showId('pass-moved')));
+    await set({ date: '2031-05-10', state: 'ticketed', sourceRefs: { startTime: '19:00' } });
+    await claimPass(db, id, showId('pass-moved'), NOW);
+    const now = async () => {
+      const [show] = await passShows(db, id, { showId: showId('pass-moved'), now: NOW });
+      return [show!.day, show!.detail];
+    };
+    for (const [date, day] of [
+      ['2031-05-10', 'Sat, May 10'], ['2031-05-17', 'Sat, May 17'], ['2031-05-03', 'Sat, May 3'], [null, ''],
+    ] as const) {
+      await set({ date });
+      assert.deepEqual(await now(), [day, '7 PM']);
+    }
+  });
+
   it('says the whole of a festival, and looks up the artist whose setlist it predicts', async () => {
     const id = await account('fest', ['fest']);
     const artist = fakeUuid(PREFIX, 'fest-artist');

@@ -83,9 +83,9 @@ export function passChoice({ title, day, detail, venue }: PassLabel): string {
 
 /** Said before the pass is used, when another choice reads exactly the same. */
 export function passLookalike(show: PassShow, all: readonly PassShow[]): string | null {
-  if (!all.some((each) => each.id !== show.id && passChoice(each) === passChoice(show))) return null;
-  const tellApart = show.detail ? '' : ', or add a seat to tell them apart';
-  return `You saved another show that looks the same. Delete it if it's a duplicate${tellApart}.`;
+  return all.some((each) => each.id !== show.id && passChoice(each) === passChoice(show))
+    ? 'You saved another show that looks the same here. Open both to check which is which before you use your pass.'
+    : null;
 }
 
 /** When the pass stops, said before it is used and while it runs. */

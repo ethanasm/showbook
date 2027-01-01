@@ -69,7 +69,9 @@ export async function passShows(
       venueId: venues.id,
       venue: venues.name,
       ticketedAt: showPasses.ticketedAt,
+      // For when the pass ends: as it was when claimed. The show may have moved since.
       lastDay,
+      showLastDay: lastShowDaySql(),
       state: shows.state,
       venueZone: venues.timeZone,
       performance: performances,
@@ -114,7 +116,7 @@ export async function passShows(
   return open.map(({ row, clock }) => {
     const show = titled.find(({ id }) => id === row.id)!;
     const first = row.date ? formatPerformanceDay(row.date, thisYear) : '';
-    const last = row.lastDay ? formatPerformanceDay(row.lastDay, thisYear) : first;
+    const last = row.date ? formatPerformanceDay(row.showLastDay, thisYear) : first;
     const day = first === last ? first : `${first} to ${last}`;
     // A ticket keeps its day when the performance moves, and then the new time isn't its time.
     const listed = row.performance?.localDate === row.date ? row.performance?.localTime : null;

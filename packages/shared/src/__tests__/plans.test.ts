@@ -23,9 +23,7 @@ test('two performances on one day can be told apart', () => {
   assert.equal(passWhen(evening), 'Wed, Feb 10, 7 PM, Playhouse');
   assert.equal(passWhen({ ...show, detail: null }), 'Wed, Feb 10, Playhouse');
   assert.equal(passLookalike(show, [show, evening]), null);
-  assert.match(passLookalike(show, [show, { ...show, id: 'again' }])!, /a duplicate\.$/);
-  const bare = { ...show, detail: null };
-  assert.match(passLookalike(bare, [bare, { ...bare, id: 'again' }])!, /add a seat/);
+  assert.match(passLookalike(show, [show, { ...show, id: 'again' }])!, /check which is which/);
 });
 
 test('emailed tickets are only promised where they can be forwarded', () => {
