@@ -345,13 +345,13 @@ Migration 0077 added `users.stripe_customer_id`, made by the first checkout,
 `users.checkout_busy_until` while a payment page is being opened, and
 `used_trials` (`identity_hash`, `used_at`), which has no link to an account and
 outlives it.
-Migration 0085 added `show_passes`, at most one row per account: the free pass
+Migration 0086 added `show_passes`, at most one row per account: the free pass
 for one show (`show_id`, null once that show is deleted; `claimed_at`, null while
 the pass can be used; `last_day`; `ticketed_at`; `restored_for`, the cancellation
 that gave it back), and `show_pass_uses`, a fingerprint of each email or flyer it
 had AI read. Both stay empty while plans are off (`docs/GUARDRAILS.md` § "Free,
 Pass and Pro").
-Migration 0086 added `push_devices` (one row per installed app, with the account
+Migration 0087 added `push_devices` (one row per installed app, with the account
 it is signed in to and Apple's address for it), `push_notifications` (one row per
 piece of news for one account) and `push_deliveries` (one per notification and
 phone): [push-notifications.md](push-notifications.md). Empty while push is off.

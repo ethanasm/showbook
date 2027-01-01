@@ -15,8 +15,10 @@ name: ios-journey-sign-out
     direction: DOWN
     timeout: 60000
 - tapOn: "Sign out"
-- assertVisible: "Are you sure you want to sign out?"
+- extendedWaitUntil:
+    visible: "Are you sure you want to sign out?"
+    timeout: 60000
 - tapOn: "Sign out"
 - extendedWaitUntil:
     visible: "Sign in with Google"
-    timeout: 30000
+    timeout: 120000

@@ -9,16 +9,22 @@
  *   off for it, which covers the OAuth routes.
  * - It is one user to the spend meter: all visitors together cost at most
  *   one user's daily cap.
- * - The shows are made up, but the artists and venues are real rows in the
+ * - The shows are real ones, with their real dates and setlists; only the
+ *   seats, prices and notes are made up. Artists and venues are rows in the
  *   shared catalog, so photos, maps and predicted setlists work as they do
- *   for everyone. Dates are relative to today and refreshed on entry.
+ *   for everyone.
+ * - It is brought up to date on the first visit of each San Francisco day:
+ *   passed shows move on, and real listings fill in when few are left ahead.
  */
 
+import { createHash } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
-import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import {
+  announcements,
   db as defaultDb,
   performers,
+  showAnnouncementLinks,
   showPerformers,
   shows,
   userPerformerFollows,
@@ -33,16 +39,22 @@ import {
   DEMO_READ_ONLY_MESSAGE,
   DEMO_USER_EMAIL,
   DEMO_USER_ID,
-  singleMainSet,
+  todayInTimeZone,
+  type PerformerSetlist,
   type PerformerSetlistsMap,
 } from '@showbook/shared';
 import { child } from '@showbook/observability';
 import {
+  DEMO_ARTISTS,
   DEMO_FOLLOWED_ARTISTS,
   DEMO_FOLLOWED_VENUES,
+  DEMO_MIN_UPCOMING,
   DEMO_REGION,
   DEMO_SHOWS,
   DEMO_VENUES,
+  demoShowsOn,
+  type DemoShow,
+  type DemoSong,
 } from './demo-data';
 
 const log = child({ component: 'api.demo' });
@@ -83,34 +95,69 @@ const DEMO_USER: DemoUser = {
   image: null,
 };
 
-function isoDate(now: Date, offsetDays: number): string {
-  const d = new Date(now);
-  d.setUTCDate(d.getUTCDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
+/** Every demo venue is in the Bay Area. */
+const DEMO_TIME_ZONE = 'America/Los_Angeles';
+
+/** Changes when a deploy edits the list, so the edit shows the same day. */
+const LIST_VERSION = createHash('sha256')
+  .update(JSON.stringify([DEMO_SHOWS, DEMO_ARTISTS, DEMO_FOLLOWED_ARTISTS, DEMO_FOLLOWED_VENUES]))
+  .digest('hex')
+  .slice(0, 12);
+
+function toSetlist(setlist: NonNullable<DemoShow['setlist']>): PerformerSetlist {
+  const songs = (list: DemoSong[]) =>
+    list.map((s) => (typeof s === 'string' ? { title: s } : { title: s[0], note: s[1] }));
+  return {
+    sections: [
+      { kind: 'set', songs: songs(setlist.main) },
+      ...(setlist.encore ? [{ kind: 'encore' as const, songs: songs(setlist.encore) }] : []),
+    ],
+  };
 }
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
-/** The shared row for each name, created bare when the catalog lacks it. */
-async function resolvePerformers(tx: Tx, names: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+/**
+ * The shared row for each artist, created when the catalog lacks it. The
+ * MusicBrainz id decides; a row that has the name but another artist's id is
+ * never used, and one with no id yet is given it, so that the nightly lookup
+ * by name can't settle on someone else.
+ */
+async function resolvePerformers(tx: Tx): Promise<Map<string, string>> {
+  const artists = Object.entries(DEMO_ARTISTS);
+  const mbids = artists.flatMap(([, mbid]) => (mbid ? [mbid] : []));
   const found = await tx
-    .select({ id: performers.id, name: performers.name })
+    .select({ id: performers.id, name: performers.name, mbid: performers.musicbrainzId })
     .from(performers)
-    .where(inArray(sql`lower(${performers.name})`, names.map((n) => n.toLowerCase())))
+    .where(
+      or(
+        inArray(performers.musicbrainzId, mbids),
+        // `lower()` leaves letters like Ü alone under some locales.
+        inArray(performers.name, artists.map(([name]) => name)),
+        inArray(sql`lower(${performers.name})`, artists.map(([name]) => name.toLowerCase())),
+      ),
+    )
     // Same-named rows exist; prefer one Ticketmaster knows.
     .orderBy(sql`${performers.ticketmasterAttractionId} IS NULL`, performers.id);
-  for (const row of found) {
-    const key = row.name.toLowerCase();
-    if (!out.has(key)) out.set(key, row.id);
-  }
-  const missing = names.filter((n) => !out.has(n.toLowerCase()));
-  if (missing.length > 0) {
-    const created = await tx
+
+  const out = new Map<string, string>();
+  for (const [name, mbid] of artists) {
+    const sameName = found.filter((row) => row.name.toLowerCase() === name.toLowerCase());
+    const row = mbid
+      ? (found.find((r) => r.mbid === mbid) ?? sameName.find((r) => r.mbid === null))
+      : sameName[0];
+    if (row) {
+      if (mbid && row.mbid === null) {
+        await tx.update(performers).set({ musicbrainzId: mbid }).where(eq(performers.id, row.id));
+      }
+      out.set(name, row.id);
+      continue;
+    }
+    const [created] = await tx
       .insert(performers)
-      .values(missing.map((name) => ({ name })))
-      .returning({ id: performers.id, name: performers.name });
-    for (const row of created) out.set(row.name.toLowerCase(), row.id);
+      .values({ name, musicbrainzId: mbid })
+      .returning({ id: performers.id });
+    out.set(name, created!.id);
   }
   return out;
 }
@@ -140,9 +187,55 @@ async function resolveVenues(tx: Tx): Promise<Map<string, string>> {
 }
 
 /**
- * Create or refresh the demo account. Show ids are fixed, so moving the
- * dates forward never breaks a page another visitor has open. Runs at most
- * once per UTC day; `force` skips that check.
+ * Real upcoming shows from the catalog's listings at the demo's venues, to
+ * watch when few of the written ones are left. Single nights only, one per
+ * artist, and never a second show by an artist already in the demo's future.
+ */
+async function listingsToWatch(
+  tx: Tx,
+  args: { today: string; venueIds: string[]; takenPerformerIds: string[]; count: number },
+) {
+  if (args.count <= 0) return [];
+  const rows = await tx
+    .select({
+      id: announcements.id,
+      kind: announcements.kind,
+      venueId: announcements.venueId,
+      date: announcements.showDate,
+      performerId: announcements.headlinerPerformerId,
+      supportIds: announcements.supportPerformerIds,
+      ticketUrl: announcements.ticketUrl,
+    })
+    .from(announcements)
+    .where(
+      and(
+        inArray(announcements.venueId, args.venueIds),
+        inArray(announcements.kind, ['concert', 'comedy']),
+        eq(announcements.source, 'ticketmaster'),
+        ne(announcements.onSaleStatus, 'cancelled'),
+        isNotNull(announcements.headlinerPerformerId),
+        gte(announcements.showDate, args.today),
+        sql`coalesce(${announcements.runEndDate}, ${announcements.showDate}) = ${announcements.showDate}`,
+      ),
+    )
+    .orderBy(asc(announcements.showDate), asc(announcements.id))
+    .limit(100);
+  const taken = new Set(args.takenPerformerIds);
+  const picked: Array<(typeof rows)[number] & { performerId: string }> = [];
+  for (const row of rows) {
+    if (picked.length === args.count) break;
+    if (!row.performerId || taken.has(row.performerId)) continue;
+    taken.add(row.performerId);
+    picked.push({ ...row, performerId: row.performerId });
+  }
+  return picked;
+}
+
+/**
+ * Create or refresh the demo account. The written shows have fixed ids, so a
+ * refresh never breaks a page another visitor has open on one. Runs at most once per San
+ * Francisco day, and again when a deploy changes the list; `force` skips
+ * that check.
  */
 export async function ensureDemoUser(
   args: { db?: Database; now?: Date; force?: boolean } = {},
@@ -153,7 +246,9 @@ export async function ensureDemoUser(
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('showbook.demo'))`);
 
-    const today = isoDate(now, 0);
+    const today = todayInTimeZone(DEMO_TIME_ZONE, now);
+    const current = demoShowsOn(today);
+    const currentIds = current.map((s) => s.id);
     const [user] = await tx
       .select({ id: users.id })
       .from(users)
@@ -164,9 +259,14 @@ export async function ensureDemoUser(
         .select({ n: sql<number>`count(*)::int` })
         .from(shows)
         .where(
-          and(eq(shows.userId, DEMO_USER_ID), sql`${shows.sourceRefs}->>'demoDay' = ${today}`),
+          and(
+            eq(shows.userId, DEMO_USER_ID),
+            inArray(shows.id, currentIds),
+            sql`${shows.sourceRefs}->>'demoDay' = ${today}`,
+            sql`${shows.sourceRefs}->>'demoList' = ${LIST_VERSION}`,
+          ),
         );
-      if (fresh?.n === DEMO_SHOWS.length) return;
+      if (fresh?.n === current.length) return;
     }
 
     // The two feature switches stay off whatever an admin set: both would
@@ -191,87 +291,163 @@ export async function ensureDemoUser(
         set: { emailNotifications: false, pushNotifications: false },
       });
 
-    const performerIds = await resolvePerformers(tx, [
-      ...new Set([
-        ...DEMO_SHOWS.flatMap((s) => [...(s.headliner ? [s.headliner] : []), ...(s.support ?? [])]),
-        ...DEMO_FOLLOWED_ARTISTS,
-      ]),
-    ]);
-    const performerId = (name: string) => performerIds.get(name.toLowerCase())!;
+    const performerIds = await resolvePerformers(tx);
+    const performerId = (name: string) => performerIds.get(name)!;
     const venueIds = await resolveVenues(tx);
 
-    for (const show of DEMO_SHOWS) {
-      const setlists: PerformerSetlistsMap | null =
-        show.setlist && show.headliner
-          ? { [performerId(show.headliner)]: singleMainSet(show.setlist) }
-          : null;
+    const stored = new Map(
+      (
+        await tx
+          .select({ id: shows.id, setlists: shows.setlists })
+          .from(shows)
+          .where(eq(shows.userId, DEMO_USER_ID))
+      ).map((s) => [s.id, s.setlists]),
+    );
+    const sourceRefs = { demoDay: today, demoList: LIST_VERSION };
+
+    for (const show of current) {
+      const cast = [
+        ...(show.headliner ? [{ name: show.headliner, role: 'headliner' as const }] : []),
+        ...(show.support ?? []).map((name) => ({ name, role: 'support' as const })),
+      ].map((c, i) => ({
+        showId: show.id,
+        performerId: performerId(c.name),
+        role: c.role,
+        sortOrder: i,
+      }));
+      // Keep what the nightly jobs fetched: openers' sets, and the setlist of
+      // a show that has passed since this list was written.
+      const kept = Object.entries(stored.get(show.id) ?? {}).filter(([id]) =>
+        cast.some((c) => c.performerId === id),
+      );
+      const merged: PerformerSetlistsMap = {
+        ...Object.fromEntries(kept),
+        ...(show.setlist &&
+          show.headliner && { [performerId(show.headliner)]: toSetlist(show.setlist) }),
+      };
       const row = {
         userId: DEMO_USER_ID,
         kind: show.kind,
         state: show.state,
         venueId: venueIds.get(show.venue)!,
-        date: isoDate(now, show.day),
-        endDate: show.endDay === undefined ? null : isoDate(now, show.endDay),
+        date: show.date,
+        endDate: show.endDate ?? null,
         seat: show.seat ?? null,
         pricePaid: show.pricePaid ?? null,
         ticketCount: show.ticketCount ?? 1,
         tourName: show.tourName ?? null,
         productionName: show.productionName ?? null,
         notes: show.notes ?? null,
-        setlists,
-        // A real-looking but invented date must never link to a ticket page.
-        ticketUrl: null,
-        sourceRefs: { demoDay: today },
+        setlists: Object.keys(merged).length > 0 ? merged : null,
+        sourceRefs,
         updatedAt: now,
       };
       await tx
         .insert(shows)
         .values({ id: show.id, ...row })
         .onConflictDoUpdate({ target: shows.id, set: row });
-      const cast = [
-        ...(show.headliner ? [{ name: show.headliner, role: 'headliner' as const }] : []),
-        ...(show.support ?? []).map((name) => ({ name, role: 'support' as const })),
-      ];
-      if (cast.length > 0) {
-        await tx
-          .insert(showPerformers)
-          .values(
-            cast.map((c, i) => ({
-              showId: show.id,
-              performerId: performerId(c.name),
-              role: c.role,
-              sortOrder: i,
-            })),
-          )
-          .onConflictDoNothing();
-      }
+      await tx.delete(showPerformers).where(eq(showPerformers.showId, show.id));
+      if (cast.length > 0) await tx.insert(showPerformers).values(cast);
     }
-    await tx.delete(shows).where(
-      and(
-        eq(shows.userId, DEMO_USER_ID),
-        notInArray(
-          shows.id,
-          DEMO_SHOWS.map((s) => s.id),
+
+    const upcoming = current.filter((s) => s.state !== 'past');
+    const listings = await listingsToWatch(tx, {
+      today,
+      venueIds: [...venueIds.values()],
+      takenPerformerIds: upcoming.flatMap((s) => (s.headliner ? [performerId(s.headliner)] : [])),
+      count: DEMO_MIN_UPCOMING - upcoming.length,
+    });
+    for (const listing of listings) {
+      const row = {
+        userId: DEMO_USER_ID,
+        kind: listing.kind,
+        state: 'watching' as const,
+        venueId: listing.venueId,
+        date: listing.date,
+        ticketUrl: listing.ticketUrl,
+        sourceRefs,
+        updatedAt: now,
+      };
+      // The listing's own id, so the link survives tomorrow's refresh.
+      await tx
+        .insert(shows)
+        .values({ id: listing.id, ...row })
+        .onConflictDoUpdate({ target: shows.id, set: row });
+      // Replaced, not added to: the bill can change when a show is moved.
+      const supportIds = [...new Set(listing.supportIds ?? [])].filter(
+        (id) => id !== listing.performerId,
+      );
+      const known =
+        supportIds.length > 0
+          ? await tx
+              .select({ id: performers.id })
+              .from(performers)
+              .where(inArray(performers.id, supportIds))
+          : [];
+      const billed = [
+        listing.performerId,
+        ...supportIds.filter((id) => known.some((p) => p.id === id)),
+      ];
+      await tx.delete(showPerformers).where(eq(showPerformers.showId, listing.id));
+      await tx.insert(showPerformers).values(
+        billed.map((performerId, i) => ({
+          showId: listing.id,
+          performerId,
+          role: i === 0 ? ('headliner' as const) : ('support' as const),
+          sortOrder: i,
+        })),
+      );
+      // Discover then shows it as saved.
+      await tx
+        .insert(showAnnouncementLinks)
+        .values({ showId: listing.id, announcementId: listing.id })
+        .onConflictDoNothing();
+    }
+    if (upcoming.length + listings.length < DEMO_MIN_UPCOMING) {
+      log.warn(
+        { event: 'demo.running_low', count: upcoming.length + listings.length },
+        'The demo has few upcoming shows; add real ones to demo-data.ts',
+      );
+    }
+
+    await tx
+      .delete(shows)
+      .where(
+        and(
+          eq(shows.userId, DEMO_USER_ID),
+          notInArray(shows.id, [...currentIds, ...listings.map((l) => l.id)]),
         ),
-      ),
-    );
+      );
+
+    const followedArtistIds = DEMO_FOLLOWED_ARTISTS.map(performerId);
+    const followedVenueIds = DEMO_FOLLOWED_VENUES.map((name) => venueIds.get(name)!);
+    await tx
+      .delete(userPerformerFollows)
+      .where(
+        and(
+          eq(userPerformerFollows.userId, DEMO_USER_ID),
+          notInArray(userPerformerFollows.performerId, followedArtistIds),
+        ),
+      );
+    await tx
+      .delete(userVenueFollows)
+      .where(
+        and(
+          eq(userVenueFollows.userId, DEMO_USER_ID),
+          notInArray(userVenueFollows.venueId, followedVenueIds),
+        ),
+      );
 
     await tx
       .insert(userPerformerFollows)
       .values(
-        DEMO_FOLLOWED_ARTISTS.map((name) => ({
-          userId: DEMO_USER_ID,
-          performerId: performerId(name),
-        })),
+        followedArtistIds.map((id) => ({ userId: DEMO_USER_ID, performerId: id })),
       )
       .onConflictDoNothing();
     await tx
       .insert(userVenueFollows)
       .values(
-        DEMO_FOLLOWED_VENUES.map((name) => ({
-          userId: DEMO_USER_ID,
-          venueId: venueIds.get(name)!,
-        })),
+        followedVenueIds.map((id) => ({ userId: DEMO_USER_ID, venueId: id })),
       )
       .onConflictDoNothing();
     const [region] = await tx
@@ -282,7 +458,7 @@ export async function ensureDemoUser(
     if (!region) {
       await tx.insert(userRegions).values({ userId: DEMO_USER_ID, ...DEMO_REGION });
     }
-    log.info({ event: 'demo.refreshed', count: DEMO_SHOWS.length }, 'Demo account refreshed');
+    log.info({ event: 'demo.refreshed', count: current.length + listings.length }, 'Demo account refreshed');
   });
 
   return DEMO_USER;

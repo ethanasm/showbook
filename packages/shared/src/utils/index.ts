@@ -78,3 +78,5 @@ export {
   resolveRequestToday,
   resolveYearlessDate,
 } from './add-show-timing';
+export { eventSearchWindow, eventsOnDay } from './event-day';
+export { isSameArtistName } from './artist-name';

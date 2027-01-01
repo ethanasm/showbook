@@ -28,7 +28,7 @@ interface Script {
   // Per-call result; supports an `error` entry so we can drive the
   // catch path without re-mocking `@showbook/api`.
   searchEventsResults: Array<
-    { events: Array<{ url?: string }> } | { error: string; status?: number }
+    { events: Array<{ url?: string; dates?: { start: { localDate: string } } }> } | { error: string; status?: number }
   >;
   updates: Array<{ id: string; ticketUrl: string }>;
   searchEventsCalls: Array<{ keyword: string; venueId?: string }>;
@@ -138,7 +138,7 @@ mock.module('@showbook/api', {
     // Inlined to mirror the production regex — we don't import the real
     // function because mock.module replaces the whole boundary; tests
     // exercise this same shape directly in `ticketmaster.test.ts`.
-    pickPrimaryEventUrl: (events: Array<{ url?: string }>) => {
+    pickPrimaryEventUrl: (events: Array<{ url?: string; dates?: { start: { localDate: string } } }>) => {
       for (const e of events) {
         if (e.url && /:\/\/[^/]+\/[^/]+\/event\//.test(e.url)) return e.url;
       }
@@ -194,7 +194,12 @@ describe('runBackfillShowTicketUrls', () => {
         {
           events: [
             {
+              url: 'https://www.ticketmaster.com/passion-pit-tickets/event/the-night-before',
+              dates: { start: { localDate: '2026-08-15' } },
+            },
+            {
               url: 'https://www.ticketmaster.com/passion-pit-tickets/event/abc',
+              dates: { start: { localDate: '2026-08-16' } },
             },
           ],
         },
@@ -234,6 +239,7 @@ describe('runBackfillShowTicketUrls', () => {
           events: [
             {
               url: 'https://www.ticketmaster.com/oh-mary/event/oh-mary',
+              dates: { start: { localDate: '2026-06-01' } },
             },
           ],
         },

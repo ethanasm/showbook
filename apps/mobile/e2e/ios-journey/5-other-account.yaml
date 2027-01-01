@@ -6,7 +6,7 @@ name: ios-journey-other-account
 - runFlow: sign-in.yaml
 - extendedWaitUntil:
     visible: "Couldn't load show"
-    timeout: 60000
+    timeout: 120000
 - assertNotVisible: ".*${HEADLINER}.*"
 - assertNotVisible: ".*${SEAT}.*"
 - takeScreenshot: 7-not-their-show

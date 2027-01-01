@@ -1,0 +1,21 @@
+# Right after launch on a slow Mac, one run in four opened another tab than the
+# one tapped (1-save.yaml). "Timeline" is only on Shows.
+appId: me.ethanasm.showbook
+---
+- repeat:
+    times: 3
+    while:
+      notVisible: "Timeline"
+    commands:
+      - tapOn: "Shows"
+      - extendedWaitUntil:
+          visible: "Timeline"
+          timeout: 30000
+          optional: true
+      # run.mjs warns about this one.
+      - runFlow:
+          when:
+            notVisible: "Timeline"
+          commands:
+            - takeScreenshot: wrong-tab-shows
+- assertVisible: "Timeline"

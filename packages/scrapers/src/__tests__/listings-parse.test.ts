@@ -65,7 +65,7 @@ describe('parseProductionPage', () => {
       event('2027-02-22T19:00:00-08:00', { offers: { url: 'https://t.test/3', availability: 'https://schema.org/PreSale' } }),
       event('2027-02-23T19:00:00-08:00', { offers: { url: 'javascript:alert(1)' } }),
     );
-    assert.deepEqual([none!.ticketUrl, none!.saleStartsAt, none!.salesOpened], [null, null, false]);
+    assert.deepEqual([none!.ticketUrl, none!.saleStartsAt, none!.salesOpened], [null, null, null]);
     assert.equal(later!.ticketUrl, 'https://venue.test/buy/1');
     assert.equal(later!.saleStartsAt?.toISOString(), '2027-01-15T18:00:00.000Z');
     assert.equal(day!.saleStartsAt?.toISOString(), '2027-01-15T08:00:00.000Z');
@@ -80,7 +80,8 @@ describe('parseProductionPage', () => {
     assert.equal(calendar('https://elsewhere.test/ajax'), null);
   });
 
-  it('refuses broken or endless event data', () => {
+  it('skips an empty event block, and refuses broken or endless data', () => {
+    assert.equal(parse('', event('2027-02-19')).length, 1);
     assert.throws(() => parse('{broken'), /data is broken/);
     assert.throws(() => parse(Array.from({ length: 501 }, () => event('2027-02-19'))), /more performances/);
   });
@@ -112,9 +113,9 @@ describe('withCalendar', () => {
         ['1', '13:00', 'Room', 'https://t.test/1', true],
         ['2', '19:00', null, 'https://t.test/2', false],
         ['3', '19:00', null, null, false],
-        ['start:2027-02-21T14:00', '14:00', null, null, false],
-        ['start:2027-02-23', null, null, null, false],
-        ['start:2027-02-24', null, null, null, false],
+        ['start:2027-02-21T14:00', '14:00', null, null, null],
+        ['start:2027-02-23', null, null, null, null],
+        ['start:2027-02-24', null, null, null, null],
       ],
     );
     assert.equal(merged[1]!.endsAt?.toISOString(), '2027-02-21T05:00:00.000Z');
@@ -131,6 +132,16 @@ describe('withCalendar', () => {
       )[0]!.salesOpened;
     for (const label of ['Buy Tickets', 'Get tickets now', 'Sold Out', '']) assert.equal(opened(label), true, label);
     for (const label of ['On sale March 1', 'Buy tickets from March 1', 'Get notified']) assert.equal(opened(label), false, label);
+  });
+
+  it('takes a label it does not know, or no answer, for neither yes nor no', () => {
+    const start = '2027-02-20T19:00:00-08:00';
+    const opened = (events: object[]) =>
+      withCalendar(parse(event(start)), JSON.stringify({ events }), PAGE, LA)[0]!.salesOpened;
+    const night = { id: 1, start: at(start), tickets: 'https://t.test/1' };
+    assert.equal(opened([{ ...night, buytext: 'Limited Availability' }]), null);
+    assert.equal(opened([]), null);
+    assert.equal(opened([{ id: 1, start: at(start) }]), false);
   });
 
   it('refuses an answer that is not a calendar, so nothing is stored from it', () => {

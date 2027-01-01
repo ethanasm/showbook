@@ -532,6 +532,8 @@ For venues not on Ticketmaster, the `scrape_config` field on Venue stores a refe
 
 `packages/scrapers` fetches the page (plain HTTP, robots.txt respected, no browser), reduces it to text with links and image descriptions kept, and has Groq list the events. Each event must quote the page, and its link must be on the page. Results become `announcements` with `source: 'scraped'`. A run keeps its first and last night with `performance_dates` null, because these pages give a range and not the nights in it. A long page is sent to the model in parts of about 10,000 characters, up to 100,000 in all.
 
+Any address can be entered. Not every site can be read: some block automated readers (HTTP 403 or 429, or a visitor check), some disallow them in robots.txt, and some fetch their shows with JavaScript after the page loads, which needs a browser. The venue page says which it was. Showbook doesn't try to get around a block.
+
 ### Venue listings
 
 A second reader, for venues whose own website says exactly when each performance is. It uses no AI: `packages/scrapers/src/listings` follows the links from a venue's list of productions (15 at most) and reads the schema.org events on each page, which carry every start time, the room and the status.
@@ -543,12 +545,11 @@ Results go to `listed_productions` and `listed_performances`. Nothing in the app
 **When tickets open:**
 
 - `sale_starts_at` is a date the site published (`availabilityStarts` or `validFrom` of an offer). It stays empty when there is none, and is never worked out.
-- `tickets_seen_at` is the first nightly read that found tickets for sale, or sold out. If it is later than `first_seen_at`, they opened since the read before.
+- `tickets_seen_at` is the first nightly read that found tickets for sale, or sold out.
+- `not_on_sale_at` is the last read before that which found them not for sale yet. Tickets opened between the two. When it is empty, no read ever said so: they may have been on sale all along, so an alert must not call it news.
 - Berkeley Playhouse publishes no sale dates, so there only the second one is ever filled.
 
 A performance that disappears from the site keeps its row and its status, and gets `missing_since`. When more than half of them go at once, the run logs a warning, because the site has probably changed and we misread it.
-
-Any address can be entered. Not every site can be read: some block automated readers (HTTP 403 or 429, or a visitor check), some disallow them in robots.txt, and some fetch their shows with JavaScript after the page loads, which needs a browser. The venue page says which it was. Showbook doesn't try to get around a block.
 
 ---
 

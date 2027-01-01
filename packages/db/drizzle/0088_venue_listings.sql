@@ -21,6 +21,7 @@ CREATE TABLE "listed_performances" (
   "ticket_url" text,
   "sale_starts_at" timestamp with time zone,
   "tickets_seen_at" timestamp with time zone,
+  "not_on_sale_at" timestamp with time zone,
   "first_seen_at" timestamp with time zone NOT NULL,
   "last_seen_at" timestamp with time zone NOT NULL,
   "missing_since" timestamp with time zone,

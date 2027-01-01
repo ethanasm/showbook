@@ -22,7 +22,7 @@ import { applyMigrations, MIGRATIONS } from '../cache/schema';
 import { onOutboxSyncRequested, replaces, withTargetLock, writeTarget } from '../cache/outbox-order';
 import { __setOutboxClockForTest, createOutbox, type PendingWrite } from '../cache/outbox';
 import { invalidateAllShowsLists, patchShowsLists } from '../cache/invalidate';
-import { queuedMessage, runOptimisticMutation, saveOrQueue } from '../mutations/index';
+import { queuedMessage, runOptimisticMutation, saveOrQueue, saveTogether } from '../mutations/index';
 import { replayOutbox } from '../network';
 import { isTerminal, shouldQueue, swallowAlreadyInState } from '../write-errors';
 
@@ -37,6 +37,39 @@ function handle(db: DatabaseSync) {
       (db.prepare(sql).get(...args(params)) ?? null) as T | null,
     getAllAsync: async <T>(sql: string, params?: unknown[]) =>
       db.prepare(sql).all(...args(params)) as T[],
+  };
+}
+
+/** The next statement like this one stops until `go`, before or after it runs. */
+let hold: { sql: RegExp; at: 'before' | 'after'; reached: () => void; go: Promise<void> } | null = null;
+function holdNext(sql: RegExp, at: 'before' | 'after') {
+  let reached = (): void => undefined;
+  let go = (): void => undefined;
+  const stopped = new Promise<void>((resolve) => (reached = resolve));
+  hold = { sql, at, reached, go: new Promise<void>((resolve) => (go = resolve)) };
+  return { stopped, go };
+}
+function slow(db: ReturnType<typeof handle>): ReturnType<typeof handle> {
+  const wait = <A extends unknown[], R>(run: (sql: string, ...rest: A) => Promise<R>) =>
+    async (sql: string, ...rest: A): Promise<R> => {
+      const mine = hold?.sql.test(sql) ? hold : null;
+      if (mine) hold = null;
+      if (mine?.at === 'before') {
+        mine.reached();
+        await mine.go;
+      }
+      const result = await run(sql, ...rest);
+      if (mine?.at === 'after') {
+        mine.reached();
+        await mine.go;
+      }
+      return result;
+    };
+  return {
+    execAsync: db.execAsync,
+    runAsync: wait(db.runAsync),
+    getFirstAsync: wait(db.getFirstAsync) as typeof db.getFirstAsync,
+    getAllAsync: wait(db.getAllAsync) as typeof db.getAllAsync,
   };
 }
 
@@ -61,7 +94,7 @@ beforeEach(async () => {
   __setSQLiteModuleForTest({
     async openDatabaseAsync(name) {
       if (!files.has(name)) files.set(name, new DatabaseSync(':memory:'));
-      return handle(files.get(name)!);
+      return slow(handle(files.get(name)!));
     },
     async deleteDatabaseAsync(name) {
       files.delete(name);
@@ -455,6 +488,42 @@ describe('replayOutbox', () => {
   });
 });
 
+describe('saveTogether', () => {
+  it('sends in order even when the phone is slow to write the first', async () => {
+    const sent: string[] = [];
+    const held = holdNext(/^INSERT INTO pending_writes/, 'before');
+    const saving = saveTogether(['a', 'b'], (performerId) =>
+      saveOrQueue({
+        mutation: 'shows.setSetlist',
+        input: { showId: SHOW, performerId, setlist: { sections: [] } },
+        outbox: getCacheOutbox(),
+        call: async () => sent.push(performerId),
+      }),
+    );
+    await held.stopped;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    held.go();
+    assert.deepEqual([(await saving).queued, sent], [null, ['a', 'b']]);
+  });
+
+  it('sends in order, and says which were turned down', async () => {
+    const sent: string[] = [];
+    const { done, queued, failed } = await saveTogether(['a', 'b', 'c'], (performerId) =>
+      saveOrQueue({
+        mutation: 'shows.setSetlist',
+        input: { showId: SHOW, performerId, setlist: { sections: [] } },
+        outbox: getCacheOutbox(),
+        call: async () => {
+          sent.push(performerId);
+          if (performerId === 'b') throw http(400);
+        },
+      }),
+    );
+    assert.deepEqual([sent[0], sent[1], done, queued?.signedOut], ['a', 'b', ['a', 'c'], queued ? false : undefined]);
+    assert.match(String((failed?.err as Error).message), /400/);
+  });
+});
+
 describe('sign-out', () => {
   it('keeps unsent changes for the same account and hides them from another', async () => {
     await note('mine', async () => {
@@ -555,6 +624,154 @@ describe('sign-out', () => {
     });
     await discardQueuedWrites();
     assert.deepEqual(await pending(), []);
+  });
+});
+
+describe('someone else signs in while a save is under way', () => {
+  const signInAsBen = async (): Promise<void> => {
+    await clearCacheOnSignOut('ana');
+    setCacheUser('ben');
+  };
+  const replay = (sent: string[], as: string) =>
+    replayOutbox({ outbox: getCacheOutbox(), dispatch: async (w) => sent.push(`${as}:${w.id}`), sleep: noWait });
+
+  for (const [when, sql, at] of [
+    ['before it is on the phone', /^INSERT INTO pending_writes/, 'before'],
+    ['after it is on the phone', /^INSERT INTO pending_writes/, 'after'],
+    ['just before it is sent', /FROM pending_writes\s+WHERE user_id/, 'after'],
+  ] as const) {
+    for (const [name, run] of [['saveOrQueue', saveOrQueue], ['runOptimisticMutation', runOptimisticMutation]] as const) {
+      it(`${name} never sends it as them, and it goes out once for its owner: ${when}`, async () => {
+        const sent: string[] = [];
+        const held = holdNext(sql, at);
+        const saving = run({
+          mutation: 'shows.create',
+          input: { id: SHOW, seat: 'A1' },
+          outbox: getCacheOutbox(),
+          pendingId: 'w',
+          call: async () => sent.push('call'),
+        }).then(
+          (outcome) => ('status' in outcome && outcome.status === 'queued' ? queuedMessage(outcome) : 'saved'),
+          (err: Error) => err.message,
+        );
+        await held.stopped;
+        await signInAsBen();
+        held.go();
+        assert.match(await saving, /sign in again/);
+
+        assert.deepEqual(await pending(), []);
+        await replay(sent, 'ben');
+        assert.deepEqual(sent, []);
+
+        await clearCacheOnSignOut('ben');
+        setCacheUser('ana');
+        await replay(sent, 'ana');
+        await replay(sent, 'ana');
+        assert.deepEqual(sent, ['ana:w']);
+      });
+    }
+  }
+
+  for (const [when, sql, at] of [
+    ['before it is on the phone', /^INSERT INTO pending_writes/, 'before'],
+    ['just before it is sent', /FROM pending_writes\s+WHERE user_id/, 'after'],
+  ] as const) {
+    it(`a save begun after the sign-out is not sent as them either: ${when}`, async () => {
+      await clearCacheOnSignOut('ana');
+      const sent: string[] = [];
+      const held = holdNext(sql, at);
+      const saving = note('late', async () => sent.push('call'));
+      await held.stopped;
+      setCacheUser('ben');
+      held.go();
+      assert.equal((await saving).status, 'queued');
+      await replay(sent, 'ben');
+      assert.deepEqual(sent, []);
+      setCacheUser('ana');
+      assert.equal((await pending()).length, 1);
+    });
+  }
+
+  it('keeps every save from one tap with the person who tapped', async () => {
+    const sent: string[] = [];
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let started = (): void => undefined;
+    const sending = new Promise<void>((resolve) => (started = resolve));
+    const saving = saveTogether(['p1', 'p2'], (performerId) =>
+      saveOrQueue({
+        mutation: 'shows.setSetlist',
+        input: { showId: SHOW, performerId, setlist: { sections: [] } },
+        outbox: getCacheOutbox(),
+        call: async () => {
+          sent.push(performerId);
+          started();
+          await answered;
+        },
+      }),
+    );
+    await sending;
+    await signInAsBen();
+    answer();
+    assert.deepEqual(await saving, { done: ['p1', 'p2'], queued: { signedOut: true }, failed: null });
+    assert.deepEqual(sent, ['p1']);
+    assert.deepEqual(await pending(), []);
+    setCacheUser('ana');
+    assert.deepEqual((await pending()).map((w) => (w.payload as { performerId: string }).performerId), ['p2']);
+  });
+
+  it('keeps a change written while sign-out was looking for one', async () => {
+    const held = holdNext(/^SELECT id FROM pending_writes LIMIT/, 'after');
+    const signingOut = clearCacheOnSignOut('ana');
+    await held.stopped;
+    await note('late', async () => {
+      throw offline();
+    });
+    held.go();
+    await signingOut;
+    assert.equal((await pending()).length, 1);
+  });
+
+  it('a replay that had just read the change does not send it', async () => {
+    await note('mine', async () => {
+      throw offline();
+    });
+    const sent: string[] = [];
+    const held = holdNext(/FROM pending_writes WHERE id/, 'after');
+    const replaying = replay(sent, 'ana');
+    await held.stopped;
+    await signInAsBen();
+    held.go();
+    await replaying;
+    assert.deepEqual(sent, []);
+    setCacheUser('ana');
+    assert.equal((await pending()).length, 1);
+  });
+
+  it('a save made while the old file is being deleted goes into the new one', async () => {
+    let deleted = (): void => undefined;
+    const go = new Promise<void>((resolve) => (deleted = resolve));
+    __setSQLiteModuleForTest({
+      openDatabaseAsync: async (name) => {
+        if (!files.has(name)) files.set(name, new DatabaseSync(':memory:'));
+        return handle(files.get(name)!);
+      },
+      deleteDatabaseAsync: async (name) => {
+        await go;
+        files.delete(name);
+      },
+    });
+    const signingOut = clearCacheOnSignOut('ana');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const saving = note('late', async () => {
+      throw offline();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    deleted();
+    await signingOut;
+    await saving;
+    const inFile = files.get('showbook-cache.db')?.prepare('SELECT payload FROM pending_writes').all() ?? [];
+    assert.equal(inFile.length, 1);
   });
 });
 

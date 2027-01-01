@@ -2,7 +2,7 @@
 // Docs: https://api.setlist.fm/docs/1.0/
 
 import { child } from '@showbook/observability';
-import type { PerformerSetlist, SetlistSection } from '@showbook/shared';
+import { isSameArtistName, type PerformerSetlist, type SetlistSection } from '@showbook/shared';
 import { recordLimitUse } from './limit-usage';
 import { takeSetlistFmCall } from './spend';
 import { isTransientFetchError, transientErrorCode } from './transient-fetch';
@@ -293,8 +293,10 @@ interface ArtistSearchResponse {
 }
 
 /**
- * Search for an artist by name.
- * Returns an array of matching artists (caller picks the best match).
+ * The artists with this name: the exact spelling first, then by relevance,
+ * so that "The Band" isn't answered with "Band". setlist.fm also answers
+ * with artists whose names only resemble it; those are left out, because
+ * callers store the first result's id.
  */
 export async function searchArtist(
   name: string,
@@ -318,8 +320,12 @@ export async function searchArtist(
   // Drop entries setlist.fm hasn't linked to MusicBrainz — their `mbid` is
   // empty/undefined, and any downstream `/search/setlists?artistMbid=` call
   // would 400.
+  const target = name.trim().toLowerCase();
+  const spelledDifferently = (a: SetlistFmArtist) => Number(a.name.trim().toLowerCase() !== target);
   return data.artist
     .filter((a) => typeof a.mbid === 'string' && a.mbid.length > 0)
+    .filter((a) => isSameArtistName(a.name, name))
+    .sort((a, b) => spelledDifferently(a) - spelledDifferently(b))
     .map((a) => ({
       mbid: a.mbid,
       name: a.name,

@@ -183,6 +183,15 @@ describe('runListings', () => {
     assert.equal((await read(NIGHT_3)).ticketsOpened, 0);
   });
 
+  it('does not call tickets new when no read ever said they were not on sale', async () => {
+    calendarEmpty = true;
+    await read(NIGHT_1);
+    assert.ok((await rows()).every((r) => r.ticketsSeenAt === null && r.notOnSaleAt === null));
+    calendarEmpty = false;
+    assert.equal((await read(NIGHT_2)).ticketsOpened, 0);
+    assert.ok((await rows()).every((r) => r.ticketsSeenAt !== null && r.notOnSaleAt === null));
+  });
+
   it('follows a show whose id the site changed', async () => {
     await read(NIGHT_1);
     for (const night of site.get(PLAY)!) night.id = `new-${night.id}`;

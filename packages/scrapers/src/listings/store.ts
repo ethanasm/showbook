@@ -7,7 +7,7 @@ import type { ListingSource } from './sources';
 export interface StoredRead {
   newProductions: number;
   newPerformances: number;
-  /** Listed without tickets before, and on sale now. */
+  /** Said not to be on sale before, and on sale now. */
   ticketsOpened: number;
   /** Date, time or status changed. */
   changed: number;
@@ -73,7 +73,9 @@ export async function storeRead(
           byId.get(performance.sourceId) ??
           (atThatTime && !ids.has(atThatTime.sourceId) && !seen.has(atThatTime.id) ? atThatTime : undefined);
         const status = performance.status ?? existing?.status ?? 'scheduled';
-        const onSale = salesOpened && status !== 'cancelled' && !(performance.saleStartsAt && performance.saleStartsAt > readAt);
+        const later = performance.saleStartsAt !== null && performance.saleStartsAt > readAt;
+        const onSale = salesOpened === true && status !== 'cancelled' && !later;
+        const notYet = salesOpened === false || later;
         const values = {
           ...performance,
           timeZone,
@@ -85,6 +87,7 @@ export async function storeRead(
           saleStartsAt: performance.saleStartsAt ?? existing?.saleStartsAt ?? null,
           missingSince: null,
           ticketsSeenAt: existing?.ticketsSeenAt ?? (onSale ? readAt : null),
+          notOnSaleAt: notYet && !existing?.ticketsSeenAt ? readAt : (existing?.notOnSaleAt ?? null),
           lastSeenAt: readAt,
         };
         if (!existing) {
@@ -93,7 +96,7 @@ export async function storeRead(
           continue;
         }
         seen.add(existing.id);
-        if (onSale && !existing.ticketsSeenAt) stored.ticketsOpened++;
+        if (onSale && !existing.ticketsSeenAt && existing.notOnSaleAt) stored.ticketsOpened++;
         if (keyOf(existing) !== keyOf(performance) || existing.status !== status) stored.changed++;
         await tx.update(listedPerformances).set(values).where(eq(listedPerformances.id, existing.id));
       }

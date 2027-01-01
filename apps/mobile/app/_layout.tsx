@@ -45,7 +45,7 @@ import { AuthProvider, signOutAndRedirect, useAuth } from '@/lib/auth';
 import { trpc, createQueryClient, createTrpcClient } from '@/lib/trpc';
 import { setMobileTelemetryLogger } from '@/lib/telemetry';
 import { CacheBridge } from '@/lib/cache/CacheBridge';
-import { clearCacheOnSignOut } from '@/lib/cache';
+import { clearCacheOnSignOut, setCacheUser } from '@/lib/cache';
 import { swallowAlreadyInState } from '@/lib/write-errors';
 import { stopWarmups, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { useForegroundWarmup } from '@/lib/cache/useForegroundWarmup';
@@ -439,6 +439,9 @@ function TrpcProviders({ children }: { children: React.ReactNode }): React.JSX.E
   // token starts from its own effect, which runs before this component's.
   const tokenRef = React.useRef<string | null>(token);
   tokenRef.current = token;
+  // In the same step, so a save the last person left running can't go out with
+  // this session.
+  if (user) setCacheUser(user.id);
   // A link can open the app on a screen that asks the server before the saved
   // session has been read. Without its token that is a 401, and a false
   // "Session expired" banner.
@@ -452,8 +455,8 @@ function TrpcProviders({ children }: { children: React.ReactNode }): React.JSX.E
   }, [isLoading, sessionRead]);
 
   // Both the QueryClient and the tRPC client are created exactly once.
-  // The headers function on the http link reads tokenRef.current on every
-  // request, so a fresh sign-in or sign-out is reflected immediately.
+  // The http link reads tokenRef.current when each request is made, so a
+  // fresh sign-in or sign-out is reflected immediately.
   // The onUnauthorized hook routes through a ref so the once-created
   // client always reaches the current banner wiring below.
   const onUnauthorizedRef = React.useRef<() => void>(() => undefined);

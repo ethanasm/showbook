@@ -8,7 +8,7 @@
  * the same tick; batched, the logbook results waited on both Ticketmaster
  * round-trips.
  */
-import { httpBatchLink, httpLink, splitLink, type HTTPHeaders } from '@trpc/client';
+import { httpBatchLink, httpLink, splitLink, type HTTPHeaders, type Operation, type TRPCLink } from '@trpc/client';
 import superjson from 'superjson';
 import type { AppRouter } from '@showbook/api';
 import {
@@ -18,25 +18,46 @@ import {
   TRPC_CLIENT_BATCH_SIZE,
 } from '@showbook/shared';
 
-export function buildTrpcHttpLink(
+type Token = string | null;
+
+/**
+ * Gives each request the session of the moment it was made. Read any later,
+ * a request made just before someone signed out could carry the session of
+ * whoever signed in next.
+ */
+function holdToken(getToken: () => Token | Promise<Token>): TRPCLink<AppRouter> {
+  return () =>
+    ({ op, next }) =>
+      next({ ...op, context: { ...op.context, token: getToken() } });
+}
+
+const authorization = async (op: Operation): Promise<HTTPHeaders> => {
+  const token = await (op.context.token as Token | Promise<Token>);
+  return token ? { authorization: `Bearer ${token}` } : {};
+};
+
+/** `getToken` may wait, for the session saved on the phone. */
+export function buildTrpcHttpLinks(
   url: string,
-  headers: () => HTTPHeaders | Promise<HTTPHeaders>,
+  getToken: () => Token | Promise<Token>,
   fetchImpl?: typeof fetch,
-) {
+): TRPCLink<AppRouter>[] {
   // The server decides what is still upcoming by the phone's own day.
-  const withTimeZone = async (): Promise<HTTPHeaders> => {
+  const headers = async (op: Operation): Promise<HTTPHeaders> => {
     const timeZone = deviceTimeZone();
-    return { ...(await headers()), ...(timeZone ? { [TIME_ZONE_HEADER]: timeZone } : {}) };
+    return { ...(await authorization(op)), ...(timeZone ? { [TIME_ZONE_HEADER]: timeZone } : {}) };
   };
-  return splitLink<AppRouter>({
+  const http = splitLink<AppRouter>({
     condition: (op) => shouldSkipTrpcBatch(op.path),
-    true: httpLink({ url, transformer: superjson, headers: withTimeZone, fetch: fetchImpl }),
+    true: httpLink({ url, transformer: superjson, headers: ({ op }) => headers(op), fetch: fetchImpl }),
     false: httpBatchLink({
       url,
       maxItems: TRPC_CLIENT_BATCH_SIZE,
       transformer: superjson,
-      headers: withTimeZone,
+      // Made in the same moment, so they share a session.
+      headers: ({ opList }) => headers(opList[0]),
       fetch: fetchImpl,
     }),
   });
+  return [holdToken(getToken), http];
 }

@@ -27,18 +27,28 @@ export async function installationId(store: Store, newId: () => string): Promise
 /**
  * Tells the server where to reach this phone, after sign-in. The server is
  * asked first, so where notifications are off nobody sees Apple's question.
+ * Apple and the person can take a while to answer. `signedIn` says whether
+ * whoever this was for is still there, and nothing is registered after them.
  */
-export async function registerPhone(native: PushNative, api: PushApi, id: string): Promise<'on' | 'denied' | 'off'> {
+export async function registerPhone(
+  native: PushNative,
+  api: PushApi,
+  id: string,
+  signedIn: () => boolean = () => true,
+): Promise<'on' | 'denied' | 'off' | 'left'> {
   const sandbox = await native.sandbox();
   const register = (token: string | null) => api.register({ installationId: id, token, sandbox });
   let permission = await native.permission();
   try {
     if (permission === 'undetermined') {
+      if (!signedIn()) return 'left';
       await register(null);
       permission = (await native.ask()) ? 'granted' : 'denied';
       if (permission === 'denied') return 'denied';
     }
-    await register(permission === 'granted' ? await native.address() : null);
+    const address = permission === 'granted' ? await native.address() : null;
+    if (!signedIn()) return 'left';
+    await register(address);
   } catch (err) {
     if ((err as { data?: { code?: string } } | null)?.data?.code === 'NOT_FOUND') return 'off';
     throw err;

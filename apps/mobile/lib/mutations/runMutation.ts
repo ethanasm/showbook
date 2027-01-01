@@ -6,7 +6,8 @@
  *      the optimistic patch (cache writes, badge updates, etc.).
  *   2. Persist a `pending_writes` row in the outbox.
  *   3. Wait for any earlier write to the same record (`outbox-order.ts`).
- *   4. Fire the network call.
+ *   4. Fire the network call, unless the session has ended since. The call
+ *      would carry the next person's session, so the row waits for its owner.
  *   5a. Success → drop the outbox row, run `reconcile` so the cache picks
  *       up the canonical server payload.
  *   5b. The server can't be reached → the row stays and the replay sends it.
@@ -20,7 +21,7 @@
  * the same thing saved twice. `runOptimisticMutation` rolls back and throws,
  * for callers that explain the queued state themselves.
  *
- * Every dependency but the sign-out counter is injected, so the runners are
+ * Every dependency but the session counter is injected, so the runners are
  * unit-testable without React Native, expo-sqlite, or a live tRPC client.
  */
 
@@ -86,8 +87,8 @@ export type SaveOutcome<TResult> =
 
 type Attempt<TResult> =
   | { kind: 'saved'; result: TResult }
-  /** Not sent: an older write to the same record has to go first. */
-  | { kind: 'waiting' }
+  /** Not sent: an older write to the same record has to go first, or its owner signed out. */
+  | { kind: 'waiting'; signedOut: boolean }
   | { kind: 'failed'; err: unknown; replaced: PendingWrite[] };
 
 function start<TInput, TSnapshot, TResult>(
@@ -117,13 +118,15 @@ function start<TInput, TSnapshot, TResult>(
   const attempt = withTargetLock(writeTarget(write), async () => {
     const { id: pendingId, readable } = await enqueued;
     const rows = await outbox.list();
+    const waiting = { kind: 'waiting' as const, pendingId, signedOut: false };
+    // Nothing is awaited between here and the call, so this holds for it too.
+    if (cacheSession() !== session) return { ...waiting, signedOut: true };
     const mine = rows.findIndex((r) => r.id === pendingId);
-    // Gone while standing in line: discarded, or another user signed in, whose
-    // token the call would carry.
-    if (readable && mine < 0) return { kind: 'waiting' as const, pendingId };
+    // Discarded while standing in line.
+    if (readable && mine < 0) return waiting;
     // A newer save is behind this one. This row stays until that one lands.
     if (rows.slice(mine + 1).some((r) => replaces(r, write))) {
-      return { kind: 'waiting' as const, pendingId };
+      return waiting;
     }
     const older = rows.slice(0, Math.max(mine, 0));
     const replaced = older.filter((r) => replaces(write, r));
@@ -131,7 +134,7 @@ function start<TInput, TSnapshot, TResult>(
     if (older.some((r) => !r.refused && !replaced.includes(r) && writeTarget(r) === target)) {
       if (readable) await collapse(ctx, replaced);
       requestOutboxSync();
-      return { kind: 'waiting' as const, pendingId };
+      return waiting;
     }
     try {
       const result = await ctx.call(ctx.input);
@@ -181,7 +184,7 @@ export async function saveOrQueue<TInput, TSnapshot, TResult>(
     ctx.reconcile?.(done.result, ctx.input);
     return { status: 'saved', result: done.result, pendingId };
   }
-  if (done.kind === 'waiting') return { status: 'queued', pendingId, signedOut: false };
+  if (done.kind === 'waiting') return { status: 'queued', pendingId, signedOut: done.signedOut };
   const { status } = classifyError(done.err);
   if (shouldQueue(done.err)) {
     await keep(ctx, pendingId, done);
@@ -190,6 +193,34 @@ export async function saveOrQueue<TInput, TSnapshot, TResult>(
   await giveUp(ctx, pendingId, done);
   rollback();
   throw done.err;
+}
+
+/**
+ * Several saves from one tap. They all start at once, so each belongs to
+ * whoever tapped; waiting for one before starting the next would hand the rest
+ * to the next person if this one signed out meanwhile. Writes to the same
+ * record still go out in order.
+ */
+export async function saveTogether<TKey>(
+  keys: readonly TKey[],
+  save: (key: TKey) => Promise<SaveOutcome<unknown>>,
+): Promise<{
+  /** Saved or queued. */
+  done: TKey[];
+  queued: { signedOut: boolean } | null;
+  /** The first one the server turned down. */
+  failed: { err: unknown } | null;
+}> {
+  const results = await Promise.allSettled(keys.map(save));
+  const queued = results.flatMap((r) =>
+    r.status === 'fulfilled' && r.value.status === 'queued' ? [r.value] : [],
+  );
+  const refused = results.find((r) => r.status === 'rejected');
+  return {
+    done: keys.filter((_, i) => results[i]!.status === 'fulfilled'),
+    queued: queued.length > 0 ? { signedOut: queued.some((q) => q.signedOut) } : null,
+    failed: refused ? { err: refused.reason } : null,
+  };
 }
 
 /** What to tell the user about a queued write. */
@@ -210,7 +241,7 @@ export async function runOptimisticMutation<TInput, TSnapshot, TResult>(
     return { result: done.result, pendingId };
   }
   rollback();
-  if (done.kind === 'waiting') throw new Error(queuedMessage({ signedOut: false }));
+  if (done.kind === 'waiting') throw new Error(queuedMessage(done));
 
   const { err } = done;
   // A throwing classifier must never mask the original error or skip

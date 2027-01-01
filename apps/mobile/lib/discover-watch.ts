@@ -19,7 +19,7 @@ import React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { runOptimisticMutation } from './mutations';
-import { getCacheOutbox, invalidateShowsList, useCachedQuery } from './cache';
+import { cacheSession, getCacheOutbox, invalidateShowsList, useCachedQuery } from './cache';
 import { useFeedback } from './feedback';
 import { trpc } from './trpc';
 
@@ -74,7 +74,9 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
         // Stop a refetch already in flight from landing on top of the
         // optimistic write. Awaited because cancelling also restores the
         // query's pre-fetch data.
+        const session = cacheSession();
         await queryClient.cancelQueries({ queryKey: WATCHED_IDS_CACHE_KEY });
+        if (cacheSession() !== session) return;
         await runOptimisticMutation<
           { announcementId: string },
           readonly string[] | null,

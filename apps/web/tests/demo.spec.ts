@@ -8,10 +8,11 @@ test('demo: open it, look around, get refused on a write, leave', async ({ page 
   await page.waitForURL('**/home');
   const banner = page.getByRole('complementary', { name: 'Demo' });
   await expect(banner).toContainText("Changes aren't saved");
-  await expect(page.getByText('Phoebe Bridgers').first()).toBeVisible();
+  await expect(page.getByText(/^Last \d+ of \d+$/)).toBeVisible();
 
-  await page.goto('/shows');
-  await expect(page.getByText('Hamilton').first()).toBeVisible();
+  // A past show stays past, so this doesn't depend on today's date.
+  await page.goto('/shows?view=past');
+  await expect(page.getByText('Phoebe Bridgers').first()).toBeVisible();
 
   // Add works up to the save: the chat's lookup isn't refused as a write.
   await page.goto('/add');

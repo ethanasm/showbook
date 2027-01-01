@@ -50,9 +50,12 @@ export async function readSource(source: ListingSource, now: Date): Promise<Sour
 async function readProduction(url: string, source: ListingSource, now: Date): Promise<ListedProduction> {
   const page = await fetchHtml(url);
   // Sites send a page they removed to their home page.
-  if (!page.url.startsWith(source.productionPrefix)) throw new UnreadablePageError('The page leads somewhere else.');
+  if (!page.url.startsWith(source.productionPrefix) || page.url === source.productionPrefix) throw new UnreadablePageError('The page leads somewhere else.');
   const { title, calendar, ...parsed } = parseProductionPage(page.html, page.url, source.timeZone);
-  let performances = parsed.performances;
+  // With no calendar the page is all there is, so no ticket link means no sale.
+  let performances = calendar
+    ? parsed.performances
+    : parsed.performances.map((p) => ({ ...p, salesOpened: p.salesOpened ?? false }));
   if (calendar) {
     const from = Math.floor(now.getTime() / 1000);
     // What the page's own script asks for, over all the months at once.
