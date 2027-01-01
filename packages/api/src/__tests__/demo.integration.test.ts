@@ -70,12 +70,16 @@ describe('demo account', () => {
     const stored = async (id: string) =>
       (await db.select().from(shows).where(eq(shows.id, id)))[0]!;
     const phoebeBefore = await stored(phoebe.id);
+    const artistId = async (name: string) =>
+      (await db.select().from(performers).where(eq(performers.name, name)))[0]!.id;
+    const wilcoId = await artistId('Wilco');
+    const openerId = await artistId('Alex G');
 
     // The nightly jobs add the openers' sets and the setlists of new past shows.
-    await db.update(shows).set({ setlists: { someone: fetched } }).where(eq(shows.id, wilco.id));
+    await db.update(shows).set({ setlists: { [wilcoId]: fetched } }).where(eq(shows.id, wilco.id));
     await db
       .update(shows)
-      .set({ setlists: { ...phoebeBefore.setlists, opener: fetched } })
+      .set({ setlists: { ...phoebeBefore.setlists, [openerId]: fetched, gone: fetched } })
       .where(eq(shows.id, phoebe.id));
 
     await ensureDemoUser({ now: on('2027-05-11') });
@@ -85,8 +89,8 @@ describe('demo account', () => {
       assert.equal(rows.get(show.id)?.state, show.state, show.id);
     }
     assert.equal(rows.get(wilco.id)?.state, 'past');
-    assert.deepEqual(rows.get(wilco.id)?.setlists, { someone: fetched });
-    assert.deepEqual(rows.get(phoebe.id)?.setlists, { ...phoebeBefore.setlists, opener: fetched });
+    assert.deepEqual(rows.get(wilco.id)?.setlists, { [wilcoId]: fetched });
+    assert.deepEqual(rows.get(phoebe.id)?.setlists, { ...phoebeBefore.setlists, [openerId]: fetched });
     const giants = DEMO_SHOWS.find((s) => s.headliner === 'They Might Be Giants')!;
     assert.equal(rows.has(giants.id), false, 'a watched show drops off after its date');
   });
@@ -107,6 +111,8 @@ describe('demo account', () => {
       runEndDate,
       onSaleStatus: 'on_sale' as const,
       source: 'ticketmaster' as const,
+      ticketUrl: `https://www.ticketmaster.com/x/event/${n}`,
+      supportPerformerIds: n === 0 ? [artists[1]!.id] : null,
     });
     await db.insert(announcements).values([
       listing(0, '2031-02-01'),
@@ -121,6 +127,10 @@ describe('demo account', () => {
       ours.map((s) => [s.id, s.state, s.date]),
       [[LISTING_IDS[0], 'watching', '2031-02-01']],
     );
+    assert.equal(ours[0]!.ticketUrl, 'https://www.ticketmaster.com/x/event/0');
+    const cast = await db.select().from(showPerformers).where(eq(showPerformers.showId, ours[0]!.id));
+    assert.deepEqual(cast.map((c) => c.role).sort(), ['headliner', 'support']);
+    assert.deepEqual(await callerFor(DEMO_USER_ID).discover.watchedAnnouncementIds(), [LISTING_IDS[0]]);
     assert.ok(ahead.length <= DEMO_MIN_UPCOMING);
 
     await ensureDemoUser({ now: on('2031-02-02') });
@@ -150,6 +160,8 @@ describe('demo account', () => {
 
   it("never uses another artist's row that has the same name", async (t) => {
     const mbid = DEMO_ARTISTS.Turnstile!;
+    await db.delete(users).where(eq(users.id, DEMO_USER_ID));
+    await db.delete(performers).where(eq(performers.name, 'Turnstile'));
     const [impostor] = await db
       .insert(performers)
       .values({ name: 'Turnstile', musicbrainzId: IMPOSTOR_MBID })
@@ -163,6 +175,39 @@ describe('demo account', () => {
       .innerJoin(performers, eq(performers.id, showPerformers.performerId))
       .where(and(eq(shows.userId, DEMO_USER_ID), eq(performers.name, 'Turnstile')));
     assert.deepEqual(cast, [{ mbid }]);
+  });
+
+  it('gives a name-only row its id, and replaces a cast that changed', async () => {
+    const named = and(eq(performers.name, 'Alex G'), eq(performers.musicbrainzId, DEMO_ARTISTS['Alex G']!));
+    await db.update(performers).set({ musicbrainzId: null }).where(named);
+    const phoebe = DEMO_SHOWS.find((s) => s.headliner === 'Phoebe Bridgers')!;
+    const [stranger] = await db.select().from(performers).where(eq(performers.name, 'Wilco'));
+    await db
+      .insert(showPerformers)
+      .values({ showId: phoebe.id, performerId: stranger!.id, role: 'headliner', sortOrder: 0 });
+    await ensureDemoUser({ now: on('2027-01-01'), force: true });
+    const cast = await db
+      .select({ name: performers.name, role: showPerformers.role })
+      .from(showPerformers)
+      .innerJoin(performers, eq(performers.id, showPerformers.performerId))
+      .where(eq(showPerformers.showId, phoebe.id))
+      .orderBy(showPerformers.sortOrder);
+    assert.deepEqual(cast, [
+      { name: 'Phoebe Bridgers', role: 'headliner' },
+      { name: 'Alex G', role: 'support' },
+    ]);
+    assert.equal((await db.select().from(performers).where(named)).length, 1);
+  });
+
+  it('picks up an edited list the same day', async () => {
+    const now = on('2027-01-01');
+    await db
+      .update(shows)
+      .set({ notes: 'old words', sourceRefs: { demoDay: '2027-01-01', demoList: 'earlier' } })
+      .where(eq(shows.id, DEMO_SHOWS[0]!.id));
+    await ensureDemoUser({ now });
+    const [row] = await db.select().from(shows).where(eq(shows.id, DEMO_SHOWS[0]!.id));
+    assert.equal(row!.notes, DEMO_SHOWS[0]!.notes);
   });
 
   it('uses the artist rows the catalog already has', async () => {

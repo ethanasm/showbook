@@ -9,6 +9,7 @@ import {
   demoShowsOn,
 } from '../demo-data';
 
+/** Move this, and the states in the list, when you add a show that happened later. */
 const WRITTEN_ON = '2027-01-01';
 const showId = (suffix: string) => `00000000-0000-4000-8000-0000000de${suffix}`;
 

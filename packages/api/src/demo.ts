@@ -17,12 +17,14 @@
  *   passed shows move on, and real listings fill in when few are left ahead.
  */
 
+import { createHash } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
-import { and, asc, eq, gt, inArray, isNotNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import {
   announcements,
   db as defaultDb,
   performers,
+  showAnnouncementLinks,
   showPerformers,
   shows,
   userPerformerFollows,
@@ -48,6 +50,7 @@ import {
   DEMO_FOLLOWED_VENUES,
   DEMO_MIN_UPCOMING,
   DEMO_REGION,
+  DEMO_SHOWS,
   DEMO_VENUES,
   demoShowsOn,
   type DemoShow,
@@ -95,6 +98,12 @@ const DEMO_USER: DemoUser = {
 /** Every demo venue is in the Bay Area. */
 const DEMO_TIME_ZONE = 'America/Los_Angeles';
 
+/** Changes when a deploy edits the list, so the edit shows the same day. */
+const LIST_VERSION = createHash('sha256')
+  .update(JSON.stringify([DEMO_SHOWS, DEMO_ARTISTS, DEMO_FOLLOWED_ARTISTS, DEMO_FOLLOWED_VENUES]))
+  .digest('hex')
+  .slice(0, 12);
+
 function toSetlist(setlist: NonNullable<DemoShow['setlist']>): PerformerSetlist {
   const songs = (list: DemoSong[]) =>
     list.map((s) => (typeof s === 'string' ? { title: s } : { title: s[0], note: s[1] }));
@@ -111,7 +120,8 @@ type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 /**
  * The shared row for each artist, created when the catalog lacks it. The
  * MusicBrainz id decides; a row that has the name but another artist's id is
- * never used.
+ * never used, and one with no id yet is given it, so that the nightly lookup
+ * by name can't settle on someone else.
  */
 async function resolvePerformers(tx: Tx): Promise<Map<string, string>> {
   const artists = Object.entries(DEMO_ARTISTS);
@@ -137,6 +147,9 @@ async function resolvePerformers(tx: Tx): Promise<Map<string, string>> {
       ? (found.find((r) => r.mbid === mbid) ?? sameName.find((r) => r.mbid === null))
       : sameName[0];
     if (row) {
+      if (mbid && row.mbid === null) {
+        await tx.update(performers).set({ musicbrainzId: mbid }).where(eq(performers.id, row.id));
+      }
       out.set(name, row.id);
       continue;
     }
@@ -190,6 +203,8 @@ async function listingsToWatch(
       venueId: announcements.venueId,
       date: announcements.showDate,
       performerId: announcements.headlinerPerformerId,
+      supportIds: announcements.supportPerformerIds,
+      ticketUrl: announcements.ticketUrl,
     })
     .from(announcements)
     .where(
@@ -199,7 +214,7 @@ async function listingsToWatch(
         eq(announcements.source, 'ticketmaster'),
         ne(announcements.onSaleStatus, 'cancelled'),
         isNotNull(announcements.headlinerPerformerId),
-        gt(announcements.showDate, args.today),
+        gte(announcements.showDate, args.today),
         sql`coalesce(${announcements.runEndDate}, ${announcements.showDate}) = ${announcements.showDate}`,
       ),
     )
@@ -217,8 +232,8 @@ async function listingsToWatch(
 }
 
 /**
- * Create or refresh the demo account. Show ids are fixed, so a refresh never
- * breaks a page another visitor has open. Runs at most once per San
+ * Create or refresh the demo account. The written shows have fixed ids, so a
+ * refresh never breaks a page another visitor has open on one. Runs at most once per San
  * Francisco day, and again when a deploy changes the list; `force` skips
  * that check.
  */
@@ -248,6 +263,7 @@ export async function ensureDemoUser(
             eq(shows.userId, DEMO_USER_ID),
             inArray(shows.id, currentIds),
             sql`${shows.sourceRefs}->>'demoDay' = ${today}`,
+            sql`${shows.sourceRefs}->>'demoList' = ${LIST_VERSION}`,
           ),
         );
       if (fresh?.n === current.length) return;
@@ -279,11 +295,36 @@ export async function ensureDemoUser(
     const performerId = (name: string) => performerIds.get(name)!;
     const venueIds = await resolveVenues(tx);
 
+    const stored = new Map(
+      (
+        await tx
+          .select({ id: shows.id, setlists: shows.setlists })
+          .from(shows)
+          .where(eq(shows.userId, DEMO_USER_ID))
+      ).map((s) => [s.id, s.setlists]),
+    );
+    const sourceRefs = { demoDay: today, demoList: LIST_VERSION };
+
     for (const show of current) {
-      const setlists: PerformerSetlistsMap | null =
-        show.setlist && show.headliner
-          ? { [performerId(show.headliner)]: toSetlist(show.setlist) }
-          : null;
+      const cast = [
+        ...(show.headliner ? [{ name: show.headliner, role: 'headliner' as const }] : []),
+        ...(show.support ?? []).map((name) => ({ name, role: 'support' as const })),
+      ].map((c, i) => ({
+        showId: show.id,
+        performerId: performerId(c.name),
+        role: c.role,
+        sortOrder: i,
+      }));
+      // Keep what the nightly jobs fetched: openers' sets, and the setlist of
+      // a show that has passed since this list was written.
+      const kept = Object.entries(stored.get(show.id) ?? {}).filter(([id]) =>
+        cast.some((c) => c.performerId === id),
+      );
+      const merged: PerformerSetlistsMap = {
+        ...Object.fromEntries(kept),
+        ...(show.setlist &&
+          show.headliner && { [performerId(show.headliner)]: toSetlist(show.setlist) }),
+      };
       const row = {
         userId: DEMO_USER_ID,
         kind: show.kind,
@@ -297,40 +338,16 @@ export async function ensureDemoUser(
         tourName: show.tourName ?? null,
         productionName: show.productionName ?? null,
         notes: show.notes ?? null,
-        sourceRefs: { demoDay: today },
+        setlists: Object.keys(merged).length > 0 ? merged : null,
+        sourceRefs,
         updatedAt: now,
       };
       await tx
         .insert(shows)
-        .values({ id: show.id, ...row, setlists })
-        .onConflictDoUpdate({
-          target: shows.id,
-          set: {
-            ...row,
-            // Keep what the nightly jobs fetched: openers' sets, and the
-            // setlist of a show that has passed since this list was written.
-            ...(setlists && {
-              setlists: sql`coalesce(${shows.setlists}, '{}'::jsonb) || ${JSON.stringify(setlists)}::jsonb`,
-            }),
-          },
-        });
-      const cast = [
-        ...(show.headliner ? [{ name: show.headliner, role: 'headliner' as const }] : []),
-        ...(show.support ?? []).map((name) => ({ name, role: 'support' as const })),
-      ];
-      if (cast.length > 0) {
-        await tx
-          .insert(showPerformers)
-          .values(
-            cast.map((c, i) => ({
-              showId: show.id,
-              performerId: performerId(c.name),
-              role: c.role,
-              sortOrder: i,
-            })),
-          )
-          .onConflictDoNothing();
-      }
+        .values({ id: show.id, ...row })
+        .onConflictDoUpdate({ target: shows.id, set: row });
+      await tx.delete(showPerformers).where(eq(showPerformers.showId, show.id));
+      if (cast.length > 0) await tx.insert(showPerformers).values(cast);
     }
 
     const upcoming = current.filter((s) => s.state !== 'past');
@@ -347,7 +364,8 @@ export async function ensureDemoUser(
         state: 'watching' as const,
         venueId: listing.venueId,
         date: listing.date,
-        sourceRefs: { demoDay: today },
+        ticketUrl: listing.ticketUrl,
+        sourceRefs,
         updatedAt: now,
       };
       // The listing's own id, so the link survives tomorrow's refresh.
@@ -355,9 +373,30 @@ export async function ensureDemoUser(
         .insert(shows)
         .values({ id: listing.id, ...row })
         .onConflictDoUpdate({ target: shows.id, set: row });
+      const supportIds = (listing.supportIds ?? []).filter((id) => id !== listing.performerId);
+      const support =
+        supportIds.length > 0
+          ? await tx
+              .select({ id: performers.id })
+              .from(performers)
+              .where(inArray(performers.id, supportIds))
+          : [];
       await tx
         .insert(showPerformers)
-        .values({ showId: listing.id, performerId: listing.performerId, role: 'headliner', sortOrder: 0 })
+        .values([
+          { showId: listing.id, performerId: listing.performerId, role: 'headliner', sortOrder: 0 },
+          ...support.map((s, i) => ({
+            showId: listing.id,
+            performerId: s.id,
+            role: 'support' as const,
+            sortOrder: i + 1,
+          })),
+        ])
+        .onConflictDoNothing();
+      // Discover then shows it as saved.
+      await tx
+        .insert(showAnnouncementLinks)
+        .values({ showId: listing.id, announcementId: listing.id })
         .onConflictDoNothing();
     }
     if (upcoming.length + listings.length < DEMO_MIN_UPCOMING) {
