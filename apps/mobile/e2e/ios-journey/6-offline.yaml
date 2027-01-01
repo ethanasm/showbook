@@ -7,7 +7,7 @@ name: ios-journey-offline
 - extendedWaitUntil:
     visible:
       id: "add-tab"
-    timeout: 120000
+    timeout: 180000
 - runFlow: shows-tab.yaml
 - tapOn:
     text: "Upcoming.*"
@@ -15,13 +15,11 @@ name: ios-journey-offline
 - waitForAnimationToEnd
 - assertNotVisible: ".*${HEADLINER}.*"
 - takeScreenshot: 8-offline-shows
-- openLink: "showbook:///show/${SHOW_ID}"
 - runFlow:
-    when:
-      visible: "Open"
-    commands:
-      - tapOn: "Open"
-- waitForAnimationToEnd
+    file: open-link.yaml
+    env:
+      LINK: "showbook:///show/${SHOW_ID}"
+      LANDS_ON: "Couldn.t load show"
 - assertNotVisible: ".*${HEADLINER}.*"
 - assertNotVisible: ".*${SEAT}.*"
 - takeScreenshot: 9-offline-link

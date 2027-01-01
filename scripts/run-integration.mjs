@@ -53,6 +53,11 @@ const nodeArgs = [
   '--import',
   'tsx',
   '--test',
+  // A file is done when its tests are. Without this each one waited 20 s for
+  // the idle database connections to close, and the batch ran into its limit.
+  '--test-force-exit',
+  // The files share one database, and some sweep or count whole tables.
+  '--test-concurrency=1',
   `--test-timeout=${PER_TEST_TIMEOUT_MS}`,
   '--test-reporter=spec',
   '--test-reporter-destination=stdout',

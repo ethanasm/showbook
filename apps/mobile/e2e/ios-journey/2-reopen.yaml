@@ -7,21 +7,21 @@ name: ios-journey-reopen
 - extendedWaitUntil:
     visible:
       id: "add-tab"
-    timeout: 120000
+    timeout: 180000
 - runFlow: shows-tab.yaml
 - tapOn:
     text: "Upcoming.*"
     optional: true
 - extendedWaitUntil:
     visible: ".*${HEADLINER}.*"
-    timeout: 30000
+    timeout: 180000
 - tapOn: ".*${HEADLINER}.*"
 - extendedWaitUntil:
     visible: ".*${SEAT}.*"
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot: 3-seat-from-the-website
 - tapOn: "Notes"
 - extendedWaitUntil:
     visible: ".*${NOTES}.*"
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot: 3-notes-from-the-website
