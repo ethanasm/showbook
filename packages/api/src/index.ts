@@ -35,6 +35,8 @@ export {
   extractFestivalName,
   determineOnSaleStatus,
   parseOnSaleDate,
+  readTmListing,
+  type TmListing,
   type OnSaleStatus,
   type TMEvent,
   type TMVenue,
@@ -59,6 +61,7 @@ export { accessPolicyOn } from './billing/mode';
 export { lastShowDaySql } from './last-show-day';
 export { fillVenueTimeZones } from './venue-time-zone';
 export { recordPerformance, type PerformanceInput } from './performances';
+export { recordSales, type RecordedSales, type SaleInput } from './performance-sales';
 export { matchOrCreateVenue, isUniqueViolation } from './venue-matcher';
 export {
   loadVenueNameOverrides,

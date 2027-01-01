@@ -280,7 +280,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 
 One performance on one night, in `performances`. A matinee and that evening's show are two rows. An Announcement is the run they belong to, and a Show is one person's ticket to or watch on one of them, linked by `shows.performance_id` when it is known. The three ids never stand in for each other: a show keeps its own id when its performance moves, is cancelled or is pruned.
 
-`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Nothing calls it in production yet: the sources are connected with the venue alerts.
+`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Ticketmaster's come in with `discover/ingest`, one for each event that becomes an announcement. Nothing shown to anyone is read from them yet.
 
 | Field | Notes |
 |-------|-------|
@@ -288,8 +288,21 @@ One performance on one night, in `performances`. A matinee and that evening's sh
 | `time_zone`, `starts_at`, `ends_at` | `starts_at` only when both the time and the zone are known. `ends_at` only when somebody published it |
 | `status` | `scheduled`, `postponed` (no new date yet; `local_date` is the old one) or `cancelled` |
 | `revision` | Goes up by one when the date, time, end or status changes |
+| `source_status` | The source's own word. Ticketmaster's `offsale` can mean not yet on sale, sold out or over, so it is never read as sold out |
+| `ticket_url` | The official page for this one performance |
 
 Rows more than a week old go in `prune/nightly`, unless a saved show or an announcement still points at them.
+
+### Performance sale
+
+`performance_sales` has a row for the public sale and for each presale of a performance, as the source announced them. `recordSales` (`packages/api/src/performance-sales.ts`) writes them. No screen, API or email reads them yet.
+
+| Field | Notes |
+|-------|-------|
+| `kind`, `name` | `public`, or `presale` with the source's name for it |
+| `starts_at`, `ends_at` | `starts_at` is null while the source lists the sale without a usable time, such as one still to be announced. Neither is ever worked out |
+| `revision` | Goes up by one when the start changes. Anything written about a sale has to remember its id and this: a later presale of the same name can take over the row |
+| `missing_since` | The first look that no longer listed it. Most have ended by then, so it isn't a cancelled sale |
 
 ## User
 
