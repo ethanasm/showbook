@@ -610,6 +610,13 @@
       "when": 1798797600000,
       "tag": "0086_push",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798801200000,
+      "tag": "0087_venue_listings",
+      "breakpoints": true
     }
   ]
 }

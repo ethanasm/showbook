@@ -4,6 +4,7 @@ export * from './performers';
 export * from './shows';
 export * from './announcements';
 export * from './performances';
+export * from './listings';
 export * from './show-passes';
 export * from './push';
 export * from './follows';

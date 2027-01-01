@@ -1,0 +1,61 @@
+import { date, index, pgTable, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+
+/**
+ * What a venue's own website says is on, as read: one row per production. No
+ * screen, API or email reads these two tables yet. They hold the record until
+ * the venue alerts copy from them into `announcements` and `performances`,
+ * which is why neither points at a venue, an artist or a person.
+ */
+export const listedProductions = pgTable(
+  'listed_productions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** The `id` in packages/scrapers/src/listings/sources.ts. */
+    source: text('source').notNull(),
+    /** The production's own page. */
+    url: text('url').notNull(),
+    title: text('title').notNull(),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [uniqueIndex('listed_productions_url_uq').on(table.source, table.url)],
+);
+
+/**
+ * One start time of a production. Never deleted or marked cancelled because a
+ * page stopped listing it: `last_seen_at` just stops moving.
+ */
+export const listedPerformances = pgTable(
+  'listed_performances',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    productionId: uuid('production_id')
+      .notNull()
+      .references(() => listedProductions.id, { onDelete: 'cascade' }),
+    /** The site's own id for it, or `start:` and its local start when it has none. */
+    sourceId: text('source_id').notNull(),
+    localDate: date('local_date').notNull(),
+    /** Null when only the day is published. */
+    localTime: time('local_time'),
+    timeZone: text('time_zone').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }),
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    status: text('status', { enum: ['scheduled', 'postponed', 'cancelled'] }).notNull(),
+    /** The room it plays in, which may not be the company's own. */
+    room: text('room'),
+    ticketUrl: text('ticket_url'),
+    /** When tickets go on sale, if the site says. Never worked out. */
+    saleStartsAt: timestamp('sale_starts_at', { withTimezone: true }),
+    /**
+     * The first read that found tickets for sale. Later than `first_seen_at`:
+     * they opened between two reads. The same: they were already on sale.
+     */
+    ticketsSeenAt: timestamp('tickets_seen_at', { withTimezone: true }),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('listed_performances_source_uq').on(table.productionId, table.sourceId),
+    index('listed_performances_starts_idx').on(table.startsAt),
+  ],
+);
