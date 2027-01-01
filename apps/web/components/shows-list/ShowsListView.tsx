@@ -39,6 +39,8 @@ export type { ShowsListMode } from "./helpers";
 
 interface ShowsListViewProps {
   mode: ShowsListMode;
+  /** The day the server rendered the page for (YYYY-MM-DD). */
+  serverToday: string;
   /** Switches the Upcoming | Past segment. The /shows route owns the URL. */
   onViewChange?: (view: ShowsView) => void;
 }
@@ -53,7 +55,7 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps) {
+export default function ShowsListView({ mode, serverToday, onViewChange }: ShowsListViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const compact = useCompactMode();
@@ -114,7 +116,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   const prefsQuery = trpc.preferences.get.useQuery(undefined, { staleTime: 60_000 });
   const acceptGmailScanMutation = trpc.preferences.acceptGmailScan.useMutation();
 
-  const filter = useShowsFilter({ mode, pageSize: PAGE_SIZE });
+  const filter = useShowsFilter({ mode, pageSize: PAGE_SIZE, serverToday });
   const {
     isLoading, error,
     shows, allShowsUnfiltered,

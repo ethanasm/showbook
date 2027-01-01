@@ -1,6 +1,7 @@
 import { Hydrate } from "@/lib/hydrate";
 import {
   dehydrateState,
+  getRequestToday,
   getServerCaller,
   prefetch,
 } from "@/lib/trpc-server";
@@ -17,9 +18,10 @@ export default async function ShowsPage({
   searchParams: Promise<{ view?: string | string[] }>;
 }) {
   const caller = await getServerCaller();
-  const [{ view }, counts] = await Promise.all([
+  const [{ view }, counts, today] = await Promise.all([
     searchParams,
     caller.shows.countsByMode(),
+    getRequestToday(),
     prefetch("shows.list", {}, () => caller.shows.list({})),
   ]);
   const fallback: ShowsView = counts.upcoming > 0 ? "upcoming" : "past";
@@ -27,7 +29,7 @@ export default async function ShowsPage({
 
   return (
     <Hydrate state={dehydrateState()}>
-      <ShowsScreen initialView={initialView} />
+      <ShowsScreen initialView={initialView} serverToday={today} />
     </Hydrate>
   );
 }

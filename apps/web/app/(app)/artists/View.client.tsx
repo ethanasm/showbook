@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { clampPage } from "@/lib/pagination";
+import { renderClock, useHydrated } from "@/lib/useHydrated";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
@@ -88,7 +89,8 @@ const EMPTY_BODY_NO_MUSIC: Partial<Record<Scope, string>> = {
   following: "Follow artists from Discover to see them here.",
 };
 
-export default function ArtistsView() {
+export default function ArtistsView({ serverToday }: { serverToday: string }) {
+  const hydrated = useHydrated();
   const [sort, setSort] = useState<SortConfig<SortField>>({
     field: "lastSeen",
     dir: "desc",
@@ -238,6 +240,7 @@ export default function ArtistsView() {
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const currentPage = clampPage(requestedPage, totalPages);
+  const nowMs = renderClock(hydrated, serverToday).getTime();
   const paged = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   function menuItems(artistId: string, artistName: string, isFollowed: boolean): RowMenuItem[] {
@@ -425,7 +428,7 @@ export default function ArtistsView() {
                         <span className="cat-hide-wide">Last seen </span>
                         {artist.lastSeen ? formatDateMedium(artist.lastSeen) : "Not yet"}
                         {artist.nextShow && (
-                          <span className="cat-row__next">Next {formatNextShow(artist.nextShow)}</span>
+                          <span className="cat-row__next">Next {formatNextShow(artist.nextShow, nowMs)}</span>
                         )}
                       </span>
                       <FollowPill
