@@ -39,9 +39,6 @@ on:
     # iOS images. A failure stays in the morning health email until a newer
     # run passes.
     - cron: '0 8 * * *'
-  # TEMPORARY while the journey is being written. Remove before review.
-  push:
-    branches: [claude/project-thread-35ora0]
   workflow_dispatch:
     inputs:
       only:
@@ -93,7 +90,7 @@ jobs:
     # `native` is skipped outside PRs. If it failed, build anyway.
     if: >-
       ${{ !cancelled() && github.event.action != 'closed' && !github.event.pull_request.draft
-      && needs.native.outputs.changed != 'false' && inputs.only != 'journey' && github.event_name != 'push' }}
+      && needs.native.outputs.changed != 'false' && inputs.only != 'journey' }}
     runs-on: xcode-27
     timeout-minutes: 100
     outputs:
