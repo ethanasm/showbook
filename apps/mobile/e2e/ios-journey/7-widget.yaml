@@ -1,26 +1,21 @@
 appId: me.ethanasm.showbook
 name: ios-journey-widget
 ---
-- openLink: "showbook:///native-preview"
 - runFlow:
-    when:
-      visible: "Open"
-    commands:
-      - tapOn: "Open"
-- extendedWaitUntil:
-    visible:
-      id: "preview-Start"
-    timeout: 60000
+    file: open-link.yaml
+    env:
+      LINK: "showbook:///native-preview"
+      LANDS_ON: "nothing yet"
 - tapOn:
     id: "preview-Start"
 - extendedWaitUntil:
     visible: "started: 1 running, widget soon"
-    timeout: 20000
+    timeout: 180000
 - tapOn:
     id: "preview-Update"
 - extendedWaitUntil:
     visible: "updated: 1 running, widget now"
-    timeout: 20000
+    timeout: 180000
 - pressKey: Home
 # The Live Activity takes a moment to shrink into the island.
 - waitForAnimationToEnd:
@@ -28,9 +23,13 @@ name: ios-journey-widget
 - takeScreenshot: 10-live-activity
 - launchApp:
     stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "preview-End"
+    timeout: 180000
 - tapOn:
     id: "preview-End"
 - extendedWaitUntil:
     visible: "ended: 0 running, widget over"
-    timeout: 20000
+    timeout: 180000
 - takeScreenshot: 11-ended

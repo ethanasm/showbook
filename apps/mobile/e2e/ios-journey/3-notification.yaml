@@ -8,20 +8,25 @@ name: ios-journey-notification
 - pressKey: Home
 - extendedWaitUntil:
     visible: ".*${WORDS}.*"
-    timeout: 90000
+    timeout: 180000
 - takeScreenshot: 4-notification
 - repeat:
     times: 8
     while:
       notVisible: ${LANDS_ON}
     commands:
+      # Counted from the last tap, like every wait in Maestro.
+      - extendedWaitUntil:
+          visible: ".*${WORDS}.*"
+          timeout: 180000
+          optional: true
       - tapOn:
           text: ".*${WORDS}.*"
           retryTapIfNoChange: false
           optional: true
       - extendedWaitUntil:
           visible: ${LANDS_ON}
-          timeout: 30000
+          timeout: 60000
           optional: true
 - assertVisible: ${LANDS_ON}
 - takeScreenshot: ${SHOT}

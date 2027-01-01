@@ -11,7 +11,7 @@ export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
 
 finish() {
   kill "${STUB:-}" 2>/dev/null || true
-  report_first_screen || true
+  report_waits || true
   mkdir -p /tmp/shots/crashes
   cp ~/Library/Logs/DiagnosticReports/Showbook* /tmp/shots/crashes/ 2>/dev/null || true
   if compgen -G '/tmp/shots/crashes/*' > /dev/null; then
@@ -19,17 +19,23 @@ finish() {
     head -c 6000 /tmp/shots/crashes/* || true
   fi
 }
-# How long the first screen took, from Maestro's own timing of that step. A slow
-# one still passes, because it can be the Mac, but a long freeze gets noticed.
-report_first_screen() {
-  local file ms
+# How long the first screen and the one after signing in took, from Maestro's own
+# timing of those steps. A slow one still passes, because it can be the Mac, but a
+# long freeze gets noticed.
+report_waits() {
+  local file name step ms
   while IFS= read -r file; do
-    ms=$(jq -r 'map(select(.command.scrollUntilVisible)) | first | .metadata.duration // empty' "$file") || continue
-    [ -n "$ms" ] || continue
-    echo "First screen on iOS $IOS: $((ms / 1000)) s after Maestro's launch step"
-    if [ "$ms" -gt 30000 ]; then
-      echo "::warning::The first screen took $((ms / 1000)) seconds on iOS $IOS"
-    fi
+    while IFS='|' read -r name step; do
+      ms=$(jq -r --arg step "$step" 'map(select(.command[$step])) | first | .metadata.duration // empty' "$file") || continue
+      [ -n "$ms" ] || continue
+      echo "$name on iOS $IOS: $((ms / 1000)) s after the step before it"
+      if [ "$ms" -gt 30000 ]; then
+        echo "::warning::$name took $((ms / 1000)) seconds on iOS $IOS"
+      fi
+    done <<'STEPS'
+First screen|scrollUntilVisible
+Signing in|assertConditionCommand
+STEPS
   done < <(find /tmp/shots -name commands.json 2>/dev/null)
 }
 trap finish EXIT

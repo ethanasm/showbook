@@ -8,7 +8,7 @@ name: ios-journey-save
 - extendedWaitUntil:
     visible:
       id: "add-tab"
-    timeout: 30000
+    timeout: 180000
 # Right after launch on a slow Mac, one run in four opened Discover instead,
 # though the tap was in the middle of Add. The cause isn't known. Tap again.
 - repeat:
@@ -46,7 +46,7 @@ name: ios-journey-save
     direction: DOWN
     visibilityPercentage: 100
     waitToSettleTimeoutMs: 500
-    timeout: 20000
+    timeout: 180000
 - tapOn:
     id: "date-input"
 - inputText: ${DATE}
@@ -57,11 +57,11 @@ name: ios-journey-save
       id: "save-show"
     direction: UP
     waitToSettleTimeoutMs: 500
-    timeout: 20000
+    timeout: 180000
 - tapOn:
     id: "save-show"
 - extendedWaitUntil:
     visible:
       id: "add-saved-confirmation"
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot: 2-saved
