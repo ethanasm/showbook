@@ -81,3 +81,6 @@ tmp/
 # preserved operator state so the deploy's `git clean -fd` does not wipe a
 # rollback recovery point.
 backups/
+
+# Worktrees live inside the repo
+.claude/worktrees/

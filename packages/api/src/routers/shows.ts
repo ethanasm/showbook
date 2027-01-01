@@ -29,6 +29,8 @@ import {
   selectBestImage,
   pickPrimaryEventUrl,
 } from '../ticketmaster';
+import { runForTarget } from '../cost-actor';
+import { extendPass } from '../show-pass';
 import { backfillVenuePlace } from '../venue-places';
 import { assertUnderShowCap } from '../show-cap';
 import { deriveShowState } from '../show-state';
@@ -879,6 +881,14 @@ export const showsRouter = router({
       });
 
       if (!show) return loadCreatedShow(ctx.db, userId, input.id!);
+      const [stored] = await ctx.db.select({ id: shows.id }).from(shows).where(eq(shows.id, show.id));
+      if (!stored) {
+        log.error(
+          { event: 'save.lost', alert: 'urgent', userId, showId: show.id },
+          'A show was committed but is not in the database',
+        );
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Your show was not saved. Please try again.' });
+      }
 
       if (inlineSetlistsForInsert && headlinerId) {
         log.info(
@@ -1152,6 +1162,10 @@ export const showsRouter = router({
         .set(updates)
         .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)))
         .returning();
+      // On a resend too: the first try may have stopped between the two.
+      if (input.newState === 'ticketed') {
+        await extendPass(ctx.db, userId, input.showId);
+      }
 
       return updated;
     }),
@@ -1211,7 +1225,9 @@ export const showsRouter = router({
       // Resolve venue + performer rows BEFORE the transaction. These touch
       // external APIs (TM, geocoding) and we don't want to hold a tx open
       // while they run.
-      const venueResult = await matchOrCreateVenue(input.venue as VenueInput);
+      const venueResult = await runForTarget({ showId: input.showId }, () =>
+        matchOrCreateVenue(input.venue as VenueInput),
+      );
 
       // Festivals + theatre carry their title in productionName, not as a
       // synthetic headliner performer (see shows.create). The headliner

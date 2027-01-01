@@ -11,6 +11,7 @@ import {
   extractMusicbrainzId,
   isUniqueViolation,
   isTmRateLimited,
+  paidWork,
 } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
@@ -58,6 +59,7 @@ function normalizeName(value: string): string {
  *   `pnpm --filter @showbook/jobs exec tsx src/backfill-performer-ticketmaster-ids.ts`
  */
 export async function runBackfillPerformerTicketmasterIds(): Promise<BackfillPerformerTicketmasterIdsSummary> {
+  const paid = await paidWork(db);
   const rows = await db
     .select({
       id: performers.id,
@@ -65,7 +67,7 @@ export async function runBackfillPerformerTicketmasterIds(): Promise<BackfillPer
       musicbrainzId: performers.musicbrainzId,
     })
     .from(performers)
-    .where(isNull(performers.ticketmasterAttractionId));
+    .where(and(isNull(performers.ticketmasterAttractionId), paid?.performer(performers.id)));
 
   let updated = 0;
   let missing = 0;

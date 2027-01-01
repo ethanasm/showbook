@@ -8,6 +8,7 @@ export {
   type SQLiteLike,
 } from './sqlite-storage';
 export {
+  cacheSession,
   clearCacheOnSignOut,
   closeCacheDatabase,
   deleteCacheDatabase,
@@ -15,6 +16,7 @@ export {
   getCacheOutbox,
   lazyCacheSqliteLike,
   openCacheDatabase,
+  setCacheUser,
   wipeCachedQueries,
 } from './db';
 export { attachQueryPersister, hydrateQueryClient, type PersisterOptions } from './persister';

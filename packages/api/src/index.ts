@@ -51,7 +51,14 @@ export {
   type StoredAnnouncementForShaping,
   type VenueForShaping,
 } from './performer-upcoming';
+export { covers, getAccess, paidWork, type Access, type PaidWork } from './access-policy';
+export { openApns, pushConfigured } from './push/apns';
+export { deliverDuePushes, forgetOldPushes, queuePush } from './push/deliver';
+export { runForTarget } from './cost-actor';
+export { accessPolicyOn } from './billing/mode';
 export { lastShowDaySql } from './last-show-day';
+export { fillVenueTimeZones } from './venue-time-zone';
+export { recordPerformance, type PerformanceInput } from './performances';
 export { matchOrCreateVenue, isUniqueViolation } from './venue-matcher';
 export {
   loadVenueNameOverrides,
@@ -99,6 +106,7 @@ export {
   nextUtcMidnight,
   type DailyLimitInfo,
   type DailyLimitKind,
+  PlanRequiredError,
 } from './daily-limit';
 export {
   chargePaidCall,

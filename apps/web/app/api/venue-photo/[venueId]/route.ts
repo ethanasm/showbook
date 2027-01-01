@@ -4,12 +4,17 @@ import { db, eq, venues } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { isDemoUserId } from '@showbook/shared';
 import {
+  accessPolicyOn,
   chargePaidCall,
+  covers,
+  getAccess,
   getPlacePhotoMediaUrl,
   getPlacePhotoName,
   getVenue,
   isDailyLimitError,
+  PlanRequiredError,
   runAsUserId,
+  runForTarget,
   UnknownCostActorError,
   selectBestImage,
   isUserActive,
@@ -101,10 +106,12 @@ async function handleGet(
   // by contrast, is the curated representative shot (typically a
   // high-res exterior or interior). Baseline eval in
   // scripts/compare-venue-photos.mjs.
+  // Somebody whose plan has no photos here gets what is stored for nothing.
+  const included = !accessPolicyOn() || covers(await getAccess(db, session.user.id), { venueId });
   const storedIsPlaces = Boolean(photoName) && !photoName!.startsWith('http');
 
   // Not for the demo: this would swap its free picture for a paid one.
-  if (venue.googlePlaceId && !storedIsPlaces && !isDemoUserId(session.user.id)) {
+  if (included && venue.googlePlaceId && !storedIsPlaces && !isDemoUserId(session.user.id)) {
     try {
       const fresh = await lookupPhotoName(venue.googlePlaceId);
       if (fresh) {
@@ -127,7 +134,9 @@ async function handleGet(
       // As the requesting user, so the call comes out of their daily
       // Ticketmaster share and not the reserve the nightly crons run on.
       const tmVenueId = venue.ticketmasterVenueId;
-      const tmImage = await runAsUserId(session.user.id, () => lookupTmVenueImage(tmVenueId));
+      const tmImage = await runAsUserId(session.user.id, () =>
+        runForTarget({ venueId }, () => lookupTmVenueImage(tmVenueId)),
+      );
       if (tmImage) {
         photoName = tmImage;
         photoNameWasFresh = true;
@@ -194,7 +203,8 @@ async function handleGet(
     fetched = await fetchVenuePhoto(
       { url: mediaUrl, photoName, googlePlaceId: venue.googlePlaceId },
       {
-        charge: () => runAsUserId(session.user.id, () => chargePaidCall('places.photo')),
+        charge: () =>
+          runAsUserId(session.user.id, () => runForTarget({ venueId }, () => chargePaidCall('places.photo'))),
         fetchUpstream: (url) => fetchUpstream(url),
         lookupPhotoName,
         mediaUrl: (name) => getPlacePhotoMediaUrl(name),
@@ -213,6 +223,10 @@ async function handleGet(
       return new NextResponse('Unauthorized', { status: 401 });
     }
     if (!isDailyLimitError(err)) throw err;
+    // Not on this plan, so there is no photo to ask for again tomorrow.
+    if (err instanceof PlanRequiredError) {
+      return new NextResponse('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
     return NextResponse.json(
       { error: err.message, dailyLimit: err.toInfo() },
       { status: 429, headers: { 'Cache-Control': 'no-store' } },
@@ -280,7 +294,9 @@ async function handleGet(
       // execute scripts, load remote subresources, or run plugins if it
       // were ever opened as a top-level document.
       'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
-      'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+      // For this person's browser only: a shared cache would hand one account's
+      // paid picture to everybody. Once plans apply, every view asks again.
+      'Cache-Control': accessPolicyOn() ? 'no-store' : 'private, max-age=86400',
     },
   });
 }

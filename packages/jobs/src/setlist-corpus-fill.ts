@@ -33,7 +33,7 @@ import {
   predictionCache,
   tourSetlists,
 } from '@showbook/db';
-import { fetchArtistSetlists, SetlistFmError } from '@showbook/api';
+import { fetchArtistSetlists, SetlistFmError, paidWork } from '@showbook/api';
 
 const log = child({ component: 'jobs.setlist-corpus-fill' });
 
@@ -362,10 +362,12 @@ export async function runSetlistCorpusFill(
 export async function topFollowedPerformers(
   limit: number,
 ): Promise<string[]> {
+  const paid = await paidWork(db);
   const rows = await db.execute<{ performer_id: string }>(
     sql`
       SELECT performer_id
       FROM user_performer_follows
+      ${paid ? sql`WHERE ${inArray(sql`user_id`, paid.userIds)}` : sql``}
       GROUP BY performer_id
       ORDER BY COUNT(*) DESC, MAX(followed_at) DESC
       LIMIT ${limit}
@@ -397,6 +399,7 @@ export async function topFollowedPerformers(
 export async function performersWithUpcomingWatchingShows(
   daysAhead: number,
 ): Promise<string[]> {
+  const paid = await paidWork(db);
   const cutoff = new Date(Date.now() + daysAhead * MS_PER_DAY)
     .toISOString()
     .slice(0, 10);
@@ -410,6 +413,7 @@ export async function performersWithUpcomingWatchingShows(
       AND s.date <= ${cutoff}
       AND s.date >= CURRENT_DATE
       AND sp.role IN ('headliner', 'support')
+      ${paid ? sql`AND ${paid.show({ id: sql`s.id`, userId: sql`s.user_id` })}` : sql``}
   `);
   const list = Array.isArray(rows) ? rows : (rows as { rows?: unknown }).rows;
   if (!Array.isArray(list)) return [];

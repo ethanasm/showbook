@@ -1,0 +1,19 @@
+# Signs in as whoever `stack.mjs signin-as` chose.
+appId: me.ethanasm.showbook
+---
+- scrollUntilVisible:
+    element:
+      text: "Sign in with Google"
+    direction: DOWN
+    visibilityPercentage: 60
+    timeout: 180000
+- tapOn:
+    text: "Sign in with Google"
+# Apple asks about notifications after the first sign-in on a phone. The app
+# asks only if the server says notifications are on, so it can come late.
+- extendedWaitUntil:
+    visible: "Allow|Home|Couldn't load show"
+    timeout: 180000
+- tapOn:
+    text: "Allow"
+    optional: true

@@ -3,6 +3,30 @@ import { child } from '@showbook/observability';
 
 const log = child({ component: 'jobs.boss' });
 
+const ERROR_LOG_EVERY_MS = 60_000;
+let lastErrorAt = -Infinity;
+let unlogged = 0;
+
+/**
+ * Without a listener for `error`, pg-boss's emit throws inside the worker that
+ * failed to reach the database. That ends its loop, and the queue does nothing
+ * until the next restart. Every queue polls every two seconds, so an outage is
+ * one line a minute, not one per poll.
+ */
+function onBossError(error: { message?: string; code?: string; queue?: string }): void {
+  const now = performance.now();
+  if (now - lastErrorAt < ERROR_LOG_EVERY_MS) {
+    unlogged++;
+    return;
+  }
+  log.error(
+    { event: 'pgboss.error', err: { message: error.message, code: error.code }, queue: error.queue, unlogged },
+    'pg-boss hit an error and carries on',
+  );
+  lastErrorAt = now;
+  unlogged = 0;
+}
+
 // Back the pg-boss singleton + lifecycle flag with `globalThis` so every
 // transpiled copy of this module shares one instance. `@showbook/jobs` is
 // listed in the web app's `transpilePackages`, so Next bundles this file
@@ -45,6 +69,7 @@ export function getBoss(): PgBoss {
     state.boss = new PgBoss({
       connectionString: process.env.DATABASE_URL!,
     });
+    state.boss.on('error', onBossError);
   }
   return state.boss;
 }

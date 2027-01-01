@@ -31,6 +31,8 @@ mock.module('@showbook/api', {
     selectBestImage: () => 'https://img/wilco.jpg',
     getAttraction: async () => null,
     isTmRateLimited: () => false,
+    // Plans are off, so every artist is looked up.
+    paidWork: async () => null,
   },
 });
 

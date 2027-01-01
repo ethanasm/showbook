@@ -1,4 +1,4 @@
-export { logger, child, getLogger, flushLogger } from './logger';
+export { logger, child, getLogger, flushLogger, revision } from './logger';
 export { getLangfuse, flushLangfuse } from './langfuse';
 export { deleteOldTraces, LANGFUSE_RETENTION_DAYS } from './prune-traces';
 export { withTrace, traceLLM, groqUsage } from './trace';

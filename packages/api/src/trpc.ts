@@ -6,7 +6,7 @@ import { db, users } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { isAdminEmail } from './admin';
 import { isCostExemptEmail, runAsUser } from './cost-actor';
-import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
+import { DailyLimitError, PlanRequiredError, type DailyLimitInfo } from './daily-limit';
 import { enforceRateLimit } from './rate-limit';
 import { DemoReadOnlyError, isDemoLookup } from './demo';
 import { assertAiConsent, type AiConsentKind } from './ai-consent';
@@ -83,17 +83,15 @@ const t = initTRPC.context<Context>().create({
    * on message text. Null for every other error.
    */
   errorFormatter({ shape, error }) {
-    const dailyLimit: DailyLimitInfo | null =
-      error instanceof DailyLimitError
-        ? error.toInfo()
-        : error.cause instanceof DailyLimitError
-          ? error.cause.toInfo()
-          : null;
+    const limit = [error, error.cause].find((e) => e instanceof DailyLimitError);
+    // Not something that resets at midnight (access-policy.ts).
+    const planRequired = limit instanceof PlanRequiredError;
+    const dailyLimit: DailyLimitInfo | null = limit && !planRequired ? limit.toInfo() : null;
     // The clients show one "this is the demo" message for these.
     const demoReadOnly = error instanceof DemoReadOnlyError;
     // And these take the user to the subscribe screen.
     const subscriptionRequired = error instanceof SubscriptionRequiredError;
-    return { ...shape, data: { ...shape.data, dailyLimit, demoReadOnly, subscriptionRequired } };
+    return { ...shape, data: { ...shape.data, dailyLimit, demoReadOnly, subscriptionRequired, planRequired } };
   },
 });
 

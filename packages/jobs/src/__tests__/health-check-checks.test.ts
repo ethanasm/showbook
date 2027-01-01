@@ -178,6 +178,15 @@ describe('checkMissedSchedules', () => {
     assert.match(r.summary, /renewal-reminders/);
   });
 
+  it('expects notifications to be sent every hour only where push is on', async () => {
+    const rows = rowsFor(TUESDAY_QUEUES, new Date(tuesdayMorning.getTime() - 60 * 60 * 1000));
+    EXECUTE.results = [rows, rows];
+    assert.equal((await checks.checkMissedSchedules(tuesdayMorning, false, false)).status, 'ok');
+    const r = await checks.checkMissedSchedules(tuesdayMorning, false, true);
+    assert.equal(r.status, 'fail');
+    assert.match(r.summary, /push/);
+  });
+
   it('reports fail when at least one schedule has no firing in window', async () => {
     // Daily-digest queue missing from the result set entirely.
     const withoutDigest = TUESDAY_QUEUES.filter((q) => q !== 'notifications/daily-digest');
@@ -510,6 +519,21 @@ describe('CheckResult shape', () => {
     assert.equal(sample.name, 'x');
     assert.equal(sample.status, 'ok');
     assert.equal(sample.summary, 'ok');
+  });
+});
+
+describe('checkJobBudgets', () => {
+  it('warns, as something to act on, only when a job runs out of time two nights running', async () => {
+    const once = await checks.checkJobBudgets(fakeAxiom(ok([{ event: 'scrape.budget_exhausted', nights: 1 }])));
+    assert.equal(once.status, 'ok');
+    const twice = await checks.checkJobBudgets(fakeAxiom(ok([{ event: 'scrape.budget_exhausted', nights: 2 }])));
+    assert.equal(twice.status, 'warn');
+    assert.deepEqual(twice.detail, { alert: 'action', behind: ['scrape'] });
+  });
+
+  it('says so when it cannot ask', async () => {
+    assert.equal((await checks.checkJobBudgets(fakeAxiom(unknown()))).status, 'unknown');
+    assert.equal((await checks.checkJobBudgets(fakeAxiom(httpError()))).status, 'warn');
   });
 });
 

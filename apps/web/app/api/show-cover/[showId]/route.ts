@@ -8,6 +8,7 @@ import {
   searchEvents,
   selectBestImage,
   runAsUserId,
+  runForTarget,
   isUserActive,
 } from '@showbook/api';
 import { recentlyMissed, rememberMiss } from '@/lib/lazy-miss-cache';
@@ -146,12 +147,14 @@ async function handleGet(
       // daily share rather than the deployment's unmetered background use.
       const productionName = show.productionName;
       const resolved = await runAsUserId(session.user.id, () =>
-        lookupTmImage({
-          productionName,
-          date: show.date,
-          endDate: show.endDate,
-          tmVenueId: show.tmVenueId,
-        }),
+        runForTarget({ showId }, () =>
+          lookupTmImage({
+            productionName,
+            date: show.date,
+            endDate: show.endDate,
+            tmVenueId: show.tmVenueId,
+          }),
+        ),
       );
       if (resolved) {
         imageUrl = resolved;
@@ -218,12 +221,14 @@ async function handleGet(
     try {
       const productionName = show.productionName;
       const resolved = await runAsUserId(session.user.id, () =>
-        lookupTmImage({
-          productionName,
-          date: show.date,
-          endDate: show.endDate,
-          tmVenueId: show.tmVenueId,
-        }),
+        runForTarget({ showId }, () =>
+          lookupTmImage({
+            productionName,
+            date: show.date,
+            endDate: show.endDate,
+            tmVenueId: show.tmVenueId,
+          }),
+        ),
       );
       if (resolved && resolved !== imageUrl && isProxyableUrl(resolved)) {
         const retry = await fetchUpstream(resolved);

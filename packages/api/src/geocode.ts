@@ -25,11 +25,13 @@
 import {
   AllProvidersFailed,
   breakerConfig,
+  budgetExhausted,
   type Deadline,
   type Failure,
   Outcome,
   type Provider,
   rateLimited,
+  RouteAborted,
   Router,
   terminal,
   transient,
@@ -123,8 +125,8 @@ function classifyFetchFailure(err: unknown, fallback: (m: string, c?: unknown) =
 class GooglePlacesGeocoder implements Provider<GeocodeQuery, GeocodeResult> {
   readonly name = 'google_places';
 
-  supports(): boolean {
-    return true;
+  supports(query: GeocodeQuery): boolean {
+    return !query.trace.placesRefused;
   }
 
   async invoke(query: GeocodeQuery): Promise<GeocodeResult> {
@@ -140,8 +142,7 @@ class GooglePlacesGeocoder implements Provider<GeocodeQuery, GeocodeResult> {
     // One session token covers the autocomplete request and the details
     // call, so Google bills them as one session. Both calls charge the
     // current cost actor; when that actor is out of budget they throw
-    // `DailyLimitError`, which `classify` turns into a terminal failure for
-    // this provider so the router falls over to Nominatim.
+    // `DailyLimitError`, and `geocodeVenueDetailed` asks Nominatim instead.
     const sessionToken = randomUUID();
     let suggestions: Awaited<ReturnType<typeof autocomplete>>;
     let details: Awaited<ReturnType<typeof getPlaceDetails>>;
@@ -187,9 +188,10 @@ class GooglePlacesGeocoder implements Provider<GeocodeQuery, GeocodeResult> {
 
   classify(err: unknown): Failure {
     if (err instanceof GeocodeMiss) return terminal(err.message, err);
-    // Out of Places budget for the day: not an outage, and not worth a retry.
-    // Terminal for this provider only, so Nominatim still answers.
-    if (isDailyLimitError(err)) return terminal('places daily limit reached', err);
+    // This account may not ask Google. Google is fine, so it mustn't count
+    // toward the breaker: three people over their limit would switch it off
+    // for everybody. `budgetExhausted` is the one kind that doesn't.
+    if (isDailyLimitError(err)) return budgetExhausted('places refused for this account', err);
     return classifyFetchFailure(err, terminal);
   }
 
@@ -340,7 +342,14 @@ export async function geocodeVenueDetailed(
 ): Promise<GeocodeOutcome> {
   const trace = { placesRefused: false };
   try {
-    const route = await geocodeRouter().invoke({ venueName, city, stateRegion, trace });
+    const query = { venueName, city, stateRegion, trace };
+    const route = await geocodeRouter()
+      .invoke(query)
+      .catch((err: unknown) => {
+        // Google now says it doesn't support this query, so Nominatim gets it.
+        if (err instanceof RouteAborted && trace.placesRefused) return geocodeRouter().invoke(query);
+        throw err;
+      });
     if (route.degraded) {
       log.warn(
         {

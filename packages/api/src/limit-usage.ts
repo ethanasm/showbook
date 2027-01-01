@@ -3,7 +3,7 @@
  * "Apps overview" dashboard and its near-limit alert.
  *
  * This only reports. It never refuses a call: the limits that do are in
- * `spend.ts` and `budget.ts`, which read the caps of three entries below. Every function here swallows its own errors,
+ * `spend.ts` and `budget.ts`, which read the caps of four entries below. Every function here swallows its own errors,
  * because a missed usage line must not fail the call it describes.
  *
  * Two events, with the same fields in Showbook and Vacation Price Tracker
@@ -44,6 +44,14 @@ interface CountedLimit {
  * Groq console. Set the variable when the account's real limit differs.
  */
 export const COUNTED_LIMITS = {
+  ticketmaster_requests: {
+    window: 'day',
+    // Everything on the key: users' calls and the nightly jobs'. spend.ts reads
+    // this entry too, for the part of it that users share.
+    env: 'SHOWBOOK_TM_DAILY_QUOTA',
+    fallback: 5000,
+    unitsPer: 1,
+  },
   setlistfm_requests: {
     window: 'day',
     // spend.ts reads this entry too, for the quota it enforces.

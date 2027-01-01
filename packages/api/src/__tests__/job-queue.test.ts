@@ -455,3 +455,15 @@ test('getSender: reuses the in-flight starting promise when called twice', async
   assert.deepEqual(calls[0], { queue: mod.JOB_NAMES.INGEST_VENUE, payload: { venueId: 'v-1' } });
   assert.deepEqual(calls[1], { queue: mod.JOB_NAMES.INGEST_PERFORMER, payload: { performerId: 'p-1' } });
 });
+
+test('a client that could not start is tried again by the next call', async () => {
+  clearFakeBoss();
+  const url = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgresql://x:x@127.0.0.1:1/x';
+  try {
+    await mod.enqueueIngestVenue('v');
+    assert.equal(globals.__showbookSenderStarting, undefined);
+  } finally {
+    process.env.DATABASE_URL = url;
+  }
+});

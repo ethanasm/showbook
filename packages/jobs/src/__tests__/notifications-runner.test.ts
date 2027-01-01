@@ -133,6 +133,7 @@ const fakeResend = {
 
 mock.module('@showbook/api', {
   namedExports: {
+    paidWork: async () => null,
     isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     generateDigestPreamble: async () => {
       PREAMBLE.calls += 1;

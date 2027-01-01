@@ -13,6 +13,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { cleanImportedPrice, localIsoDate } from '@showbook/shared';
 
 import { useAuth } from '../auth';
+import { cacheSession } from '../cache/db';
 import { API_URL } from '../env';
 import { trpc, type RouterOutput } from '../trpc';
 import { isDuplicateTicket, type DedupShow } from './dedup';
@@ -152,7 +153,10 @@ export function useGmailImport(
       .map((t, i) => ({ t, key: ticketKey(t, i) }))
       .filter(({ key }) => selected.has(key));
 
+    const session = cacheSession();
     for (const { t } of chosen) {
+      // They signed out meanwhile. The rest must not go to the next person.
+      if (cacheSession() !== session) return;
       if (!t.date) continue;
       try {
         await utils.client.shows.create.mutate({
@@ -185,6 +189,7 @@ export function useGmailImport(
       }
     }
 
+    if (cacheSession() !== session) return;
     const summary: ImportedSummary = { added, failed };
     setImportedSummary(summary);
     setPhase('done');

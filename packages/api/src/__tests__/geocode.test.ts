@@ -396,3 +396,31 @@ test('resetGeocodeRouter clears breaker state', async () => {
   await geocodeVenue('E', 'F');
   assert.ok(calls > afterOpen, 'reset re-enables the provider');
 });
+
+test('accounts over their own limit do not switch Google off for everybody else', async () => {
+  process.env.GOOGLE_PLACES_API_KEY = 'test-key';
+  process.env.SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY = '1';
+  let googleCalls = 0;
+  stubFetch(async (input) => {
+    if (new URL(String(input)).hostname !== 'places.googleapis.com') {
+      return jsonResponse([{ lat: '51.5', lon: '-0.1' }]);
+    }
+    googleCalls += 1;
+    return jsonResponse({ suggestions: [] });
+  });
+  try {
+    const ask = (userId: string) =>
+      runAsUser({ userId, exempt: false }, () => geocodeVenueDetailed('Hall', 'London'));
+    await ask('over-limit');
+    for (let i = 0; i < 4; i += 1) {
+      const { result, placesRefused } = await ask('over-limit');
+      assert.equal(placesRefused, true);
+      assert.equal(result?.lat, 51.5, 'Nominatim still answers');
+    }
+    assert.equal(googleCalls, 1);
+    await ask('somebody-else');
+    assert.equal(googleCalls, 2);
+  } finally {
+    delete process.env.SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY;
+  }
+});

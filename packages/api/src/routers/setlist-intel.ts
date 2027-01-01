@@ -99,6 +99,7 @@ import { ITunesError, searchTrackPreview as searchITunesPreview } from '../itune
 import { diffSpotifyFollows } from '../spotify-follows-diff';
 import { enforceRateLimit } from '../rate-limit';
 import { isItunesLookupLimited } from '../budget';
+import { runForTarget } from '../cost-actor';
 import { takeFestivalFill } from '../spend';
 import { resolvePersonalChips } from '../personal-chips';
 
@@ -809,14 +810,14 @@ export const setlistIntelRouter = router({
           .slice(0, MAX_FESTIVAL_FILLS_PER_VIEW);
         const toEnqueue: typeof candidates = [];
         for (const e of candidates) {
-          if (!(await takeFestivalFill())) break;
+          if (!(await runForTarget({ showId }, takeFestivalFill))) break;
           toEnqueue.push(e);
         }
         enqueuedCount = toEnqueue.length;
         await Promise.all(
           toEnqueue.map(async (e) => {
             try {
-              await enqueueSetlistCorpusFill(e.performerId, 'predict', { userId });
+              await enqueueSetlistCorpusFill(e.performerId, 'predict', { userId, showId });
             } catch (err) {
               log.warn(
                 {

@@ -63,6 +63,14 @@ function refusedBecause(mode: string): string | null {
   return freeEmails().every((email) => /^[^\s@]+@[^\s@]+$/.test(email)) ? null : 'bad_free_emails';
 }
 
+/**
+ * Whether Free, Pass and Pro apply (../access-policy.ts). Only with pretend
+ * subscriptions, which refuse the live database, until it is decided for everyone.
+ */
+export function accessPolicyOn(): boolean {
+  return process.env.ACCESS_POLICY === 'enforce' && billingMode() === 'test';
+}
+
 /** Accounts made before this have the app free for good. Unset: none do. */
 export function freeBefore(): Date | null {
   const raw = process.env.BILLING_FREE_BEFORE;

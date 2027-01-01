@@ -91,6 +91,8 @@ interface ScheduledExpectation {
   expectedOnDay?: (dow: number) => boolean;
   /** Only scheduled where the website takes payments. */
   needsBilling?: true;
+  /** Only scheduled where Apple's push key is set. */
+  needsPush?: true;
 }
 
 const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
@@ -111,6 +113,8 @@ const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
     queueName: 'billing/renewal-reminders',
     needsBilling: true,
   },
+  // Every minute, so an hour without one is an outage.
+  { label: 'push', queueName: 'push/deliver', windowHours: 1, needsPush: true },
 ];
 
 interface ScheduleLatestRow {
@@ -135,10 +139,11 @@ interface ScheduleLatestRow {
 export async function checkMissedSchedules(
   now: Date = new Date(),
   billing = false,
+  push = false,
 ): Promise<CheckResult> {
   const etDow = etDayOfWeek(now);
   const expected = SCHEDULED_EXPECTATIONS.filter(
-    (e) => (e.expectedOnDay?.(etDow) ?? true) && (billing || !e.needsBilling),
+    (e) => (e.expectedOnDay?.(etDow) ?? true) && (billing || !e.needsBilling) && (push || !e.needsPush),
   );
 
   if (expected.length === 0) {
@@ -279,6 +284,9 @@ export async function checkErrorVolume(
  * is left to `failed_jobs`, which already fails on one.
  */
 export const CRITICAL_EVENTS = [
+  // Someone was about to be told it was saved, and it wasn't.
+  'save.lost',
+  'show_pass.lost',
   'spend.meter_unavailable',
   'spend.backstop.tripped',
   'pgboss.boot.failed',
@@ -345,6 +353,24 @@ export async function checkCriticalEvents(
           : `A provider limit passed 80%: ${list}`,
     detail: { events: found },
   };
+}
+
+const BUDGET_EVENTS = ['album_metadata_fill.budget_exhausted', 'scrape.budget_exhausted'];
+
+/** Running out of time once is normal: the next night starts where it stopped. Twice running means it can't keep up. */
+export async function checkJobBudgets(queryAxiom: QueryAxiomFn = defaultQueryAxiom): Promise<CheckResult> {
+  const name = 'job_budgets';
+  const res = await queryAxiom<{ event: string; nights: number }>(`["${axiomDataset()}"]
+    | where _time > ago(49h) and app == "showbook" and event in (${BUDGET_EVENTS.map((e) => `"${e}"`).join(', ')})
+    | summarize nights = dcount(bin(_time, 1d)) by event`);
+  if (res.skipped) return { name, status: 'unknown', summary: 'Axiom query token unset — skipped' };
+  if (!res.ok || res.rows === null) {
+    return { name, status: 'warn', summary: `Axiom query failed: ${res.error ?? 'unknown error'}` };
+  }
+  const behind = res.rows.filter((row) => Number(row.nights) >= 2).map((row) => row.event.split('.')[0]!);
+  return behind.length === 0
+    ? { name, status: 'ok', summary: 'No job ran out of time two nights running' }
+    : { name, status: 'warn', summary: `Ran out of time two nights running: ${behind.join(', ')}`, detail: { alert: 'action', behind } };
 }
 
 /**
