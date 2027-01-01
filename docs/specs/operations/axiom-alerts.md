@@ -16,16 +16,17 @@ Showbook, Vacation Price Tracker -> daily health email, copied with HEALTH_EMAIL
 ```
 
 Axiom's own Claude Code notifier needs its paid plan; the free plan has email
-and Discord only. The Axiom monitors cover Showbook and Vacation Price Tracker;
-the other sources add Tiny Transit, Pinpoints and the server. The plain emails
+and Discord only. The Axiom monitors cover all four apps; the other sources add
+the sites as seen from outside, Cloudflare and the server. The plain emails
 to the operator carry on and do not depend on any of this.
 
 Tiny Transit and Pinpoints have no server to send a health email from, so the
 Worker checks them itself once a day (`infra/alert-worker/src/health.ts`,
 12:15 UTC), emails the operator and starts a run if something is wrong. It also
 logs `health.check.summary` to Axiom for each, as the other two apps do. The
-Axiom monitor "Nightly health check missing" alerts when one of the four apps
-has logged none in 26 hours.
+Axiom monitor "Nightly health check missing" alerts when an app it covers has
+logged none in 26 hours. Add an app to it only after its first line has
+arrived, or it alerts at once; the monitor's own query says which it covers.
 
 ## What starts a run
 
@@ -133,7 +134,7 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
    `npx wrangler secret put HEALTH_TO` (same `--config` as above). It must be a
    verified destination address in Cloudflare Email Routing. Set `AXIOM_TOKEN`
    the same way, to an Axiom token that can only add to `apps-prod`: without it
-   the "missing" monitor raises an alert every day. Optionally set
+   the "missing" monitor can't cover these two. Optionally set
    `AXIOM_QUERY_TOKEN` to an Axiom token that can only query
    `apps-prod`; without it the email says the logs were not
    checked.

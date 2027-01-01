@@ -514,17 +514,18 @@ describe('CheckResult shape', () => {
 });
 
 describe('checkBackup', () => {
-  it('is ok when a backup worked in the last day, even after a failed try', async () => {
-    const r = await checks.checkBackup(
-      fakeAxiom(ok([{ event: 'backup.failed', cnt: 1 }, { event: 'backup.ok', cnt: 1 }])),
-    );
-    assert.equal(r.status, 'ok');
-  });
+  const good = { event: 'backup.ok', last: '2027-01-01T10:30:20Z' };
+  const bad = { event: 'backup.failed', last: '2027-01-01T10:30:20Z' };
 
-  it('fails when the backup failed or never ran', async () => {
-    const failed = await checks.checkBackup(fakeAxiom(ok([{ event: 'backup.failed', cnt: 1 }])));
+  it('goes by the newest result of the day', async () => {
+    assert.equal((await checks.checkBackup(fakeAxiom(ok([good])))).status, 'ok');
+    assert.equal((await checks.checkBackup(fakeAxiom(ok([good, bad])))).status, 'ok');
+    const failed = await checks.checkBackup(fakeAxiom(ok([bad, good])));
     assert.equal(failed.status, 'fail');
     assert.match(failed.summary, /backup failed/);
+  });
+
+  it('fails when none was logged', async () => {
     const missing = await checks.checkBackup(fakeAxiom(ok([])));
     assert.equal(missing.status, 'fail');
     assert.match(missing.summary, /No database backup/);
@@ -538,6 +539,7 @@ describe('checkBackup', () => {
     }) as unknown as QueryAxiomFn;
     await checks.checkBackup(spy);
     assert.match(apl, /ago\(24h\) and app == "showbook" and env == "production"/);
+    assert.match(apl, /order by last desc/);
   });
 
   it('is unknown without a token and warns when Axiom errors', async () => {

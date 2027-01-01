@@ -36,9 +36,10 @@ The host script also logs its result to Axiom with the `AXIOM_TOKEN` from
 `.env.prod`, in `apps-prod` with `app` "showbook", `service` "showbook-backup"
 and `env` "production": `backup.ok` (info, `duration_ms`, `bytes`) once the dump
 is made, checked and copied to the bucket, or `backup.failed` (error, `exit`).
-The morning health check's `backup` check fails when the last 24 hours hold no
-`backup.ok`, so a failed backup, one that never ran and one whose line didn't
-arrive all show. The repo's script logs nothing to Axiom: a new host needs the
+The morning health check's `backup` check fails unless the newest result in the
+last 24 hours is `backup.ok`, so a failed backup, one that never ran and one
+whose line didn't arrive all show. Run by hand, the script counts too, so a
+missing run can go unnoticed for the night after. The repo's script logs nothing to Axiom: a new host needs the
 same lines, or that check fails every day.
 
 ## What the script does

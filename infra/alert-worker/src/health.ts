@@ -127,7 +127,6 @@ export async function logSummary(report: Report, env: HealthEnv, waitMs = RETRY_
         body: JSON.stringify([row]),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      await response.body?.cancel();
       if (response.ok) return true;
     } catch {
       // Tried again below.

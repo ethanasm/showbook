@@ -359,9 +359,10 @@ export async function checkBackup(
 ): Promise<CheckResult> {
   const apl = `["${axiomDataset()}"]
     | where _time > ago(24h) and app == "showbook" and env == "production" and event in ("backup.ok", "backup.failed")
-    | summarize cnt = count() by event`;
+    | summarize last = max(_time) by event
+    | order by last desc`;
 
-  const res = await queryAxiom<CriticalEventRow>(apl);
+  const res = await queryAxiom<{ event: string | null; last: string | null }>(apl);
   if (res.skipped) {
     return {
       name: 'backup',
@@ -377,20 +378,18 @@ export async function checkBackup(
     };
   }
 
-  const count = (event: string) =>
-    Number(res.rows?.find((r) => r.event === event)?.cnt ?? 0);
-  const good = count('backup.ok');
-  const failed = count('backup.failed');
+  // The newest decides, so a good run by hand can't hide a failed night after it.
+  const newest = res.rows[0];
+  const good = newest?.event === 'backup.ok';
   return {
     name: 'backup',
-    status: good > 0 ? 'ok' : 'fail',
-    summary:
-      good > 0
-        ? 'The database was backed up in the last day'
-        : failed > 0
-          ? 'The nightly database backup failed'
-          : 'No database backup was logged in the last day',
-    detail: { good, failed },
+    status: good ? 'ok' : 'fail',
+    summary: good
+      ? 'The database was backed up in the last day'
+      : newest
+        ? 'The newest database backup failed'
+        : 'No database backup was logged in the last day',
+    detail: { event: newest?.event ?? null, loggedAt: newest?.last ?? null },
   };
 }
 
