@@ -10,24 +10,23 @@ name: ios-journey-notification
     visible: ".*${WORDS}.*"
     timeout: 180000
 - takeScreenshot: 4-notification
-# Maestro counts a wait from the last tap, so after a miss each turn is one quick
-# look for the next banner. That is why there are so many.
 - repeat:
-    times: 60
+    times: 8
     while:
       notVisible: ${LANDS_ON}
     commands:
-      - runFlow:
-          when:
-            visible: ".*${WORDS}.*"
-          commands:
-            - tapOn:
-                text: ".*${WORDS}.*"
-                retryTapIfNoChange: false
-                optional: true
-            - extendedWaitUntil:
-                visible: ${LANDS_ON}
-                timeout: 60000
-                optional: true
+      # Counted from the last tap, like every wait in Maestro.
+      - extendedWaitUntil:
+          visible: ".*${WORDS}.*"
+          timeout: 180000
+          optional: true
+      - tapOn:
+          text: ".*${WORDS}.*"
+          retryTapIfNoChange: false
+          optional: true
+      - extendedWaitUntil:
+          visible: ${LANDS_ON}
+          timeout: 60000
+          optional: true
 - assertVisible: ${LANDS_ON}
 - takeScreenshot: ${SHOT}

@@ -168,7 +168,8 @@ try {
     if (!phones[0].token) {
       await call(a, 'push.register', { installationId: phones[0].installation_id, token: 'ab'.repeat(32), sandbox: true });
     }
-    const opening = maestro('3-notification.yaml', { LANDS_ON: `.*${typed.headliner}.*`, SHOT: '5-opened' });
+    // The home screen names the act too, but only the show's page has the seat.
+    const opening = maestro('3-notification.yaml', { LANDS_ON: `.*${seat}.*`, SHOT: '5-opened' });
     await new Promise((resolve) => setTimeout(resolve, 25_000));
     const id = await queuePushFor(a, show.id);
     await runJob('push/deliver');
