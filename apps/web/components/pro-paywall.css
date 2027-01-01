@@ -72,6 +72,9 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+.pro-pass__title:focus {
+  outline: none;
+}
 .pro-pass__label {
   font-weight: 600;
 }

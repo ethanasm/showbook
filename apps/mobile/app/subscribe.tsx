@@ -13,6 +13,7 @@ import {
   APPLE_SUBSCRIPTIONS_URL,
   canSubscribe,
   needsSubscription,
+  planNotice,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
   subscriptionNotice,
@@ -65,6 +66,12 @@ export default function SubscribeScreen(): React.JSX.Element {
   const apple = useApplePurchase(
     canSubscribe(status) && network.online ? (status?.appStoreKey ?? null) : null,
   );
+  // It went through while nobody was looking.
+  const { waiting, stopWaiting } = apple;
+  const settled = waiting !== null && !!status && !canSubscribe(status);
+  React.useEffect(() => {
+    if (settled) stopWaiting();
+  }, [settled, stopWaiting]);
   const busy = subscribe.isPending || testEvent.isPending || apple.busy || !network.online;
   const onBack = () => (router.canGoBack() ? router.back() : router.replace('/me'));
 
@@ -92,7 +99,7 @@ export default function SubscribeScreen(): React.JSX.Element {
   const locked = !plan && needsSubscription(status);
   const unpaid = status.state === 'unpaid';
   const storeNote = subscriptionStoreNote(status);
-  const notice = subscriptionNotice(status);
+  const notice = plan ? planNotice(status) : subscriptionNotice(status);
   // There is no Google Play payment, so Android must not offer one.
   const viaApple = status.appStoreKey != null;
   const canBuy = canSubscribe(status) && Platform.OS !== 'android' && (viaApple || status.testMode);

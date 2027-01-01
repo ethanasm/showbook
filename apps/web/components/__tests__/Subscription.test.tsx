@@ -33,11 +33,11 @@ const wilco: PassShow = {
   title: 'Wilco',
   day: 'Sat, Feb 20',
   venue: 'Fox Theater',
-  kind: 'concert',
+  setlist: true,
   until: '7 PM PST on Sat, Feb 20',
   untilWithTicket: 'noon PST on Sun, Feb 21',
 };
-const play: PassShow = { ...wilco, id: 'play', title: 'The Play', kind: 'theatre', untilWithTicket: null };
+const play: PassShow = { ...wilco, id: 'play', title: 'The Play', setlist: false, untilWithTicket: null };
 
 const state: {
   status: SubscriptionStatus | null;
@@ -47,6 +47,7 @@ const state: {
   shows: PassShow[];
   calls: unknown[];
   went: string[];
+  claimError?: { message: string; data?: { code: string } };
   error?: { message: string; data?: { code: string } };
   withdrawal: { until: string; refund: { amount: number; currency: string } | null } | null;
   withdrawn?: { refund: { amount: number; currency: string } | null; open: boolean; finished: boolean };
@@ -62,7 +63,7 @@ const state: {
 const mutation = (name: string) => ({
   useMutation: (opts: { onSuccess?: (data: { url: string }) => void; onSettled?: () => void }) => ({
     isPending: false,
-    error: name === 'checkout' ? (state.error ?? null) : null,
+    error: (name === 'checkout' ? state.error : name === 'claim' ? state.claimError : null) ?? null,
     mutate: (input: unknown) => {
       state.calls.push([name, input]);
       opts.onSuccess?.({ url: '#stripe' });
@@ -146,6 +147,7 @@ beforeEach(() => {
   window.localStorage.clear();
   state.status = fresh;
   state.plan = null;
+  state.claimError = undefined;
   state.planAsked = 0;
   state.shows = [wilco, play];
   state.calls = [];
@@ -482,5 +484,30 @@ describe('the Pro screen', () => {
     page.unmount();
     withPlan({ tier: 'pro', subscription: active });
     assert.equal(render(<SubscriptionView />).queryByTestId('pro-paywall'), null);
+  });
+
+  it('still says so when the pass turns out to be used on another phone', () => {
+    withPlan({ tier: 'pass', passAvailable: false, pass: wilco });
+    state.claimError = { message: 'Your pass is already used on another show.', data: { code: 'CONFLICT' } };
+    assert.ok(render(<SubscriptionView />).getByText('Your pass is already used on another show.'));
+  });
+
+  it('waits until a payment is sorted out, or a withdrawal has been read', () => {
+    withPlan({ subscription: { ...active, state: 'unpaid', stores: ['stripe'], pretend: false } });
+    const unpaid = render(<SubscriptionView />);
+    assert.equal(unpaid.queryByTestId('pro-paywall'), null);
+    assert.ok(unpaid.getByText(/get Pro back\. Free Logbook keeps working/));
+    unpaid.unmount();
+
+    withPlan();
+    const confirming = render(<SubscriptionView paywall confirming />);
+    assert.ok(confirming.getByText('Payment received'));
+    assert.equal(confirming.queryByTestId('pro-paywall'), null);
+    confirming.unmount();
+
+    state.withdrawn = { refund: { amount: 24.99, currency: 'usd' }, open: false, finished: true };
+    const withdrawn = render(<SubscriptionView />);
+    assert.ok(withdrawn.getByText(/on its way back to you/));
+    assert.equal(withdrawn.queryByTestId('pro-paywall'), null);
   });
 });

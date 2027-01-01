@@ -11,7 +11,7 @@ import type { PlanStatus } from '@showbook/shared';
 import { getAccess } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
 import { inboundEmailConfig } from '../inbound-email/config';
-import { claimPass, passShows } from '../show-pass';
+import { claimPass, passShows, prepareSetlist } from '../show-pass';
 import { readSubscriptionStatus } from '../subscription';
 import { protectedProcedure, router } from '../trpc';
 
@@ -46,5 +46,9 @@ export const passRouter = router({
 
   claim: planProcedure
     .input(z.object({ showId: z.string().uuid() }))
-    .mutation(({ ctx, input }) => claimPass(ctx.db, ctx.session.user.id, input.showId)),
+    .mutation(async ({ ctx, input }) => {
+      const claimed = await claimPass(ctx.db, ctx.session.user.id, input.showId);
+      void prepareSetlist(ctx.db, ctx.session.user.id, input.showId);
+      return claimed;
+    }),
 });

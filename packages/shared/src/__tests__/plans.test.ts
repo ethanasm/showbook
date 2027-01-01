@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { passBenefits, passCutoff, planSummary, proBenefits } from '../plans';
+import { passBenefits, passCutoff, planNotice, planSummary, proBenefits } from '../plans';
 
 const noon = 'noon PST on Sun, Feb 21';
 
@@ -17,14 +17,22 @@ test('emailed tickets are only promised where they can be forwarded', () => {
   const mentions = (lines: string[]) => lines.some((line) => /email.* you forward/.test(line));
   assert.ok(mentions(proBenefits({ emailImport: true })));
   assert.ok(!mentions(proBenefits({ emailImport: false })));
-  assert.match(passBenefits({ kind: 'comedy' }, { emailImport: true }).join(), /^Tickets read from up to 5 emails/);
+  assert.match(passBenefits({ setlist: false }, { emailImport: true }).join(), /^Tickets read from up to 5 emails/);
 });
 
 test('a pass promises a setlist only where there are songs', () => {
-  for (const kind of ['concert', 'festival']) {
-    assert.match(passBenefits({ kind }, { emailImport: false }).join(), /setlist/);
+  assert.match(passBenefits({ setlist: true }, { emailImport: false }).join(), /setlist/);
+  assert.deepEqual(passBenefits({ setlist: false }, { emailImport: false }), []);
+});
+
+test('losing Pro never reads as losing the shows', () => {
+  const endsAt = '2027-01-30T12:00:00.000Z';
+  for (const state of ['cancelled', 'unpaid', 'ended'] as const) {
+    assert.match(planNotice({ state, endsAt })!, /Free Logbook keeps working/);
   }
-  assert.deepEqual(passBenefits({ kind: 'theatre' }, { emailImport: false }), []);
+  assert.match(planNotice({ state: 'payment_problem', endsAt })!, /keep Pro after Jan 30, 2027/);
+  assert.match(planNotice({ state: 'included', endsAt: null })!, /free for good/);
+  assert.equal(planNotice({ state: 'none', endsAt: null }), null);
 });
 
 test('the settings row names the plan', () => {

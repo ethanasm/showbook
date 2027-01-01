@@ -34,7 +34,7 @@ import { PlanRequiredError } from '../daily-limit';
 import { forwardingAddress, inboundEmailConfig } from '../inbound-email/config';
 import { processInboundEmail } from '../inbound-email/process';
 import { recordPerformance } from '../performances';
-import { admitPassUse, claimPass, extendPass, passShows, restorePass } from '../show-pass';
+import { admitPassUse, claimPass, extendPass, passShows, prepareSetlist, restorePass } from '../show-pass';
 import { chargePaidCall, reserveLlmSpend, takeFestivalFill, takeSetlistFmCall, takeTicketmasterCall } from '../spend';
 import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
 
@@ -259,6 +259,32 @@ describe('00D the pass', () => {
     assert.deepEqual([after?.tier, after?.passAvailable, after?.pass?.title], ['pass', false, 'The Play']);
     // The app's lock stays out of it.
     assert.equal(await callerFor(id).subscription.status(), null);
+  });
+
+  it('says the whole of a festival, and looks up the artist whose setlist it predicts', async () => {
+    const id = await account('fest', ['fest']);
+    const artist = fakeUuid(PREFIX, 'fest-artist');
+    await db.insert(performers).values({ id: artist, name: `${PREFIX} Artist`, musicbrainzId: fakeUuid(PREFIX, 'mbid') });
+    assert.equal((await passShows(db, id, { now: NOW }))[0]!.setlist, false);
+    await db.update(shows).set({ kind: 'festival', endDate: '2031-05-12' }).where(eq(shows.id, showId('fest')));
+    await db.insert(showPerformers).values({ showId: showId('fest'), performerId: artist, role: 'headliner', sortOrder: 0 });
+    const [found] = await passShows(db, id, { now: NOW });
+    assert.deepEqual([found!.setlist, found!.day, found!.until], [
+      true, 'Sat, May 10 to Mon, May 12', 'the end of Mon, May 12',
+    ]);
+
+    const holder = globalThis as unknown as { __showbookSender?: unknown };
+    const before = holder.__showbookSender;
+    const sent: unknown[] = [];
+    holder.__showbookSender = { send: async (...job: unknown[]) => void sent.push(job) };
+    try {
+      await as(id, () => prepareSetlist(db, id, showId('fest')));
+    } finally {
+      holder.__showbookSender = before;
+    }
+    assert.deepEqual(sent, [
+      ['enrichment/setlist-corpus-fill', { performerId: artist, mode: 'predict', userId: id, showId: showId('fest') }],
+    ]);
   });
 
   it("doesn't move when its owner edits the date", async () => {

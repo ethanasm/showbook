@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
 import {
   passBenefits,
   passCutoff,
+  planNotice,
   PLAN_WORDS,
   proBenefits,
   subscribeLabel,
@@ -18,6 +19,7 @@ import {
 } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
 import { ShowbookMark } from "@/components/design-system";
+import { checkoutRefusal, STATEMENT_NOTE } from "@/lib/checkout-words";
 import { rememberSubscribing } from "@/lib/new-subscriber";
 import { trpc } from "@/lib/trpc";
 import { useRefreshSubscription } from "@/lib/useSubscription";
@@ -41,7 +43,15 @@ export function ProPaywall({ plan }: { plan: PlanStatus }) {
     onSuccess: ({ url }) => window.location.assign(url),
     onError: refresh,
   });
+  // Kept here, so that what it says outlives the offer.
+  const claim = trpc.pass.claim.useMutation({ onSettled: refresh });
+  const claimed = useRef<HTMLHeadingElement>(null);
+  const passId = plan.pass?.id;
+  useEffect(() => {
+    if (claim.isSuccess && passId) claimed.current?.focus();
+  }, [claim.isSuccess, passId]);
   const busy = subscribe.isPending || checkout.isPending;
+  const notice = planNotice(subscription);
   const failed = checkout.error ?? subscribe.error;
 
   return (
@@ -58,15 +68,26 @@ export function ProPaywall({ plan }: { plan: PlanStatus }) {
         <h1 className="set-title">{PLAN_WORDS.title}</h1>
         <p className="set-sub">{PLAN_WORDS.subtitle}</p>
       </div>
-      {subscription.state === "ended" && <p className="set-note">{PLAN_WORDS.ended}</p>}
+      {notice && <p className="set-note">{notice}</p>}
 
       {plan.pass && (
         <section className="pro-pass" aria-label={PLAN_WORDS.passTitle} data-testid="pro-pass-running">
-          <h2 className="pro-pass__title">Your free pass is on {plan.pass.title}</h2>
+          <h2 className="pro-pass__title" ref={claimed} tabIndex={-1}>
+            Your free pass is on {plan.pass.title}
+          </h2>
           <p>{passCutoff(plan.pass)}</p>
         </section>
       )}
-      {plan.passAvailable && <PassOffer plan={plan} />}
+      {plan.passAvailable && (
+        <PassOffer plan={plan} busy={claim.isPending} onUse={(showId) => claim.mutate({ showId })} />
+      )}
+      {claim.error && (
+        <p className="set-error" role="alert">
+          {claim.error.data?.code === "CONFLICT" || claim.error.data?.code === "BAD_REQUEST"
+            ? claim.error.message
+            : "That didn't go through. Try again in a minute."}
+        </p>
+      )}
 
       <section className="pro-card" aria-label="What you get">
         <p className="set-note">
@@ -109,9 +130,7 @@ export function ProPaywall({ plan }: { plan: PlanStatus }) {
           </div>
           {failed && (
             <p className="set-error" role="alert">
-              {failed.data?.code === "CONFLICT"
-                ? failed.message
-                : "Couldn't open the payment page. Nothing was charged. Try again in a minute."}
+              {checkoutRefusal(failed)}
             </p>
           )}
           <Button
@@ -131,6 +150,7 @@ export function ProPaywall({ plan }: { plan: PlanStatus }) {
             {SUBSCRIPTION_ACCOUNT_NOTE} By subscribing you agree to the <Link href="/terms">terms</Link> and{" "}
             <Link href="/privacy">privacy policy</Link>.
           </p>
+          {subscription.webCheckout && <p className="set-note">{STATEMENT_NOTE}</p>}
           {subscription.testMode && <p className="set-note">Test mode: nothing is charged.</p>}
         </section>
       )}
@@ -162,28 +182,39 @@ function PlanOption({
 }
 
 /** Opening it or picking a show uses nothing: only the last button does. */
-function PassOffer({ plan }: { plan: PlanStatus }) {
-  const refresh = useRefreshSubscription();
+function PassOffer({
+  plan,
+  busy,
+  onUse,
+}: {
+  plan: PlanStatus;
+  busy: boolean;
+  onUse: (showId: string) => void;
+}) {
   const select = useId();
   const [open, setOpen] = useState(false);
   const [id, setId] = useState<string | null>(null);
   const shows = trpc.pass.shows.useQuery(undefined, { enabled: open });
-  const claim = trpc.pass.claim.useMutation({
-    onSuccess: refresh,
-    // Another phone may have used it, or the show may be over.
-    onError: () => Promise.all([refresh(), shows.refetch()]),
-  });
+  const title = useRef<HTMLHeadingElement>(null);
   const show = shows.data?.find((each) => each.id === id) ?? shows.data?.[0];
 
   return (
     <section className="pro-pass" aria-label={PLAN_WORDS.passTitle} data-testid="pro-pass">
       <div className="pro-pass__head">
-        <h2 className="pro-pass__title">{PLAN_WORDS.passTitle}</h2>
+        <h2 className="pro-pass__title" ref={title} tabIndex={-1}>{PLAN_WORDS.passTitle}</h2>
         <span className="pro-pill">No card required</span>
       </div>
       <p>{PLAN_WORDS.passIntro}</p>
       {!open && (
-        <button type="button" className="pro-pass__open" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          className="pro-pass__open"
+          onClick={() => {
+            setOpen(true);
+            // The button goes away.
+            title.current?.focus();
+          }}
+        >
           Preview free pass
         </button>
       )}
@@ -206,15 +237,8 @@ function PassOffer({ plan }: { plan: PlanStatus }) {
               </option>
             ))}
           </select>
-          <PassPreview show={show} plan={plan} busy={claim.isPending} onUse={() => claim.mutate({ showId: show.id })} />
+          <PassPreview show={show} plan={plan} busy={busy} onUse={() => onUse(show.id)} />
         </>
-      )}
-      {claim.error && (
-        <p className="set-error" role="alert">
-          {claim.error.data?.code === "CONFLICT" || claim.error.data?.code === "BAD_REQUEST"
-            ? claim.error.message
-            : "That didn't go through. Try again in a minute."}
-        </p>
       )}
     </section>
   );
@@ -243,7 +267,7 @@ function PassPreview({
           </li>
         ))}
       </ul>
-      <p data-testid="pro-pass-cutoff">{passCutoff(show)}</p>
+      <p data-testid="pro-pass-cutoff" role="status">{passCutoff(show)}</p>
       <p>{PLAN_WORDS.once}</p>
       <Button variant="ink" className="pro-wide" disabled={busy} onClick={onUse}>
         Use my free pass on this show

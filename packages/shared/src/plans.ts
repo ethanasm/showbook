@@ -4,16 +4,17 @@
  * `packages/api/src/access-policy.ts` and `show-pass.ts`.
  */
 
-import type { SubscriptionStatus } from './subscription';
+import { subscriptionDay, type SubscriptionStatus } from './subscription';
 
 /** A show the free pass could go on, or is on. */
 export interface PassShow {
   id: string;
   title: string;
-  /** "Sat, Feb 20" */
+  /** "Sat, Feb 20", or a festival's "Sat, Feb 20 to Mon, Feb 22" */
   day: string;
   venue: string;
-  kind: string;
+  /** Whether it has an artist whose setlist can be predicted. */
+  setlist: boolean;
   /** "7 PM PST on Sat, Feb 20". Null while a postponed show has no new date. */
   until: string | null;
   /** The same once a ticket is added. Null when it has one. */
@@ -42,7 +43,6 @@ export const PLAN_WORDS = {
   noShows: 'Save a show with a date first. Then you can use your pass on it.',
   nothingExtra: 'Pro adds nothing to this show yet. Keep your pass for another one.',
   once: "You get one pass, and it can't be moved to another show.",
-  ended: 'Your subscription has ended. Your shows are still here, and Free Logbook keeps working.',
   stay: 'Continue with Free Logbook',
 } as const;
 
@@ -53,19 +53,17 @@ export const PLAN_WORDS = {
 export function proBenefits({ emailImport }: Pick<PlanStatus, 'emailImport'>): string[] {
   return [
     ...(emailImport ? ['Tickets read from emails you forward'] : []),
-    'Predicted setlists, and the real ones afterwards',
+    'Setlists looked up before and after your shows',
     'Shows added from a chat message, poster or playbill',
     'A daily email about the artists and venues you follow',
   ];
 }
 
 /** What a pass would do for this show. Empty when it would do nothing. */
-export function passBenefits(show: Pick<PassShow, 'kind'>, { emailImport }: Pick<PlanStatus, 'emailImport'>): string[] {
+export function passBenefits(show: Pick<PassShow, 'setlist'>, { emailImport }: Pick<PlanStatus, 'emailImport'>): string[] {
   return [
     ...(emailImport ? [`Tickets read from up to ${PASS_EMAILS} emails you forward about it`] : []),
-    ...(show.kind === 'concert' || show.kind === 'festival'
-      ? ['A predicted setlist, and the real one if it is posted in time']
-      : []),
+    ...(show.setlist ? ["A predicted setlist, if the artist's past ones are posted"] : []),
   ];
 }
 
@@ -74,6 +72,25 @@ export function passCutoff({ until, untilWithTicket }: Pick<PassShow, 'until' | 
   if (!until) return 'It runs until the show has a new date and that date has passed.';
   const more = untilWithTicket ? ` Add your ticket before then and it lasts until ${untilWithTicket}.` : '';
   return `It lasts until ${until}.${more}`;
+}
+
+/** `subscriptionNotice` while plans apply: losing Pro leaves Free Logbook. */
+export function planNotice({ state, endsAt }: Pick<SubscriptionStatus, 'state' | 'endsAt'>): string | null {
+  const day = endsAt ? subscriptionDay(endsAt) : '';
+  switch (state) {
+    case 'included':
+      return 'Your account has Showbook Pro free for good.';
+    case 'cancelled':
+      return `You have Pro until ${day}. Free Logbook keeps working after that.`;
+    case 'payment_problem':
+      return `The last payment didn't go through. Update your payment method to keep Pro after ${day}.`;
+    case 'unpaid':
+      return 'Update your payment method to get Pro back. Free Logbook keeps working, with all your shows.';
+    case 'ended':
+      return 'Your subscription has ended. Free Logbook keeps working, with all your shows.';
+    default:
+      return null;
+  }
 }
 
 /** The Settings row. */

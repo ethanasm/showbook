@@ -44,6 +44,8 @@ export interface ApplePurchase {
 
 const OTHER_ACCOUNT =
   "This Apple account's subscription belongs to another Showbook account. Sign in to that one, or contact support if you deleted it.";
+/** Purchases still going through, by account, so leaving the screen can't hide one. */
+const waitingFor = new Map<string, ApplePurchase['waiting']>();
 /** How often to look while a purchase waits: the server hears of it by itself. */
 const LOOK_MS = 20_000;
 
@@ -98,13 +100,16 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
   const { mutateAsync } = trpc.subscription.refresh.useMutation();
   const [plans, setPlans] = React.useState<ApplePlans | null>(null);
   const [problem, setProblem] = React.useState<ApplePurchase['problem']>(null);
-  const [waiting, setWaiting] = React.useState<ApplePurchase['waiting']>(null);
   const [busy, setBusy] = React.useState(false);
   const [tries, setTries] = React.useState(0);
   const running = React.useRef(false);
   const userId = user?.id;
-
-  React.useEffect(() => setWaiting(null), [userId]);
+  const [waiting, showWaiting] = React.useState<ApplePurchase['waiting']>(null);
+  const setWaiting = (next: ApplePurchase['waiting']) => {
+    if (userId) waitingFor.set(userId, next);
+    showWaiting(next);
+  };
+  React.useEffect(() => showWaiting((userId && waitingFor.get(userId)) || null), [userId]);
 
   React.useEffect(() => {
     if (!waiting) return;
@@ -139,7 +144,10 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
 
   const say = (text: string) => showToast({ kind: 'error', text });
   // The gate then takes the account back into the app.
-  const opened = () => refreshStatus();
+  const opened = async () => {
+    await refreshStatus();
+    setWaiting(null);
+  };
   const refresh = () => mutateAsync();
 
   const run = (stage: string, failed: string, work: () => Promise<unknown>) => {

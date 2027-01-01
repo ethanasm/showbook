@@ -79,11 +79,11 @@ const WILCO = {
   title: 'Wilco',
   day: 'Sat, Feb 20',
   venue: 'Fox Theater',
-  kind: 'concert',
+  setlist: true,
   until: '7 PM PST on Sat, Feb 20',
   untilWithTicket: 'noon PST on Sun, Feb 21',
 };
-const PLAY = { ...WILCO, id: 'play', title: 'The Play', kind: 'theatre' };
+const PLAY = { ...WILCO, id: 'play', title: 'The Play', setlist: false };
 
 async function start(
   page: Page,
@@ -115,7 +115,7 @@ async function start(
         const data = { code: 'FORBIDDEN', httpStatus: 403, path: name, subscriptionRequired: true };
         return { error: { json: { message: 'Needs a subscription', code: -32003, data } } };
       }
-      const open = { open: !locked };
+      const open = { open: plan ? paid && listed : !locked };
       const answers: Record<string, unknown> = {
         'subscription.status': status,
         'subscription.refresh': open,
@@ -396,4 +396,17 @@ test("the Pro screen shows Apple's prices and can restore a purchase", async ({ 
   await expect(page.getByTestId('pro-paywall')).not.toContainText('emails you forward');
   await page.getByTestId('pro-close').click();
   await expect(page).not.toHaveURL(/\/subscribe$/);
+});
+
+test('leaving the Pro screen does not hide a purchase that is still going through', async ({ page }) => {
+  await fakeAppStore(page);
+  await start(page, null, { listed: false, plan: { emailImport: false, subscription: WITH_APPLE } });
+  await page.goto('/me');
+  await page.getByTestId('me-subscription-row').click({ timeout: 20_000 });
+  await page.getByTestId('subscribe-button').click();
+  await expect(page.getByTestId('subscription-waiting')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('pro-close').click();
+  await page.getByTestId('me-subscription-row').click();
+  await expect(page.getByTestId('subscription-waiting')).toContainText("Don't subscribe again");
+  await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
 });

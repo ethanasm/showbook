@@ -5,11 +5,12 @@
  */
 
 import React from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   passBenefits,
   passCutoff,
+  planNotice,
   PLAN_WORDS,
   proBenefits,
   subscribeLabel,
@@ -45,6 +46,7 @@ export function ProPaywall({
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const insets = useSafeAreaInsets();
+  const notice = planNotice(plan.subscription);
   const body = [styles.body, { color: colors.ink }];
   const note = [styles.body, { color: colors.muted }];
 
@@ -77,7 +79,7 @@ export function ProPaywall({
             </Text>
             <Text style={note}>{PLAN_WORDS.subtitle}</Text>
           </View>
-          {plan.subscription.state === 'ended' ? <Text style={note}>{PLAN_WORDS.ended}</Text> : null}
+          {notice ? <Text style={note}>{notice}</Text> : null}
 
           {plan.pass ? (
             <PassBox testID="pro-pass-running">
@@ -264,7 +266,10 @@ function PassOffer({ plan }: { plan: PlanStatus }): React.JSX.Element {
   const [choosing, setChoosing] = React.useState(false);
   const shows = trpc.pass.shows.useQuery(undefined, { enabled: open && online });
   const claim = trpc.pass.claim.useMutation({
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      AccessibilityInfo.announceForAccessibility('Your free pass is in use.');
+    },
     onError: (err) => {
       showToast({ kind: 'error', text: toUserMessage(err, "That didn't go through. Try again in a minute.") });
       // Another phone may have used it, or the show may be over.

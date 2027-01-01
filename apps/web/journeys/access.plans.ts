@@ -115,7 +115,9 @@ test('00D the Pro screen uses the free pass for the show picked on it', async ({
   await page.context().addCookies([
     { name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL! },
   ]);
-  await page.goto('/preferences/subscription');
+  // Where the whole-app paywall is: nobody is held there with plans.
+  await page.goto('/subscribe');
+  await expect(page).toHaveURL(/\/preferences\/subscription$/);
   await expect(page.getByTestId('pro-paywall')).toBeVisible();
   await page.getByRole('button', { name: 'Preview free pass' }).click();
   await page.getByLabel('Show', { exact: true }).selectOption(show!);
