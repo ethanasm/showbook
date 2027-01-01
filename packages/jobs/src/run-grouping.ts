@@ -250,7 +250,7 @@ export function groupEventsIntoRuns(events: NormalizedEvent[]): {
   return { runs, singles };
 }
 
-function makeRun(cluster: NormalizedEvent[]): EventRun {
+export function makeRun(cluster: NormalizedEvent[]): EventRun {
   const representative = pickRepresentativeEvent(cluster);
   const sortedDates = [...new Set(cluster.map((e) => e.date))].sort();
   const sortedSourceIds = cluster

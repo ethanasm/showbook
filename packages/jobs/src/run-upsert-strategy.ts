@@ -14,7 +14,7 @@ type AnnouncementRow = typeof announcements.$inferSelect;
  * duplicate.
  */
 export async function findExistingRunRow(
-  run: EventRun,
+  run: Pick<EventRun, 'venueId' | 'productionName' | 'kind'>,
 ): Promise<AnnouncementRow | undefined> {
   const [existing] = await db
     .select()

@@ -25,6 +25,7 @@ import {
 import {
   dedupeTierVariants,
   groupEventsIntoRuns,
+  makeRun,
   shouldGroup,
   type EventRun,
   type Kind,
@@ -32,6 +33,7 @@ import {
 } from './run-grouping';
 import { child } from '@showbook/observability';
 import { roundRegionCoordinate } from '@showbook/shared';
+import { listedNight, MovedDates, nightsOf } from './moved-dates';
 import { determineOnSaleStatus, parseOnSaleDate } from './on-sale-status';
 import {
   filterValidAttractions,
@@ -302,30 +304,93 @@ async function insertSingleEvent(
  * created before festival inference was strong enough. Extending merges the
  * new dates into the existing performanceDates and updates run start/end.
  *
- * Returns 1 if a row was inserted or extended (i.e., new dates appeared),
- * 0 if nothing changed.
+ * `changed` is 1 if a row was inserted or extended (i.e., new dates appeared),
+ * 0 if nothing changed. `extendedId` is the existing row, if there was one.
  */
 async function upsertRun(
   run: EventRun,
   existingSourceIds: Set<string>,
-): Promise<number> {
+  eventsById: ReadonlyMap<string, TMEvent>,
+  movedDates: MovedDates,
+): Promise<{ changed: number; extendedId?: string }> {
   // Skip dates that were already ingested as singles (rare, but possible
   // across schema upgrades).
   const newSourceIds = run.sourceEventIds.filter(
     (id) => !existingSourceIds.has(id),
   );
-  if (newSourceIds.length === 0) return 0;
+  if (newSourceIds.length === 0) return { changed: 0 };
 
   const existing = await findExistingRunRow(run);
   if (existing) {
-    return extendExistingRun(existing, run, newSourceIds, existingSourceIds);
+    const unsettled = new Set<string>();
+    for (const id of [...run.sourceEventIds, ...run.extraSourceEventIds]) {
+      const night = listedNight(eventsById.get(id));
+      if (!night) continue;
+      movedDates.seen(existing, id, night);
+      if (!night.settled) unsettled.add(night.date);
+    }
+    // A postponed night can carry a placeholder date, which isn't a night.
+    const performanceDates = run.performanceDates.filter((d) => !unsettled.has(d));
+    const changed = await extendExistingRun(
+      existing,
+      { ...run, performanceDates },
+      newSourceIds,
+      existingSourceIds,
+    );
+    return { changed, extendedId: existing.id };
   }
 
   await insertNewRunAnnouncement(run, newSourceIds, existingSourceIds);
-  return 1;
+  return { changed: 1 };
 }
 
-async function pruneDuplicateFestivalSinglesForRun(run: EventRun): Promise<void> {
+/**
+ * Finds the nights of runs we already store that no longer make a run on their
+ * own: the last ones left, or one moved weeks away. Inserted as single nights,
+ * they would be listed twice. A run that stores its nights' ids doesn't need
+ * this.
+ */
+async function nightsOfStoredRuns(
+  singles: NormalizedEvent[],
+  eventsById: ReadonlyMap<string, TMEvent>,
+): Promise<{ rest: NormalizedEvent[]; runs: EventRun[] }> {
+  const rest: NormalizedEvent[] = [];
+  const runs: EventRun[] = [];
+  const acts = new Map<string, NormalizedEvent[]>();
+  for (const event of singles) {
+    const key = `${event.venueId}::${event.kind}::${event.headliner}`;
+    acts.set(key, [...(acts.get(key) ?? []), event]);
+  }
+  const today = nowISO().slice(0, 10);
+  for (const events of acts.values()) {
+    const { venueId, headliner, kind } = events[0]!;
+    const row = await findExistingRunRow({ venueId, productionName: headliner, kind });
+    if (!row || row.sourceEventId) {
+      rest.push(...events);
+      continue;
+    }
+    const stored = nightsOf(row);
+    // Without a night missing, a rescheduled show is another one by this act.
+    const isMissingNight = stored.some((d) => d > today && !events.some((e) => e.date === d));
+    const nights = events.filter(
+      (e) =>
+        stored.includes(e.date) ||
+        (isMissingNight && listedNight(eventsById.get(e.sourceEventId))?.rescheduled),
+    );
+    if (nights.length > 0) {
+      const run = makeRun(nights);
+      // One festival pass names only its own day's acts, so keep the stored ones.
+      runs.push(kind === 'festival' ? { ...run, support: null, supportPerformerIds: null } : run);
+    }
+    rest.push(...events.filter((e) => !nights.includes(e)));
+  }
+  return { rest, runs };
+}
+
+async function pruneDuplicateFestivalSinglesForRun(
+  run: EventRun,
+  extendedId: string | undefined,
+): Promise<void> {
   if (run.kind !== 'festival') return;
 
   // Only target true single-night rows. A row whose `performance_dates`
@@ -346,6 +411,7 @@ async function pruneDuplicateFestivalSinglesForRun(run: EventRun): Promise<void>
           AND a.show_date >= ${run.runStartDate}
           AND a.show_date <= ${run.runEndDate}
           AND coalesce(array_length(a.performance_dates, 1), 1) = 1
+          AND a.id IS DISTINCT FROM ${extendedId ?? null}::uuid
           AND NOT EXISTS (
             SELECT 1
             FROM show_announcement_links sal
@@ -644,6 +710,9 @@ export async function consolidateGroupableSingles(
  * segment branch; without this, those rows stayed 'unknown' forever even
  * after the inference logic improved.
  *
+ * The dates go through `movedDates`, since a show can be moved under the same
+ * event id.
+ *
  * Only fields derivable from the TMEvent alone are touched — venue/performer
  * resolution is intentionally skipped to avoid extra external calls on every
  * re-ingest of an existing row.
@@ -656,6 +725,7 @@ export async function consolidateGroupableSingles(
  */
 async function refreshExistingFromTmEvent(
   event: TMEvent,
+  movedDates: MovedDates,
 ): Promise<{ venueId: string; productionName: string } | null> {
   const onSaleStatus = determineOnSaleStatus(event);
   const onSaleDate = parseOnSaleDate(event);
@@ -700,10 +770,18 @@ async function refreshExistingFromTmEvent(
       ),
     )
     .returning({
+      id: announcements.id,
       venueId: announcements.venueId,
       productionName: announcements.productionName,
       kind: announcements.kind,
+      sourceEventId: announcements.sourceEventId,
+      extraSourceEventIds: announcements.extraSourceEventIds,
+      showDate: announcements.showDate,
+      performanceDates: announcements.performanceDates,
     });
+
+  const night = listedNight(event);
+  if (night) for (const row of updated) movedDates.seen(row, event.id, night);
 
   if (kind !== 'festival' || !headliner) return null;
   const row = updated[0];
@@ -721,6 +799,7 @@ async function ingestTmEvents(
   existingSourceIds: Set<string>,
   resolvedVenueId?: string,
 ): Promise<number> {
+  const movedDates = new MovedDates();
   const normalized: NormalizedEvent[] = [];
   // (venueId, productionName) pairs for every festival row touched by this
   // ingest — written to by both the refresh path and the run/single insert
@@ -738,7 +817,7 @@ async function ingestTmEvents(
   for (const event of events) {
     if (existingSourceIds.has(event.id)) {
       try {
-        const touched = await refreshExistingFromTmEvent(event);
+        const touched = await refreshExistingFromTmEvent(event, movedDates);
         if (touched) touchFestival(touched.venueId, touched.productionName);
       } catch (err) {
         log.error(
@@ -760,13 +839,17 @@ async function ingestTmEvents(
   }
 
   const deduped = dedupeTierVariants(normalized);
-  const { runs, singles } = groupEventsIntoRuns(deduped);
+  const eventsById = new Map(events.map((e) => [e.id, e]));
+  const grouped = groupEventsIntoRuns(deduped);
+  const { rest: singles, runs: leftovers } = await nightsOfStoredRuns(grouped.singles, eventsById);
+  const runs = [...grouped.runs, ...leftovers];
 
   let count = 0;
   for (const run of runs) {
     try {
-      count += await upsertRun(run, existingSourceIds);
-      await pruneDuplicateFestivalSinglesForRun(run);
+      const { changed, extendedId } = await upsertRun(run, existingSourceIds, eventsById, movedDates);
+      count += changed;
+      await pruneDuplicateFestivalSinglesForRun(run, extendedId);
       if (run.kind === 'festival') {
         touchFestival(run.venueId, run.productionName);
       }
@@ -791,6 +874,9 @@ async function ingestTmEvents(
       );
     }
   }
+
+  // Before festival rows are merged, which adds their nights together.
+  await movedDates.apply();
 
   for (const { venueId, productionName } of touchedFestivals.values()) {
     try {
