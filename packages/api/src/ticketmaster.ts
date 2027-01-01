@@ -706,6 +706,8 @@ export function parseOnSaleDate(event: TMEvent): Date | null {
 export interface TmListing {
   eventId: string;
   localDate: string;
+  /** False while there is no new date: then it is the old one or a placeholder. */
+  dateSettled: boolean;
   localTime: string | null;
   timeZone: string | null;
   endsAt: Date | null;
@@ -728,14 +730,18 @@ function httpsUrl(value: string | undefined): string | null {
 export function readTmListing(event: TMEvent): TmListing | null {
   const { start, end, status, timezone } = event.dates ?? {};
   if (!start?.localDate) return null;
+  const code = status?.code ?? null;
+  const dateSettled = code !== 'postponed' && !start.dateTBD && !start.dateTBA;
+  // A placeholder date says nothing about which sale times are believable.
+  const showDate = dateSettled ? start.localDate : undefined;
 
   const window = (
     kind: SaleInput['kind'],
     sale: { name?: string; startDateTime?: string; endDateTime?: string; url?: string },
     toBeAnnounced = false,
   ): SaleInput => {
-    const startsAt = toBeAnnounced ? null : saleTime(sale.startDateTime, start.localDate);
-    const endsAt = saleTime(sale.endDateTime, start.localDate);
+    const startsAt = toBeAnnounced ? null : saleTime(sale.startDateTime, showDate);
+    const endsAt = saleTime(sale.endDateTime, showDate);
     return {
       kind,
       name: kind === 'presale' ? sale.name?.trim().slice(0, 200) || null : null,
@@ -745,19 +751,15 @@ export function readTmListing(event: TMEvent): TmListing | null {
     };
   };
   const { sales } = event;
-  const code = status?.code ?? null;
   const endsAt = end?.dateTime && !end.approximate && !end.noSpecificTime ? new Date(end.dateTime) : null;
   return {
     eventId: event.id,
     localDate: start.localDate,
+    dateSettled,
     localTime: start.timeTBA || start.noSpecificTime ? null : (start.localTime ?? null),
     timeZone: timezone ?? null,
     endsAt: endsAt && !Number.isNaN(endsAt.getTime()) ? endsAt : null,
-    status: isCanceled(event)
-      ? 'cancelled'
-      : code === 'postponed' || start.dateTBD || start.dateTBA
-        ? 'postponed'
-        : 'scheduled',
+    status: isCanceled(event) ? 'cancelled' : dateSettled ? 'scheduled' : 'postponed',
     sourceStatus: code,
     // The other links are resale ones that don't open.
     ticketUrl: isPrimaryEventUrl(event.url) ? event.url! : null,

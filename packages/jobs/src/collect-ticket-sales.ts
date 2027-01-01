@@ -12,7 +12,7 @@ const ENOUGH_TO_JUDGE = 50;
 
 type Run = Pick<EventRun, 'venueId' | 'productionName' | 'kind' | 'sourceEventIds' | 'extraSourceEventIds'>;
 
-/** Every Ticketmaster announcement, the one to prefer first. */
+/** Every announcement, the one to prefer first. */
 async function loadAnnouncements() {
   const rows = await db
     .select({
@@ -22,13 +22,13 @@ async function loadAnnouncements() {
       productionName: announcements.productionName,
       dates: announcements.performanceDates,
       discoveredAt: announcements.discoveredAt,
+      source: announcements.source,
       timeZone: venues.timeZone,
       eventId: announcements.sourceEventId,
       otherEventIds: announcements.extraSourceEventIds,
     })
     .from(announcements)
-    .innerJoin(venues, eq(venues.id, announcements.venueId))
-    .where(eq(announcements.source, 'ticketmaster'));
+    .innerJoin(venues, eq(venues.id, announcements.venueId));
   // A night merged into a run keeps its own row while somebody saved it. Both
   // then name the event, and the run is the one that stays.
   return rows.sort(
@@ -84,8 +84,10 @@ export class TicketSales {
       const rows = await loadAnnouncements();
       const byEvent = new Map<string, (typeof rows)[number]>();
       for (const row of rows) {
+        if (row.source !== 'ticketmaster') continue;
         for (const id of [row.eventId, ...(row.otherEventIds ?? [])]) if (id && !byEvent.has(id)) byEvent.set(id, row);
       }
+      // A run can also have extended what we read on the venue's own site.
       const ofRun = (run: Run | undefined, date: string) => {
         if (!run) return undefined;
         const same = rows.filter((r) => r.venueId === run.venueId && r.productionName === run.productionName && r.kind === run.kind);
@@ -141,18 +143,25 @@ export class TicketSales {
 
   /** Null when a later answer is stored already: the nightly run keeps its answers until its end. */
   private storeOne(
-    { eventId, sales, fetchedAt, ...listing }: TmListing & { fetchedAt: Date },
+    { eventId, sales, fetchedAt, dateSettled, ...listing }: TmListing & { fetchedAt: Date },
     announcement: { id: string; venueId: string; timeZone: string | null },
   ) {
     return db.transaction(async (tx) => {
       const [known] = await tx
-        .select({ lastSeenAt: performances.lastSeenAt })
+        .select({
+          lastSeenAt: performances.lastSeenAt,
+          localDate: performances.localDate,
+          localTime: performances.localTime,
+          endsAt: performances.endsAt,
+        })
         .from(performances)
         .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)))
         .for('update');
       if (known && known.lastSeenAt > fetchedAt) return null;
       const performance = await recordPerformance(tx, {
         ...listing,
+        // Until a postponed show has its new date, it keeps the old one.
+        ...(known && !dateSettled && { localDate: known.localDate, localTime: known.localTime, endsAt: known.endsAt }),
         source: 'ticketmaster',
         sourceId: eventId,
         venueId: announcement.venueId,

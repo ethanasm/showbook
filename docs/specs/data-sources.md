@@ -199,6 +199,7 @@ All images have `fallback: true` — do NOT store these. Note the URL path `/dam
 Every event carries its public sale and its presales under `sales`, in the same answer the ingest already asks for. `readTmListing` (`packages/api/src/ticketmaster.ts`) reads them and `packages/jobs/src/collect-ticket-sales.ts` stores them after each ingest, in [`performances` and `performance_sales`](schema.md#performance-sale). That makes no call of its own. Nothing shows them yet; `TICKET_SALES=off` stops it.
 
 - `startTBD` means the time is still to be announced. The time beside it is a placeholder (1900) and is dropped, and so is one more than three years before the show. The sale is kept without a time.
+- A postponed show can carry a placeholder date. The performance keeps the date it had until Ticketmaster names a new one.
 - Only events that become an announcement are stored. A run's announcement doesn't name its nights' events, so the ingest remembers which run each belongs to.
 - The nightly ingest stores at its end. An answer older than what is stored is left out.
 - An answer without `sales` says nothing, so what was stored stays.

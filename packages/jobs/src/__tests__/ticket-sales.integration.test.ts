@@ -274,6 +274,37 @@ describe('ticket sale times from Ticketmaster', () => {
     assert.deepEqual(brief(await salesOf('night-42')), [['public', null, at(6), 2, false]]);
   });
 
+  for (const [what, placeholder] of [['near', day(200)], ['far', '2099-12-31']] as const) {
+    it(`keeps the date and the sales of a postponed show with a ${what} placeholder`, async () => {
+      const sales = { public: { startDateTime: at(5) }, presales: [{ name: 'Artist Presale', startDateTime: at(3) }] };
+      events = [tmEvent('a', { sales })];
+      await ingestVenue(VENUE);
+      events = [tmEvent('a', { sales, status: 'postponed', date: placeholder, time: '00:00:00' })];
+      await ingestVenue(VENUE);
+      const [performance] = await readAll();
+      assert.deepEqual([performance!.localDate, performance!.localTime, performance!.status], [day(90), '20:00:00', 'postponed']);
+      assert.deepEqual(brief(await salesOf('a')), [['presale', 'Artist Presale', at(3), 1, false], ['public', null, at(5), 1, false]]);
+      events = [tmEvent('a', { sales, status: 'rescheduled', date: day(120) })];
+      await ingestVenue(VENUE);
+      assert.equal((await readAll())[0]!.localDate, day(120));
+    });
+  }
+
+  it('finds the run that extended a listing read on the venue’s own site', async () => {
+    const play = { act: 'Sale Test Play', segment: 'Arts & Theatre', genre: 'Theatre' };
+    const [scraped] = await db
+      .insert(announcements)
+      .values({
+        venueId: VENUE, kind: 'theatre', headliner: 'Sale Test Play', productionName: 'Sale Test Play', onSaleStatus: 'on_sale',
+        source: 'scraped', showDate: day(90), runStartDate: day(90), runEndDate: day(91), performanceDates: [day(90), day(91)],
+      })
+      .returning();
+    events = [0, 1, 2].map((n) => tmEvent(`s${n}`, { ...play, date: day(90 + n), sales: { public: { startDateTime: at(5) } } }));
+    await ingestVenue(VENUE);
+    await ingestVenue(VENUE);
+    assert.deepEqual((await readAll()).map((p) => p.announcementId), [scraped!.id, scraped!.id, scraped!.id]);
+  });
+
   it('notices when a sale loses its time', async () => {
     events = [tmEvent('a', { sales: { public: { startDateTime: at(5) } } })];
     await ingestVenue(VENUE);
