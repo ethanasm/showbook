@@ -22,6 +22,7 @@ export interface AnnouncementNights {
   id: string;
   kind: string;
   sourceEventId: string | null;
+  extraSourceEventIds: string[] | null;
   showDate: string;
   performanceDates: string[] | null;
 }
@@ -70,9 +71,11 @@ export class MovedDates {
   /** Call once every event of the fetch has been seen. */
   async apply(): Promise<void> {
     for (const entry of this.listed.values()) {
-      const { row } = entry;
-      const change =
-        row.sourceEventId && nightsOf(row).length === 1 ? singleNight(entry) : run(entry, this.today);
+      const { row, nights } = entry;
+      const stored = [row.sourceEventId, ...(row.extraSourceEventIds ?? [])];
+      const isSingle =
+        row.sourceEventId && nightsOf(row).length === 1 && nights.every((n) => stored.includes(n.eventId));
+      const change = isSingle ? singleNight(entry) : run(entry, this.today);
       if (!change) continue;
       try {
         await move(row, change);
@@ -87,9 +90,9 @@ export class MovedDates {
 }
 
 /**
- * Every event id on a single-night row is the same show: the show itself and
- * its VIP packages, which can trail behind when it moves. Any of them can be
- * the row's own id.
+ * The event ids stored on a single-night row are that night's: the show itself
+ * and its VIP packages or passes, which can trail behind when it moves. Any of
+ * them can be the row's own id.
  */
 function singleNight({ row, nights }: Listed): Change | null {
   const settled = nights.filter((n) => n.settled);
@@ -110,8 +113,13 @@ function singleNight({ row, nights }: Listed): Change | null {
  * may have moved, or may only be off sale, so nights are dropped only when at
  * least as many rescheduled ones arrive with the same fetch.
  */
-function run({ row, nights }: Listed, today: string): Change | null {
+function run({ row, nights: all }: Listed, today: string): Change | null {
   const before = nightsOf(row);
+  // The only ids a run stores from the start are VIP packages, which can stay
+  // on the old date for a while. A festival's can be its other days.
+  const packages =
+    row.sourceEventId || row.kind === 'festival' ? [] : (row.extraSourceEventIds ?? []);
+  const nights = all.filter((n) => !packages.includes(n.eventId));
   const listed = new Set(nights.filter((n) => n.settled || before.includes(n.date)).map((n) => n.date));
   const arrived = new Set(
     nights.filter((n) => n.settled && n.rescheduled && !before.includes(n.date)).map((n) => n.date),

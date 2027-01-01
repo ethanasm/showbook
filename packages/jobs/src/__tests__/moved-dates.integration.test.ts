@@ -256,4 +256,46 @@ describe('a show that Ticketmaster moves', () => {
     const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
     assert.deepEqual([show!.date, show!.endDate], [day(75), day(77)]);
   });
+
+  it('does not move a festival when other days of it go on sale', async () => {
+    const pass = (id: string, date: string, status?: string) => tmEvent(id, date, { name: 'Outside Lands Music Festival', status });
+    const [first] = await ingest(pass('3day', day(40)));
+    // As the merging of festival rows leaves it.
+    await db.update(announcements).set({ productionName: first!.headliner }).where(eq(announcements.id, first!.id));
+    await save(first!.id, { kind: 'festival', date: day(40), endDate: day(42) });
+    const [row, ...rest] = await ingest(pass('sat', day(41)), pass('sat-vip', day(41)));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.performanceDates, [day(40), day(41)]);
+    const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
+    assert.deepEqual([show!.date, show!.endDate], [day(40), day(42)]);
+  });
+
+  it('keeps a festival listed when more passes for the same day appear', async () => {
+    const pass = (id: string) => tmEvent(id, day(40), { name: 'Outside Lands Music Festival' });
+    const [first] = await ingest(pass('a'));
+    await db.update(announcements).set({ productionName: first!.headliner }).where(eq(announcements.id, first!.id));
+    const rows = await ingest(pass('a'), pass('b'), pass('c'));
+    assert.deepEqual(rows.map((r) => r.id), [first!.id]);
+  });
+
+  it('keeps a complete run apart from a rescheduled show by the same act', async () => {
+    const band = (id: string, date: string, status?: string) => tmEvent(id, date, { status });
+    const nights = [band('1', day(40)), band('2', day(41)), band('3', day(42))];
+    await ingest(...nights);
+    const rows = await ingest(...nights, band('other', day(200), 'rescheduled'));
+    assert.deepEqual(rows.map((r) => r.performanceDates!.length).sort(), [1, 3]);
+  });
+
+  it('moves a night of a run while its VIP package trails behind', async () => {
+    const nights = (second: string, vip: string, status?: string) => [
+      play('1', day(40)),
+      play('2', second, status),
+      play('2-vip', vip),
+      play('3', day(42)),
+    ];
+    await ingest(...nights(day(41), day(41)));
+    const [row, ...rest] = await ingest(...nights(day(50), day(41), 'rescheduled'));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.performanceDates, [day(40), day(42), day(50)]);
+  });
 });

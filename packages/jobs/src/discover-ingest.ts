@@ -304,21 +304,21 @@ async function insertSingleEvent(
  * created before festival inference was strong enough. Extending merges the
  * new dates into the existing performanceDates and updates run start/end.
  *
- * Returns 1 if a row was inserted or extended (i.e., new dates appeared),
- * 0 if nothing changed.
+ * `changed` is 1 if a row was inserted or extended (i.e., new dates appeared),
+ * 0 if nothing changed. `extendedId` is the existing row, if there was one.
  */
 async function upsertRun(
   run: EventRun,
   existingSourceIds: Set<string>,
   eventsById: ReadonlyMap<string, TMEvent>,
   movedDates: MovedDates,
-): Promise<number> {
+): Promise<{ changed: number; extendedId?: string }> {
   // Skip dates that were already ingested as singles (rare, but possible
   // across schema upgrades).
   const newSourceIds = run.sourceEventIds.filter(
     (id) => !existingSourceIds.has(id),
   );
-  if (newSourceIds.length === 0) return 0;
+  if (newSourceIds.length === 0) return { changed: 0 };
 
   const existing = await findExistingRunRow(run);
   if (existing) {
@@ -331,41 +331,65 @@ async function upsertRun(
     }
     // A postponed night can carry a placeholder date, which isn't a night.
     const performanceDates = run.performanceDates.filter((d) => !unsettled.has(d));
-    return extendExistingRun(existing, { ...run, performanceDates }, newSourceIds, existingSourceIds);
+    const changed = await extendExistingRun(
+      existing,
+      { ...run, performanceDates },
+      newSourceIds,
+      existingSourceIds,
+    );
+    return { changed, extendedId: existing.id };
   }
 
   await insertNewRunAnnouncement(run, newSourceIds, existingSourceIds);
-  return 1;
+  return { changed: 1 };
 }
 
 /**
  * Finds the nights of runs we already store that no longer make a run on their
  * own: the last ones left, or one moved weeks away. Inserted as single nights,
- * they would be listed twice.
+ * they would be listed twice. A run that stores its nights' ids doesn't need
+ * this, and festivals are merged by `consolidateFestivalDuplicates`.
  */
 async function nightsOfStoredRuns(
   singles: NormalizedEvent[],
   eventsById: ReadonlyMap<string, TMEvent>,
 ): Promise<{ rest: NormalizedEvent[]; runs: EventRun[] }> {
   const rest: NormalizedEvent[] = [];
-  const byRow = new Map<string, NormalizedEvent[]>();
+  const runs: EventRun[] = [];
+  const acts = new Map<string, NormalizedEvent[]>();
   for (const event of singles) {
-    const row = await findExistingRunRow({
-      venueId: event.venueId,
-      productionName: event.headliner,
-      kind: event.kind,
-    });
-    const isNight =
-      row &&
-      (nightsOf(row).includes(event.date) ||
-        listedNight(eventsById.get(event.sourceEventId))?.rescheduled);
-    if (isNight) byRow.set(row.id, [...(byRow.get(row.id) ?? []), event]);
-    else rest.push(event);
+    const key = `${event.venueId}::${event.kind}::${event.headliner}`;
+    acts.set(key, [...(acts.get(key) ?? []), event]);
   }
-  return { rest, runs: [...byRow.values()].map(makeRun) };
+  const today = nowISO().slice(0, 10);
+  for (const events of acts.values()) {
+    const { venueId, headliner, kind } = events[0]!;
+    const row =
+      kind === 'festival'
+        ? undefined
+        : await findExistingRunRow({ venueId, productionName: headliner, kind });
+    if (!row || row.sourceEventId) {
+      rest.push(...events);
+      continue;
+    }
+    const stored = nightsOf(row);
+    // Without a night missing, a rescheduled show is another one by this act.
+    const isMissingNight = stored.some((d) => d > today && !events.some((e) => e.date === d));
+    const nights = events.filter(
+      (e) =>
+        stored.includes(e.date) ||
+        (isMissingNight && listedNight(eventsById.get(e.sourceEventId))?.rescheduled),
+    );
+    if (nights.length > 0) runs.push(makeRun(nights));
+    rest.push(...events.filter((e) => !nights.includes(e)));
+  }
+  return { rest, runs };
 }
 
-async function pruneDuplicateFestivalSinglesForRun(run: EventRun): Promise<void> {
+async function pruneDuplicateFestivalSinglesForRun(
+  run: EventRun,
+  extendedId: string | undefined,
+): Promise<void> {
   if (run.kind !== 'festival') return;
 
   // Only target true single-night rows. A row whose `performance_dates`
@@ -386,6 +410,7 @@ async function pruneDuplicateFestivalSinglesForRun(run: EventRun): Promise<void>
           AND a.show_date >= ${run.runStartDate}
           AND a.show_date <= ${run.runEndDate}
           AND coalesce(array_length(a.performance_dates, 1), 1) = 1
+          AND a.id IS DISTINCT FROM ${extendedId ?? null}::uuid
           AND NOT EXISTS (
             SELECT 1
             FROM show_announcement_links sal
@@ -749,6 +774,7 @@ async function refreshExistingFromTmEvent(
       productionName: announcements.productionName,
       kind: announcements.kind,
       sourceEventId: announcements.sourceEventId,
+      extraSourceEventIds: announcements.extraSourceEventIds,
       showDate: announcements.showDate,
       performanceDates: announcements.performanceDates,
     });
@@ -820,8 +846,9 @@ async function ingestTmEvents(
   let count = 0;
   for (const run of runs) {
     try {
-      count += await upsertRun(run, existingSourceIds, eventsById, movedDates);
-      await pruneDuplicateFestivalSinglesForRun(run);
+      const { changed, extendedId } = await upsertRun(run, existingSourceIds, eventsById, movedDates);
+      count += changed;
+      await pruneDuplicateFestivalSinglesForRun(run, extendedId);
       if (run.kind === 'festival') {
         touchFestival(run.venueId, run.productionName);
       }
