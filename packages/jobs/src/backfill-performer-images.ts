@@ -54,6 +54,7 @@ export async function runBackfillPerformerImages(): Promise<BackfillPerformerIma
       id: performers.id,
       name: performers.name,
       tmAttractionId: performers.ticketmasterAttractionId,
+      musicbrainzId: performers.musicbrainzId,
     })
     .from(performers)
     .where(and(isNull(performers.imageUrl), paid?.performer(performers.id)));
@@ -107,13 +108,7 @@ export async function runBackfillPerformerImages(): Promise<BackfillPerformerIma
       if (tmIdToWrite && !performer.tmAttractionId) {
         updates.ticketmasterAttractionId = tmIdToWrite;
       }
-      if (musicbrainzIdToWrite) {
-        // Conditional update via SQL — only set if currently null.
-        // For simplicity, just include in the same set; matchOrCreatePerformer
-        // handles conflicts on insert path. Here we're updating, so collisions
-        // on the unique index (if any) would error. Keep it simple: we already
-        // filtered on isNull(imageUrl), and many of these rows have no
-        // musicbrainzId either. Wrap in try/catch to swallow rare conflicts.
+      if (musicbrainzIdToWrite && !performer.musicbrainzId) {
         updates.musicbrainzId = musicbrainzIdToWrite;
       }
 
@@ -125,15 +120,15 @@ export async function runBackfillPerformerImages(): Promise<BackfillPerformerIma
         updated++;
         log.info({ event: 'performer.image.updated', performerId: performer.id, performerName: performer.name }, 'Updated performer image');
       } catch (err) {
-        // Likely a unique-constraint conflict on musicbrainzId — retry without
-        // setting it.
+        // Likely another row already has one of the ids: write the image alone.
         delete updates.musicbrainzId;
+        delete updates.ticketmasterAttractionId;
         await db
           .update(performers)
           .set(updates)
           .where(eq(performers.id, performer.id));
         updated++;
-        log.warn({ err, event: 'performer.image.updated_image_only', performerId: performer.id, performerName: performer.name }, 'Updated image but skipped MBID write');
+        log.warn({ err, event: 'performer.image.updated_image_only', performerId: performer.id, performerName: performer.name }, 'Updated image but skipped the ids');
       }
     } catch (err) {
       if (isTmRateLimited(err)) {

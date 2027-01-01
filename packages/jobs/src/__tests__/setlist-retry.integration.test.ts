@@ -157,7 +157,7 @@ describe('runSetlistRetry per-performer enrichment', () => {
       }
       if (url.includes('/search/artists')) {
         return jsonResponse({
-          artist: [{ mbid: 'mb-support-a', name: 'Festival Support A', sortName: 'Festival Support A' }],
+          artist: [{ mbid: 'mb-support-a', name: `${PREFIX} Festival Support A`, sortName: 'Festival Support A' }],
           total: 1,
           page: 1,
           itemsPerPage: 30,

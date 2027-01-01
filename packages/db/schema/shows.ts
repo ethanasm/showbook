@@ -67,7 +67,7 @@ export const shows = pgTable(
     endDate: date('end_date'),
     // The performance this is a ticket to or a watch on, when it is known.
     // The show keeps its own id whatever happens to the performance. The
-    // foreign key (ON DELETE SET NULL) is in migration 0084 only: importing
+    // foreign key (ON DELETE SET NULL) is in migration 0085 only: importing
     // `performances` here would be a cycle.
     performanceId: uuid('performance_id'),
     seat: text('seat'),

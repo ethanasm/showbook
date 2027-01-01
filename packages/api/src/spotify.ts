@@ -1,4 +1,5 @@
 import { child } from '@showbook/observability';
+import { isSameArtistName } from '@showbook/shared';
 import { isTransientFetchError, transientErrorCode } from './transient-fetch';
 
 const log = child({ component: 'api.spotify', provider: 'spotify' });
@@ -658,19 +659,16 @@ interface SpotifyArtistSearchResponse {
 
 /**
  * Resolve a free-text artist name to a Spotify catalog artist via
- * `/v1/search?type=artist`. Returns the top match, or null when Spotify
- * has no result for the name. Used by:
+ * `/v1/search?type=artist`. Returns the best match, or null when none of
+ * the top results has that name. Used by:
  *
  *  - The fire-and-forget hook on `matchOrCreatePerformer` so every new
  *    performer row gets a `spotify_artist_id` shortly after creation.
  *  - The `backfill-performer-spotify-ids` nightly cron + admin one-shot.
  *
- * Disambiguation: Spotify's relevance ranking already biases toward the
- * most-followed exact-name match, which is correct for ~all of our
- * inputs (popular touring acts). We only override when the top result's
- * name doesn't match the query case-insensitively AND a later result
- * does — that catches cases where a tribute act outranks the original
- * for an exact-name query.
+ * Among results with the name, Spotify's own order decides, which favours
+ * the most-followed artist. A result with another name is never used:
+ * Spotify answers an artist it doesn't have with one it does.
  *
  * Auth: pass either an app-level `client_credentials` token (preferred
  * for backfills) or a per-user OAuth token. Both work — this is public
@@ -697,8 +695,10 @@ export async function searchSpotifyArtist(
   if (items.length === 0) return null;
 
   const target = trimmed.toLowerCase();
-  const exact = items.find((a) => a.name.trim().toLowerCase() === target);
-  const pick = exact ?? items[0]!;
+  const pick =
+    items.find((a) => a.name.trim().toLowerCase() === target) ??
+    items.find((a) => isSameArtistName(a.name, trimmed));
+  if (!pick) return null;
 
   return {
     id: pick.id,
