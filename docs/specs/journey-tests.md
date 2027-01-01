@@ -84,6 +84,9 @@ The faults: `discard` answers "saved" without saving, `reject` answers 503
 without saving, and `drop-ack` saves and then cuts the line before the answer
 is through.
 
+`deliverEmail` posts a message signed the way the mail Worker signs it, and
+`modelAnswers` sets what the AI model says about it (`'down'` for an outage).
+
 ## Rules
 
 - Check the result in the database through `observe.mjs`, not in the page that
