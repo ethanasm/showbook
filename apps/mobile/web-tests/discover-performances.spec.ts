@@ -87,7 +87,7 @@ test('saving a listed run asks which performance and sends that one', async ({ p
       }
     };
     if (refused && names.includes('discover.watchlist')) {
-      const error = { json: { message: 'gone', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } };
+      const error = { json: { message: 'That performance is no longer listed. Choose another one.', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } };
       await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify(isBatch ? names.map(() => ({ error })) : { error }) });
       return;
     }

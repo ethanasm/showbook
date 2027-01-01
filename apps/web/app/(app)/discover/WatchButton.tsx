@@ -81,7 +81,6 @@ export function WatchButton({
   const isPending = watchMutation.isPending || unwatchMutation.isPending;
 
   const failure = watchMutation.error ?? unwatchMutation.error;
-  const gone = failure?.data?.code === "BAD_REQUEST";
 
   function handleClick(e: MouseEvent) {
     e.stopPropagation();
@@ -143,7 +142,8 @@ export function WatchButton({
           isWatching={isWatching}
           isPending={isPending}
           error={
-            !failure ? null : gone ? "That performance is no longer listed. Choose another one." : "That didn’t save. Try again."
+            // A refusal says what to do instead; anything else can be tried again.
+            !failure ? null : failure.data?.code === "BAD_REQUEST" ? failure.message : "That didn’t save. Try again."
           }
           onChoose={(performanceId) => watchMutation.mutate({ announcementId, performanceId })}
           onRemove={() => unwatchMutation.mutate({ announcementId })}

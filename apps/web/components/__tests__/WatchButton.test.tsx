@@ -11,8 +11,13 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 const require = createRequire(import.meta.url);
 const calls: string[] = [];
 const toasts: string[] = [];
-let watchError: { data: { code: string } } | null = null;
+let watchError: { message: string; data: { code: string } } | null = null;
 let chosen: { chosenId: string | null; savedDate: string | null };
+const BOTH = [
+  { id: 'matinee', localDate: '2027-02-20', localTime: '13:00', room: 'Main' },
+  { id: 'evening', localDate: '2027-02-20', localTime: '19:00', room: 'Main' },
+];
+let listed = BOTH;
 let onUnwatched: ((result: { success: boolean }) => void) | undefined;
 
 const noop = { invalidate: () => {} };
@@ -37,10 +42,7 @@ mock.module('@/lib/trpc', {
           useQuery: () => ({
             data: {
               ...chosen,
-              performances: [
-                { id: 'matinee', localDate: '2027-02-20', localTime: '13:00', room: 'Main' },
-                { id: 'evening', localDate: '2027-02-20', localTime: '19:00', room: 'Main' },
-              ],
+              performances: listed,
             },
           }),
         },
@@ -70,6 +72,7 @@ beforeEach(() => {
   calls.length = 0;
   toasts.length = 0;
   watchError = null;
+  listed = BOTH;
   chosen = { chosenId: 'matinee', savedDate: '2027-02-20' };
 });
 
@@ -149,9 +152,22 @@ describe('WatchButton', () => {
     assert.equal(again.getByTestId('performance-undecided').getAttribute('aria-pressed'), 'true');
   });
 
+  it('keeps the keyboard in the list when the row it was on goes', () => {
+    const view = () => <Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching={false} onToggle={() => {}} />;
+    const { getByRole, getByTestId, rerender } = render(view());
+    fireEvent.click(getByRole('button', { name: /Save/ }));
+    const evening = getByTestId('performance-2027-02-20-19:00');
+    evening.focus();
+    rerender(view());
+    assert.equal(document.activeElement, evening, 'a new list leaves it where it was');
+    listed = BOTH.slice(0, 1);
+    rerender(view());
+    assert.equal(document.activeElement, getByTestId('performance-2027-02-20-13:00'));
+  });
+
   it('says when a performance is gone rather than asking to try again', () => {
     for (const [code, text] of [['BAD_REQUEST', /no longer listed/], ['INTERNAL_SERVER_ERROR', /Try again/]] as const) {
-      watchError = { data: { code } };
+      watchError = { message: 'That performance is no longer listed.', data: { code } };
       const { getByRole, unmount } = render(
         <Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching={false} onToggle={() => {}} />,
       );

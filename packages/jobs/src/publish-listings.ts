@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, like, notExists, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
   announcements,
   db,
@@ -46,15 +47,23 @@ export async function publishListings(
       .where(and(eq(announcements.source, 'scraped'), like(announcements.sourceEventId, `${LISTING_PREFIX}%`)))
       .returning({ id: announcements.id });
     result.removed = gone.length;
+    for (const source of sources) await publishSource(source, now, { ...result }, false);
     if (gone.length > 0) log.info({ event: 'listings.published', ...result }, 'Venue listings taken out of Discover');
     return result;
   }
-  for (const source of sources) await publishSource(source, now, result);
+  for (const source of sources) await publishSource(source, now, result, true);
   log.info({ event: 'listings.published', ...result }, 'Venue listings put in Discover');
   return result;
 }
 
-async function publishSource(source: ListingSource, now: Date, result: PublishedListings): Promise<void> {
+type Tx = Pick<typeof db, 'select' | 'selectDistinctOn' | 'insert' | 'update' | 'delete'>;
+
+/**
+ * Switched off or out of Discover, a production's performances are still kept
+ * up to date once someone could have saved them: the nightly job deletes a
+ * saved show after its day unless it knows that the night was put off.
+ */
+async function publishSource(source: ListingSource, now: Date, result: PublishedListings, on: boolean): Promise<void> {
   const today = todayInTimeZone(source.timeZone, now);
   const productions = await db.select().from(listedProductions).where(eq(listedProductions.source, source.id));
   let venueId: string | null = null;
@@ -69,27 +78,28 @@ async function publishSource(source: ListingSource, now: Date, result: Published
     // Not an opening night that has been: a row is filed under this day.
     const next = dates.find((date) => date >= today);
     const known = await db.$count(announcements, eq(announcements.id, production.id));
+    const [stored] = await db
+      .select({ venueId: performances.venueId })
+      .from(performances)
+      .where(and(eq(performances.source, source.id), inArray(performances.sourceId, listed.map((p) => p.id))))
+      .limit(1);
+    // Every night left is called off, which the page does say.
+    const calledOff = !next && listed.some((p) => !p.missingSince && p.localDate >= today);
     // Nothing left to choose. One that is already there keeps its last good
     // dates, because a page that lists nothing may be one we misread.
-    if (!next && !known) continue;
-    // Every night left is called off, which the page does say.
-    if (!next && listed.some((p) => !p.missingSince && p.localDate >= today)) {
-      result.removed += await takeOut(production.id);
-      continue;
-    }
-    venueId ??= await venueFor(source);
+    const wanted = on && !calledOff && (!!next || known > 0);
+    if (!wanted && !stored) continue;
+    venueId ??= stored?.venueId ?? (await venueFor(source));
 
     const first = dates[0] ?? next;
     const last = dates.at(-1) ?? next;
-    const theirs = first && last && (await listedByTicketmaster(venueId, production.title, first, last));
-    if (theirs) {
-      result.duplicates++;
-      result.removed += await takeOut(production.id, theirs);
-      continue;
-    }
+    const theirs =
+      wanted && first && last ? await listedByTicketmaster(venueId, production.title, first, last) : undefined;
+    if (theirs) result.duplicates++;
+    const shown = wanted && !theirs;
 
     const ahead = current.filter((p) => p.localDate >= today);
-    const values = next && {
+    const values = shown && next && {
       venueId,
       kind: source.kind,
       headliner: production.title,
@@ -104,6 +114,8 @@ async function publishSource(source: ListingSource, now: Date, result: Published
     };
     const id = venueId;
     await db.transaction(async (tx) => {
+      if (!shown) result.removed += await takeOut(tx, production.id, theirs);
+      if (!shown && !stored) return;
       if (values) {
         await tx
           .insert(announcements)
@@ -123,7 +135,7 @@ async function publishSource(source: ListingSource, now: Date, result: Published
           source: source.id,
           sourceId: p.id,
           venueId: id,
-          announcementId: production.id,
+          announcementId: shown ? production.id : null,
           localDate: p.localDate,
           localTime: p.localTime?.slice(0, 5) ?? null,
           timeZone: p.timeZone,
@@ -132,46 +144,42 @@ async function publishSource(source: ListingSource, now: Date, result: Published
           ticketUrl: p.ticketUrl,
         });
       }
-      await linkSavedShows(tx, production, id, dates);
+      if (shown) await linkSavedShows(tx, production, id);
     });
+    if (!shown) continue;
     result.productions++;
     result.performances += ahead.length;
   }
 }
 
 /** Shows saved from it go with the row that takes its place, if there is one. */
-async function takeOut(id: string, replacement?: string): Promise<number> {
-  return db.transaction(async (tx) => {
-    if (replacement) {
-      const links = await tx
-        .select({ showId: showAnnouncementLinks.showId })
-        .from(showAnnouncementLinks)
-        .where(eq(showAnnouncementLinks.announcementId, id));
-      if (links.length > 0) {
-        await tx
-          .insert(showAnnouncementLinks)
-          .values(links.map(({ showId }) => ({ showId, announcementId: replacement })))
-          .onConflictDoNothing();
-      }
-    }
-    return (await tx.delete(announcements).where(eq(announcements.id, id)).returning({ id: announcements.id })).length;
-  });
+async function takeOut(tx: Tx, id: string, replacement?: string): Promise<number> {
+  if (replacement) {
+    const links = await tx
+      .select({ showId: shows.id })
+      .from(showAnnouncementLinks)
+      .innerJoin(shows, eq(shows.id, showAnnouncementLinks.showId))
+      .where(and(eq(showAnnouncementLinks.announcementId, id), hasNoShowFor(tx, replacement)));
+    await link(tx, links, replacement);
+  }
+  return (await tx.delete(announcements).where(eq(announcements.id, id)).returning({ id: announcements.id })).length;
 }
 
 /**
  * Taking a row out of Discover drops its links to the shows people saved.
  * When it comes back they are theirs again, or saving would make a second
- * show. "Not sure yet" has no performance to go by, so the title, the place
- * and the day decide.
+ * show. "Not sure yet" has no performance to go by, so the title and the
+ * place decide. One with a day but no performance may have been added by
+ * hand, and "Remove from Saved" deletes what is linked, so it is left alone.
+ * One show each, for the same reason.
  */
 async function linkSavedShows(
-  tx: Pick<typeof db, 'insert' | 'select'>,
+  tx: Tx,
   production: { id: string; title: string },
   venueId: string,
-  dates: string[],
 ): Promise<void> {
   const unlinked = await tx
-    .select({ showId: shows.id })
+    .selectDistinctOn([shows.userId], { showId: shows.id })
     .from(shows)
     .leftJoin(showAnnouncementLinks, eq(showAnnouncementLinks.showId, shows.id))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
@@ -179,21 +187,40 @@ async function linkSavedShows(
       and(
         eq(shows.venueId, venueId),
         isNull(showAnnouncementLinks.showId),
+        hasNoShowFor(tx, production.id),
         or(
           eq(performances.announcementId, production.id),
           and(
             isNull(shows.performanceId),
+            isNull(shows.date),
             sql`lower(${shows.productionName}) = lower(${production.title})`,
-            or(isNull(shows.date), dates.length > 0 ? inArray(shows.date, dates) : undefined),
           ),
         ),
       ),
-    );
-  if (unlinked.length === 0) return;
+    )
+    .orderBy(shows.userId, sql`${shows.performanceId} is null`, shows.createdAt, shows.id);
+  await link(tx, unlinked, production.id);
+}
+
+async function link(tx: Tx, saved: { showId: string }[], announcementId: string): Promise<void> {
+  if (saved.length === 0) return;
   await tx
     .insert(showAnnouncementLinks)
-    .values(unlinked.map(({ showId }) => ({ showId, announcementId: production.id })))
+    .values(saved.map(({ showId }) => ({ showId, announcementId })))
     .onConflictDoNothing();
+}
+
+/** That the person whose show it is has none linked to the announcement yet. */
+function hasNoShowFor(tx: Tx, announcementId: string) {
+  const other = alias(shows, 'other_show');
+  const taken = alias(showAnnouncementLinks, 'taken_link');
+  return notExists(
+    tx
+      .select({ id: other.id })
+      .from(taken)
+      .innerJoin(other, eq(other.id, taken.showId))
+      .where(and(eq(taken.announcementId, announcementId), eq(other.userId, shows.userId))),
+  );
 }
 
 /** The venue, by name and city. Its place is in the source, so nothing is looked up. */

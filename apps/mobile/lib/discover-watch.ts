@@ -150,14 +150,8 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
         // The server said no, so it isn't waiting to be sent.
         if (pick && isTerminal(err)) {
           void queryClient.invalidateQueries({ queryKey: performancesCacheKey(announcementId) });
-          const code = (err as { data?: { code?: string } }).data?.code;
-          showToast({
-            kind: 'error',
-            text:
-              code === 'BAD_REQUEST'
-                ? 'That performance is no longer listed. Choose another one.'
-                : "That didn't save.",
-          });
+          const { message, data } = err as { message: string; data?: { code?: string } };
+          showToast({ kind: 'error', text: data?.code === 'BAD_REQUEST' ? message : "That didn't save." });
           return;
         }
         showToast({

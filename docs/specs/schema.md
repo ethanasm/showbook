@@ -280,7 +280,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 
 One performance on one night, in `performances`. A matinee and that evening's show are two rows. An Announcement is the run they belong to, and a Show is one person's ticket to or watch on one of them, linked by `shows.performance_id` when it is known. The three ids never stand in for each other: a show keeps its own id when its performance moves, is cancelled or is pruned.
 
-`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Ticketmaster's come in with `discover/ingest`, one for each event that becomes an announcement. Nothing shown to anyone is read from them yet.
+`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Ticketmaster's come in with `discover/ingest`, one for each event that becomes an announcement. With `VENUE_SHOWS=on`, `publishListings` adds those of a venue's own site, which Discover offers to choose from. A show's page reads its start time from its performance.
 
 | Field | Notes |
 |-------|-------|

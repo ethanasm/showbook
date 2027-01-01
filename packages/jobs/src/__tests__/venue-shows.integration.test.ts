@@ -25,6 +25,7 @@ import type { ListingSource } from '@showbook/scrapers';
 import { storeRead } from '@showbook/scrapers/src/listings/store';
 import { instantInZone } from '@showbook/shared';
 import { ingestVenue } from '../discover-ingest';
+import { runShowsNightly } from '../shows-nightly';
 import { publishListings, showsVenueListings } from '../publish-listings';
 
 const NOW = new Date('2027-01-05T11:35:00Z');
@@ -265,6 +266,62 @@ describe('publishListings', () => {
       { id: theirs.id, performanceId: first!.id },
     ]);
     assert.equal((await showsOf(OTHER)).length, 2);
+  });
+
+  it('keeps a saved show whose night was put off, wherever its row has gone', async () => {
+    const night = [STARTS[0]!];
+    const later = new Date('2027-01-06T11:35:00Z');
+    for (const how of ['called off', 'switched off', 'Ticketmaster'] as const) {
+      await cleanup();
+      for (const id of [USER, OTHER]) await db.insert(users).values({ id, email: `${id}@showbook.test` });
+      at(NOW.toISOString());
+      await store(night);
+      await publish();
+      const venue = await follow();
+      const [item] = await row();
+      const [only] = (await as(USER).performances({ announcementId: item!.id })).performances;
+      await as(USER).watchlist({ announcementId: item!.id, performanceId: only!.id });
+      if (how === 'switched off') await publish(NOW, false);
+      if (how === 'Ticketmaster') {
+        await db.insert(announcements).values({
+          venueId: venue.id, kind: 'theatre', headliner: 'Come From Away', showDate: '2027-02-19',
+          onSaleStatus: 'on_sale', source: 'ticketmaster',
+        });
+        await publish();
+      }
+      await store(night, later, { [STARTS[0]!]: 'postponed' });
+      await publish(later, how !== 'switched off');
+      const [stored] = await db.select().from(performances).where(eq(performances.id, only!.id));
+      assert.partialDeepStrictEqual(stored, { status: 'postponed', revision: 2 }, how);
+      at('2027-02-25T12:00:00Z');
+      await runShowsNightly(new Date());
+      assert.equal((await showsOf(USER)).length, 1, how);
+    }
+  });
+
+  it('links one show each, so removing it leaves one added by hand', async () => {
+    await store(STARTS);
+    await publish();
+    await follow();
+    const [item] = await row();
+    const [first] = (await as(USER).performances({ announcementId: item!.id })).performances;
+    await as(USER).watchlist({ announcementId: item!.id, performanceId: first!.id });
+    const [byHand] = await db
+      .insert(shows)
+      .values({
+        userId: USER, kind: 'theatre', state: 'watching', venueId: item!.venueId, date: '2027-02-26',
+        productionName: 'Come From Away', notes: 'with Sam', createdAt: new Date('2026-12-01T00:00:00Z'),
+      })
+      .returning();
+    await publish();
+    // Also when the row went and came back.
+    await publish(NOW, false);
+    await publish();
+    await as(USER).unwatchlist({ announcementId: item!.id });
+    assert.partialDeepStrictEqual(await showsOf(USER), [{ id: byHand!.id, notes: 'with Sam' }]);
+    assert.equal((await showsOf(USER)).length, 1);
+    await publish();
+    assert.deepEqual(await as(USER).watchedAnnouncementIds(), [], 'nor is it taken for the one removed');
   });
 
   it('leaves it to Ticketmaster when that has the same production', async () => {

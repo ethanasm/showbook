@@ -40,14 +40,16 @@ export function PerformanceChooser({
   const thisYear = String(new Date().getFullYear());
   const rooms = new Set(choices.map((c) => c.room)).size > 1;
 
-  // The dialog takes focus before the list is there.
+  // The dialog takes focus before the list is there, and a new list can be
+  // without the row that had it.
   const listRef = useRef<HTMLUListElement>(null);
-  const loaded = !!query.data;
+  const seen = useRef(false);
   useEffect(() => {
-    if (!loaded) return;
+    if (!query.data || (seen.current && document.activeElement !== document.body)) return;
+    seen.current = true;
     const list = listRef.current;
     (list?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? list?.querySelector("button"))?.focus();
-  }, [loaded]);
+  }, [query.data]);
 
   return (
     // Events reach the row through the portal, and its menu opens on them.
