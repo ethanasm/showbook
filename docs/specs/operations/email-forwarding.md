@@ -232,3 +232,31 @@ Fallback, in order of preference:
 2. Switch provider. The endpoint only needs the raw MIME message, the
    envelope recipient and the HMAC headers, so any inbound-mail service that
    can run a small script or webhook adapter can replace the Worker.
+
+## Which show a ticket goes on
+
+`packages/api/src/ticket-match.ts` compares a waiting ticket with the person's
+saved shows, and never changes one until they add the ticket.
+
+- **It fits one show:** same title, full date (year included) and venue, and no
+  clash in the start time. Adding it turns Watching into Ticketed on that show
+  and fills an empty seat, price and ticket count. Anything already there stays,
+  and a past show stays past.
+- **It could fit:** the day has two showings and the ticket gives no time, the
+  venue is missing, named differently or in another city, two acts share a
+  tour's or comedy festival's name, the times are close but not equal, the seat
+  differs from a saved ticket's, or the saved watch has no date. `pending` lists
+  those shows in `possible`, and `importTickets` takes the answer in `choices`.
+  No screen asks yet. If a show saved for that day could be the one, the ticket
+  is `unsure` and starts unticked, and ticking it adds a show of its own.
+- **It fits none:** it is added as a new show. A matinee and next year's run
+  are never the same show as tonight's.
+
+The start time comes from the email (not the doors time) and is kept in
+`shows.source_refs.startTime` until the show's day is changed. Two showings are
+recognized from that, or from the saved show's `performance_id` once something
+fills it in: only the tests do so far.
+
+Tickets from the Gmail import follow the same rules inside `shows.create`. The
+scan marks each with `duplicate` and `unsure` first. Phone apps from before this
+ignore the marks, and still can't tick a ticket for a concert they are watching.

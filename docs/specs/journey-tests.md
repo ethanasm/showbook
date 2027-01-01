@@ -13,7 +13,7 @@ a real phone.
 ## Run them
 
 ```bash
-pnpm build            # the journeys run the built app
+pnpm --filter web build   # the journeys run the built app; `pnpm build` can skip it and leave an old one
 pnpm test:journey     # about 20 seconds; needs the dev Postgres on port 5433
 pnpm test:journey -g 00B
 pnpm test:journey:plans   # the same, on a server with Free, Pass and Pro switched on
@@ -83,6 +83,9 @@ production.
 The faults: `discard` answers "saved" without saving, `reject` answers 503
 without saving, and `drop-ack` saves and then cuts the line before the answer
 is through.
+
+`deliverEmail` posts a message signed the way the mail Worker signs it, and
+`modelAnswers` sets what the AI model says about it (`'down'` for an outage).
 
 ## Rules
 

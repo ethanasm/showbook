@@ -49,6 +49,7 @@ import {
 import { geocodeVenue } from '../geocode';
 import { loadVenueNameOverrides } from '../venue-names';
 import { extractPdfTextBounded } from '../pdf-extract';
+import { mergeTickets } from '../ticket-match';
 
 /**
  * Upper bounds on base64 uploads to the enrichment procedures. The tRPC body
@@ -827,6 +828,7 @@ export const enrichmentRouter = router({
         venue_city: string | null;
         venue_state: string | null;
         date: string | null;
+        time?: string | null;
         seat: string | null;
         price: string | null;
         ticket_count: number | null;
@@ -881,50 +883,7 @@ export const enrichmentRouter = router({
         }
       }
 
-      // Deterministic merge: group by headliner + month-day, combine best fields
-      const mergeMap = new Map<string, TicketWithId>();
-      const headlinerKey = (t: TicketWithId) => t.headliner.toLowerCase().trim();
-      const monthDay = (date: string) => date.slice(5); // "MM-DD" from "YYYY-MM-DD"
-
-      function isDifferentShow(dateA: string, dateB: string): boolean {
-        // Same month-day with different year = same show (year was likely wrong)
-        // Different month-day = genuinely different show
-        return monthDay(dateA) !== monthDay(dateB);
-      }
-
-      function mergeInto(target: TicketWithId, source: TicketWithId) {
-        if (!target.production_name && source.production_name) target.production_name = source.production_name;
-        if (!target.venue_name && source.venue_name) target.venue_name = source.venue_name;
-        if (!target.venue_city && source.venue_city) target.venue_city = source.venue_city;
-        if (!target.venue_state && source.venue_state) target.venue_state = source.venue_state;
-        if (!target.date && source.date) target.date = source.date;
-        if (!target.seat && source.seat) target.seat = source.seat;
-        if (!target.price && source.price) target.price = source.price;
-        if (target.ticket_count == null && source.ticket_count != null) target.ticket_count = source.ticket_count;
-        if (!target.kind_hint && source.kind_hint) target.kind_hint = source.kind_hint;
-      }
-
-      for (const ticket of allExtracted) {
-        const key = headlinerKey(ticket);
-        const existing = mergeMap.get(key);
-        if (!existing) {
-          mergeMap.set(key, { ...ticket });
-        } else {
-          if (existing.date && ticket.date && isDifferentShow(existing.date, ticket.date)) {
-            const datedKey = `${key}|${monthDay(ticket.date)}`;
-            const existingDated = mergeMap.get(datedKey);
-            if (!existingDated) {
-              mergeMap.set(datedKey, { ...ticket });
-            } else {
-              mergeInto(existingDated, ticket);
-            }
-            continue;
-          }
-          mergeInto(existing, ticket);
-        }
-      }
-
-      const merged = Array.from(mergeMap.values());
+      const merged = mergeTickets(allExtracted);
       log.info(
         {
           event: 'gmail.bulk_scan.complete',

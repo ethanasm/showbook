@@ -103,7 +103,7 @@ export function useGmailImport(
         setDailyLimit(result.dailyLimit);
         const initialSelected = new Set<string>();
         result.tickets.forEach((t, i) => {
-          if (t.date && !isDuplicateTicket(t, existingShows)) initialSelected.add(ticketKey(t, i));
+          if (t.date && !t.unsure && !isDuplicateTicket(t, existingShows)) initialSelected.add(ticketKey(t, i));
         });
         setSelected(initialSelected);
         setPhase('picking');
@@ -134,7 +134,7 @@ export function useGmailImport(
     setSelected(() => {
       const next = new Set<string>();
       tickets.forEach((t, i) => {
-        if (t.date && !isDuplicateTicket(t, existingShows)) next.add(ticketKey(t, i));
+        if (t.date && !t.unsure && !isDuplicateTicket(t, existingShows)) next.add(ticketKey(t, i));
       });
       return next;
     });
@@ -180,6 +180,8 @@ export function useGmailImport(
           sourceRefs: {
             gmail: true,
             gmailMessageId: t.gmailMessageId,
+            // Tells a matinee from that evening's show.
+            ...(t.time && { startTime: t.time }),
             scanAt: new Date().toISOString(),
           },
         });
@@ -215,7 +217,8 @@ export function useGmailImport(
     let selectable = 0;
     tickets.forEach((t) => {
       if (isDuplicateTicket(t, existingShows)) duplicates += 1;
-      else if (t.date) selectable += 1;
+      // What "Select all" ticks.
+      else if (t.date && !t.unsure) selectable += 1;
     });
     return {
       total: tickets.length,

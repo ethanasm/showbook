@@ -73,6 +73,8 @@ export interface EmailImportTicket {
   venue_city: string | null;
   venue_state: string | null;
   date: string | null;
+  /** The start on the venue's clock (HH:MM). Absent on rows from before 2027. */
+  time?: string | null;
   seat: string | null;
   price: string | null;
   ticket_count: number | null;

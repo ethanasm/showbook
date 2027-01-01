@@ -55,6 +55,7 @@ export const EXTRACT_SHOW_FROM_EMAIL_PROMPT =
   '- venue_city (string or null): the city. Often appears after the venue name or in the address line.\n' +
   '- venue_state (string or null): the full state or region name (e.g. "California", "New York", "Texas"), never abbreviations\n' +
   '- date (string or null): the event date in YYYY-MM-DD format. Look for dates in ANY format (e.g. "Sun · Aug 16, 2026", "March 15, 2025", "03/15/2025") and convert to YYYY-MM-DD.\n' +
+  '- time (string or null): the time the show STARTS, as HH:MM on a 24-hour clock (e.g. "19:30"). Not the time doors open. Null if only doors or no time is given.\n' +
   '- seat (string or null): section, row, and seat info combined\n' +
   '- price (string or null): total price paid as a decimal string\n' +
   '- ticket_count (number or null): number of tickets purchased (e.g. 2 if "Qty: 2")\n' +
@@ -88,6 +89,7 @@ export const EXTRACT_SHOW_FROM_PDF_PROMPT =
   '- venue_city (string or null): the city\n' +
   '- venue_state (string or null): the full state or region name (e.g. "California", "New York", "Texas"), never abbreviations\n' +
   '- date (string or null): the event date in YYYY-MM-DD format\n' +
+  '- time (string or null): the time the show STARTS, as HH:MM on a 24-hour clock (e.g. "19:30"). Not the time doors open. Null if only doors or no time is given.\n' +
   '- seat (string or null): section, row, and seat info combined\n' +
   '- price (string or null): total price paid as a decimal string\n' +
   '- ticket_count (number or null): number of tickets purchased\n' +

@@ -24,7 +24,8 @@ import { parseInboundMime, pickBody, INBOUND_MAX_PDFS, INBOUND_PDF_MAX_BYTES } f
 import { unwrapForwardedEmail } from '../inbound-email/forwarded';
 import { detectGmailForwardingConfirmation } from '../inbound-email/gmail-confirmation';
 import { isDailyLimit } from '../inbound-email/charge';
-import { inboundMessageKey, isIsoDate, isSameShow, mergeTicket } from '../inbound-email/process';
+import { inboundMessageKey, isIsoDate } from '../inbound-email/process';
+import { isSameShow, mergeTicket } from '../ticket-match';
 
 const SECRET = 'x'.repeat(40);
 const ENV_KEYS = [
@@ -620,8 +621,11 @@ describe('pipeline helpers', () => {
 
   it('treats the same headliner on the same day as one show', () => {
     assert.equal(isSameShow(ticket, { ...ticket, headliner: ' radiohead ' }), true);
-    // A year that differs alone is the usual extraction slip.
-    assert.equal(isSameShow(ticket, { ...ticket, date: '2026-07-04' }), true);
+    // The same night a year later is another show.
+    assert.equal(isSameShow(ticket, { ...ticket, date: '2026-07-04' }), false);
+    // So is the matinee.
+    assert.equal(isSameShow({ ...ticket, time: '19:00' }, { ...ticket, time: '13:00' }), false);
+    assert.equal(isSameShow({ ...ticket, time: '19:00' }, ticket), true);
     assert.equal(isSameShow(ticket, { ...ticket, date: '2025-07-05' }), false);
     assert.equal(isSameShow(ticket, { ...ticket, headliner: 'Wilco' }), false);
   });
