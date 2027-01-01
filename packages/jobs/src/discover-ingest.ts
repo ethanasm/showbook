@@ -32,6 +32,7 @@ import {
 } from './run-grouping';
 import { child } from '@showbook/observability';
 import { roundRegionCoordinate } from '@showbook/shared';
+import { listedNight, MovedDates } from './moved-dates';
 import { determineOnSaleStatus, parseOnSaleDate } from './on-sale-status';
 import {
   filterValidAttractions,
@@ -308,6 +309,8 @@ async function insertSingleEvent(
 async function upsertRun(
   run: EventRun,
   existingSourceIds: Set<string>,
+  eventsById: ReadonlyMap<string, TMEvent>,
+  movedDates: MovedDates,
 ): Promise<number> {
   // Skip dates that were already ingested as singles (rare, but possible
   // across schema upgrades).
@@ -318,6 +321,11 @@ async function upsertRun(
 
   const existing = await findExistingRunRow(run);
   if (existing) {
+    for (const id of [...run.sourceEventIds, ...run.extraSourceEventIds]) {
+      const event = eventsById.get(id);
+      const night = event && listedNight(event);
+      if (night) await movedDates.seen(existing, id, night);
+    }
     return extendExistingRun(existing, run, newSourceIds, existingSourceIds);
   }
 
@@ -644,6 +652,9 @@ export async function consolidateGroupableSingles(
  * segment branch; without this, those rows stayed 'unknown' forever even
  * after the inference logic improved.
  *
+ * The dates go through `movedDates`, since a show can be moved under the same
+ * event id.
+ *
  * Only fields derivable from the TMEvent alone are touched — venue/performer
  * resolution is intentionally skipped to avoid extra external calls on every
  * re-ingest of an existing row.
@@ -656,6 +667,7 @@ export async function consolidateGroupableSingles(
  */
 async function refreshExistingFromTmEvent(
   event: TMEvent,
+  movedDates: MovedDates,
 ): Promise<{ venueId: string; productionName: string } | null> {
   const onSaleStatus = determineOnSaleStatus(event);
   const onSaleDate = parseOnSaleDate(event);
@@ -700,10 +712,17 @@ async function refreshExistingFromTmEvent(
       ),
     )
     .returning({
+      id: announcements.id,
       venueId: announcements.venueId,
       productionName: announcements.productionName,
       kind: announcements.kind,
+      sourceEventId: announcements.sourceEventId,
+      showDate: announcements.showDate,
+      performanceDates: announcements.performanceDates,
     });
+
+  const night = listedNight(event);
+  if (night) for (const row of updated) await movedDates.seen(row, event.id, night);
 
   if (kind !== 'festival' || !headliner) return null;
   const row = updated[0];
@@ -721,6 +740,7 @@ async function ingestTmEvents(
   existingSourceIds: Set<string>,
   resolvedVenueId?: string,
 ): Promise<number> {
+  const movedDates = new MovedDates();
   const normalized: NormalizedEvent[] = [];
   // (venueId, productionName) pairs for every festival row touched by this
   // ingest — written to by both the refresh path and the run/single insert
@@ -738,7 +758,7 @@ async function ingestTmEvents(
   for (const event of events) {
     if (existingSourceIds.has(event.id)) {
       try {
-        const touched = await refreshExistingFromTmEvent(event);
+        const touched = await refreshExistingFromTmEvent(event, movedDates);
         if (touched) touchFestival(touched.venueId, touched.productionName);
       } catch (err) {
         log.error(
@@ -761,11 +781,12 @@ async function ingestTmEvents(
 
   const deduped = dedupeTierVariants(normalized);
   const { runs, singles } = groupEventsIntoRuns(deduped);
+  const eventsById = new Map(events.map((e) => [e.id, e]));
 
   let count = 0;
   for (const run of runs) {
     try {
-      count += await upsertRun(run, existingSourceIds);
+      count += await upsertRun(run, existingSourceIds, eventsById, movedDates);
       await pruneDuplicateFestivalSinglesForRun(run);
       if (run.kind === 'festival') {
         touchFestival(run.venueId, run.productionName);
@@ -791,6 +812,9 @@ async function ingestTmEvents(
       );
     }
   }
+
+  // Before festival rows are merged, which adds their nights together.
+  await movedDates.applyToRuns();
 
   for (const { venueId, productionName } of touchedFestivals.values()) {
     try {
