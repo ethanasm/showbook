@@ -90,7 +90,7 @@ const EMPTY_BODY_NO_MUSIC: Partial<Record<Scope, string>> = {
 };
 
 export default function ArtistsView({ serverToday }: { serverToday: string }) {
-  const nowMs = renderClock(useHydrated(), serverToday).getTime();
+  const hydrated = useHydrated();
   const [sort, setSort] = useState<SortConfig<SortField>>({
     field: "lastSeen",
     dir: "desc",
@@ -240,6 +240,7 @@ export default function ArtistsView({ serverToday }: { serverToday: string }) {
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const currentPage = clampPage(requestedPage, totalPages);
+  const nowMs = renderClock(hydrated, serverToday).getTime();
   const paged = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   function menuItems(artistId: string, artistName: string, isFollowed: boolean): RowMenuItem[] {
