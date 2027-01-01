@@ -168,7 +168,12 @@ export async function addToSavedShow(
     const [row] = await tx
       .update(shows)
       .set({
-        state: sql`CASE WHEN ${shows.state} = 'watching' THEN ${state}::state ELSE ${shows.state} END`,
+        // A last day can show that a festival filed as past is still on.
+        state: sql`CASE
+          WHEN ${shows.state} = 'watching'
+            OR (${shows.state} = 'past' AND ${shows.endDate} IS NULL AND ${typedEnd ?? null}::date IS NOT NULL)
+          THEN ${state}::state
+          ELSE ${shows.state} END`,
         date: sql`coalesce(${shows.date}, ${input.date}::date)`,
         seat: sql`coalesce(nullif(${shows.seat}, ''), ${adds.seat ?? null})`,
         pricePaid: sql`coalesce(${shows.pricePaid}, ${adds.pricePaid ?? null}::numeric)`,
@@ -197,12 +202,12 @@ export async function addToSavedShow(
             : undefined,
         ),
       )
-      .returning({ id: shows.id });
+      .returning({ state: shows.state });
     if (row && lineup.length > 0) await addActs(tx, show, lineup);
     return row;
   });
   if (!updated) return false;
-  await extendPass(db, userId, show.id);
+  if (updated.state !== 'watching') await extendPass(db, userId, show.id);
   return true;
 }
 
