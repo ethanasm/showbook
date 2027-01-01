@@ -6,7 +6,7 @@ import './load-env-local';
 
 import { db, performers } from '@showbook/db';
 import { and, eq, isNull } from 'drizzle-orm';
-import { searchArtist, isUniqueViolation } from '@showbook/api';
+import { searchArtist, isUniqueViolation, paidWork } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
 const log = child({ component: 'jobs.backfill-performer-mbids' });
@@ -46,13 +46,14 @@ export interface BackfillPerformerMbidsSummary {
  *   `pnpm --filter @showbook/jobs exec tsx src/backfill-performer-mbids.ts`
  */
 export async function runBackfillPerformerMbids(): Promise<BackfillPerformerMbidsSummary> {
+  const paid = await paidWork(db);
   const rows = await db
     .select({
       id: performers.id,
       name: performers.name,
     })
     .from(performers)
-    .where(isNull(performers.musicbrainzId));
+    .where(and(isNull(performers.musicbrainzId), paid?.performer(performers.id)));
 
   let updated = 0;
   let missing = 0;

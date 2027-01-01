@@ -51,6 +51,9 @@ export {
   type StoredAnnouncementForShaping,
   type VenueForShaping,
 } from './performer-upcoming';
+export { covers, getAccess, paidWork, type Access, type PaidWork } from './access-policy';
+export { runForTarget } from './cost-actor';
+export { accessPolicyOn } from './billing/mode';
 export { lastShowDaySql } from './last-show-day';
 export { fillVenueTimeZones } from './venue-time-zone';
 export { recordPerformance, type PerformanceInput } from './performances';
@@ -101,6 +104,7 @@ export {
   nextUtcMidnight,
   type DailyLimitInfo,
   type DailyLimitKind,
+  PlanRequiredError,
 } from './daily-limit';
 export {
   chargePaidCall,

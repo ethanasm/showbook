@@ -67,9 +67,12 @@ import {
   AI_PAUSED_MESSAGE,
   DailyLimitError,
   nextUtcMidnight,
+  PlanRequiredError,
   PLACES_PAUSED_MESSAGE,
   type DailyLimitKind,
 } from './daily-limit';
+import { db } from '@showbook/db';
+import { planCovers } from './access-policy';
 import { accountPlan } from './account-plan';
 import { COUNTED_LIMITS, groqSettledTodayMicros, recordLimitUse } from './limit-usage';
 
@@ -552,6 +555,7 @@ async function finishPlacesCall(actor: CostActor, sku: PaidSku, price: number): 
 export async function chargePaidCall(sku: PaidSku): Promise<void> {
   const actor = currentCostActor();
   const price = skuPriceMicros(sku);
+  if (!(await planCovers(db, actor, { api: sku }))) throw new PlanRequiredError('places');
   await assertMeterReady(actor, { sku });
 
   if (isExempt(actor)) {
@@ -743,6 +747,7 @@ export async function reserveLlmSpend(
 ): Promise<LlmCharge> {
   const actor = currentCostActor();
   const worstCase = llmWorstCaseMicros(model, bounds);
+  if (!(await planCovers(db, actor, { api: model }))) throw new PlanRequiredError('ai');
   await assertMeterReady(actor, { model });
   const actualCost = (usage: LlmUsage | null): number =>
     usage
@@ -828,7 +833,8 @@ export async function reserveLlmSpend(
 
 /** Ticketmaster's daily call quota for the deployment's one key. */
 export function tmDailyQuota(): number {
-  return Math.floor(readPositiveNumber('SHOWBOOK_TM_DAILY_QUOTA', 5000));
+  const { env, fallback } = COUNTED_LIMITS.ticketmaster_requests;
+  return Math.floor(readPositiveNumber(env, fallback));
 }
 
 /** Calls per day held back for the nightly crons. */
@@ -868,6 +874,7 @@ let tmPoolWarnedDay = '';
 export async function takeTicketmasterCall(): Promise<boolean> {
   const actor = currentCostActor();
   if (refusedAsDeleted(actor, 'ticketmaster')) return false;
+  if (!(await planCovers(db, actor, { api: 'ticketmaster' }))) return false;
   if (actor.kind !== 'user' || actor.exempt) return true;
   const limit = new Limit({
     name: SPEND_LIMITS.ticketmaster,
@@ -954,6 +961,7 @@ export const FESTIVAL_FILLS_PER_USER_PER_DAY = 20;
 export async function takeFestivalFill(): Promise<boolean> {
   const actor = currentCostActor();
   if (refusedAsDeleted(actor, 'setlistfm')) return false;
+  if (!(await planCovers(db, actor, { api: 'setlistfm' }))) return false;
   if (actor.kind !== 'user' || actor.exempt) return true;
   if ((await setlistfmCallsLeft()) < FESTIVAL_FILL_CALLS) return false;
   const limit = new Limit({
@@ -1001,6 +1009,7 @@ export async function setlistfmCallsLeft(): Promise<number> {
 export async function takeSetlistFmCall(): Promise<boolean> {
   const actor = currentCostActor();
   if (refusedAsDeleted(actor, 'setlistfm')) return false;
+  if (!(await planCovers(db, actor, { api: 'setlistfm' }))) return false;
   if (actor.kind !== 'user' || actor.exempt) return true;
   const { own, pool } = setlistfmLimits();
   const allowed =

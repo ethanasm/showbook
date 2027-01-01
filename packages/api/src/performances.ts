@@ -1,5 +1,6 @@
-import { performances, sql, type Database } from '@showbook/db';
+import { eq, performances, shows, sql, type Database } from '@showbook/db';
 import { instantInZone, isTimeZone } from '@showbook/shared';
+import { restorePass } from './show-pass';
 
 export interface PerformanceInput {
   source: string;
@@ -22,7 +23,7 @@ export interface PerformanceInput {
  * when the date, time, end or status did, so a reminder can tell whether the
  * schedule it was written for still stands.
  */
-export async function recordPerformance(db: Pick<Database, 'insert'>, input: PerformanceInput) {
+export async function recordPerformance(db: Pick<Database, 'select' | 'insert' | 'update' | 'delete' | 'transaction'>, input: PerformanceInput) {
   const timeZone = isTimeZone(input.timeZone) ? input.timeZone : null;
   const localTime = input.localTime ?? null;
   const schedule = {
@@ -57,5 +58,11 @@ export async function recordPerformance(db: Pick<Database, 'insert'>, input: Per
       },
     })
     .returning();
+  if (row!.status === 'cancelled') {
+    // Every time it is told, not only the first: a run that died in between is
+    // finished by the next one, and giving back twice is refused by revision.
+    const saved = await db.select({ id: shows.id }).from(shows).where(eq(shows.performanceId, row!.id));
+    for (const show of saved) await restorePass(db, show.id, `${row!.id}:${row!.revision}`);
+  }
   return row!;
 }

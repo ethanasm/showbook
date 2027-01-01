@@ -15,7 +15,8 @@
     "test:integration": "node ../../scripts/run-integration.mjs apps/web",
     "test:integration:coverage": "mkdir -p coverage && LCOV_OUT=$PWD/coverage/integration.info node ../../scripts/run-integration.mjs apps/web --coverage",
     "test:e2e": "playwright test",
-    "test:journey": "playwright test --config playwright.journey.config.ts"
+    "test:journey": "playwright test --config playwright.journey.config.ts",
+    "test:journey:plans": "JOURNEY_PLANS=1 playwright test --config playwright.journey.config.ts"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.3",

@@ -34,6 +34,7 @@ import {
   pruneCarriedLimits,
   runAsSystem,
   runAsUserId,
+  runForTarget,
   UnknownCostActorError,
   runSongIndexRebuild,
   runWithdrawal,
@@ -1180,7 +1181,7 @@ const JOBS_TABLE: JobEntry[] = [
   {
     name: JOBS.SETLIST_CORPUS_FILL,
     queueOptions: FAST_INGEST,
-    handler: defineJobHandler<{ performerId: string; mode: CorpusFillMode; userId?: string }>({
+    handler: defineJobHandler<{ performerId: string; mode: CorpusFillMode; userId?: string; showId?: string }>({
       name: JOBS.SETLIST_CORPUS_FILL,
       skipWhen: (job) => !job.data?.performerId,
       run: async (job) => {
@@ -1191,7 +1192,7 @@ const JOBS_TABLE: JobEntry[] = [
         const result = await runAsTrigger<SetlistCorpusFillResult>(
           job.data.userId,
           { ...target, fetched: 0, inserted: 0, updated: 0, skipped: 'account_deleted' },
-          () => runSetlistCorpusFill(target),
+          () => runForTarget({ showId: job.data.showId }, () => runSetlistCorpusFill(target)),
         );
         // Chain a performer-scoped song-index rebuild so the freshly
         // ingested corpus is queryable for the algorithm. Inline-await

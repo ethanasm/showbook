@@ -119,6 +119,8 @@ export function ingestDedupeKey(target: IngestTarget, id: string): string {
  */
 export interface IngestTrigger {
   userId?: string;
+  /** The show the work is for; a free show pass covers only its own. */
+  showId?: string;
 }
 
 async function sendIngest(
@@ -254,6 +256,7 @@ export async function enqueueSetlistCorpusFill(
       performerId,
       mode,
       ...(trigger.userId ? { userId: trigger.userId } : {}),
+      ...(trigger.showId ? { showId: trigger.showId } : {}),
     });
   } catch (err) {
     log.error(

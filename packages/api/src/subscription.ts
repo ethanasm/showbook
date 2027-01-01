@@ -16,7 +16,7 @@ import { TRPCError } from '@trpc/server';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { billingMode, freeBefore, freeEmails, testEmails } from './billing/mode';
+import { accessPolicyOn, billingMode, freeBefore, freeEmails, testEmails } from './billing/mode';
 import { saleCurrency } from './billing/regions';
 import { hasUsedTrial } from './billing/trials';
 import {
@@ -300,6 +300,9 @@ export async function getSubscriptionAccess(
 
 /** False when this account has to subscribe before it can use the app. */
 export async function canUseApp(db: Db, userId: string): Promise<boolean> {
+  // Free Logbook is open to everyone. What costs money is checked where it is
+  // spent (access-policy.ts).
+  if (accessPolicyOn()) return true;
   return !needsSubscription(await getSubscriptionAccess(db, userId));
 }
 
@@ -372,6 +375,8 @@ export async function getSubscriptionStatus(
   country?: string | null,
   now: Date = new Date(),
 ): Promise<SubscriptionStatus | null> {
+  // The clients lock the whole app on this. They learn about Free and Pro later.
+  if (accessPolicyOn()) return null;
   const access = await getSubscriptionAccess(db, userId, now);
   if (!access) return null;
   const { state, subscriptions, email } = access;

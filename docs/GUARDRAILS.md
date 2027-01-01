@@ -804,6 +804,43 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   background. If RevenueCat refuses that (error 7), the server has to free the
   purchase when it deletes the account.
 
+## Free, Pass and Pro
+
+Built, switched off, and can't be switched on for the live site yet:
+`ACCESS_POLICY=enforce` counts only with `BILLING_MODE=test`, which refuses a
+`showbook_prod` database (`accessPolicyOn` in `billing/mode.ts`). While it is
+off, nothing below reads the database and every account keeps the access it has.
+
+With it on, nothing in the logbook is locked and the subscribe screens stay
+hidden. What costs money or draws on a shared key is checked where it is spent:
+
+- **`planCovers` (`access-policy.ts`)** runs at the start of `chargePaidCall`,
+  `reserveLlmSpend`, `takeTicketmasterCall`, `takeSetlistFmCall` and
+  `takeFestivalFill`, before any meter is touched. Pro covers everything inside
+  the daily limits. A pass covers work for its show or that show's venue, which
+  the caller names with `runForTarget`; a call that names nothing isn't covered.
+  Free and the demo cover nothing. Name the target from a row read as the user's
+  own or from the input the work really uses, never from a spare field.
+- **It is read at every call.** A job queued while somebody had Pro runs as that
+  user and stops at its first call once they don't.
+- **Nightly jobs have no user.** They narrow their own rows with `paidWork`.
+  Discover's nightly ingest isn't narrowed: one call serves everybody who
+  follows a place.
+- **A refusal is a `PlanRequiredError`,** a kind of daily-limit error, so every
+  path that already carries on without the lookup does so here too. Clients can
+  tell them apart by `data.planRequired`.
+
+**The pass** (`show-pass.ts`) is one row per account, so it can be used once
+however many phones ask at the same moment. It ends by the venue's clock: at the
+published start or the end of that day without a ticket, at noon the day after
+with one (or the show's known end, if later). It reads five forwarded emails and one
+flyer, counted before any AI reads them, and a redelivery of the same one isn't
+counted again. A confirmed cancellation gives it back once; the same notice
+arriving again does nothing. Editing the show's date doesn't move it.
+
+Still open before this can be for everybody: deleting an account and making a new
+one earns another pass.
+
 ## Per-user rate limits
 
 Implemented via `enforceRateLimit(key, { max, windowMs })` from
@@ -978,6 +1015,7 @@ done in `spend.ts`.
 | Google Places spend per day | $3 (`GOOGLE_PLACES_DAILY_USD_LIMIT`) | This app's Places calls at list price, against [its own limit](#google-places-limit-for-the-whole-app). |
 | Groq spend per month | $50 (`GROQ_MONTHLY_USD_LIMIT`) | This app's metered Groq cost. A call with no known cost counts at its worst case. |
 | Resend emails per day and month | 100 (`RESEND_DAILY_EMAIL_LIMIT`), 3,000 (`RESEND_MONTHLY_EMAIL_LIMIT`) | One per recipient on digests and health emails Resend accepted. Release emails sent from GitHub Actions are not counted. |
+| Ticketmaster requests per day | 5,000 (`SHOWBOOK_TM_DAILY_QUOTA`) | Every request sent, retries included, by users and by the nightly jobs together. |
 | setlist.fm requests per day | 1,440 (`SHOWBOOK_SETLISTFM_DAILY_QUOTA`) | Every request sent, retries included. |
 
 Days and months are UTC. The provider may reset at another hour, so treat the

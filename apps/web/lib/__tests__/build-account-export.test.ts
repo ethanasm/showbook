@@ -48,6 +48,8 @@ const COLUMNS_NOT_EXPORTED: Record<string, Record<string, string>> = {
     updatedAt: 'when we last heard from the store',
   },
   emailImports: { messageKey: 'a one-way fingerprint, named on /privacy' },
+  showPasses: { restoredFor: 'the id of an event, not about the user' },
+  showPassUses: { submissionKey: 'a one-way fingerprint' },
   mcpOauthGrants: { clientId: 'exported as the name of the assistant' },
   userDigestEntries: {
     announcementId: 'exported as the announcement itself',

@@ -1,6 +1,6 @@
 import { and, eq, lte, sql } from 'drizzle-orm';
 import { db, enrichmentQueue, shows, performers } from '@showbook/db';
-import { fetchSetlistForPerformer, runSongIndexRebuild } from '@showbook/api';
+import { fetchSetlistForPerformer, runSongIndexRebuild, paidWork } from '@showbook/api';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'jobs.setlist-retry' });
@@ -45,6 +45,7 @@ export async function runSetlistRetry(): Promise<{
   const counts = { processed: 0, enriched: 0, failed: 0, givenUp: 0 };
 
   // 1. Get all queue items ready for retry
+  const paid = await paidWork(db);
   const queueItems = await db
     .select({
       id: enrichmentQueue.id,
@@ -58,6 +59,11 @@ export async function runSetlistRetry(): Promise<{
       and(
         eq(enrichmentQueue.type, 'setlist'),
         lte(enrichmentQueue.nextRetry, new Date()),
+        // Checked when it runs, not when it was queued. A row that isn't
+        // covered now waits, without using up its attempts.
+        paid
+          ? sql`EXISTS (SELECT 1 FROM ${shows} WHERE ${shows.id} = ${enrichmentQueue.showId} AND ${paid.show()})`
+          : undefined,
       ),
     );
 

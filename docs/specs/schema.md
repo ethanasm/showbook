@@ -332,6 +332,12 @@ Migration 0077 added `users.stripe_customer_id`, made by the first checkout,
 `users.checkout_busy_until` while a payment page is being opened, and
 `used_trials` (`identity_hash`, `used_at`), which has no link to an account and
 outlives it.
+Migration 0085 added `show_passes`, at most one row per account: the free pass
+for one show (`show_id`, null once that show is deleted; `claimed_at`, null while
+the pass can be used; `last_day`; `ticketed_at`; `restored_for`, the cancellation
+that gave it back), and `show_pass_uses`, a fingerprint of each email or flyer it
+had AI read. Both stay empty while plans are off (`docs/GUARDRAILS.md` § "Free,
+Pass and Pro").
 
 ---
 

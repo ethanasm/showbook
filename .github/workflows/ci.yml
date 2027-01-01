@@ -232,7 +232,7 @@ jobs:
           fi
 
       - name: Journey tests
-        run: pnpm test:journey
+        run: pnpm test:journey && pnpm test:journey:plans
 
       - name: Upload journey results
         if: failure()

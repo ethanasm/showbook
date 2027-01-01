@@ -29,6 +29,8 @@ import {
   selectBestImage,
   pickPrimaryEventUrl,
 } from '../ticketmaster';
+import { runForTarget } from '../cost-actor';
+import { extendPass } from '../show-pass';
 import { backfillVenuePlace } from '../venue-places';
 import { assertUnderShowCap } from '../show-cap';
 import { deriveShowState } from '../show-state';
@@ -1150,6 +1152,9 @@ export const showsRouter = router({
         .set(updates)
         .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)))
         .returning();
+      if (existing.state === 'watching' && input.newState === 'ticketed') {
+        await extendPass(ctx.db, userId, input.showId);
+      }
 
       return updated;
     }),
@@ -1209,7 +1214,9 @@ export const showsRouter = router({
       // Resolve venue + performer rows BEFORE the transaction. These touch
       // external APIs (TM, geocoding) and we don't want to hold a tx open
       // while they run.
-      const venueResult = await matchOrCreateVenue(input.venue as VenueInput);
+      const venueResult = await runForTarget({ showId: input.showId }, () =>
+        matchOrCreateVenue(input.venue as VenueInput),
+      );
 
       // Festivals + theatre carry their title in productionName, not as a
       // synthetic headliner performer (see shows.create). The headliner

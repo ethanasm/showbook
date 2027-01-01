@@ -134,6 +134,7 @@ function scripted<T>(table: Record<string, T | Error>, key: string, fallback: T)
 
 mock.module('@showbook/api', {
   namedExports: {
+    paidWork: async () => null,
     PLACES_LOOKUP_TTL_MS: 30 * DAY_MS,
     GOOGLE_COORDS_MAX_AGE_MS: 25 * DAY_MS,
     isDailyLimitError,

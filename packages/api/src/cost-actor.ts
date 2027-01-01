@@ -22,9 +22,10 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { WorkTarget } from './access-policy';
 
 export type CostActor =
-  | { kind: 'user'; userId: string; exempt: boolean }
+  | { kind: 'user'; userId: string; exempt: boolean; target?: WorkTarget }
   | { kind: 'system' };
 
 const SYSTEM_ACTOR: CostActor = Object.freeze({ kind: 'system' });
@@ -67,6 +68,16 @@ export function runAsUser<T>(
     { kind: 'user', userId: user.userId, exempt: user.exempt === true },
     fn,
   );
+}
+
+/**
+ * Say which show or venue the work inside is for. A free show pass covers only
+ * its own (access-policy.ts). Name it from a row that was read as the user's
+ * own, or from the input the work really uses, never from a spare field.
+ */
+export function runForTarget<T>(target: WorkTarget, fn: () => T): T {
+  const actor = currentCostActor();
+  return actor.kind === 'user' ? storage.run({ ...actor, target }, fn) : fn();
 }
 
 /** Run `fn` with every paid call inside it charged to the system allowance. */

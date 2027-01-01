@@ -16,6 +16,7 @@ a real phone.
 pnpm build            # the journeys run the built app
 pnpm test:journey     # about 20 seconds; needs the dev Postgres on port 5433
 pnpm test:journey -g 00B
+pnpm test:journey:plans   # the same, on a server with Free, Pass and Pro switched on
 ```
 
 `apps/web/test-results/journeys/index.json` lists every result.
@@ -53,6 +54,7 @@ machine. `JOURNEY_PORT` changes the port.
 | `fault-proxy.mjs` | Sits in front of the server and breaks one chosen request |
 | `observe.mjs` | Reads the database on its own connection, never through the app |
 | `*.journey.ts` | The stories |
+| `*.plans.ts` | The stories that need Free, Pass and Pro, which are off on the live site |
 
 The app has no switch for any of this. Faults are in a separate process and
 the clock is in the preload file, so there is nothing to leave on in

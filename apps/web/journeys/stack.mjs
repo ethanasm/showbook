@@ -73,6 +73,21 @@ export async function seedPersonas() {
       await sql`INSERT INTO user_preferences (user_id, completed_onboarding_at) VALUES (${id}, now())
         ON CONFLICT (user_id) DO NOTHING`;
     }
+    // Pretend purchases, which only a server in billing test mode looks at.
+    const purchases = [
+      { persona: 'pro_user', store: 'stripe', product: 'showbook_monthly', days: 30 },
+      { persona: 'other_user', store: 'stripe', product: 'showbook_monthly', days: 30 },
+      { persona: 'legacy_user', store: 'app_store', product: 'showbook_yearly', days: 300 },
+      { persona: 'expired_user', store: 'stripe', product: 'showbook_monthly', days: -3 },
+      { persona: 'refunded_user', store: 'stripe', product: 'showbook_yearly', days: -1, refunded: ['sub_journey'] },
+    ];
+    for (const { persona, store, product, days, refunded = [] } of purchases) {
+      await sql`INSERT INTO user_subscriptions
+          (user_id, store, sandbox, product_id, period_started_at, expires_at, will_renew, refunded_ids)
+        VALUES (${PERSONAS[persona].id}, ${store}, true, ${product}, now() - interval '30 days',
+          now() + ${days} * interval '1 day', ${days > 0}, ${refunded})
+        ON CONFLICT DO NOTHING`;
+    }
   } finally {
     await sql.end();
   }
@@ -115,6 +130,11 @@ export async function startStack() {
       NODE_OPTIONS: `--require ${path.join(here, 'preload.cjs')}`,
       JOURNEY_LEDGER: ledgerPath,
       JOURNEY_CLOCK: clockPath,
+      ...(process.env.JOURNEY_PLANS === '1' && {
+        BILLING_MODE: 'test',
+        ACCESS_POLICY: 'enforce',
+        BILLING_FREE_EMAILS: PERSONAS.lifetime_user.email,
+      }),
       ...(process.env.JOURNEY_APP_ENV ? JSON.parse(process.env.JOURNEY_APP_ENV) : {}),
     },
   });

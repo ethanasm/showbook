@@ -16,6 +16,7 @@ import {
   placePhotoColumns,
   PLACES_LOOKUP_TTL_MS,
   venuePatchFromGeocode,
+  paidWork,
 } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
@@ -70,6 +71,7 @@ async function resolveMissingPlaceIds(now: Date): Promise<{
   failed: number;
 }> {
   const staleBefore = new Date(now.getTime() - PLACES_LOOKUP_TTL_MS);
+  const paid = await paidWork(db, now);
   const rows = await db
     .select()
     .from(venues)
@@ -77,6 +79,7 @@ async function resolveMissingPlaceIds(now: Date): Promise<{
       and(
         or(isNull(venues.googlePlaceId), isNull(venues.latitude), isNull(venues.longitude)),
         or(isNull(venues.placesLookupAt), lt(venues.placesLookupAt, staleBefore)),
+        paid?.venue(venues.id),
       ),
     )
     .orderBy(sql`${venues.placesLookupAt} ASC NULLS FIRST`)

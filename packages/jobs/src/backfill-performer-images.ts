@@ -5,12 +5,13 @@
 import './load-env-local';
 
 import { db, performers } from '@showbook/db';
-import { eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   searchAttractions,
   selectBestImage,
   getAttraction,
   isTmRateLimited,
+  paidWork,
 } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
@@ -47,6 +48,7 @@ function normalizeName(value: string): string {
  * `pnpm --filter @showbook/jobs exec tsx src/backfill-performer-images.ts`
  */
 export async function runBackfillPerformerImages(): Promise<BackfillPerformerImagesSummary> {
+  const paid = await paidWork(db);
   const rows = await db
     .select({
       id: performers.id,
@@ -54,7 +56,7 @@ export async function runBackfillPerformerImages(): Promise<BackfillPerformerIma
       tmAttractionId: performers.ticketmasterAttractionId,
     })
     .from(performers)
-    .where(isNull(performers.imageUrl));
+    .where(and(isNull(performers.imageUrl), paid?.performer(performers.id)));
 
   let updated = 0;
   let missing = 0;

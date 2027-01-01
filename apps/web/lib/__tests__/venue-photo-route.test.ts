@@ -25,6 +25,11 @@ mock.module('@showbook/db', {
 });
 mock.module('@showbook/api', {
   namedExports: {
+    accessPolicyOn: () => false,
+    covers: () => true,
+    getAccess: async () => ({ tier: 'pro' }),
+    PlanRequiredError: class extends Error {},
+    runForTarget: (_target: unknown, fn: () => unknown) => fn(),
     chargePaidCall: async (sku: string) => void steps.push(`charge ${sku}`),
     getPlacePhotoMediaUrl: (name: string) => `https://places.googleapis.com/v1/${name}/media`,
     getPlacePhotoName: async () => {
