@@ -125,7 +125,7 @@ export function SortBar<T extends string>({
     observer.observe(bar);
     observer.observe(active);
     return () => observer.disconnect();
-  }, [sort.field]);
+  }, [sort.field, sort.dir]);
 
   return (
     <div ref={ref} className="cat-sortbar" role="group" aria-label="Sort by">

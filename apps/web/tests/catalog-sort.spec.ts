@@ -5,6 +5,11 @@ import { gotoSettled } from './helpers/streaming';
 // On a phone the sort chips scroll sideways. The active one, with its arrow,
 // has to be readable without scrolling: Artists opens on the last chip.
 
+// Each test sets its own width, so the mobile project would only repeat them.
+test.beforeEach(({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-dark', 'sets its own viewports');
+});
+
 async function expectActiveInView(page: Page, field: string, dir: 'asc' | 'desc') {
   const chip = page.locator('.cat-sortbar [data-sort-active]');
   await expect(chip).toHaveAttribute('data-testid', `sort-header-${field}`);
@@ -47,6 +52,20 @@ for (const width of [320, 390]) {
     await expectActiveInView(page, 'future', 'desc');
   });
 }
+
+test('turning the order round brings a half-hidden chip into view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginAndSeedAsWorker(page);
+  await gotoSettled(page, '/artists');
+  await expectActiveInView(page, 'lastSeen', 'desc');
+  const bar = page.locator('.cat-sortbar');
+  await bar.evaluate((el) => { el.scrollLeft = 0; });
+  const box = (await bar.locator('[data-sort-active]').boundingBox())!;
+  expect(box.x + box.width).toBeGreaterThan(390);
+  // By position: a locator click would scroll the chip into view itself.
+  await page.mouse.click(box.x + 20, box.y + box.height / 2);
+  await expectActiveInView(page, 'lastSeen', 'asc');
+});
 
 test('the active sort is in view when the window gets narrower', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
