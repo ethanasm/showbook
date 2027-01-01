@@ -169,7 +169,9 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
     true;
 
   const isDuplicate = useCallback(
-    (ticket: { headliner: string; date: string | null }) => {
+    (ticket: { headliner: string; date: string | null; duplicate?: boolean; unsure?: boolean }) => {
+      // A Gmail ticket comes back from the server already compared.
+      if (ticket.duplicate !== undefined) return ticket.duplicate && !ticket.unsure;
       if (allShowsUnfiltered.length === 0) return false;
       return allShowsUnfiltered.some((show) => {
         const headlinerMatch = show.showPerformers.some(

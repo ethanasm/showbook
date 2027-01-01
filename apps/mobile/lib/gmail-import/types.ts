@@ -11,6 +11,12 @@ export interface GmailTicket {
   venue_city: string | null;
   venue_state: string | null;
   date: string | null;
+  /** The start on the venue's clock, HH:MM. */
+  time?: string | null;
+  /** From the server: it changes nothing, or `unsure`. Left out when there is no date. */
+  duplicate?: boolean;
+  /** It may be for a show already saved, so it starts unticked. */
+  unsure?: boolean;
   seat: string | null;
   price: string | null;
   ticket_count: number | null;

@@ -18,6 +18,11 @@ export type BulkResult = {
   venue_city: string | null;
   venue_state: string | null;
   date: string | null;
+  time?: string | null;
+  /** From the server: it changes nothing, or `unsure`. Left out when there is no date. */
+  duplicate?: boolean;
+  /** It may be for a show already saved, so it starts unticked. */
+  unsure?: boolean;
   seat: string | null;
   price: string | null;
   ticket_count: number | null;
@@ -161,7 +166,7 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
       const initialSelected = new Set<number>();
       finalTickets.forEach((t, i) => {
         // A ticket with no date is picked by giving it one.
-        if (t.date && !isDuplicate(t)) initialSelected.add(i);
+        if (t.date && !t.unsure && !isDuplicate(t)) initialSelected.add(i);
       });
       setSelected(initialSelected);
     } catch (err) {
@@ -308,6 +313,8 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
           sourceRefs = {
             gmail: true,
             gmailMessageId: ticket.gmailMessageId,
+            // Tells a matinee from that evening's show.
+            ...(ticket.time && { startTime: ticket.time }),
             scanAt: new Date().toISOString(),
           };
         } else {

@@ -55,6 +55,8 @@ const nodeArgs = [
   '--test',
   // A file is done when its tests are. Without this each one waited 20 s for
   // the idle database connections to close, and the batch ran into its limit.
+  // The cost: an error after the last test isn't seen, and a test registered
+  // after a top-level `await` may not run, so put setup in `before`.
   '--test-force-exit',
   // The files share one database, and some sweep or count whole tables.
   '--test-concurrency=1',

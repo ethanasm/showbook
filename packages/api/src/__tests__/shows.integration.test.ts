@@ -12,6 +12,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { TRPCError } from '@trpc/server';
+import { markSaved } from '../saved-show-tickets';
 import {
   db,
   shows,
@@ -715,6 +716,116 @@ describe('shows router', () => {
     assert.ok(created);
     assert.equal(created.state, 'ticketed');
     await db.delete(shows).where(eq(shows.id, created.id));
+  });
+
+  it('puts a Gmail ticket on the show they watch, and only when that is certain', async () => {
+    const caller = callerFor(USER);
+    const show = {
+      kind: 'concert' as const,
+      headliner: { name: `${PREFIX} Watched` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-04-02',
+      ticketCount: 1,
+    };
+    const watched = (await caller.shows.create({ ...show, hasTickets: false, notes: 'with Sam' }))!;
+    assert.equal(watched.state, 'watching');
+    const ticket = {
+      ...show,
+      headliner: { name: `${PREFIX} WATCHED` },
+      seat: 'Row C',
+      pricePaid: '80.00',
+      ticketCount: 2,
+      hasTickets: true,
+      sourceRefs: { gmail: true, gmailMessageId: 'm2', startTime: '20:00' },
+    };
+    const first = (await caller.shows.create(ticket))!;
+    assert.equal(first.id, watched.id);
+    assert.deepEqual(
+      [first.state, first.seat, first.pricePaid, first.ticketCount, first.notes],
+      ['ticketed', 'Row C', '80.00', 2, 'with Sam'],
+    );
+    assert.equal((first.sourceRefs as { gmailMessageId?: string }).gmailMessageId, 'm2');
+
+    // The second email about it changes nothing. The matinee is another show,
+    // and so is one typed by hand.
+    const again = (await caller.shows.create({ ...ticket, sourceRefs: { ...ticket.sourceRefs, gmailMessageId: 'm3' } }))!;
+    assert.equal(again.id, watched.id);
+    const matinee = (await caller.shows.create({
+      ...ticket,
+      sourceRefs: { ...ticket.sourceRefs, gmailMessageId: 'm4', startTime: '14:00' },
+    }))!;
+    const byHand = (await caller.shows.create({ ...ticket, sourceRefs: undefined }))!;
+    assert.equal(new Set([watched.id, matinee.id, byHand.id]).size, 3);
+    const other = (await callerFor(OTHER_USER).shows.create(ticket))!;
+    assert.notEqual(other.id, watched.id);
+    for (const id of [watched.id, matinee.id, byHand.id, other.id]) await db.delete(shows).where(eq(shows.id, id));
+  });
+
+  it('keeps a Gmail ticket for another night off a show with a leftover end date', async () => {
+    const caller = callerFor(USER);
+    const play = {
+      kind: 'theatre' as const,
+      headliner: { name: `${PREFIX} Play` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-02-20',
+      ticketCount: 1,
+    };
+    const first = (await caller.shows.create({ ...play, hasTickets: true, seat: 'A 1' }))!;
+    await db.update(shows).set({ endDate: '2099-03-30' }).where(eq(shows.id, first.id));
+    const later = { ...play, date: '2099-03-05', seat: 'B 2', sourceRefs: { gmail: true, gmailMessageId: 'm5' } };
+    const second = (await caller.shows.create(later))!;
+    assert.notEqual(second.id, first.id);
+    for (const id of [first.id, second.id]) await db.delete(shows).where(eq(shows.id, id));
+  });
+
+  it('files a ticket for a night that is over as past, and forgets its start when the day is changed', async () => {
+    const caller = callerFor(USER);
+    const show = {
+      kind: 'concert' as const,
+      headliner: { name: `${PREFIX} Over` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-05-01',
+      ticketCount: 1,
+    };
+    const { id } = (await caller.shows.create({ ...show, hasTickets: false }))!;
+    await db.update(shows).set({ date: '2020-05-01' }).where(eq(shows.id, id));
+    const sourceRefs = { gmail: true, gmailMessageId: 'm6', startTime: '20:00' };
+    const over = (await caller.shows.create({ ...show, date: '2020-05-01', seat: 'C 3', sourceRefs }))!;
+    assert.deepEqual([over.id, over.state, over.seat], [id, 'past', 'C 3']);
+    const edit = { ...show, showId: id, seat: 'C 3' };
+    await caller.shows.update({ ...edit, date: '2020-05-01' });
+    const refs = async () => (await db.select().from(shows).where(eq(shows.id, id)))[0]!.sourceRefs;
+    assert.deepEqual(await refs(), sourceRefs);
+    await caller.shows.update({ ...edit, date: '2020-05-02' });
+    assert.deepEqual(await refs(), { gmail: true, gmailMessageId: 'm6' });
+    await db.delete(shows).where(eq(shows.id, id));
+  });
+
+  it('tells a mailbox scan which tickets are for saved shows', async () => {
+    const caller = callerFor(USER);
+    const { id } = (await caller.shows.create({
+      kind: 'concert',
+      headliner: { name: `${PREFIX} Scanned` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-06-01',
+      ticketCount: 1,
+      hasTickets: false,
+    }))!;
+    const ticket = {
+      headliner: `${PREFIX} Scanned`, production_name: null, venue_name: `${PREFIX} Venue`, venue_city: 'New York',
+      venue_state: null, date: '2099-06-01', seat: null, price: null, ticket_count: 1, kind_hint: null, confidence: 'high' as const,
+    };
+    const marked = async (userId: string, t: object) => {
+      const [row] = await markSaved(db, userId, [{ ...ticket, ...t }]);
+      return [row!.duplicate, row!.unsure];
+    };
+    assert.deepEqual(await marked(USER, {}), [false, false]);
+    assert.deepEqual(await marked(USER, { venue_name: `${PREFIX} Hall` }), [true, true]);
+    assert.deepEqual(await marked(USER, { date: null }), [undefined, undefined]);
+    assert.deepEqual(await marked(OTHER_USER, {}), [false, false]);
+    await db.update(shows).set({ state: 'ticketed' }).where(eq(shows.id, id));
+    assert.deepEqual(await marked(USER, {}), [true, false]);
+    await db.delete(shows).where(eq(shows.id, id));
   });
 
   it('update mutates an existing show', async () => {
