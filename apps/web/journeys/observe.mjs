@@ -50,3 +50,7 @@ export async function queuedPush(id) {
   const [row] = await sql`SELECT status, reason FROM push_notifications WHERE id = ${id}`;
   return { ...row };
 }
+
+export function registeredPhones(persona) {
+  return sql`SELECT installation_id, token FROM push_devices WHERE user_id = ${persona.id}`;
+}

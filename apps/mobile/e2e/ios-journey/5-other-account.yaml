@@ -1,0 +1,12 @@
+# The notification tapped while signed out named the first person's show. The
+# next person signs in, and must learn nothing about it.
+appId: me.ethanasm.showbook
+name: ios-journey-other-account
+---
+- runFlow: sign-in.yaml
+- extendedWaitUntil:
+    visible: "Couldn't load show"
+    timeout: 60000
+- assertNotVisible: ".*${HEADLINER}.*"
+- assertNotVisible: ".*${SEAT}.*"
+- takeScreenshot: 7-not-their-show

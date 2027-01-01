@@ -1,0 +1,27 @@
+# The server is gone. Only what the phone kept can show up.
+appId: me.ethanasm.showbook
+name: ios-journey-offline
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "add-tab"
+    timeout: 120000
+- tapOn: "Shows"
+- tapOn:
+    text: "Upcoming.*"
+    optional: true
+- waitForAnimationToEnd
+- assertNotVisible: ".*${HEADLINER}.*"
+- takeScreenshot: 8-offline-shows
+- openLink: "showbook:///show/${SHOW_ID}"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- waitForAnimationToEnd
+- assertNotVisible: ".*${HEADLINER}.*"
+- assertNotVisible: ".*${SEAT}.*"
+- takeScreenshot: 9-offline-link

@@ -1,0 +1,22 @@
+appId: me.ethanasm.showbook
+name: ios-journey-sign-out
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "me-button"
+    timeout: 120000
+- tapOn:
+    id: "me-button"
+- scrollUntilVisible:
+    element:
+      text: "Sign out"
+    direction: DOWN
+    timeout: 60000
+- tapOn: "Sign out"
+- assertVisible: "Are you sure you want to sign out?"
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "Sign in with Google"
+    timeout: 30000

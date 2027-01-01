@@ -1,0 +1,27 @@
+# The app starts again from nothing and has to show what the website changed.
+appId: me.ethanasm.showbook
+name: ios-journey-reopen
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "add-tab"
+    timeout: 120000
+- tapOn: "Shows"
+- tapOn:
+    text: "Upcoming.*"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*${HEADLINER}.*"
+    timeout: 30000
+- tapOn: ".*${HEADLINER}.*"
+- extendedWaitUntil:
+    visible: ".*${SEAT}.*"
+    timeout: 30000
+- takeScreenshot: 3-seat-from-the-website
+- tapOn: "Notes"
+- extendedWaitUntil:
+    visible: ".*${NOTES}.*"
+    timeout: 30000
+- takeScreenshot: 3-notes-from-the-website

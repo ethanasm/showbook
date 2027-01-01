@@ -7,6 +7,7 @@
  *   node journeys/stack.mjs clock <offset>    move the server's time, e.g. +3h, -1d, 0
  *   node journeys/stack.mjs run <job>         run a job in the worker and wait for it
  *   node journeys/stack.mjs fault <mode> <procedure> [times]
+ *   node journeys/stack.mjs signin-as <persona>   who the iPhone app signs in as next
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
@@ -243,5 +244,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (command === 'clock') await setClock(args[0]);
   else if (command === 'run') console.log(JSON.stringify(await runJob(args[0])));
   else if (command === 'fault') await setFault(args[0], args[1], args[2] ? Number(args[2]) : 1);
-  else throw new Error(`[journey] unknown command ${command}`);
+  else if (command === 'signin-as') {
+    const answer = await fetch(`${baseUrl}/__journey/session`, { method: 'POST', body: JSON.stringify({ persona: args[0] }) });
+    console.log((await answer.json()).user.email);
+  } else throw new Error(`[journey] unknown command ${command}`);
 }

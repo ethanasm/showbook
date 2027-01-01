@@ -47,6 +47,6 @@ module.exports = defineConfig([
     rules: { "no-restricted-imports": "off" },
   },
   {
-    ignores: ["dist/*"],
+    ignores: ["dist/*", "native-preview/*"],
   }
 ]);

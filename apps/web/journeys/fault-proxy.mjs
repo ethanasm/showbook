@@ -7,6 +7,8 @@
  *   POST /__journey/fault  {"mode": "...", "procedure": "shows.create", "times": 1}
  *   POST /__journey/fault  {"mode": "none"}   clears them
  *   GET  /__journey/log    what happened to each matching request
+ *   POST /__journey/session {"persona": "pro_user"}   who the iPhone app signs in as next
+ *   GET  /__journey/session   that person's session, for the app's test sign-in
  *
  * Modes:
  *   discard   never forwards it and answers as if it was saved (a false success)
@@ -14,6 +16,7 @@
  *   drop-ack  forwards it, waits for the server to finish, then cuts the line
  */
 import { createServer, request } from 'node:http';
+import { mintSession, PERSONAS } from './personas.mjs';
 
 export const FAULT_MODES = ['discard', 'reject', 'drop-ack'];
 
@@ -30,6 +33,7 @@ export function falseSuccess(procedures, rawBody, batched) {
 
 export function startFaultProxy({ port, target, host = '127.0.0.1' }) {
   let faults = [];
+  let persona = PERSONAS.free_user;
   const log = [];
 
   const readBody = async (req) => {
@@ -52,6 +56,12 @@ export function startFaultProxy({ port, target, host = '127.0.0.1' }) {
       else if (!FAULT_MODES.includes(fault.mode) || !fault.procedure) return reply(400, { error: 'unknown fault' });
       else faults.push({ mode: fault.mode, procedure: fault.procedure, left: fault.times ?? 1 });
       return reply(200, { faults });
+    }
+
+    if (url.pathname === '/__journey/session') {
+      if (req.method === 'POST') persona = PERSONAS[JSON.parse((await readBody(req)).toString()).persona] ?? persona;
+      const { id, email, name } = persona;
+      return reply(200, { token: await mintSession(persona), user: { id, email, name, image: null } });
     }
 
     const procedures = url.pathname.startsWith('/api/trpc/')

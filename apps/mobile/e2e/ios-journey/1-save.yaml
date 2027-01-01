@@ -1,0 +1,49 @@
+appId: me.ethanasm.showbook
+name: ios-journey-save
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- runFlow: sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "add-tab"
+    timeout: 30000
+- tapOn:
+    id: "add-tab"
+- extendedWaitUntil:
+    visible:
+      id: "title-input"
+    timeout: 30000
+- tapOn:
+    id: "title-input"
+- inputText: ${HEADLINER}
+- tapOn:
+    id: "venue-typeahead"
+- inputText: ${VENUE}
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "date-input"
+    direction: DOWN
+    visibilityPercentage: 100
+    waitToSettleTimeoutMs: 500
+    timeout: 20000
+- tapOn:
+    id: "date-input"
+- inputText: ${DATE}
+- takeScreenshot: 1-typed
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "save-show"
+    direction: UP
+    waitToSettleTimeoutMs: 500
+    timeout: 20000
+- tapOn:
+    id: "save-show"
+- extendedWaitUntil:
+    visible:
+      id: "add-saved-confirmation"
+    timeout: 30000
+- takeScreenshot: 2-saved

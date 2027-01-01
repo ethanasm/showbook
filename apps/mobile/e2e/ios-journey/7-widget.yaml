@@ -1,0 +1,33 @@
+appId: me.ethanasm.showbook
+name: ios-journey-widget
+---
+- openLink: "showbook:///native-preview"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible:
+      id: "preview-Start"
+    timeout: 60000
+- tapOn:
+    id: "preview-Start"
+- extendedWaitUntil:
+    visible: "started: 1 running, widget soon"
+    timeout: 20000
+- tapOn:
+    id: "preview-Update"
+- extendedWaitUntil:
+    visible: "updated: 1 running, widget now"
+    timeout: 20000
+- pressKey: Home
+- takeScreenshot: 10-live-activity
+- launchApp:
+    stopApp: false
+- tapOn:
+    id: "preview-End"
+- extendedWaitUntil:
+    visible: "ended: 0 running, widget over"
+    timeout: 20000
+- takeScreenshot: 11-ended
