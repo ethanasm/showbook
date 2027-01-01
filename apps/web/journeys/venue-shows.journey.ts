@@ -31,8 +31,10 @@ async function signIn(browser: Browser, baseURL: string): Promise<Page> {
   return context.newPage();
 }
 
+// For a moment React also keeps a hidden copy of the streamed list.
+const rowOf = (page: Page, title: string) => page.locator('.discover-row:visible', { hasText: title });
 const saveButton = (page: Page, title: string) =>
-  page.locator('.discover-row', { hasText: title }).getByRole('button', { name: /save/i });
+  rowOf(page, title).getByRole('button', { name: /save/i });
 
 test.afterEach(() => setFault('none', ''));
 
@@ -49,7 +51,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
 
   const page = await signIn(browser, baseURL!);
   await page.goto('/discover');
-  const row = page.locator('.discover-row', { hasText: title });
+  const row = rowOf(page, title);
   await expect(row).toHaveCount(1);
   await expect(row).toContainText('17 performances');
   await expect(row).toContainText('Julia Morgan Theater');
