@@ -1,7 +1,7 @@
 import { announcements, db, showAnnouncementLinks, shows } from '@showbook/db';
 import type { TMEvent } from '@showbook/api';
 import { child } from '@showbook/observability';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 const log = child({ component: 'discover-ingest' });
 
@@ -10,6 +10,11 @@ export interface ListedNight {
   date: string;
   /** Ticketmaster says this event was moved to its date. */
   rescheduled: boolean;
+  /**
+   * False while a postponed event has no new date. It then keeps its old one
+   * or carries a placeholder.
+   */
+  settled: boolean;
 }
 
 /** The part of an announcement that a moved date changes. */
@@ -21,74 +26,56 @@ export interface AnnouncementNights {
   performanceDates: string[] | null;
 }
 
-/** A multi-night announcement, with the nights this fetch listed for it. */
-interface ListedRun {
+interface Listed {
   row: AnnouncementNights;
-  nights: ListedNight[];
+  nights: Array<ListedNight & { eventId: string }>;
 }
 
-/**
- * Null when Ticketmaster has no date to go by: a postponed event keeps its old
- * date, or carries a placeholder, until the new one is set.
- */
-export function listedNight(event: TMEvent): ListedNight | null {
-  const start = event.dates?.start as
+interface Change {
+  dates: string[];
+  /** The old and the new date of a night, when it is certain which became which. */
+  moved?: { from: string; to: string };
+}
+
+export function listedNight(event: TMEvent | undefined): ListedNight | null {
+  const start = event?.dates?.start as
     | (TMEvent['dates']['start'] & { dateTBA?: boolean; dateTBD?: boolean })
     | undefined;
-  const status = event.dates?.status?.code;
+  const status = event?.dates?.status?.code;
   if (!start?.localDate || !/^\d{4}-\d{2}-\d{2}$/.test(start.localDate)) return null;
-  if (start.dateTBA || start.dateTBD || status === 'postponed') return null;
-  return { date: start.localDate, rescheduled: status === 'rescheduled' };
+  return {
+    date: start.localDate,
+    rescheduled: status === 'rescheduled',
+    settled: !start.dateTBA && !start.dateTBD && status !== 'postponed',
+  };
 }
 
-function nightsOf(row: AnnouncementNights): string[] {
-  return row.performanceDates?.length ? row.performanceDates : [row.showDate];
+export function nightsOf(row: Pick<AnnouncementNights, 'showDate' | 'performanceDates'>): string[] {
+  return row.performanceDates?.length ? [...row.performanceDates].sort() : [row.showDate];
 }
 
-/**
- * Follows the nights that Ticketmaster moved, over one fetch.
- *
- * A single-night announcement is one event, so its date is simply that event's.
- * A run doesn't record which event is which night. A night it stops listing may
- * have moved, or may only be off sale, so nights are dropped from a run only
- * while it lists at least as many rescheduled ones.
- */
+/** Follows the nights that Ticketmaster moved, over one fetch. */
 export class MovedDates {
-  private readonly runs = new Map<string, ListedRun>();
+  private readonly listed = new Map<string, Listed>();
 
   constructor(private readonly today = new Date().toISOString().slice(0, 10)) {}
 
   /** An announcement as it was before this fetch, and a night listed for it. */
-  async seen(row: AnnouncementNights, eventId: string, night: ListedNight): Promise<void> {
-    if (nightsOf(row).length > 1) {
-      const run = this.runs.get(row.id);
-      if (run) run.nights.push(night);
-      else this.runs.set(row.id, { row, nights: [night] });
-      return;
-    }
-    // Any other event id on the row is a VIP package or the like, which can
-    // trail behind the show itself.
-    if (row.sourceEventId !== eventId || row.showDate === night.date) return;
-    await move(row, [night.date], new Map([[row.showDate, night.date]]));
+  seen(row: AnnouncementNights, eventId: string, night: ListedNight): void {
+    const entry = this.listed.get(row.id);
+    if (entry) entry.nights.push({ ...night, eventId });
+    else this.listed.set(row.id, { row, nights: [{ ...night, eventId }] });
   }
 
   /** Call once every event of the fetch has been seen. */
-  async applyToRuns(): Promise<void> {
-    for (const { row, nights } of this.runs.values()) {
-      const before = nightsOf(row);
-      const listed = new Set(nights.map((n) => n.date));
-      const rescheduled = new Set(nights.filter((n) => n.rescheduled).map((n) => n.date));
-      // Tonight's show is no longer listed once it has started.
-      const unlisted = before.filter((d) => d > this.today && !listed.has(d));
-      const gone = unlisted.length <= rescheduled.size ? unlisted : [];
-      const after = [...new Set([...before.filter((d) => !gone.includes(d)), ...listed])].sort();
-      if (after.length === before.length && after.every((d) => before.includes(d))) continue;
-
-      const arrived = [...rescheduled].filter((d) => !before.includes(d));
-      const moved = new Map<string, string>();
-      if (gone.length === 1 && arrived.length === 1) moved.set(gone[0]!, arrived[0]!);
+  async apply(): Promise<void> {
+    for (const entry of this.listed.values()) {
+      const { row } = entry;
+      const change =
+        row.sourceEventId && nightsOf(row).length === 1 ? singleNight(entry) : run(entry, this.today);
+      if (!change) continue;
       try {
-        await move(row, after, moved);
+        await move(row, change);
       } catch (err) {
         log.error(
           { err, event: 'discover.ingest.dates_change_failed', announcementId: row.id },
@@ -100,18 +87,61 @@ export class MovedDates {
 }
 
 /**
+ * Every event id on a single-night row is the same show: the show itself and
+ * its VIP packages, which can trail behind when it moves. Any of them can be
+ * the row's own id.
+ */
+function singleNight({ row, nights }: Listed): Change | null {
+  const settled = nights.filter((n) => n.settled);
+  const only = (list: ListedNight[]) => {
+    const dates = new Set(list.map((n) => n.date));
+    return dates.size === 1 ? [...dates][0] : undefined;
+  };
+  const to =
+    only(settled) ??
+    only(settled.filter((n) => n.rescheduled)) ??
+    settled.find((n) => n.eventId === row.sourceEventId)?.date;
+  const from = nightsOf(row)[0]!;
+  return to && to !== from ? { dates: [to], moved: { from, to } } : null;
+}
+
+/**
+ * A run doesn't record which event is which night. A night it stops listing
+ * may have moved, or may only be off sale, so nights are dropped only when at
+ * least as many rescheduled ones arrive with the same fetch.
+ */
+function run({ row, nights }: Listed, today: string): Change | null {
+  const before = nightsOf(row);
+  const listed = new Set(nights.filter((n) => n.settled || before.includes(n.date)).map((n) => n.date));
+  const arrived = new Set(
+    nights.filter((n) => n.settled && n.rescheduled && !before.includes(n.date)).map((n) => n.date),
+  );
+  // Tonight's show is no longer listed once it has started.
+  const unlisted = before.filter((d) => d > today && !listed.has(d));
+  const gone = unlisted.length <= arrived.size ? unlisted : [];
+  const dates = [...new Set([...before.filter((d) => !gone.includes(d)), ...listed])].sort();
+  if (dates.length === before.length && dates.every((d) => before.includes(d))) return null;
+  return {
+    dates,
+    ...(gone.length === 1 && arrived.size === 1 && { moved: { from: gone[0]!, to: [...arrived][0]! } }),
+  };
+}
+
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
  * Gives the announcement its new nights. Shows people are watching from it
  * move too while they still have the old date, because the nightly job deletes
  * a watched show once its date has passed. Tickets are left alone.
  */
-async function move(
-  row: AnnouncementNights,
-  dates: string[],
-  moved: ReadonlyMap<string, string>,
-): Promise<void> {
+async function move(row: AnnouncementNights, { dates, moved }: Change): Promise<void> {
+  const before = nightsOf(row);
   const first = dates[0]!;
   const last = dates[dates.length - 1]!;
-  const before = [...nightsOf(row)].sort();
+  const oldFirst = before[0]!;
+  const oldLast = before[before.length - 1]!;
   let watchers = 0;
   await db.transaction(async (tx) => {
     await tx
@@ -119,29 +149,30 @@ async function move(
       .set({ showDate: first, runStartDate: first, runEndDate: last, performanceDates: dates })
       .where(eq(announcements.id, row.id));
 
-    const moveWatched = async (from: string, set: { date: string; endDate?: string }) => {
-      const updated = await tx
-        .update(shows)
-        .set({ ...set, updatedAt: new Date() })
-        .where(
-          and(
-            eq(shows.state, 'watching'),
-            eq(shows.date, from),
-            inArray(
-              shows.id,
-              tx
-                .select({ id: showAnnouncementLinks.showId })
-                .from(showAnnouncementLinks)
-                .where(eq(showAnnouncementLinks.announcementId, row.id)),
-            ),
-          ),
-        )
-        .returning({ id: shows.id });
-      watchers += updated.length;
-    };
     // A festival is watched whole, from its first day to its last.
-    if (row.kind === 'festival') await moveWatched(before[0]!, { date: first, endDate: last });
-    else for (const [from, to] of moved) await moveWatched(from, { date: to });
+    const festival = row.kind === 'festival';
+    const from = festival ? oldFirst : moved?.from;
+    if (!from || (festival && dates.includes(oldFirst) && dates.includes(oldLast))) return;
+    const watched = await tx
+      .select({ id: shows.id, endDate: shows.endDate })
+      .from(shows)
+      .innerJoin(showAnnouncementLinks, eq(showAnnouncementLinks.showId, shows.id))
+      .where(
+        and(
+          eq(showAnnouncementLinks.announcementId, row.id),
+          eq(shows.state, 'watching'),
+          eq(shows.date, from),
+        ),
+      );
+    for (const show of watched) {
+      const to = festival ? first : moved!.to;
+      let endDate = show.endDate;
+      if (endDate && festival && endDate === oldLast && before.length > 1) endDate = last;
+      else if (endDate) endDate = addDays(endDate, (Date.parse(to) - Date.parse(from)) / 86_400_000);
+      if (to === from && endDate === show.endDate) continue;
+      await tx.update(shows).set({ date: to, endDate, updatedAt: new Date() }).where(eq(shows.id, show.id));
+      watchers++;
+    }
   });
   log.info(
     {

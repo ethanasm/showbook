@@ -136,6 +136,28 @@ describe('a show that Ticketmaster moves', () => {
     assert.equal(trailing!.showDate, day(75));
   });
 
+  it('follows the show when the listing was stored under the VIP package', async () => {
+    const [first] = await ingest(tmEvent('1-vip', day(40)), tmEvent('2', day(40)));
+    assert.equal(first!.sourceEventId, `${P}-1-vip`);
+    const listed = [tmEvent('1-vip', day(40)), tmEvent('2', day(75), { status: 'rescheduled' })];
+    assert.equal((await ingest(...listed))[0]!.showDate, day(75));
+    assert.equal((await ingest(...listed))[0]!.showDate, day(75), 'and stays there');
+  });
+
+  it('moves a day with a matinee and an evening show', async () => {
+    const both = (date: string, status?: string) => [
+      tmEvent('m', date, { segment: 'Arts & Theatre', name: 'Moved Date Play', status, start: { localTime: '14:00:00' } }),
+      play('e', date, status),
+    ];
+    const [first] = await ingest(...both(day(40)));
+    assert.equal(first!.sourceEventId, null);
+    const watched = await save(first!.id, { kind: 'theatre', date: day(40) });
+    const [moved, ...rest] = await ingest(...both(day(50), 'rescheduled'));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(dates(moved), [day(50), day(50), day(50), [day(50)]]);
+    assert.equal(await watched(), day(50));
+  });
+
   it('moves one night of a run', async () => {
     const [first] = await ingest(play('1', day(40)), play('2', day(41)), play('3', day(42)));
     const watched = await save(first!.id, { kind: 'theatre', date: day(41) });
@@ -166,14 +188,37 @@ describe('a show that Ticketmaster moves', () => {
     assert.deepEqual(row!.performanceDates, [day(40), day(41), day(42), day(43)]);
   });
 
-  it('drops an old night that an earlier run of the job had kept', async () => {
-    const [first] = await ingest(play('1', day(40)), play('2', day(41)), play('3', day(50), 'rescheduled'));
-    await db
-      .update(announcements)
-      .set({ performanceDates: [day(-2), day(40), day(41), day(42), day(50)], showDate: day(-2), runStartDate: day(-2) })
-      .where(eq(announcements.id, first!.id));
-    const [row] = await ingest(play('1', day(40)), play('2', day(41)), play('3', day(50), 'rescheduled'));
-    assert.deepEqual(row!.performanceDates, [day(-2), day(40), day(41), day(50)], 'nights already played stay');
+  it('keeps an off-sale night after another one has moved', async () => {
+    await ingest(play('1', day(40)), play('2', day(41)), play('3', day(42)));
+    await ingest(play('1', day(40)), play('2', day(50), 'rescheduled'), play('3', day(42)));
+    const [row] = await ingest(play('1', day(40)), play('2', day(50), 'rescheduled'));
+    assert.deepEqual(row!.performanceDates, [day(40), day(42), day(50)]);
+  });
+
+  it('follows a night moved too far to be grouped with the rest', async () => {
+    const band = (id: string, date: string, status?: string) => tmEvent(id, date, { status });
+    const [first] = await ingest(band('1', day(40)), band('2', day(41)), band('3', day(42)));
+    const watched = await save(first!.id, { date: day(42) });
+    const [row, ...rest] = await ingest(band('1', day(40)), band('2', day(41)), band('3', day(100), 'rescheduled'));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.performanceDates, [day(40), day(41), day(100)]);
+    assert.equal(await watched(), day(100));
+  });
+
+  it('does not list the last nights of a run a second time', async () => {
+    const band = (id: string, date: string) => tmEvent(id, date);
+    await ingest(band('1', day(40)), band('2', day(41)), band('3', day(42)));
+    const [row, ...rest] = await ingest(band('2', day(41)), band('3', day(42)));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.performanceDates, [day(40), day(41), day(42)]);
+  });
+
+  it('waits for the new date of a postponed night of a run', async () => {
+    await ingest(play('1', day(40)), play('2', day(41)), play('3', day(42)));
+    const [waiting] = await ingest(play('1', day(40)), play('2', day(300), 'postponed'), play('3', day(42)));
+    assert.deepEqual(waiting!.performanceDates, [day(40), day(41), day(42)]);
+    const [row] = await ingest(play('1', day(40)), play('2', day(60), 'rescheduled'), play('3', day(42)));
+    assert.deepEqual(row!.performanceDates, [day(40), day(42), day(60)]);
   });
 
   it('moves a whole festival', async () => {
@@ -192,5 +237,23 @@ describe('a show that Ticketmaster moves', () => {
     assert.equal(await watched(), day(70));
     const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
     assert.equal(show!.endDate, day(72));
+  });
+
+  it('leaves a watched festival alone when only more days are listed', async () => {
+    const fest = (id: string, date: string) => tmEvent(id, date, { name: 'Outside Lands Music Festival' });
+    const [first] = await ingest(fest('1', day(40)), fest('2', day(41)));
+    await save(first!.id, { kind: 'festival', date: day(40), endDate: day(41) });
+    await ingest(fest('1', day(40)), fest('2', day(41)), fest('next', day(350)));
+    const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
+    assert.deepEqual([show!.date, show!.endDate], [day(40), day(41)]);
+  });
+
+  it('keeps the length of a festival that is listed as one pass', async () => {
+    const pass = (date: string) => tmEvent('pass', date, { name: 'Outside Lands Music Festival' });
+    const [first] = await ingest(pass(day(40)));
+    await save(first!.id, { kind: 'festival', date: day(40), endDate: day(42) });
+    await ingest(pass(day(75)));
+    const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
+    assert.deepEqual([show!.date, show!.endDate], [day(75), day(77)]);
   });
 });

@@ -25,6 +25,7 @@ import {
 import {
   dedupeTierVariants,
   groupEventsIntoRuns,
+  makeRun,
   shouldGroup,
   type EventRun,
   type Kind,
@@ -32,7 +33,7 @@ import {
 } from './run-grouping';
 import { child } from '@showbook/observability';
 import { roundRegionCoordinate } from '@showbook/shared';
-import { listedNight, MovedDates } from './moved-dates';
+import { listedNight, MovedDates, nightsOf } from './moved-dates';
 import { determineOnSaleStatus, parseOnSaleDate } from './on-sale-status';
 import {
   filterValidAttractions,
@@ -321,16 +322,47 @@ async function upsertRun(
 
   const existing = await findExistingRunRow(run);
   if (existing) {
+    const unsettled = new Set<string>();
     for (const id of [...run.sourceEventIds, ...run.extraSourceEventIds]) {
-      const event = eventsById.get(id);
-      const night = event && listedNight(event);
-      if (night) await movedDates.seen(existing, id, night);
+      const night = listedNight(eventsById.get(id));
+      if (!night) continue;
+      movedDates.seen(existing, id, night);
+      if (!night.settled) unsettled.add(night.date);
     }
-    return extendExistingRun(existing, run, newSourceIds, existingSourceIds);
+    // A postponed night can carry a placeholder date, which isn't a night.
+    const performanceDates = run.performanceDates.filter((d) => !unsettled.has(d));
+    return extendExistingRun(existing, { ...run, performanceDates }, newSourceIds, existingSourceIds);
   }
 
   await insertNewRunAnnouncement(run, newSourceIds, existingSourceIds);
   return 1;
+}
+
+/**
+ * Finds the nights of runs we already store that no longer make a run on their
+ * own: the last ones left, or one moved weeks away. Inserted as single nights,
+ * they would be listed twice.
+ */
+async function nightsOfStoredRuns(
+  singles: NormalizedEvent[],
+  eventsById: ReadonlyMap<string, TMEvent>,
+): Promise<{ rest: NormalizedEvent[]; runs: EventRun[] }> {
+  const rest: NormalizedEvent[] = [];
+  const byRow = new Map<string, NormalizedEvent[]>();
+  for (const event of singles) {
+    const row = await findExistingRunRow({
+      venueId: event.venueId,
+      productionName: event.headliner,
+      kind: event.kind,
+    });
+    const isNight =
+      row &&
+      (nightsOf(row).includes(event.date) ||
+        listedNight(eventsById.get(event.sourceEventId))?.rescheduled);
+    if (isNight) byRow.set(row.id, [...(byRow.get(row.id) ?? []), event]);
+    else rest.push(event);
+  }
+  return { rest, runs: [...byRow.values()].map(makeRun) };
 }
 
 async function pruneDuplicateFestivalSinglesForRun(run: EventRun): Promise<void> {
@@ -722,7 +754,7 @@ async function refreshExistingFromTmEvent(
     });
 
   const night = listedNight(event);
-  if (night) for (const row of updated) await movedDates.seen(row, event.id, night);
+  if (night) for (const row of updated) movedDates.seen(row, event.id, night);
 
   if (kind !== 'festival' || !headliner) return null;
   const row = updated[0];
@@ -780,8 +812,10 @@ async function ingestTmEvents(
   }
 
   const deduped = dedupeTierVariants(normalized);
-  const { runs, singles } = groupEventsIntoRuns(deduped);
   const eventsById = new Map(events.map((e) => [e.id, e]));
+  const grouped = groupEventsIntoRuns(deduped);
+  const { rest: singles, runs: leftovers } = await nightsOfStoredRuns(grouped.singles, eventsById);
+  const runs = [...grouped.runs, ...leftovers];
 
   let count = 0;
   for (const run of runs) {
@@ -814,7 +848,7 @@ async function ingestTmEvents(
   }
 
   // Before festival rows are merged, which adds their nights together.
-  await movedDates.applyToRuns();
+  await movedDates.apply();
 
   for (const { venueId, productionName } of touchedFestivals.values()) {
     try {
