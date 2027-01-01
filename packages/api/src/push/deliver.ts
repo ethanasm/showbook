@@ -11,7 +11,7 @@
  * What a locked phone shows never names the show, the venue or a seat.
  */
 
-import { and, asc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, isNotNull, lt, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 import {
   performances,
   pushDeliveries,
@@ -39,6 +39,8 @@ const WORDS: Record<PushKind, { title: string; body: string }> = {
 const MAX_ATTEMPTS = 5;
 const CLAIM_MS = 2 * 60_000;
 const BATCH = 200;
+/** Under the job's five minutes, so a run always ends by itself. */
+const RUN_MS = 3 * 60_000;
 
 export interface QueueInput {
   userId: string;
@@ -122,19 +124,28 @@ export interface DeliverySummary {
 export async function deliverDuePushes(
   db: Database,
   send: (message: PushMessage) => Promise<PushResult>,
-  now: Date = new Date(),
+  /** Read again for each phone: a claim has to be as old as it says. */
+  clock: () => Date = () => new Date(),
   /** For tests, which share a database. */
   only?: { userIds: string[] },
 ): Promise<DeliverySummary> {
   const summary: DeliverySummary = { due: 0, accepted: 0, retry: 0, failed: 0, skipped: 0, reasons: {} };
   const because = (reason: string) => (summary.reasons[reason] = (summary.reasons[reason] ?? 0) + 1);
+  const startedAt = clock();
+  const outOfTime = () => clock().getTime() - startedAt.getTime() > RUN_MS;
+  const open = inArray(pushDeliveries.status, ['sending', 'retry']);
+  const phoneOf = (which: SQL | undefined) =>
+    db.select({ one: sql`1` }).from(pushDeliveries).where(and(eq(pushDeliveries.notificationId, pushNotifications.id), open, which));
   const due = await db
     .select()
     .from(pushNotifications)
     .where(
       and(
         eq(pushNotifications.status, 'pending'),
-        lte(pushNotifications.sendAt, now),
+        lte(pushNotifications.sendAt, startedAt),
+        // Left out while it only waits for its next try, so an outage's
+        // backlog can't crowd out newer news.
+        or(notExists(phoneOf(undefined)), exists(phoneOf(lte(pushDeliveries.nextAttemptAt, startedAt)))),
         only && inArray(pushNotifications.userId, only.userIds),
       ),
     )
@@ -142,13 +153,14 @@ export async function deliverDuePushes(
     .limit(BATCH);
 
   for (const notification of due) {
+    if (outOfTime()) break;
     summary.due++;
     const finish = (status: 'done' | 'skipped', reason: string | null) =>
       db
         .update(pushNotifications)
-        .set({ status, reason, finishedAt: now })
+        .set({ status, reason, finishedAt: clock() })
         .where(and(eq(pushNotifications.id, notification.id), eq(pushNotifications.status, 'pending')));
-    const stale = await staleBecause(db, notification, now);
+    const stale = await staleBecause(db, notification, clock());
     if (stale) {
       await finish('skipped', stale);
       summary.skipped++;
@@ -168,6 +180,8 @@ export async function deliverDuePushes(
     }
 
     for (const { id: deviceId } of devices) {
+      if (outOfTime()) break;
+      const now = clock();
       const mine = and(eq(pushDeliveries.notificationId, notification.id), eq(pushDeliveries.deviceId, deviceId));
       const [claim] = await db
         .insert(pushDeliveries)
@@ -196,8 +210,14 @@ export async function deliverDuePushes(
         .select({ token: pushDevices.token, sandbox: pushDevices.sandbox })
         .from(pushDevices)
         .where(and(eq(pushDevices.id, deviceId), eq(pushDevices.userId, notification.userId)));
-      const settle = (status: 'accepted' | 'failed' | 'retry', reason: string | null, nextAttemptAt = now) =>
-        db.update(pushDeliveries).set({ status, reason, nextAttemptAt, updatedAt: now }).where(mine);
+      const settle = (status: 'accepted' | 'failed' | 'retry', reason: string | null, waitMs = 0) => {
+        const at = clock();
+        return db
+          .update(pushDeliveries)
+          .set({ status, reason, nextAttemptAt: new Date(at.getTime() + waitMs), updatedAt: at })
+          // Not if the claim ran out and another run has the phone now.
+          .where(and(mine, eq(pushDeliveries.attempts, claim.attempts)));
+      };
       if (!device?.token) {
         await settle('failed', 'revoked');
         summary.failed++;
@@ -231,7 +251,7 @@ export async function deliverDuePushes(
           .where(and(eq(pushDevices.id, deviceId), eq(pushDevices.token, device.token)));
       }
       if (result.kind === 'retry' && claim.attempts < MAX_ATTEMPTS) {
-        await settle('retry', result.reason, new Date(now.getTime() + 60_000 * 2 ** (claim.attempts - 1)));
+        await settle('retry', result.reason, 60_000 * 2 ** (claim.attempts - 1));
         summary.retry++;
       } else {
         await settle('failed', result.reason);
@@ -239,17 +259,14 @@ export async function deliverDuePushes(
       }
     }
 
-    const [open] = await db
+    const [left] = await db
       .select({ id: pushDeliveries.deviceId })
       .from(pushDeliveries)
       .where(
-        and(
-          eq(pushDeliveries.notificationId, notification.id),
-          or(eq(pushDeliveries.status, 'sending'), eq(pushDeliveries.status, 'retry')),
-        ),
+        and(eq(pushDeliveries.notificationId, notification.id), open),
       )
       .limit(1);
-    if (!open) await finish('done', null);
+    if (!left && !outOfTime()) await finish('done', null);
   }
 
   if (summary.due > 0) {

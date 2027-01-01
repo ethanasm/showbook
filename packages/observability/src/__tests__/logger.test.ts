@@ -63,6 +63,14 @@ describe('serializeErr', () => {
     assert.equal(typeof serialized.stack, 'string');
   });
 
+  it("leaves out the values of a failed statement", () => {
+    const err = new Error('Failed query: update shows set notes = $1\nparams: my\n    at private note,seat 4');
+    const logged = JSON.stringify(serializeErr(new Error('outer', { cause: err })));
+    assert.match(logged, /update shows set notes = \$1/);
+    assert.match(logged, /logger\.test/, 'the stack is still there');
+    assert.doesNotMatch(logged, /private note|seat 4/);
+  });
+
   it('captures err.code (e.g. PG SQLSTATE)', () => {
     const err = Object.assign(new Error('failed query'), { code: '23505' });
     const serialized = serializeErr(err) as Record<string, unknown>;
@@ -77,6 +85,9 @@ describe('serializeErr', () => {
     const serialized = serializeErr(err) as Record<string, unknown>;
     assert.equal(serialized.code, '23505');
     assert.match(String(serialized.detail), /KovZpZAFadlA/);
+    const token = 'ab'.repeat(32);
+    const clash = Object.assign(new Error('unique violation'), { detail: `Key (token)=(${token}) already exists.` });
+    assert.equal((serializeErr(clash) as { detail: string }).detail, 'Key (token)=([hidden]) already exists.');
   });
 
   it('walks err.cause one level (Drizzle wrapping postgres-js)', () => {

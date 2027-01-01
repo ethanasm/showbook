@@ -102,7 +102,8 @@ export function openApns(): { send: (message: PushMessage) => Promise<PushResult
     new Promise<PushResult>((resolve) => {
       let status = 0;
       let body = '';
-      const request = sessionFor(message.sandbox).request({
+      const session = sessionFor(message.sandbox);
+      const request = session.request({
         ':method': 'POST',
         ':path': `/3/device/${message.token}`,
         authorization: authorization(config),
@@ -112,12 +113,18 @@ export function openApns(): { send: (message: PushMessage) => Promise<PushResult
         'apns-collapse-id': message.collapseId,
         'apns-expiration': String(Math.floor(message.expiresAt.getTime() / 1000)),
       });
-      request.setTimeout(TIMEOUT_MS, () => request.close());
+      // On the whole attempt: the request's own timeout doesn't start until the
+      // connection is up. A connection that said nothing is not used again.
+      const timer = setTimeout(() => {
+        resolve({ kind: 'retry', reason: 'NoAnswer' });
+        session.destroy();
+      }, TIMEOUT_MS);
       request.setEncoding('utf8');
       request.on('response', (headers) => (status = Number(headers[':status'])));
       request.on('data', (chunk: string) => (body += chunk));
       request.on('error', () => resolve({ kind: 'retry', reason: 'NoAnswer' }));
       request.on('close', () => {
+        clearTimeout(timer);
         if (!status) return resolve({ kind: 'retry', reason: 'NoAnswer' });
         let reason = `HTTP${status}`;
         try {

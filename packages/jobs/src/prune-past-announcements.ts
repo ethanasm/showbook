@@ -1,4 +1,4 @@
-import { and, announcements, db, inArray, sql } from '@showbook/db';
+import { announcements, db, sql } from '@showbook/db';
 import { addDays, isShowOver } from '@showbook/shared';
 
 export type PrunePastAnnouncementsResult = {
@@ -36,18 +36,15 @@ export async function runPrunePastAnnouncements(now: Date = new Date()): Promise
     FROM announcements a JOIN venues v ON v.id = a.venue_id
     WHERE COALESCE(a.run_end_date, a.show_date) <= ${today}::date
   `);
-  const ids = ended
+  const over = ended
     .filter((row) => isShowOver({ lastDay: row.last_day, timeZone: row.time_zone }, now))
-    .map((row) => row.id);
-  const deleted = ids.length
+    // With the day it was judged by: one extended by an ingest in between is left.
+    .map((row) => sql`(${row.id}::uuid, ${row.last_day}::date)`);
+  const deleted = over.length
     ? await db
         .delete(announcements)
         .where(
-          and(
-            inArray(announcements.id, ids),
-            // Extended by an ingest in between: leave it.
-            sql`COALESCE(${announcements.runEndDate}, ${announcements.showDate}) <= ${today}::date`,
-          ),
+          sql`(${announcements.id}, COALESCE(${announcements.runEndDate}, ${announcements.showDate})) IN (${sql.join(over, sql`, `)})`,
         )
         .returning({ id: announcements.id })
     : [];

@@ -238,6 +238,10 @@ describe('00D the pass', () => {
     assert.equal((await passOf(id))!.ticketedAt, null);
     await callerFor(id).shows.updateState({ showId: showId('marks'), newState: 'ticketed' });
     assert.ok((await passOf(id))!.ticketedAt);
+    // As if the first try had stopped right after marking the show.
+    await db.update(showPasses).set({ ticketedAt: null }).where(eq(showPasses.userId, id));
+    await callerFor(id).shows.updateState({ showId: showId('marks'), newState: 'ticketed' });
+    assert.ok((await passOf(id))!.ticketedAt, 'a resend finishes it');
   });
 
   it('comes back once when the event is cancelled, and not again after it is reused', async () => {

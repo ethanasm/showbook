@@ -1,6 +1,6 @@
 import { db } from '@showbook/db';
 import { shows, showPerformers, enrichmentQueue, performances, venues } from '@showbook/db';
-import { and, eq, sql, inArray } from 'drizzle-orm';
+import { and, eq, sql, inArray, type SQL } from 'drizzle-orm';
 import { fillVenueTimeZones, lastShowDaySql } from '@showbook/api';
 import {
   type PerformerSetlistsMap,
@@ -48,7 +48,7 @@ async function lineupPerformersForShows(
  * here and not in SQL, so that the server's clock, zone and Postgres's list of
  * zones have no say in it. A watch without a date is never over.
  */
-async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Promise<string[]> {
+async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Promise<SQL> {
   const rows = await db
     .select({
       id: shows.id,
@@ -60,7 +60,7 @@ async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Prom
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
     .where(and(eq(shows.state, state), mayBeOver(now)));
-  return rows
+  const over = rows
     .filter(({ lastDay, timeZone, performance }) => {
       // Put off with no new date, or moved to a later one: still to come.
       if (performance?.status === 'postponed') return false;
@@ -74,14 +74,12 @@ async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Prom
         now,
       );
     })
-    .map((row) => row.id);
+    .map((row) => sql`(${row.id}::uuid, ${row.lastDay}::date)`);
+  // With the day it was judged by, so a show moved in between is left alone.
+  return over.length === 0 ? sql`false` : sql`(${shows.id}, ${lastShowDaySql()}) IN (${sql.join(over, sql`, `)})`;
 }
 
-/**
- * A day no zone is still on the near side of. It narrows the read, and it is
- * repeated on each write so a show moved to a later date in between is left
- * alone.
- */
+/** A day no zone is still on the near side of, to read less. */
 const mayBeOver = (now: Date) => sql`${lastShowDaySql()} <= ${now.toISOString().slice(0, 10)}::date`;
 
 export async function runShowsNightly(now: Date = new Date()): Promise<{
@@ -100,9 +98,8 @@ export async function runShowsNightly(now: Date = new Date()): Promise<{
     .set({ state: 'past', updatedAt: now })
     .where(
       and(
-        inArray(shows.id, await showsThatAreOver('ticketed', now)),
+        await showsThatAreOver('ticketed', now),
         eq(shows.state, 'ticketed'),
-        mayBeOver(now),
       ),
     )
     .returning();
@@ -215,9 +212,8 @@ export async function runShowsNightly(now: Date = new Date()): Promise<{
     .delete(shows)
     .where(
       and(
-        inArray(shows.id, await showsThatAreOver('watching', now)),
+        await showsThatAreOver('watching', now),
         eq(shows.state, 'watching'),
-        mayBeOver(now),
       ),
     )
     .returning({ id: shows.id });

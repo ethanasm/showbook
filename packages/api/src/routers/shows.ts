@@ -1160,7 +1160,8 @@ export const showsRouter = router({
         .set(updates)
         .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)))
         .returning();
-      if (existing.state === 'watching' && input.newState === 'ticketed') {
+      // On a resend too: the first try may have stopped between the two.
+      if (input.newState === 'ticketed') {
         await extendPass(ctx.db, userId, input.showId);
       }
 

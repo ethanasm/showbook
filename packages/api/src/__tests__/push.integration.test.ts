@@ -12,7 +12,7 @@ import { after, afterEach, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { createServer, type Http2Server } from 'node:http2';
-import type { AddressInfo } from 'node:net';
+import { createServer as createTcpServer, type AddressInfo } from 'node:net';
 import { and, eq, like } from 'drizzle-orm';
 import { db, performances, pushDeliveries, pushDevices, pushNotifications, shows, userPreferences, userSubscriptions } from '@showbook/db';
 import { recordPerformance } from '../performances';
@@ -70,7 +70,7 @@ async function setUp(name: string, tokens: (number | null)[]) {
     deliverDuePushes(db, async (message) => {
       sent.push(message);
       return answers.shift() ?? { kind: 'accepted' };
-    }, now, { userIds: [id] });
+    }, () => now, { userIds: [id] });
   return { id, night, queue, deliver, sent, answers };
 }
 
@@ -127,6 +127,26 @@ describe('00G who is told', () => {
     assert.equal(sent.length, 3 + 2 * 5);
   });
 
+  it('a run that is overtaken neither undoes the other nor goes on for ever', async () => {
+    const { id, queue, sent } = await setUp('slow', [17, 18]);
+    await queue();
+    let clock = NOW;
+    const other = () =>
+      deliverDuePushes(db, async (message) => (sent.push(message), { kind: 'accepted' }), () => clock, { userIds: [id] });
+    // The first phone's answer takes so long that a second run gets there.
+    const slow = await deliverDuePushes(db, async (message) => {
+      sent.push(message);
+      clock = later(4);
+      assert.equal((await other()).accepted, 2);
+      return { kind: 'retry', reason: 'NoAnswer' };
+    }, () => clock, { userIds: [id] });
+    assert.equal(slow.due, 1);
+    assert.equal(sent.length, 3, 'the second phone got one');
+    const rows = await db.select({ status: pushDeliveries.status }).from(pushDeliveries)
+      .innerJoin(pushDevices, and(eq(pushDevices.id, pushDeliveries.deviceId), eq(pushDevices.userId, id)));
+    assert.deepEqual(rows.map((r) => r.status), ['accepted', 'accepted']);
+  });
+
   it('asks for somebody to look when Apple refuses our key', async () => {
     const { queue, deliver, answers } = await setUp('bad-key', [16]);
     await queue();
@@ -140,7 +160,7 @@ describe('00G who is told', () => {
   it('picks up after a run that died half-way', async () => {
     const { id, queue, deliver, sent } = await setUp('died', [6]);
     await queue();
-    await assert.rejects(deliverDuePushes(db, async () => { throw new Error('killed'); }, NOW, { userIds: [id] }));
+    await assert.rejects(deliverDuePushes(db, async () => { throw new Error('killed'); }, () => NOW, { userIds: [id] }));
     await deliver(later(1));
     assert.equal(sent.length, 0, 'the claim still stands');
     await deliver(later(3));
@@ -301,6 +321,19 @@ describe('00G talking to Apple', () => {
       apns.close();
     }
     assert.deepEqual(readAnswer(500, 'HTTP500'), { kind: 'retry', reason: 'HTTP500' });
+  });
+
+  it('gives up on a server that never finishes connecting', async (t) => {
+    const silent = createTcpServer(() => {});
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    configure(`https://127.0.0.1:${(silent.address() as AddressInfo).port}`);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const apns = openApns();
+    const answer = apns.send(message);
+    t.mock.timers.tick(10_000);
+    assert.deepEqual(await answer, { kind: 'retry', reason: 'NoAnswer' });
+    apns.close();
+    await new Promise((resolve) => silent.close(resolve));
   });
 
   it('says it is down when nobody answers, and is off without a key', async () => {

@@ -73,17 +73,21 @@ export function serializeErr(err: unknown): unknown {
     // objects without surprises).
     return pino.stdSerializers.err(err as never);
   }
+  // Drizzle puts a failed statement's values in its message: notes, seats, a
+  // phone's push address. The statement itself stays.
+  const message = err.message.replace(/\nparams: [\s\S]*$/, '');
   const out: Record<string, unknown> = {
     type: err.constructor?.name ?? err.name ?? 'Error',
     name: err.name,
-    message: err.message,
-    stack: err.stack,
+    message,
+    stack: err.stack?.replace(err.message, () => message).replace(/\nparams: [\s\S]*?(?=\n {4}at |$)/, ''),
   };
   const anyErr = err as unknown as Record<string, unknown>;
   for (const key of ALLOWED_ERROR_FIELDS) {
     const value = anyErr[key];
     if (value !== undefined && out[key] === undefined) {
-      out[key] = value;
+      // Postgres names the clashing value, which can be a phone's push address.
+      out[key] = key === 'detail' ? String(value).replace(/[0-9a-f]{64,}/gi, '[hidden]') : value;
     }
   }
   const cause = (err as Error & { cause?: unknown }).cause;
