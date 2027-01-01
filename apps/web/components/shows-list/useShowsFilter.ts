@@ -5,6 +5,7 @@ import type { ShowKind } from "@/components/design-system";
 import { applyEffectiveShowState, matchesSearchQuery } from "@showbook/shared";
 import { clampPage } from "@/lib/pagination";
 import { trpc } from "@/lib/trpc";
+import { renderClock, useHydrated } from "@/lib/useHydrated";
 import {
   compareShows,
   defaultDirFor,
@@ -22,6 +23,8 @@ import {
 interface UseShowsFilterArgs {
   mode: ShowsListMode;
   pageSize: number;
+  /** The day the server rendered the page for (YYYY-MM-DD). */
+  serverToday: string;
 }
 
 /**
@@ -55,7 +58,8 @@ function showSearchFields(s: ShowData): (string | null)[] {
  * — kept inside the hook so the consumer can't forget the reset and
  * end up showing an empty page.
  */
-export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
+export function useShowsFilter({ mode, pageSize, serverToday }: UseShowsFilterArgs) {
+  const hydrated = useHydrated();
   const isUpcoming = mode === "upcoming";
   const isLogbook = mode === "logbook";
 
@@ -143,11 +147,12 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
   const { data: allShowsUnfilteredRaw } = trpc.shows.list.useQuery({}, { staleTime: 60_000 });
 
   // Effective state: a ticketed show reads as 'past' from 4 AM the
-  // morning after, without waiting for the nightly DB transition.
-  const shows = useMemo(
-    () => ((allShows ?? []) as ShowData[]).map((s) => applyEffectiveShowState(s)),
-    [allShows],
-  );
+  // morning after, without waiting for the nightly DB transition. That
+  // depends on the browser's clock, so the server's HTML has the stored state.
+  const shows = useMemo(() => {
+    const rows = (allShows ?? []) as ShowData[];
+    return hydrated ? rows.map((s) => applyEffectiveShowState(s)) : rows;
+  }, [allShows, hydrated]);
   const allShowsUnfiltered = useMemo(
     () => (allShowsUnfilteredRaw ?? []) as ShowData[],
     [allShowsUnfilteredRaw],
@@ -213,8 +218,8 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
   // Logbook year chips: past shows only, so an upcoming show can't add
   // a future year to the filter.
   const yearButtons = useMemo(
-    () => logbookYearButtons(allShowsUnfiltered),
-    [allShowsUnfiltered],
+    () => logbookYearButtons(allShowsUnfiltered, renderClock(hydrated, serverToday)),
+    [allShowsUnfiltered, hydrated, serverToday],
   );
 
   return {

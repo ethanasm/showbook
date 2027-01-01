@@ -9,7 +9,6 @@ import { ThemeProvider } from "@/components/design-system/ThemeProvider";
 import { PrefsServerSync } from "@/components/PrefsServerSync";
 import { GlobalSearch, openGlobalSearch } from "@/components/GlobalSearch";
 import { DemoBanner } from "@/components/DemoBanner";
-import { SiteFooter } from "@/components/SiteFooter";
 import { ThanksForSubscribing } from "@/components/ThanksForSubscribing";
 import { trpc } from "@/lib/trpc";
 import { DemoProvider } from "@/lib/demo-context";
@@ -30,7 +29,16 @@ interface ShellUser {
   email?: string | null;
 }
 
-export function AppShell({ children, user }: { children: ReactNode; user?: ShellUser }) {
+export function AppShell({
+  children,
+  user,
+  footer,
+}: {
+  children: ReactNode;
+  user?: ShellUser;
+  /** SiteFooter, rendered by the server layout so its year can't differ here. */
+  footer: ReactNode;
+}) {
   const pathname = usePathname();
   const activeId = pathnameToNavId(pathname);
   const { data: session } = useSession();
@@ -87,7 +95,7 @@ export function AppShell({ children, user }: { children: ReactNode; user?: Shell
             {children}
             {/* SiteFooter hides under 900 (bottom nav fills its role) via
                 the `.app-shell .site-footer` rule in globals.css. */}
-            <SiteFooter />
+            {footer}
           </main>
           <nav className="app-shell__bottom-bar" aria-label="Tabs" data-testid="bottom-bar">
             <div className="bottom-bar__inner">
