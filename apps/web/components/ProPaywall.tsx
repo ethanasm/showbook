@@ -5,7 +5,10 @@ import Link from "next/link";
 import { Check, X } from "lucide-react";
 import {
   passBenefits,
+  passChoice,
   passCutoff,
+  passLookalike,
+  passWhen,
   planNotice,
   PLAN_WORDS,
   proBenefits,
@@ -75,6 +78,7 @@ export function ProPaywall({ plan }: { plan: PlanStatus }) {
           <h2 className="pro-pass__title" ref={claimed} tabIndex={-1}>
             Your free pass is on {plan.pass.title}
           </h2>
+          <p>{passWhen(plan.pass)}</p>
           <p>{passCutoff(plan.pass)}</p>
         </section>
       )}
@@ -197,6 +201,7 @@ function PassOffer({
   const shows = trpc.pass.shows.useQuery(undefined, { enabled: open });
   const title = useRef<HTMLHeadingElement>(null);
   const show = shows.data?.find((each) => each.id === id) ?? shows.data?.[0];
+  const lookalike = show && passLookalike(show, shows.data ?? []);
 
   return (
     <section className="pro-pass" aria-label={PLAN_WORDS.passTitle} data-testid="pro-pass">
@@ -233,10 +238,15 @@ function PassOffer({
           <select id={select} className="dbk-in" value={show.id} onChange={(e) => setId(e.target.value)}>
             {shows.data.map((each) => (
               <option key={each.id} value={each.id}>
-                {each.title}, {each.day}, {each.venue}
+                {passChoice(each)}
               </option>
             ))}
           </select>
+          {/* The picker cuts off a long one. */}
+          <p className="pro-pass__label">
+            {show.title}, {passWhen(show)}
+          </p>
+          {lookalike && <p>{lookalike}</p>}
           <PassPreview show={show} plan={plan} busy={busy} onUse={() => onUse(show.id)} />
         </>
       )}

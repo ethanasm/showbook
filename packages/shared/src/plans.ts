@@ -12,6 +12,8 @@ export interface PassShow {
   title: string;
   /** "Sat, Feb 20", or a festival's "Sat, Feb 20 to Mon, Feb 22" */
   day: string;
+  /** When it starts there, "7 PM", or else the seat. Tells a matinee from the evening show. */
+  detail: string | null;
   venue: string;
   /** Whether it has an artist whose setlist can be predicted. */
   setlist: boolean;
@@ -65,6 +67,25 @@ export function passBenefits(show: Pick<PassShow, 'setlist'>, { emailImport }: P
     ...(emailImport ? [`Tickets read from up to ${PASS_EMAILS} emails you forward about it`] : []),
     ...(show.setlist ? ["A predicted setlist, if the artist's past ones are posted"] : []),
   ];
+}
+
+type PassLabel = Pick<PassShow, 'title' | 'day' | 'detail' | 'venue'>;
+
+/** "Sat, Feb 20, 7 PM, Fox Theater" */
+export function passWhen({ day, detail, venue }: Omit<PassLabel, 'title'>): string {
+  return [day, detail, venue].filter(Boolean).join(', ');
+}
+
+/** One show to choose. The day and time come first, so a narrow picker cuts off the title and not them. */
+export function passChoice({ title, day, detail, venue }: PassLabel): string {
+  return `${[day, detail].filter(Boolean).join(', ')}: ${title}, ${venue}`;
+}
+
+/** Said before the pass is used, when another choice reads exactly the same. */
+export function passLookalike(show: PassShow, all: readonly PassShow[]): string | null {
+  return all.some((each) => each.id !== show.id && passChoice(each) === passChoice(show))
+    ? 'You saved another show that looks the same here. Open both to check which is which before you use your pass.'
+    : null;
 }
 
 /** When the pass stops, said before it is used and while it runs. */

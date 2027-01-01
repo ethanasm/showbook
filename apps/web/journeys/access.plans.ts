@@ -130,6 +130,40 @@ test('00D the Pro screen uses the free pass for the show picked on it', async ({
   await expect(page).toHaveURL(/\/preferences$/);
 });
 
+test('04A the evening show gets the pass, not the matinee of the same day', async ({ page, request, baseURL }) => {
+  const persona = PERSONAS.refunded_user;
+  const made: Record<string, string> = {};
+  for (const startTime of ['19:00', '13:00']) {
+    const id = randomUUID();
+    const saved = await call(request, persona, 'shows.create', {
+      id, kind: 'theatre', date: inDays(40), clientToday: inDays(0), hasTickets: true,
+      headliner: { name: 'Summer Sky' }, productionName: 'Summer Sky, or the Very Long Day by the Lake',
+      venue: { name: 'Playhouse', city: 'Berkeley', country: 'US' },
+      sourceRefs: { startTime, wallet: { serialNumber: id } },
+    });
+    expect(saved.status, JSON.stringify(saved)).toBe(200);
+    made[startTime] = saved.data.id;
+  }
+  expect(made['13:00']).not.toBe(made['19:00']);
+  await page.context().addCookies([
+    { name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL! },
+  ]);
+  await page.goto('/preferences/subscription');
+  await page.getByRole('button', { name: 'Preview free pass' }).click();
+  const picker = page.getByLabel('Show', { exact: true });
+  await expect(picker).toBeVisible();
+  const names = await picker.locator('option').allTextContents();
+  const matinee = names.filter((name) => /, 1 PM: Summer Sky/.test(name));
+  const evening = names.filter((name) => /, 7 PM: Summer Sky/.test(name));
+  expect([matinee.length, evening.length]).toEqual([1, 1]);
+  await picker.selectOption({ label: evening[0]! });
+  await expect(page.getByTestId('pro-pass')).toContainText(', 7 PM, Playhouse');
+  await page.getByRole('button', { name: 'Use my free pass' }).click();
+  await expect(page.getByTestId('pro-pass-running')).toContainText(', 7 PM, Playhouse');
+  expect((await call(request, persona, 'pass.status')).data.pass.id).toBe(made['19:00']);
+  expect((await call(request, persona, 'pass.claim', { showId: made['13:00'] })).status).toBe(409);
+});
+
 test('00D the same day and night for Pro does cause calls', async ({ request }) => {
   const before = outsideCalls().length;
   await fillLogbook(request, PERSONAS.pro_user);

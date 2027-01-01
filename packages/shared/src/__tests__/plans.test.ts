@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { passBenefits, passCutoff, planNotice, planSummary, proBenefits } from '../plans';
+import { passBenefits, passChoice, passCutoff, passLookalike, passWhen, planNotice, planSummary, proBenefits } from '../plans';
 
 const noon = 'noon PST on Sun, Feb 21';
 
@@ -11,6 +11,19 @@ test('the cutoff says when the pass ends, and what a ticket changes', () => {
   );
   assert.equal(passCutoff({ until: noon, untilWithTicket: null }), `It lasts until ${noon}.`);
   assert.match(passCutoff({ until: null, untilWithTicket: null }), /new date/);
+});
+
+test('two performances on one day can be told apart', () => {
+  const show = {
+    id: 'matinee', title: 'Summer Sky', day: 'Wed, Feb 10', detail: '1 PM', venue: 'Playhouse',
+    setlist: false, until: noon, untilWithTicket: null,
+  };
+  const evening = { ...show, id: 'evening', detail: '7 PM' };
+  assert.equal(passChoice(show), 'Wed, Feb 10, 1 PM: Summer Sky, Playhouse');
+  assert.equal(passWhen(evening), 'Wed, Feb 10, 7 PM, Playhouse');
+  assert.equal(passWhen({ ...show, detail: null }), 'Wed, Feb 10, Playhouse');
+  assert.equal(passLookalike(show, [show, evening]), null);
+  assert.match(passLookalike(show, [show, { ...show, id: 'again' }])!, /check which is which/);
 });
 
 test('emailed tickets are only promised where they can be forwarded', () => {
