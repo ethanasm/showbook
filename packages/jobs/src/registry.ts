@@ -20,6 +20,7 @@ import { runBackfillShowTicketUrls } from './backfill-show-ticket-urls';
 import { runPruneOrphanCatalog } from './prune-orphan-catalog';
 import { runPruneOrphanMedia } from './prune-orphan-media';
 import { runPrunePastAnnouncements } from './prune-past-announcements';
+import { runPrunePredictionSnapshots } from './prune-prediction-snapshots';
 import { runHealthCheck } from './health-check';
 import {
   performersWithUpcomingWatchingShows,
@@ -387,7 +388,7 @@ const JOBS_TABLE: JobEntry[] = [
   // catalog rows (backstop for the 0002 / 0014 / 0023 / 0025 cleanup
   // triggers), then the media blobs freed when a catalog show-delete
   // cascades into pending media_assets, then old AI request records at
-  // Langfuse. This used to be three separate
+  // Langfuse, then setlist predictions recorded over 30 days ago. This used to be three separate
   // crons at 02:00 / 02:30 / 02:45 whose ordering relied on wall-clock
   // spacing; folding them into one job makes the ordering a code
   // guarantee. Each phase is isolated so one failure doesn't abort the
@@ -407,6 +408,7 @@ const JOBS_TABLE: JobEntry[] = [
         let media: Awaited<ReturnType<typeof runPruneOrphanMedia>> | null = null;
         let langfuseTraces: number | null = null;
         let carriedLimits: number | null = null;
+        let predictionSnapshots: number | null = null;
         // Isolated phases, but failures are re-thrown at the end so the
         // job still lands in pg-boss `failed` state (preserving the
         // `failed_jobs` health signal + retry). All prune phases are
@@ -487,13 +489,22 @@ const JOBS_TABLE: JobEntry[] = [
           );
           phaseErrors.push(err instanceof Error ? err : new Error(String(err)));
         }
+        try {
+          predictionSnapshots = await runPrunePredictionSnapshots();
+        } catch (err) {
+          log.error(
+            { err, event: 'prune.prediction_snapshots.failed' },
+            'Deleting old prediction records failed',
+          );
+          phaseErrors.push(err instanceof Error ? err : new Error(String(err)));
+        }
         if (phaseErrors.length > 0) {
           throw new Error(
             `prune/nightly: ${phaseErrors.length} phase(s) failed`,
             { cause: phaseErrors[0] },
           );
         }
-        return { past, catalog, media, langfuseTraces, carriedLimits };
+        return { past, catalog, media, langfuseTraces, carriedLimits, predictionSnapshots };
       },
       summary: (r) => ({
         event: 'prune.nightly.summary',
@@ -505,6 +516,7 @@ const JOBS_TABLE: JobEntry[] = [
         mediaRowsDeleted: r.media?.rowsDeleted ?? null,
         langfuseTraces: r.langfuseTraces,
         carriedLimits: r.carriedLimits,
+        predictionSnapshots: r.predictionSnapshots,
       }),
     }),
   },

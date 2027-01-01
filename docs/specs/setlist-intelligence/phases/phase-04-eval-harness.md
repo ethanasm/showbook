@@ -113,7 +113,8 @@ In addition to the run-level aggregate, Phase 4 ships:
   `snapshotContext: { userId, showId }`. Captures the exact
   prediction served to the user along with the corpus signature.
   Lets a future eval pass score "what the user actually saw" rather
-  than re-derive from the current corpus.
+  than re-derive from the current corpus. `prune/nightly` deletes rows
+  30 days after they were written.
 
 ### `apps/web/app/(app)/admin/eval/page.tsx` (new)
 

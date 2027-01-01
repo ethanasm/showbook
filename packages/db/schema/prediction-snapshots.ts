@@ -4,7 +4,7 @@ import { performers } from './performers';
 import { shows } from './shows';
 import { users } from './users';
 
-// Append-only audit of every prediction served to a user. `prediction_cache`
+// Audit of every prediction served to a user, kept for 30 days (`prune/nightly`). `prediction_cache`
 // is keyed by (performerId, targetDate) and overwrites on each refresh —
 // useful for read latency, useless for "what did the user actually see two
 // weeks ago?" The eval harness compares the played setlist against the
