@@ -617,6 +617,13 @@
       "when": 1798801200000,
       "tag": "0087_venue_listings",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798804800000,
+      "tag": "0088_performance_sales",
+      "breakpoints": true
     }
   ]
 }

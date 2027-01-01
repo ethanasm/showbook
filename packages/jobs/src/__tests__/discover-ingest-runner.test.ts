@@ -77,6 +77,9 @@ mock.module('@showbook/db', {
 
 mock.module('@showbook/api', {
   namedExports: {
+    readTmListing: () => null,
+    recordPerformance: async () => ({}),
+    recordSales: async () => ({}),
     isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchEvents: async (params: { latlong?: string }) => {
       if (params.latlong) SEARCHED_LATLONGS.push(params.latlong);

@@ -194,6 +194,15 @@ Note: `externalLinks.musicbrainz[0].id` gives us `a74b1b7f-71a5-4011-9441-d0b5e4
 
 All images have `fallback: true` — do NOT store these. Note the URL path `/dam/c/` (category placeholder) vs `/dam/a/` (actual artist).
 
+### Ticket sale times
+
+Every event carries its public sale and its presales under `sales`, in the same answer the ingest already asks for. `readTmListing` (`packages/api/src/ticketmaster.ts`) reads them and `packages/jobs/src/collect-ticket-sales.ts` stores them after each ingest, in [`performances` and `performance_sales`](schema.md#performance-sale). That makes no call of its own. Nothing shows them yet; `TICKET_SALES=off` stops it.
+
+- `startTBD` means the time is still to be announced. The time beside it is a placeholder (1900) and is dropped, and so is one more than three years before the show.
+- An answer without `sales` says nothing, so what was stored stays.
+- Sales have no id. The same name and start is the same sale; after those, the same name is that sale at another time.
+- Each VIP package or ticket tier is an event of its own, so one night can have several performances with the same announcement, date and time. Group by those three before telling anyone about a sale.
+
 ### Kind inference from TM classification
 
 TM returns `classifications[].segment.name` and `classifications[].genre.name`:

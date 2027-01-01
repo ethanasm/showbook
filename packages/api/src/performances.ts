@@ -15,6 +15,9 @@ export interface PerformanceInput {
   timeZone?: string | null;
   endsAt?: Date | null;
   status?: 'scheduled' | 'postponed' | 'cancelled';
+  /** The source's own word for it. */
+  sourceStatus?: string | null;
+  ticketUrl?: string | null;
 }
 
 /**
@@ -42,6 +45,8 @@ export async function recordPerformance(db: Pick<Database, 'select' | 'insert' |
       sourceId: input.sourceId,
       venueId: input.venueId,
       announcementId: input.announcementId ?? null,
+      sourceStatus: input.sourceStatus ?? null,
+      ticketUrl: input.ticketUrl ?? null,
     })
     .onConflictDoUpdate({
       target: [performances.source, performances.sourceId],
@@ -49,6 +54,8 @@ export async function recordPerformance(db: Pick<Database, 'select' | 'insert' |
         ...schedule,
         venueId: input.venueId,
         announcementId: sql`coalesce(excluded.announcement_id, ${performances.announcementId})`,
+        sourceStatus: sql`excluded.source_status`,
+        ticketUrl: sql`coalesce(excluded.ticket_url, ${performances.ticketUrl})`,
         lastSeenAt: sql`now()`,
         revision: sql`${performances.revision} + case when
           (${performances.localDate}, ${performances.localTime}, ${performances.startsAt}, ${performances.endsAt}, ${performances.status})

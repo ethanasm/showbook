@@ -2,6 +2,7 @@
 // https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/
 
 import { recordLimitUse } from './limit-usage';
+import type { SaleInput } from './performance-sales';
 import { takeTicketmasterCall } from './spend';
 import { child } from '@showbook/observability';
 
@@ -67,13 +68,20 @@ export interface TMEvent {
       localDate: string;
       localTime?: string;
       dateTime?: string;
+      dateTBD?: boolean;
+      dateTBA?: boolean;
+      timeTBA?: boolean;
+      noSpecificTime?: boolean;
     };
+    end?: { dateTime?: string; approximate?: boolean; noSpecificTime?: boolean };
+    timezone?: string;
     status?: { code: string };
   };
   sales?: {
     public?: {
       startDateTime?: string;
       endDateTime?: string;
+      startTBD?: boolean;
     };
     presales?: Array<{
       name?: string;
@@ -669,11 +677,11 @@ export function determineOnSaleStatus(event: TMEvent): OnSaleStatus {
 /** Longest believable gap between a sale opening and the show: 3 years. */
 const MAX_ON_SALE_LEAD_MS = 3 * 365 * 24 * 60 * 60 * 1000;
 
-export function parseOnSaleDate(event: TMEvent): Date | null {
-  const startDateTime = event.sales?.public?.startDateTime;
-  if (!startDateTime) return null;
+/** A sale time from Ticketmaster, or null when it can't be this show's. */
+function saleTime(value: string | undefined, localDate: string | undefined): Date | null {
+  if (!value) return null;
 
-  const date = new Date(startDateTime);
+  const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
 
   // Ticketmaster sometimes uses 1900-01-01 as a placeholder. Treat it as
@@ -683,10 +691,73 @@ export function parseOnSaleDate(event: TMEvent): Date | null {
   // It also ships leftovers from an artist's earlier tours: a 2009 sale date
   // on a show two decades later. No sale opens years before the show, even
   // counting postponements, so treat those as missing too.
-  const showDate = new Date(event.dates?.start?.localDate ?? '');
+  const showDate = new Date(localDate ?? '');
   if (showDate.getTime() - date.getTime() > MAX_ON_SALE_LEAD_MS) return null;
 
   return date;
+}
+
+export function parseOnSaleDate(event: TMEvent): Date | null {
+  return saleTime(event.sales?.public?.startDateTime, event.dates?.start?.localDate);
+}
+
+export interface TmListing {
+  eventId: string;
+  localDate: string;
+  localTime: string | null;
+  timeZone: string | null;
+  endsAt: Date | null;
+  status: 'scheduled' | 'postponed' | 'cancelled';
+  sourceStatus: string | null;
+  ticketUrl: string | null;
+  /** Null when the answer said nothing about sales, which isn't the same as none. */
+  sales: SaleInput[] | null;
+}
+
+function httpsUrl(value: string | undefined): string | null {
+  return value && URL.canParse(value) && new URL(value).protocol === 'https:' ? value : null;
+}
+
+/**
+ * What an event says about one performance and when its tickets are sold.
+ * Nothing is guessed: a time Ticketmaster marks as not settled is left out.
+ */
+export function readTmListing(event: TMEvent): TmListing | null {
+  const { start, end, status, timezone } = event.dates ?? {};
+  if (!start?.localDate) return null;
+
+  const window = (kind: SaleInput['kind'], name: string | null, sale: { startDateTime?: string; endDateTime?: string; url?: string }, toBeAnnounced: boolean): SaleInput[] => {
+    const startsAt = toBeAnnounced ? null : saleTime(sale.startDateTime, start.localDate);
+    if (!startsAt && !toBeAnnounced) return [];
+    const endsAt = saleTime(sale.endDateTime, start.localDate);
+    return [{ kind, name, startsAt, endsAt: endsAt && startsAt && endsAt <= startsAt ? null : endsAt, url: httpsUrl(sale.url) }];
+  };
+  const { sales } = event;
+  const code = status?.code ?? null;
+  const endsAt = end?.dateTime && !end.approximate && !end.noSpecificTime ? new Date(end.dateTime) : null;
+  return {
+    eventId: event.id,
+    localDate: start.localDate,
+    localTime: start.timeTBA || start.noSpecificTime ? null : (start.localTime ?? null),
+    timeZone: timezone ?? null,
+    endsAt: endsAt && !Number.isNaN(endsAt.getTime()) ? endsAt : null,
+    status: isCanceled(event)
+      ? 'cancelled'
+      : code === 'postponed' || start.dateTBD || start.dateTBA
+        ? 'postponed'
+        : 'scheduled',
+    sourceStatus: code,
+    // The other links are resale ones that don't open.
+    ticketUrl: isPrimaryEventUrl(event.url) ? event.url! : null,
+    sales: sales
+      ? [
+          ...(sales.public ? window('public', null, sales.public, sales.public.startTBD === true) : []),
+          ...(sales.presales ?? []).flatMap((p) =>
+            window('presale', p.name?.trim().slice(0, 200) || null, p, !p.startDateTime),
+          ),
+        ]
+      : null,
+  };
 }
 
 export function selectBestImage(images?: TMImage[]): string | null {
