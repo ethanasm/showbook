@@ -290,7 +290,7 @@ export function TicketEmailsRow() {
                 onToggle={() =>
                   setOverrides((prev) => ({ ...prev, [ticket.id]: !isSelected(ticket) }))
                 }
-                duplicate={ticket.duplicate}
+                duplicate={ticket.duplicate && !ticket.unsure}
                 typedDate={typedDates[ticket.id]}
                 onTypedDateChange={(date) =>
                   setTypedDates((prev) => ({ ...prev, [ticket.id]: date }))

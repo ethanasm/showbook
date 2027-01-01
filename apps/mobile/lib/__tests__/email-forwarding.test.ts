@@ -145,6 +145,15 @@ describe('email forwarding selection', () => {
     });
   });
 
+  it('leaves one that may be saved already unticked, but lets it be ticked', () => {
+    const unsure = [ticket('a'), ticket('u', { duplicate: true, unsure: true })];
+    assert.deepEqual(selectedIds(unsure, {}), ['a']);
+    assert.deepEqual(selectedIds(unsure, setAllSelected(unsure, true)), ['a']);
+    assert.deepEqual(selectedIds(unsure, toggleSelection(unsure, {}, 'u')), ['a', 'u']);
+    assert.equal(selectionCounts(unsure, {}).duplicates, 0);
+    assert.equal(buildPickerFlow(unsure, {}, () => {}).isDuplicate(toPickerTicket(unsure[1]!)), false);
+  });
+
   it('toggles one ticket, ignoring duplicates and unknown ids', () => {
     const off = toggleSelection(tickets, {}, 'a');
     assert.deepEqual(selectedIds(tickets, off), ['c']);

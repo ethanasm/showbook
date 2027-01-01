@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
-import { cleanImportedPrice, EMAIL_IMPORT_BATCH_SIZE, InputMaxLength } from '@showbook/shared';
+import { EMAIL_IMPORT_BATCH_SIZE, InputMaxLength } from '@showbook/shared';
 import {
   emailForwardingAddresses,
   emailImports,
@@ -17,8 +17,8 @@ import {
   inboundEmailsPerDay,
 } from '../inbound-email/config';
 import { isIsoDate } from '../inbound-email/process';
-import { addToSavedShow, savedShows } from '../saved-show-tickets';
-import { cleanTime, matchTicket, ticketAdds, type SavedShow } from '../ticket-match';
+import { addToSavedShow, savedShows, ticketValues } from '../saved-show-tickets';
+import { cleanTime, matchTicket, ticketStatus, type SavedShow } from '../ticket-match';
 import { showsRouter } from './shows';
 
 const log = child({ component: 'api.email_forwarding' });
@@ -47,11 +47,6 @@ function requireConfig() {
 const matchable = (ticket: EmailImportTicket): EmailImportTicket =>
   isIsoDate(ticket.date) ? ticket : { ...ticket, date: null };
 
-/** `price_paid` is a decimal column: "$1,095.00" becomes "1095.00", prose becomes nothing. */
-function decimalPrice(price: string | null): string | undefined {
-  return cleanImportedPrice(price) || undefined;
-}
-
 /**
  * The same mapping the Gmail and setlist.fm review flows send to
  * `shows.create`. Model output is clamped to the create schema's limits so
@@ -71,12 +66,7 @@ export function ticketToShowInput(ticket: EmailImportTicket, importId: string, d
     // out, it would be filed as watching, which the nightly job deletes once
     // the date has passed.
     hasTickets: true,
-    seat: ticket.seat?.slice(0, InputMaxLength.seat) ?? undefined,
-    pricePaid: decimalPrice(ticket.price),
-    ticketCount:
-      Number.isInteger(ticket.ticket_count) && (ticket.ticket_count ?? 0) > 0
-        ? (ticket.ticket_count as number)
-        : 1,
+    ...ticketValues(ticket),
     productionName: ticket.production_name?.slice(0, InputMaxLength.productionName) ?? undefined,
     // Persisted so a show can be traced back to the forwarded message that
     // produced it, the way Gmail imports keep `gmailMessageId`.
@@ -238,16 +228,14 @@ export const emailForwardingRouter = router({
 
     return {
       tickets: ticketRows.map((r) => {
-        const match = matchTicket(matchable(r.ticket), saved);
+        const { match, duplicate, unsure } = ticketStatus(matchable(r.ticket), ticketValues(r.ticket), saved);
         const option = ({ id, state, date, time, venueName }: SavedShow) => ({ id, state, date, time, venueName });
         return {
           id: r.id,
           receivedAt: r.receivedAt,
           /** Adding it changes nothing, or it may be a show already saved for that day. */
-          duplicate:
-            match.kind === 'match'
-              ? Object.keys(ticketAdds(match.show, ticketToShowInput(r.ticket, r.id, r.ticket.date!))).length === 0
-              : match.kind === 'ask' && match.shows.some((s) => s.date !== null),
+          duplicate,
+          unsure,
           /** The saved show this ticket goes on. */
           match: match.kind === 'match' ? option(match.show) : null,
           /** Saved shows it could be for. The person has to say (`choices`). */
@@ -332,7 +320,7 @@ export const emailForwardingRouter = router({
           continue;
         }
         try {
-          const showInput = ticketToShowInput(claimed.ticket, row.id, date);
+          const showInput = { ...ticketToShowInput(claimed.ticket, row.id, date), clientToday: input.clientToday };
           // Read again for each ticket: the one before may have made the show.
           const match = matchTicket({ ...claimed.ticket, date }, await savedShows(ctx.db, userId, [date]));
           const fits = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
@@ -343,7 +331,7 @@ export const emailForwardingRouter = router({
           }
           let showId = target && (await addToSavedShow(ctx.db, userId, target, showInput)) ? target.id : null;
           if (showId) matched += 1;
-          else showId = (await createShow({ ...showInput, clientToday: input.clientToday }))?.id ?? null;
+          else showId = (await createShow(showInput))?.id ?? null;
           await ctx.db
             .update(emailImports)
             .set({ showId, ticket: null })

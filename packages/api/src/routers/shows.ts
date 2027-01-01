@@ -1244,7 +1244,12 @@ export const showsRouter = router({
       });
       // The edit forms don't send this back, and it says where the show came
       // from, which the Wallet import reads to avoid adding it twice.
-      const sourceRefs = input.sourceRefs ?? existing.sourceRefs;
+      let sourceRefs = input.sourceRefs ?? existing.sourceRefs;
+      // The start a ticket gave was for the old day.
+      if (input.date !== existing.date && sourceRefs && 'startTime' in sourceRefs) {
+        const { startTime: _old, ...rest } = sourceRefs;
+        sourceRefs = rest;
+      }
 
       // Resolve venue + performer rows BEFORE the transaction. These touch
       // external APIs (TM, geocoding) and we don't want to hold a tx open

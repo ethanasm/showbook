@@ -5,9 +5,19 @@
 
 import { and, eq, exists, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { performances, performers, showPerformers, shows, venues, type Database } from '@showbook/db';
+import {
+  performances,
+  performers,
+  showPerformers,
+  shows,
+  venues,
+  type Database,
+  type EmailImportTicket,
+} from '@showbook/db';
+import { cleanImportedPrice, InputMaxLength, isRealCalendarDate } from '@showbook/shared';
 import { extendPass } from './show-pass';
-import { cleanTime, ticketAdds, type SavedShow } from './ticket-match';
+import { deriveShowState } from './show-state';
+import { cleanTime, ticketAdds, ticketStatus, type SavedShow } from './ticket-match';
 
 /** The part of a `shows.create` input that a ticket can add. */
 export interface TicketInput {
@@ -16,6 +26,19 @@ export interface TicketInput {
   pricePaid?: string;
   ticketCount: number;
   sourceRefs?: unknown;
+  /** The client's calendar day, as in `shows.create`. */
+  clientToday?: string;
+}
+
+/** A ticket's own values, clamped to what `shows.create` takes, since a model wrote them. */
+export function ticketValues(ticket: Pick<EmailImportTicket, 'seat' | 'price' | 'ticket_count'>) {
+  return {
+    seat: ticket.seat?.slice(0, InputMaxLength.seat) ?? undefined,
+    // A decimal column: "$1,095.00" becomes "1095.00", prose becomes nothing.
+    pricePaid: cleanImportedPrice(ticket.price) || undefined,
+    ticketCount:
+      Number.isInteger(ticket.ticket_count) && (ticket.ticket_count ?? 0) > 0 ? (ticket.ticket_count as number) : 1,
+  };
 }
 
 /** The user's shows that a ticket for one of these days could be for. */
@@ -27,12 +50,14 @@ export async function savedShows(db: Database, userId: string, dates: string[]):
     .select({
       id: shows.id,
       state: shows.state,
+      kind: shows.kind,
       productionName: shows.productionName,
       headliner: performers.name,
       venueName: venues.name,
       venueCity: venues.city,
       date: shows.date,
-      endDate: shows.endDate,
+      // An older show can still have one from when it was something else.
+      endDate: sql<string | null>`CASE WHEN ${shows.kind} = 'festival' THEN ${shows.endDate} END`,
       performanceTime: performances.localTime,
       twoThatDay: exists(
         db
@@ -64,7 +89,7 @@ export async function savedShows(db: Database, userId: string, dates: string[]):
         eq(shows.userId, userId),
         or(
           inArray(shows.date, dates),
-          and(lte(shows.date, sorted.at(-1)!), gte(shows.endDate, sorted[0]!)),
+          and(eq(shows.kind, 'festival'), lte(shows.date, sorted.at(-1)!), gte(shows.endDate, sorted[0]!)),
           and(isNull(shows.date), eq(shows.state, 'watching')),
         ),
       ),
@@ -75,17 +100,33 @@ export async function savedShows(db: Database, userId: string, dates: string[]):
     const show: SavedShow = byId.get(row.id) ?? {
       ...row,
       time: cleanTime(performanceTime ?? (sourceRefs as { startTime?: string } | null)?.startTime),
-      titles: productionName ? [productionName] : [],
+      production: productionName,
+      headliners: [],
     };
-    if (headliner) show.titles.push(headliner);
+    if (headliner) show.headliners.push(headliner);
     byId.set(row.id, show);
   }
   return [...byId.values()];
 }
 
+/** Tells a review list which of these tickets are for shows already saved. */
+export async function markSaved<T extends EmailImportTicket>(
+  db: Database,
+  userId: string,
+  tickets: T[],
+): Promise<Array<T & { duplicate?: boolean; unsure?: boolean }>> {
+  const saved = await savedShows(db, userId, [...new Set(tickets.flatMap((t) => (t.date && isRealCalendarDate(t.date) ? [t.date] : [])))]);
+  return tickets.map((ticket) => {
+    // Without a date there is nothing to compare until the person types one.
+    if (!ticket.date || !isRealCalendarDate(ticket.date)) return ticket;
+    const { duplicate, unsure } = ticketStatus(ticket, ticketValues(ticket), saved);
+    return { ...ticket, duplicate, unsure };
+  });
+}
+
 /**
  * Put a ticket on a show that is already saved. A watched show becomes
- * ticketed and keeps its id, notes and photos; a show that isn't watched any
+ * ticketed, or past if its night is over, and keeps its id, notes and photos; a show that isn't watched any
  * more never goes back. Gaps are filled in the UPDATE itself, so a value the
  * person typed meanwhile wins.
  */
@@ -96,10 +137,16 @@ export async function addToSavedShow(
   input: TicketInput,
 ): Promise<boolean> {
   const adds = ticketAdds(show, input);
+  const state = deriveShowState({
+    date: show.date ?? input.date,
+    endDate: show.endDate,
+    hasTickets: true,
+    clientToday: input.clientToday,
+  });
   const [updated] = await db
     .update(shows)
     .set({
-      state: sql`CASE WHEN ${shows.state} = 'watching' THEN 'ticketed'::state ELSE ${shows.state} END`,
+      state: sql`CASE WHEN ${shows.state} = 'watching' THEN ${state}::state ELSE ${shows.state} END`,
       date: sql`coalesce(${shows.date}, ${input.date}::date)`,
       seat: sql`coalesce(nullif(${shows.seat}, ''), ${adds.seat ?? null})`,
       pricePaid: sql`coalesce(${shows.pricePaid}, ${adds.pricePaid ?? null}::numeric)`,

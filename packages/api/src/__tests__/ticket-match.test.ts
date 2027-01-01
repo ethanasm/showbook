@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { EmailImportTicket } from '@showbook/db';
-import { cleanTime, fitTime, matchTicket, mergeTickets, nameKey, ticketAdds, type SavedShow } from '../ticket-match';
+import { cleanTime, fitTime, matchTicket, mergeTickets, nameKey, ticketAdds, ticketStatus, type SavedShow } from '../ticket-match';
 
 const ticket: EmailImportTicket = {
   headliner: 'A Lead Actor',
@@ -20,7 +20,9 @@ const ticket: EmailImportTicket = {
 const evening: SavedShow = {
   id: 'evening',
   state: 'watching',
-  titles: ['Come From Away'],
+  kind: 'theatre',
+  headliners: [],
+  production: 'Come From Away',
   venueName: 'Julia Morgan Theatre',
   venueCity: 'Berkeley',
   date: '2027-02-20',
@@ -43,6 +45,7 @@ describe('matchTicket', () => {
   const unlisted: SavedShow = { ...evening, id: 'unlisted', time: null, twoThatDay: false };
   const undated: SavedShow = { ...unlisted, id: 'undated', date: null };
   const festival: SavedShow = { ...unlisted, id: 'festival', endDate: '2027-02-22' };
+  const comic: SavedShow = { ...unlisted, id: 'comic', kind: 'comedy', headliners: ['Comic A'], production: 'SF Comedy Fest' };
   const seated: SavedShow = { ...unlisted, id: 'seated', state: 'ticketed', seat: 'Row A 1' };
 
   for (const [name, t, saved, expected] of [
@@ -63,6 +66,10 @@ describe('matchTicket', () => {
     ['a question when the saved ticket is for another seat', {}, [seated], 'ask seated'],
     ['a saved ticket for the same seat', { seat: 'row c, 4' }, [{ ...seated, seat: 'Row C 4' }], 'seated'],
     ['any day of a festival', { date: '2027-02-21' }, [festival], 'festival'],
+    ['the act, whatever the tour is called', { headliner: 'comic a', production_name: null }, [comic], 'comic'],
+    ['a question when two acts share a comedy festival', { headliner: 'Comic B', production_name: 'SF Comedy Fest' }, [comic], 'ask comic'],
+    ['a question when two cities have a venue by that name', { venue_city: 'Chicago' }, [evening], 'ask evening'],
+    ['one city under two names', { venue_city: 'NYC' }, [{ ...evening, venueCity: 'New York' }], 'evening'],
     ['nothing after a festival', { date: '2027-02-23' }, [festival], 'none'],
   ] as Array<[string, Partial<EmailImportTicket>, SavedShow[], string]>) {
     it(`finds ${name}`, () => assert.equal(verdict(t, ...saved), expected));
@@ -98,6 +105,20 @@ describe('ticketAdds', () => {
   });
 });
 
+describe('ticketStatus', () => {
+  const status = (t: Partial<EmailImportTicket>, saved: SavedShow) => {
+    const { duplicate, unsure } = ticketStatus({ ...ticket, ...t }, { seat: 'Row C 4', ticketCount: 1 }, [saved]);
+    return { duplicate, unsure };
+  };
+  it('ticks what changes a show, and leaves the rest to the person', () => {
+    assert.deepEqual(status({}, evening), { duplicate: false, unsure: false });
+    assert.deepEqual(status({}, { ...evening, state: 'ticketed', seat: 'Row C 4' }), { duplicate: true, unsure: false });
+    assert.deepEqual(status({ venue_name: 'Main Stage' }, evening), { duplicate: true, unsure: true });
+    assert.deepEqual(status({}, { ...evening, date: null }), { duplicate: false, unsure: false });
+    assert.deepEqual(status({}, matinee), { duplicate: false, unsure: false });
+  });
+});
+
 describe('mergeTickets', () => {
   const rows = (...found: Array<Partial<EmailImportTicket>>) =>
     mergeTickets(found.map((t) => ({ ...ticket, ...t }))).map((t) => `${t.date} ${t.time} ${t.seat}`);
@@ -112,5 +133,7 @@ describe('mergeTickets', () => {
 
   it('adds a ticket that could be for either showing as a row of its own', () => {
     assert.equal(rows({}, { time: '13:00' }, { time: null }).length, 3);
+    // Repeats still join the row that says exactly the same.
+    assert.equal(rows({}, { time: '13:00' }, { time: null }, {}, {}, { time: null }).length, 3);
   });
 });

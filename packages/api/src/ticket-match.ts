@@ -7,17 +7,18 @@
  * one without asking.
  */
 
-import type { EmailImportTicket } from '@showbook/db';
+import type { EmailImportTicket, shows } from '@showbook/db';
 
 export interface SavedShow {
   id: string;
   state: 'watching' | 'ticketed' | 'past';
-  /** Headliners and the production's name. */
-  titles: string[];
+  kind: (typeof shows.$inferSelect)['kind'];
+  headliners: string[];
+  production: string | null;
   venueName: string | null;
   venueCity: string | null;
   date: string | null;
-  /** A festival's last day. */
+  /** A festival's last day. Nothing else has one. */
   endDate: string | null;
   /** The start on the venue's clock (HH:MM), when it is known. */
   time: string | null;
@@ -72,40 +73,62 @@ export function fitTime(a: string | null, b: string | null): Fit {
   return Math.abs(minutes(a) - minutes(b)) <= SAME_START_MINUTES ? 'maybe' : 'no';
 }
 
+/** The short forms of a city that ticket emails use. */
+const CITIES: Record<string, string> = {
+  nyc: 'new york',
+  'new york city': 'new york',
+  sf: 'san francisco',
+  la: 'los angeles',
+};
+
+function cityKey(value: string | null): string {
+  const key = nameKey(value).replace(/^st (?=\S)/, 'saint ');
+  return CITIES[key] ?? key;
+}
+
 const unknown = (key: string): boolean => key === '' || key.startsWith('unknown');
 
 export function fitVenue(
   a: { name: string | null; city: string | null },
   b: { name: string | null; city: string | null },
 ): Fit {
-  const [nameA, nameB, cityA, cityB] = [a.name, b.name, a.city, b.city].map(nameKey);
-  const citiesDiffer = !unknown(cityA!) && !unknown(cityB!) && cityA !== cityB;
-  if (unknown(nameA!) || unknown(nameB!)) return citiesDiffer ? 'no' : 'maybe';
-  // The name alone: a city is often written two ways ("New York", "NYC").
-  if (nameA === nameB) return 'yes';
+  const [nameA, nameB] = [nameKey(a.name), nameKey(b.name)];
+  const [cityA, cityB] = [cityKey(a.city), cityKey(b.city)];
+  const citiesDiffer = !unknown(cityA) && !unknown(cityB) && cityA !== cityB;
+  if (unknown(nameA) || unknown(nameB)) return citiesDiffer ? 'no' : 'maybe';
+  // Two cities can each have an Orpheum, and one place can be in two of them
+  // ("Brooklyn", "New York").
+  if (nameA === nameB) return citiesDiffer ? 'maybe' : 'yes';
   return citiesDiffer ? 'no' : 'maybe';
 }
 
-function fitsTitle(ticket: TicketFacts, show: SavedShow): boolean {
-  const said = new Set([ticket.headliner, ticket.production_name].map(nameKey).filter(Boolean));
-  return show.titles.some((title) => said.has(nameKey(title)));
+function fitTitle(ticket: TicketFacts, show: SavedShow): Fit {
+  const said = [ticket.headliner, ticket.production_name].map(nameKey).filter(Boolean);
+  const named = (names: Array<string | null>) => names.some((name) => said.includes(nameKey(name)));
+  if (!named([...show.headliners, show.production])) return 'no';
+  // A play or a festival goes by its own name, whoever is in it. Two acts can
+  // share a tour's or a comedy festival's name, so there the act decides.
+  const byAct = (show.kind === 'concert' || show.kind === 'comedy') && show.headliners.length > 0;
+  if (!byAct) return 'yes';
+  return show.headliners.some((name) => nameKey(name) === nameKey(ticket.headliner)) ? 'yes' : 'maybe';
 }
 
 function fit(ticket: TicketFacts, show: SavedShow): Fit {
-  if (!ticket.date || !fitsTitle(ticket, show)) return 'no';
+  const title = fitTitle(ticket, show);
   const venue = fitVenue(
     { name: ticket.venue_name, city: ticket.venue_city },
     { name: show.venueName, city: show.venueCity },
   );
-  if (venue === 'no') return 'no';
+  if (!ticket.date || title === 'no' || venue === 'no') return 'no';
+  const place = title === 'yes' ? venue : 'maybe';
   if (!show.date) return show.state === 'watching' ? 'maybe' : 'no';
   if (ticket.date < show.date || ticket.date > (show.endDate ?? show.date)) return 'no';
   // A festival's gates and a ticket's entry time say nothing about which one.
-  if (show.endDate) return venue;
+  if (show.endDate) return place;
   const ticketTime = cleanTime(ticket.time);
   const time = fitTime(ticketTime, show.time);
   if (time === 'no') return 'no';
-  if (venue === 'maybe') return 'maybe';
+  if (place === 'maybe') return 'maybe';
   if (time === 'yes') return 'yes';
   // Close but not the same, or a day with two showings and no start given.
   if (ticketTime ? show.time : show.twoThatDay) return 'maybe';
@@ -147,6 +170,26 @@ export function ticketAdds(
   };
 }
 
+/** How a review list shows a ticket. */
+export interface TicketStatus {
+  match: TicketMatch;
+  /** Not ticked: it would change nothing, or `unsure`. Older phone apps read only this. */
+  duplicate: boolean;
+  /** It may be for a show already saved for that day, so the person ticks it. */
+  unsure: boolean;
+}
+
+export function ticketStatus(
+  ticket: TicketFacts,
+  adds: Parameters<typeof ticketAdds>[1],
+  saved: SavedShow[],
+): TicketStatus {
+  const match = matchTicket(ticket, saved);
+  const unsure = match.kind === 'ask' && match.shows.some((show) => show.date !== null);
+  const same = match.kind === 'match' && Object.keys(ticketAdds(match.show, adds)).length === 0;
+  return { match, unsure, duplicate: same || unsure };
+}
+
 /**
  * Two emails about one show (the order confirmation, then "your tickets are
  * ready") should be one row to review. Same artist, the same full date, and
@@ -182,14 +225,26 @@ export function mergeTicket<T extends EmailImportTicket>(target: T, source: T): 
   };
 }
 
+/**
+ * The ticket already in `others` for the same show, or -1. Two that fit are a
+ * day's two showings: the one with the same day and start is it, and a ticket
+ * that gives no start joins only another that gives none.
+ */
+export function twinOf(ticket: EmailImportTicket, others: EmailImportTicket[]): number {
+  const fits = others.flatMap((other, i) => (isSameShow(other, ticket) ? [i] : []));
+  const exact = fits.filter(
+    (i) => others[i]!.date === ticket.date && cleanTime(others[i]!.time) === cleanTime(ticket.time),
+  );
+  return fits.length === 1 ? fits[0]! : exact.length === 1 ? exact[0]! : -1;
+}
+
 /** One row for each show in what a mailbox scan found. */
 export function mergeTickets<T extends EmailImportTicket>(found: T[]): T[] {
   const merged: T[] = [];
   for (const ticket of found) {
-    // Two that fit are a day's two showings, and this one doesn't say which.
-    const twins = merged.flatMap((other, i) => (isSameShow(other, ticket) ? [i] : []));
-    if (twins.length === 1) merged[twins[0]!] = mergeTicket(merged[twins[0]!]!, ticket);
-    else merged.push(ticket);
+    const twin = twinOf(ticket, merged);
+    if (twin === -1) merged.push(ticket);
+    else merged[twin] = mergeTicket(merged[twin]!, ticket);
   }
   return merged;
 }

@@ -38,11 +38,12 @@ describe('isDuplicateTicket', () => {
     assert.equal(result, true);
   });
 
-  it('leaves a watched show open for its ticket', () => {
-    const watched = { ...show(ANCHOR_DATE, 'Phoebe Bridgers'), state: 'watching' };
+  it('goes by the server when it has compared the ticket itself', () => {
+    const existing = [show(ANCHOR_DATE, 'Phoebe Bridgers')];
     const ticket = { headliner: 'Phoebe Bridgers', date: ANCHOR_DATE };
-    assert.equal(isDuplicateTicket(ticket, [watched]), false);
-    assert.equal(isDuplicateTicket(ticket, [{ ...watched, state: 'ticketed' }]), true);
+    assert.equal(isDuplicateTicket({ ...ticket, duplicate: false, unsure: false }, existing), false);
+    assert.equal(isDuplicateTicket({ ...ticket, duplicate: true, unsure: false }, []), true);
+    assert.equal(isDuplicateTicket({ ...ticket, duplicate: true, unsure: true }, existing), false);
   });
 
   it('does not match when only the headliner matches', () => {

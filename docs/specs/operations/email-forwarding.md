@@ -243,17 +243,20 @@ saved shows, and never changes one until they add the ticket.
   and fills an empty seat, price and ticket count. Anything already there stays,
   and a past show stays past.
 - **It could fit:** the day has two showings and the ticket gives no time, the
-  venue is missing or named differently, the times are close but not equal, the
-  seat differs from a saved ticket's, or the saved watch has no date. `pending`
-  lists those shows in `possible`, and `importTickets` takes the answer in
-  `choices`. No screen asks yet, so without an answer it is added as its own
-  show.
+  venue is missing, named differently or in another city, two acts share a
+  tour's or comedy festival's name, the times are close but not equal, the seat
+  differs from a saved ticket's, or the saved watch has no date. `pending` lists
+  those shows in `possible`, and `importTickets` takes the answer in `choices`.
+  No screen asks yet. If a show saved for that day could be the one, the ticket
+  is `unsure` and starts unticked, and ticking it adds a show of its own.
 - **It fits none:** it is added as a new show. A matinee and next year's run
   are never the same show as tonight's.
 
 The start time comes from the email (not the doors time) and is kept in
-`shows.source_refs.startTime`.
+`shows.source_refs.startTime` until the show's day is changed. Two showings are
+recognized from that, or from the saved show's `performance_id` once something
+fills it in: only the tests do so far.
 
-Tickets from the Gmail import follow the same rules inside `shows.create`, so
-phone apps already installed do too. One that could fit several shows is added
-as its own.
+Tickets from the Gmail import follow the same rules inside `shows.create`. The
+scan marks each with `duplicate` and `unsure` first. Phone apps from before this
+ignore the marks, and still can't tick a ticket for a concert they are watching.

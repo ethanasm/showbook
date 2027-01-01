@@ -31,7 +31,7 @@ import { HEURISTIC_THRESHOLD, scoreEmailLikelyTicket } from '../email-heuristic'
 import { extractShowFromPdfText, type ExtractedTicketInfo } from '../groq';
 import { correctExtractedYear } from '../routers/enrichment';
 import { extractPdfTextBounded } from '../pdf-extract';
-import { cleanTime, isSameShow, mergeTicket } from '../ticket-match';
+import { cleanTime, twinOf, mergeTicket } from '../ticket-match';
 import { getAccess } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
 import { runForTarget } from '../cost-actor';
@@ -470,10 +470,9 @@ async function processForUser(
     .from(emailImports)
     .where(and(eq(emailImports.userId, userId), eq(emailImports.status, 'pending')))
     .orderBy(desc(emailImports.receivedAt));
-  // Two that fit are a day's two showings, and this one doesn't say which.
-  const twins = pending.filter((row) => row.ticket && isSameShow(row.ticket, ticket));
-  const twin = twins.length === 1 ? twins[0] : undefined;
-  if (twin?.ticket) {
+  const waiting = pending.flatMap((row) => (row.ticket ? [{ id: row.id, ticket: row.ticket }] : []));
+  const twin = waiting[twinOf(ticket, waiting.map((row) => row.ticket))];
+  if (twin) {
     await db
       .update(emailImports)
       .set({ ticket: mergeTicket(twin.ticket, ticket) })

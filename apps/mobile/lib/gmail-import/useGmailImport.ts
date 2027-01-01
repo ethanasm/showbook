@@ -67,7 +67,6 @@ export function useGmailImport(
     if (!data) return [];
     return data.map((s) => ({
       date: s.date ?? null,
-      state: s.state,
       showPerformers: s.showPerformers.map((sp) => ({
         role: sp.role,
         performer: { name: sp.performer.name },
@@ -104,7 +103,7 @@ export function useGmailImport(
         setDailyLimit(result.dailyLimit);
         const initialSelected = new Set<string>();
         result.tickets.forEach((t, i) => {
-          if (t.date && !isDuplicateTicket(t, existingShows)) initialSelected.add(ticketKey(t, i));
+          if (t.date && !t.unsure && !isDuplicateTicket(t, existingShows)) initialSelected.add(ticketKey(t, i));
         });
         setSelected(initialSelected);
         setPhase('picking');
@@ -135,7 +134,7 @@ export function useGmailImport(
     setSelected(() => {
       const next = new Set<string>();
       tickets.forEach((t, i) => {
-        if (t.date && !isDuplicateTicket(t, existingShows)) next.add(ticketKey(t, i));
+        if (t.date && !t.unsure && !isDuplicateTicket(t, existingShows)) next.add(ticketKey(t, i));
       });
       return next;
     });

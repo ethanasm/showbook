@@ -16,6 +16,7 @@ import {
   UnknownCostActorError,
   getUserAccess,
   hasAiConsent,
+  markSaved,
   mergeTickets,
   type DailyLimitInfo,
   type GmailAttachmentRef,
@@ -435,7 +436,7 @@ async function handlePost(request: Request) {
         }
 
         // Step 3: merge
-        const merged = mergeTickets(allExtracted);
+        const merged = await markSaved(db, userId, mergeTickets(allExtracted));
         send('done', {
           tickets: merged,
           truncated: truncated || limitHit.info !== null,
