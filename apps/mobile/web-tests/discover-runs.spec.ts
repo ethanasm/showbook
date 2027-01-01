@@ -136,13 +136,12 @@ test.describe('mobile web — discover multi-night runs', () => {
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
 
-    // The Phantom run comes from followedFeed. The row should name the run's date count and last
-    // night, not just a single night.
+    // The Phantom run comes from followedFeed. The row should name the run's date count, not
+    // just a single night.
     const runRow = page.locator('[data-testid="discover-row-run-a-phantom"]').first();
     await expect(runRow).toBeVisible({ timeout: 5_000 });
-    // The status line names the run: "N dates to <last night>".
     await expect(
-      runRow.getByText(new RegExp(`${PERFORMANCE_DATES.length} dates to`, 'i')),
+      runRow.getByText(new RegExp(`${PERFORMANCE_DATES.length} dates$`, 'i')),
     ).toBeVisible();
 
     await page.waitForTimeout(300);
@@ -155,9 +154,7 @@ test.describe('mobile web — discover multi-night runs', () => {
     // Tap the row to open the action sheet, then "I have tickets" — the
     // pick-date sheet should open with every performance date as its own
     // button.
-    // More opens the row's sheet (a click on the row's centre would land on
-    // the venue link and navigate away).
-    await page.getByLabel('More actions for The Phantom of the Opera').first().click();
+    await runRow.click();
     await page.waitForTimeout(300);
     await page.locator('[data-testid="announcement-action-ticketed"]').first().click();
     await page.waitForTimeout(400);

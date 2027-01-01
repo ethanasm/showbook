@@ -7,7 +7,7 @@ test('demo: open it, look around, get refused on a write, leave', async ({ page 
   await page.getByRole('button', { name: 'Try the demo' }).click();
   await page.waitForURL('**/home');
   const banner = page.getByRole('complementary', { name: 'Demo' });
-  await expect(banner).toContainText("Changes aren't saved");
+  await expect(banner).toContainText("Changes won't be saved");
   await expect(page.getByText(/^Last \d+ of \d+$/)).toBeVisible();
 
   // A past show stays past, so this doesn't depend on today's date.

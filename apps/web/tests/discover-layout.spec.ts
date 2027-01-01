@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
+import { openFilters, searchDiscover } from './helpers/discover';
 
 // Datebook Discover (Task 2.2): the row layout at each width, and every
 // control from the old screen reachable at compact, medium and wide.
@@ -21,8 +22,8 @@ test.describe('Discover layout', () => {
     await loginAndSeedAsWorker(page);
   });
 
-  // The search placeholder must fit at any width where the chips, search
-  // and sort share space (it used to clip to "Search announcemer").
+  // The search placeholder must fit at any width where search and
+  // Filters share a line.
   for (const width of [600, 700, 820, 1024, 1366]) {
     test(`search placeholder is not clipped at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -39,8 +40,6 @@ test.describe('Discover layout', () => {
     });
   }
 
-  // The longest sort option sets the select's width, which used to push it
-  // past the list's right edge when it shared a line with the chips.
   for (const width of [600, 700, 820, 1024, 1240, 1366, 1600]) {
     test(`search and sort stay inside the list at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -72,23 +71,35 @@ test.describe('Discover layout', () => {
       await expect(page.getByRole('button', { name: 'Pick a date' })).toBeVisible();
 
       // Filters, search, sort
-      for (const chip of ['all', 'new', 'venues', 'artists', 'regions']) {
-        await expect(page.getByTestId(`discover-filter-${chip}`)).toBeAttached();
+      await openFilters(page);
+      for (const filter of ['new', 'venues', 'artists', 'regions']) {
+        await expect(page.getByTestId(`discover-filter-${filter}`)).toBeVisible();
       }
-      await expect(page.getByTestId('discover-search-input')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('discover-filters-panel')).toHaveCount(0);
       await expect(page.getByTestId('discover-sort')).toBeVisible();
+      if (compact) await expect(page.getByTestId('discover-search-input')).toHaveCount(0);
+      await searchDiscover(page, 'Bon Iver');
 
-      // Rows: Watch inline, the rest in the row menu (below 900 the whole
-      // card links to the artist page; the venue link moves into the menu)
-      const row = page.locator('.dbk-rm', { hasText: 'Bon Iver' }).first();
-      await expect(row.getByRole('button', { name: /^Save/ })).toBeVisible();
+      // Rows: Watch inline. The rest is in the row menu, or below 900 in the
+      // sheet the whole row opens.
+      const row = page.locator('.discover-row', { hasText: 'Bon Iver' });
+      await expect(row.getByRole('button', { name: 'Watch' })).toBeVisible();
       // A visible label at every width: no bare icon buttons on rows.
       await expect(row.locator('.discover-watch-btn__label')).toBeVisible();
-      await row.hover();
-      const menu = row.getByRole('menu');
-      await expect(menu).toBeVisible();
+      let actions: Locator;
+      if (width >= 900) {
+        await row.hover();
+        actions = page.locator('.dbk-rm', { has: row }).getByRole('menu');
+      } else {
+        await expect(page.getByRole('button', { name: /^More actions for/ })).toHaveCount(0);
+        await row.click({ position: { x: 20, y: 20 } });
+        actions = page.getByRole('dialog', { name: 'Bon Iver' });
+        await expect(actions.getByTestId('discover-details')).toContainText('Madison Square Garden');
+      }
+      await expect(actions).toBeVisible();
       for (const item of ['Add to calendar', 'Get tickets', 'Go to venue']) {
-        await expect(menu.getByRole('menuitem', { name: new RegExp(item) })).toBeVisible();
+        await expect(actions.getByText(item)).toBeVisible();
       }
 
       // No horizontal page scroll. html and body clip overflow-x, so read
@@ -116,9 +127,9 @@ test.describe('Discover layout', () => {
     ).toBeVisible();
   });
 
-  test('the on-sale date stays on the row when the Following panel narrows the list', async ({ page }) => {
+  test('the sale status stays on the row when the Following panel narrows the list', async ({ page }) => {
     // 1280 with the panel open leaves the list under 900, so the on-sale
-    // column folds away; its date moves into the row's meta line.
+    // column folds away; the status moves into the row's meta line.
     await page.setViewportSize({ width: 1280, height: 900 });
     await openDiscover(page);
     await page.getByRole('button', { name: /^Following/ }).click();
@@ -126,10 +137,10 @@ test.describe('Discover layout', () => {
     // Trevor Noah is announced with no sale date yet.
     const row = page.locator('.discover-row', { hasText: 'Trevor Noah' });
     await expect(row.locator('.discover-row__onsale-cell')).toBeHidden();
-    await expect(row.locator('.discover-row__meta-sale')).toHaveText(/sale date not announced/);
+    await expect(row.locator('.discover-row__meta-status')).toHaveText('Announced');
   });
 
-  test('Save buttons share one right edge across rows', async ({ page }) => {
+  test('Watch buttons share one right edge across rows', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await openDiscover(page);
     const rights = await page.$$eval('.discover-watch-btn', (btns) =>
@@ -173,6 +184,7 @@ test.describe('Discover layout', () => {
     await expect(section).toContainText('Alvvays');
 
     // A new filter clears the pressed day and its message.
+    await openFilters(page);
     await page.getByTestId('discover-filter-new').click();
     await expect(tomorrow).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByRole('status').filter({ hasText: /Nothing in this list on/ })).toHaveCount(0);
@@ -193,7 +205,7 @@ test.describe('Discover layout', () => {
     await openDiscover(page);
     await page.getByTestId('discover-sort').selectOption('headliner:asc');
     // Any sort but show date is one flat list, no day headings.
-    await expect(page.locator('.discover-day-section__title')).toHaveCount(0);
+    await expect(page.locator('.discover-day-section__title')).toHaveText('All dates');
     // The name link or text only: the "New" tag sits beside it.
     const names = await page
       .locator('.discover-row__headliner-link, .discover-row__headliner-text')
@@ -258,9 +270,9 @@ test.describe('Discover layout', () => {
   });
 });
 
-// The day strip and chips stay pinned under the top bar, so after a jump
+// The day strip stays pinned under the top bar, so after a jump
 // the strip is still in reach and the day heading sits just below the
-// pinned area, not underneath it. Compact pins only the strip and chips.
+// pinned area, not underneath it. Compact pins only the strip.
 // The heading can only reach the top if a viewport's worth of rows follows
 // the jumped-to day: the worker seed has about eight sections past today+6,
 // enough at these sizes.
@@ -282,7 +294,7 @@ test.describe('Discover pinned day strip', () => {
       await expect(page.getByRole('group', { name: 'Jump to a day' })).toBeInViewport();
 
       const pinnedBottom = await page.evaluate(() => {
-        const sel = window.innerWidth < 600 ? '.discover-filters' : '[data-testid="discover-pinned"]';
+        const sel = window.innerWidth < 600 ? '.discover-days' : '[data-testid="discover-pinned"]';
         return document.querySelector(sel)!.getBoundingClientRect().bottom;
       });
       const headingTop = (await heading.boundingBox())!.y;
@@ -302,10 +314,9 @@ test.describe('Discover pinned day strip', () => {
     });
     const before = await main.evaluate((el) => el.scrollTop);
     expect(before).toBeGreaterThan(200);
-    await page.getByTestId('discover-filter-all').focus();
+    await page.getByTestId('discover-search-input').focus();
     await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    await expect(page.getByTestId('discover-filter-venues')).toBeFocused();
+    await expect(page.getByTestId('discover-filters')).toBeFocused();
     expect(await main.evaluate((el) => el.scrollTop)).toBe(before);
   });
 });
@@ -313,18 +324,26 @@ test.describe('Discover pinned day strip', () => {
 test.describe('Discover on touch', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('rows have a More button that opens the actions sheet', async ({ page }) => {
+  test('a tap on a row opens its details; Watch says so and can be undone', async ({ page }) => {
     await loginAndSeedAsWorker(page);
     await openDiscover(page);
-    const more = page.getByRole('button', { name: 'More actions for Bon Iver' });
-    await expect(more).toBeVisible();
-    const box = await more.boundingBox();
-    expect(box!.width).toBeGreaterThanOrEqual(44);
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    await more.click();
+    const row = page.locator('.discover-row', { hasText: 'Bon Iver' });
+    const watch = row.getByRole('button', { name: /^Watch/ });
+    await row.scrollIntoViewIfNeeded();
+    const box = (await watch.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await watch.tap();
+    await expect(watch).toHaveText('Watching');
+    // The label changes in place: the button and the row keep their size.
+    expect(await watch.boundingBox()).toEqual(box);
+    await expect(page.getByText('Watching Bon Iver')).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(watch).toHaveText('Watch');
+
+    await row.getByText('Bon Iver').tap();
     const sheet = page.getByRole('dialog', { name: 'Bon Iver' });
-    await expect(sheet.getByRole('menuitem', { name: /Add to calendar/ })).toBeVisible();
-    await expect(sheet.getByRole('menuitem', { name: /Go to venue/ })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /Add to calendar/ })).toBeVisible();
+    await expect(sheet.getByRole('link', { name: /Go to venue/ })).toBeVisible();
   });
 });
 
@@ -342,13 +361,12 @@ test.describe('Discover filter menus', () => {
     test(`narrows to one region at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openDiscover(page);
-      const chip = page.getByTestId('discover-filter-regions');
-      await chip.click();
-      const menu = page.getByTestId('discover-menu-regions');
+      const button = page.getByTestId('discover-filters');
+      const menu = await openFilters(page, 'regions');
       await expect(menu).toBeVisible();
 
-      // The whole menu is on screen.
-      const box = (await menu.boundingBox())!;
+      // The whole panel is on screen.
+      const box = (await page.getByTestId('discover-filters-panel').boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
       expect(box.y + box.height).toBeLessThanOrEqual(900);
@@ -361,23 +379,20 @@ test.describe('Discover filter menus', () => {
       await page.screenshot({ path: `test-results/discover-region-menu-${width}.png` });
 
       await brooklyn.click();
-      if (width < 600) {
-        await page.getByRole('button', { name: `Show ${inBrooklyn} show` }).click();
-      } else {
-        await page.keyboard.press('Escape');
-      }
+      await expect(page.getByTestId('discover-filter-regions')).toContainText('Brooklyn');
+      await page.getByRole('button', { name: `Show ${inBrooklyn} show` }).click();
       await expect(menu).toHaveCount(0);
-      await expect(chip).toBeFocused();
-      await expect(chip).toHaveText('Brooklyn');
+      await expect(button).toBeFocused();
+      await expect(button).toHaveText('Filters1');
+      await expect(page.getByTestId('discover-summary')).toContainText('near Brooklyn');
       await expect(page.locator('.discover-row')).toHaveCount(inBrooklyn);
-      await expect(page.locator('.discover-header__subtitle')).toContainText(`${inBrooklyn} upcoming`);
       await page.screenshot({ path: `test-results/discover-region-picked-${width}.png` });
 
       // A search with no hits here offers to widen it.
-      await page.getByTestId('discover-search-input').fill('zzz-no-such-show');
+      await searchDiscover(page, 'zzz-no-such-show');
       await expect(page.getByText('Nothing near Brooklyn matches')).toBeVisible();
       await page.getByRole('button', { name: 'Search everything' }).click();
-      await expect(chip).toHaveText('Region');
+      await expect(button).toHaveText('Filters');
       await expect(page).not.toHaveURL(/[?&]region=/);
     });
   }
@@ -385,47 +400,38 @@ test.describe('Discover filter menus', () => {
   test('a region the user no longer follows falls back to everything', async ({ page }) => {
     await page.goto('/discover?tab=near-you&region=not-a-region');
     await page.waitForLoadState('networkidle');
-    await expect(page.getByTestId('discover-filter-all')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters');
   });
 
   test('the menu works from the keyboard and closes on an outside click', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await openDiscover(page);
-    const chip = page.getByTestId('discover-filter-venues');
-    await chip.focus();
+    const button = page.getByTestId('discover-filters');
+    await button.focus();
     await page.keyboard.press('Enter');
-    const menu = page.getByTestId('discover-menu-venues');
-    await expect(menu.getByPlaceholder('Find a venue you follow')).toBeFocused();
+    const panel = page.getByTestId('discover-filters-panel');
+    await expect(panel.getByRole('checkbox', { name: /^New/ })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('discover-filter-venues')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(panel.getByPlaceholder('Find a venue you follow')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Space');
-    await expect(chip).toHaveText('My venues');
+    await expect(page.getByTestId('discover-filter-venues')).toContainText('My venues');
     await page.keyboard.press('Escape');
-    await expect(menu).toHaveCount(0);
-    await expect(chip).toBeFocused();
+    await expect(panel).toHaveCount(0);
+    await expect(button).toBeFocused();
 
-    await chip.click();
-    await expect(menu).toBeVisible();
+    await button.click();
+    await expect(panel).toBeVisible();
     await page.getByRole('heading', { level: 1, name: 'Discover' }).click();
-    await expect(menu).toHaveCount(0);
-  });
-
-  test('compact: the chips fit, and picking a region leaves its whole chip in view', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openDiscover(page);
-    // Unfiltered, all five chips fit.
-    await expect(page.getByTestId('discover-filter-regions')).toBeInViewport({ ratio: 1 });
-    await page.getByTestId('discover-filter-regions').click();
-    const menu = page.getByTestId('discover-menu-regions');
-    await menu.getByRole('checkbox').nth(1).click();
-    await menu.getByRole('button', { name: /^Show \d+ shows?$/ }).click();
-    await expect(menu).toHaveCount(0);
-    await expect(page.getByTestId('discover-filter-regions-clear')).toBeInViewport({ ratio: 0.99 });
+    await expect(panel).toHaveCount(0);
   });
 
   test('"Follow another region" opens Following on Regions', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await openDiscover(page);
-    await page.getByTestId('discover-filter-regions').click();
+    await openFilters(page, 'regions');
     await page.getByRole('button', { name: 'Follow another region' }).click();
     await expect(page.getByTestId('following-regions')).toBeVisible();
     await expect(page.getByTestId('discover-menu-regions')).toHaveCount(0);
