@@ -6,7 +6,8 @@
  *      the optimistic patch (cache writes, badge updates, etc.).
  *   2. Persist a `pending_writes` row in the outbox.
  *   3. Wait for any earlier write to the same record (`outbox-order.ts`).
- *   4. Fire the network call.
+ *   4. Fire the network call, unless the person has signed out since. The call
+ *      would carry the next person's session, so the row waits for its owner.
  *   5a. Success → drop the outbox row, run `reconcile` so the cache picks
  *       up the canonical server payload.
  *   5b. The server can't be reached → the row stays and the replay sends it.
@@ -86,8 +87,8 @@ export type SaveOutcome<TResult> =
 
 type Attempt<TResult> =
   | { kind: 'saved'; result: TResult }
-  /** Not sent: an older write to the same record has to go first. */
-  | { kind: 'waiting' }
+  /** Not sent: an older write to the same record has to go first, or its owner signed out. */
+  | { kind: 'waiting'; signedOut: boolean }
   | { kind: 'failed'; err: unknown; replaced: PendingWrite[] };
 
 function start<TInput, TSnapshot, TResult>(
@@ -117,13 +118,15 @@ function start<TInput, TSnapshot, TResult>(
   const attempt = withTargetLock(writeTarget(write), async () => {
     const { id: pendingId, readable } = await enqueued;
     const rows = await outbox.list();
+    const waiting = { kind: 'waiting' as const, pendingId, signedOut: false };
+    // Nothing is awaited between here and the call, so this holds for it too.
+    if (cacheSession() !== session) return { ...waiting, signedOut: true };
     const mine = rows.findIndex((r) => r.id === pendingId);
-    // Gone while standing in line: discarded, or another user signed in, whose
-    // token the call would carry.
-    if (readable && mine < 0) return { kind: 'waiting' as const, pendingId };
+    // Discarded while standing in line.
+    if (readable && mine < 0) return waiting;
     // A newer save is behind this one. This row stays until that one lands.
     if (rows.slice(mine + 1).some((r) => replaces(r, write))) {
-      return { kind: 'waiting' as const, pendingId };
+      return waiting;
     }
     const older = rows.slice(0, Math.max(mine, 0));
     const replaced = older.filter((r) => replaces(write, r));
@@ -131,7 +134,7 @@ function start<TInput, TSnapshot, TResult>(
     if (older.some((r) => !r.refused && !replaced.includes(r) && writeTarget(r) === target)) {
       if (readable) await collapse(ctx, replaced);
       requestOutboxSync();
-      return { kind: 'waiting' as const, pendingId };
+      return waiting;
     }
     try {
       const result = await ctx.call(ctx.input);
@@ -181,7 +184,7 @@ export async function saveOrQueue<TInput, TSnapshot, TResult>(
     ctx.reconcile?.(done.result, ctx.input);
     return { status: 'saved', result: done.result, pendingId };
   }
-  if (done.kind === 'waiting') return { status: 'queued', pendingId, signedOut: false };
+  if (done.kind === 'waiting') return { status: 'queued', pendingId, signedOut: done.signedOut };
   const { status } = classifyError(done.err);
   if (shouldQueue(done.err)) {
     await keep(ctx, pendingId, done);
@@ -210,7 +213,7 @@ export async function runOptimisticMutation<TInput, TSnapshot, TResult>(
     return { result: done.result, pendingId };
   }
   rollback();
-  if (done.kind === 'waiting') throw new Error(queuedMessage({ signedOut: false }));
+  if (done.kind === 'waiting') throw new Error(queuedMessage(done));
 
   const { err } = done;
   // A throwing classifier must never mask the original error or skip

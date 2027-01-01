@@ -40,6 +40,39 @@ function handle(db: DatabaseSync) {
   };
 }
 
+/** The next statement like this one stops until `go`, before or after it runs. */
+let hold: { sql: RegExp; at: 'before' | 'after'; reached: () => void; go: Promise<void> } | null = null;
+function holdNext(sql: RegExp, at: 'before' | 'after') {
+  let reached = (): void => undefined;
+  let go = (): void => undefined;
+  const stopped = new Promise<void>((resolve) => (reached = resolve));
+  hold = { sql, at, reached, go: new Promise<void>((resolve) => (go = resolve)) };
+  return { stopped, go };
+}
+function slow(db: ReturnType<typeof handle>): ReturnType<typeof handle> {
+  const wait = <A extends unknown[], R>(run: (sql: string, ...rest: A) => Promise<R>) =>
+    async (sql: string, ...rest: A): Promise<R> => {
+      const mine = hold?.sql.test(sql) ? hold : null;
+      if (mine) hold = null;
+      if (mine?.at === 'before') {
+        mine.reached();
+        await mine.go;
+      }
+      const result = await run(sql, ...rest);
+      if (mine?.at === 'after') {
+        mine.reached();
+        await mine.go;
+      }
+      return result;
+    };
+  return {
+    execAsync: db.execAsync,
+    runAsync: wait(db.runAsync),
+    getFirstAsync: wait(db.getFirstAsync) as typeof db.getFirstAsync,
+    getAllAsync: wait(db.getAllAsync) as typeof db.getAllAsync,
+  };
+}
+
 const http = (httpStatus: number, message = `status ${httpStatus}`): Error =>
   Object.assign(new Error(message), { data: { httpStatus } });
 const offline = (): Error => new TypeError('Network request failed');
@@ -61,7 +94,7 @@ beforeEach(async () => {
   __setSQLiteModuleForTest({
     async openDatabaseAsync(name) {
       if (!files.has(name)) files.set(name, new DatabaseSync(':memory:'));
-      return handle(files.get(name)!);
+      return slow(handle(files.get(name)!));
     },
     async deleteDatabaseAsync(name) {
       files.delete(name);
@@ -555,6 +588,94 @@ describe('sign-out', () => {
     });
     await discardQueuedWrites();
     assert.deepEqual(await pending(), []);
+  });
+});
+
+describe('someone else signs in while a save is under way', () => {
+  const signInAsBen = async (): Promise<void> => {
+    await clearCacheOnSignOut('ana');
+    setCacheUser('ben');
+  };
+  const replay = (sent: string[], as: string) =>
+    replayOutbox({ outbox: getCacheOutbox(), dispatch: async (w) => sent.push(`${as}:${w.id}`), sleep: noWait });
+
+  for (const [when, sql, at] of [
+    ['before it is on the phone', /^INSERT INTO pending_writes/, 'before'],
+    ['after it is on the phone', /^INSERT INTO pending_writes/, 'after'],
+    ['just before it is sent', /FROM pending_writes\s+WHERE user_id/, 'after'],
+  ] as const) {
+    for (const [name, run] of [['saveOrQueue', saveOrQueue], ['runOptimisticMutation', runOptimisticMutation]] as const) {
+      it(`${name} never sends it as them, and it goes out once for its owner: ${when}`, async () => {
+        const sent: string[] = [];
+        const held = holdNext(sql, at);
+        const saving = run({
+          mutation: 'shows.create',
+          input: { id: SHOW, seat: 'A1' },
+          outbox: getCacheOutbox(),
+          pendingId: 'w',
+          call: async () => sent.push('call'),
+        }).then(
+          (outcome) => ('status' in outcome && outcome.status === 'queued' ? queuedMessage(outcome) : 'saved'),
+          (err: Error) => err.message,
+        );
+        await held.stopped;
+        await signInAsBen();
+        held.go();
+        assert.match(await saving, /sign in again/);
+
+        assert.deepEqual(await pending(), []);
+        await replay(sent, 'ben');
+        assert.deepEqual(sent, []);
+
+        await clearCacheOnSignOut('ben');
+        setCacheUser('ana');
+        await replay(sent, 'ana');
+        await replay(sent, 'ana');
+        assert.deepEqual(sent, ['ana:w']);
+      });
+    }
+  }
+
+  it('a replay that had just read the change does not send it', async () => {
+    await note('mine', async () => {
+      throw offline();
+    });
+    const sent: string[] = [];
+    const held = holdNext(/FROM pending_writes WHERE id/, 'after');
+    const replaying = replay(sent, 'ana');
+    await held.stopped;
+    await signInAsBen();
+    held.go();
+    await replaying;
+    assert.deepEqual(sent, []);
+    setCacheUser('ana');
+    assert.equal((await pending()).length, 1);
+  });
+
+  it('a save made while the old file is being deleted goes into the new one', async () => {
+    let deleted = (): void => undefined;
+    const go = new Promise<void>((resolve) => (deleted = resolve));
+    __setSQLiteModuleForTest({
+      openDatabaseAsync: async (name) => {
+        if (!files.has(name)) files.set(name, new DatabaseSync(':memory:'));
+        return handle(files.get(name)!);
+      },
+      deleteDatabaseAsync: async (name) => {
+        await go;
+        files.delete(name);
+      },
+    });
+    const signingOut = clearCacheOnSignOut('ana');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const saving = note('late', async () => {
+      throw offline();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    deleted();
+    await signingOut;
+    await saving;
+    const inFile = files.get('showbook-cache.db')?.prepare('SELECT payload FROM pending_writes').all() ?? [];
+    assert.equal(inFile.length, 1);
   });
 });
 

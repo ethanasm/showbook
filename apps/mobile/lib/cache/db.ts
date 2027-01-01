@@ -54,6 +54,10 @@ const DB_NAME = 'showbook-cache.db';
 
 let _db: SQLiteLikeNative | null = null;
 let _opening: Promise<SQLiteLikeNative> | null = null;
+/** The file is being deleted. Opening waits, so nothing is written to it. */
+let _deleting: Promise<void> | null = null;
+/** Changes being written to the outbox right now. */
+let _enqueuing = 0;
 
 /**
  * Open the cache database (once per process), apply pending migrations,
@@ -65,6 +69,7 @@ export async function openCacheDatabase(): Promise<SQLiteLikeNative> {
   if (_opening) return _opening;
   const SQLite = loadSQLite();
   _opening = (async () => {
+    await _deleting;
     const handle = await SQLite.openDatabaseAsync(DB_NAME);
     await applyMigrations(handle as unknown as SQLiteLike);
     _db = handle;
@@ -94,16 +99,24 @@ export async function closeCacheDatabase(): Promise<void> {
  * Drop the cache database from disk, so the next user starts from an empty
  * cache. Resets the in-memory outbox singleton too.
  */
-export async function deleteCacheDatabase(): Promise<void> {
-  await closeCacheDatabase();
+export function deleteCacheDatabase(): Promise<void> {
+  const before = _deleting;
+  const closed = closeCacheDatabase();
   _outbox = null;
   _wipeOwed = false;
-  try {
-    const SQLite = loadSQLite();
-    await SQLite.deleteDatabaseAsync(DB_NAME);
-  } catch {
-    // The file may not exist yet (fresh install). That's fine.
-  }
+  const deleting = (async () => {
+    await before;
+    await closed;
+    try {
+      await loadSQLite().deleteDatabaseAsync(DB_NAME);
+    } catch {
+      // The file may not exist yet (fresh install). That's fine.
+    }
+  })();
+  _deleting = deleting;
+  return deleting.then(() => {
+    if (_deleting === deleting) _deleting = null;
+  });
 }
 
 let _userId: string | null = null;
@@ -129,8 +142,8 @@ export function cacheSession(): number {
 /**
  * Forget everything the signed-out user could read back, but keep the changes
  * that never reached the server. They stay theirs (`user_id`) and go out the
- * next time they sign in on this phone. With nothing waiting, the whole file
- * goes.
+ * next time they sign in on this phone. With nothing waiting, and nothing on
+ * its way in, the whole file goes.
  */
 export async function clearCacheOnSignOut(userId: string): Promise<void> {
   _signOuts += 1;
@@ -144,7 +157,7 @@ export async function clearCacheOnSignOut(userId: string): Promise<void> {
   } catch {
     // An unreadable file holds nothing worth keeping.
   }
-  if (!waiting) {
+  if (!waiting && _enqueuing === 0) {
     await deleteCacheDatabase();
     return;
   }
@@ -225,10 +238,21 @@ let _outbox: Outbox | null = null;
  */
 export function getCacheOutbox(): Outbox {
   if (_outbox) return _outbox;
-  _outbox = createOutbox(lazyCacheSqliteLike(), {
+  const outbox = createOutbox(lazyCacheSqliteLike(), {
     ensureMigrations: false,
     userId: () => _userId,
   });
+  _outbox = {
+    ...outbox,
+    async enqueue(input) {
+      _enqueuing += 1;
+      try {
+        return await outbox.enqueue(input);
+      } finally {
+        _enqueuing -= 1;
+      }
+    },
+  };
   return _outbox;
 }
 

@@ -157,6 +157,9 @@ export function createOutbox(
 
   return {
     async enqueue({ id, mutation, payload }) {
+      // Read before anything is awaited: it belongs to whoever made the change,
+      // even if someone else has signed in by the time it is written.
+      const userId = owner();
       await ready();
       const row: PendingWrite = {
         id: id ?? genId(),
@@ -169,7 +172,7 @@ export function createOutbox(
       await db.runAsync(
         `INSERT INTO pending_writes (id, mutation, payload, created_at, attempts, last_error, user_id)
          VALUES (?, ?, ?, ?, 0, NULL, ?)`,
-        [row.id, row.mutation, JSON.stringify(row.payload), row.createdAt, owner()],
+        [row.id, row.mutation, JSON.stringify(row.payload), row.createdAt, userId],
       );
       return row;
     },

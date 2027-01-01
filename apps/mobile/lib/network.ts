@@ -30,7 +30,7 @@ import {
   type PendingWrite,
 } from './cache/outbox';
 import { isDemoReadOnly } from '@showbook/shared';
-import { getCacheOutbox, setCacheUser } from './cache/db';
+import { cacheSession, getCacheOutbox, setCacheUser } from './cache/db';
 import {
   onOutboxSyncRequested,
   replaces,
@@ -416,13 +416,14 @@ export interface ReplayResult {
  * Each iteration re-checks `outbox.get(id)` before dispatching. This
  * closes a race where a sign-out happens mid-replay: the row is no longer
  * readable, and the loop skips applying a stale write against a different
- * user's session.
+ * user's session. The sign-out counter covers one during that read.
  */
 export async function replayOutbox(opts: ReplayOptions): Promise<ReplayResult> {
   const { outbox } = opts;
   const sleep = opts.sleep ?? defaultSleep;
   const backoff = opts.backoffMs ?? DEFAULT_BACKOFF_MS;
   const result: ReplayResult = { applied: [], refused: [] };
+  const session = cacheSession();
   const all = await outbox.list();
   const waiting = new Set<string>();
   let uncovered = false;
@@ -440,7 +441,7 @@ export async function replayOutbox(opts: ReplayOptions): Promise<ReplayResult> {
         // a newer save) may have removed this row while we were
         // sleeping/retrying. Apply only what's still pending.
         const pending = await outbox.get(write.id).catch(() => null);
-        if (!pending) return { done: true as const };
+        if (!pending || cacheSession() !== session) return { done: true as const };
         try {
           await opts.dispatch(write);
           for (const row of [...replaced, write]) await outbox.drop(row.id);
