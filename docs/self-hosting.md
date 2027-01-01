@@ -74,6 +74,10 @@ In production a nightly job reads the venue websites listed in `packages/scraper
 
 `VENUE_SHOWS=on` puts those shows in Discover, where saving one asks which performance. Off unless set. The setting takes effect at the nightly run (06:35 ET), not at once. To undo it, take `VENUE_SHOWS` away and let one nightly run remove the shows from Discover before you set `VENUE_LISTINGS=off`, because the same job does both. Shows people already saved stay theirs
 
+### Ticket sale times (optional)
+
+The Ticketmaster ingest also stores when tickets go on sale, presales included. `TICKET_SALES=off` stops it. Nothing it collects is shown yet
+
 ### Logs of test copies and test accounts (optional)
 
 `APP_STAGE` (`staging` or `qa`) marks any copy of the app that isn't the live one: its log lines say `env: test`, so they raise no alerts. Leave it unset in production. `QA_USER_IDS` (account ids, separated by commas) marks your own test accounts on the live site: every log line about them carries `qa: true`. Each image knows the commit it was built from; `/api/health/live` and `/api/health/ready` return it as `revision`

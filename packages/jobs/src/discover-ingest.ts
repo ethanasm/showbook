@@ -33,6 +33,7 @@ import {
 } from './run-grouping';
 import { child } from '@showbook/observability';
 import { roundRegionCoordinate } from '@showbook/shared';
+import { TicketSales } from './collect-ticket-sales';
 import { listedNight, MovedDates, nightsOf } from './moved-dates';
 import { determineOnSaleStatus, parseOnSaleDate } from './on-sale-status';
 import {
@@ -792,13 +793,16 @@ async function refreshExistingFromTmEvent(
 /**
  * Take a flat list of TM events for a single (target, query), normalize and
  * group them, then write the announcements. Returns the number of new
- * announcement rows produced (insert + extend).
+ * announcement rows produced (insert + extend), and adds what each event says
+ * about its ticket sales to `sales`, for the caller to store afterwards.
  */
 async function ingestTmEvents(
   events: TMEvent[],
   existingSourceIds: Set<string>,
+  sales: TicketSales,
   resolvedVenueId?: string,
 ): Promise<number> {
+  sales.read(events);
   const movedDates = new MovedDates();
   const normalized: NormalizedEvent[] = [];
   // (venueId, productionName) pairs for every festival row touched by this
@@ -849,6 +853,7 @@ async function ingestTmEvents(
     try {
       const { changed, extendedId } = await upsertRun(run, existingSourceIds, eventsById, movedDates);
       count += changed;
+      sales.inRun(run);
       await pruneDuplicateFestivalSinglesForRun(run, extendedId);
       if (run.kind === 'festival') {
         touchFestival(run.venueId, run.productionName);
@@ -977,10 +982,11 @@ export async function ingestVenue(venueId: string): Promise<TargetedIngestResult
 
   if (!venue || !venue.tmVenueId) return { events: 0 };
 
+  const sales = new TicketSales();
   const events = await fetchTargetedEvents({ venueId: venue.tmVenueId }, { venueId });
   if (!events) return { events: 0, rateLimited: true };
   const existingSourceIds = await loadExistingSourceIds();
-  const created = await ingestTmEvents(events, existingSourceIds, venue.id);
+  const created = await ingestTmEvents(events, existingSourceIds, sales, venue.id);
   // Heal any scattered single-night rows at this venue (e.g. a comedian's
   // multi-night stand whose nights were ingested across separate passes) into
   // one run, so following a comedy club immediately collapses its residencies.
@@ -992,6 +998,7 @@ export async function ingestVenue(venueId: string): Promise<TargetedIngestResult
       'Targeted venue consolidation failed',
     );
   }
+  await sales.store();
   log.info(
     {
       event: 'discover.ingest.targeted.venue',
@@ -1030,6 +1037,7 @@ export async function ingestRegion(regionId: string): Promise<TargetedIngestResu
 
   if (!region || !region.active) return { events: 0 };
 
+  const sales = new TicketSales();
   const events = await fetchTargetedEvents(
     {
       latlong: regionLatLong(region),
@@ -1058,7 +1066,8 @@ export async function ingestRegion(regionId: string): Promise<TargetedIngestResu
     const tmVenue = e._embedded?.venues?.[0];
     return !(tmVenue?.id && followedTmVenueIds.has(tmVenue.id));
   });
-  const created = await ingestTmEvents(filtered, existingSourceIds);
+  const created = await ingestTmEvents(filtered, existingSourceIds, sales);
+  await sales.store();
   log.info(
     {
       event: 'discover.ingest.targeted.region',
@@ -1088,13 +1097,15 @@ export async function ingestPerformer(
 
   if (!performer || !performer.tmAttractionId) return { events: 0 };
 
+  const sales = new TicketSales();
   const events = await fetchTargetedEvents(
     { attractionId: performer.tmAttractionId },
     { performerId },
   );
   if (!events) return { events: 0, rateLimited: true };
   const existingSourceIds = await loadExistingSourceIds();
-  const created = await ingestTmEvents(events, existingSourceIds);
+  const created = await ingestTmEvents(events, existingSourceIds, sales);
+  await sales.store();
   log.info(
     {
       event: 'discover.ingest.targeted.performer',
@@ -1120,6 +1131,7 @@ export async function runDiscoverIngest(): Promise<{
   ingestionRunStart: Date;
 }> {
   const ingestionRunStart = new Date();
+  const sales = new TicketSales();
   const start = nowISO();
   const end = futureISO(INGEST_HORIZON_MONTHS);
 
@@ -1186,7 +1198,7 @@ export async function runDiscoverIngest(): Promise<{
         startDateTime: start,
         endDateTime: end,
       });
-      phase1Events += await ingestTmEvents(events, existingSourceIds, venueId);
+      phase1Events += await ingestTmEvents(events, existingSourceIds, sales, venueId);
     } catch (err) {
       if (isTmRateLimited(err)) {
         log.warn(
@@ -1225,7 +1237,7 @@ export async function runDiscoverIngest(): Promise<{
         const tmVenue = e._embedded?.venues?.[0];
         return !(tmVenue?.id && followedTmVenueIds.has(tmVenue.id));
       });
-      phase2Events += await ingestTmEvents(filtered, existingSourceIds);
+      phase2Events += await ingestTmEvents(filtered, existingSourceIds, sales);
     } catch (err) {
       if (isTmRateLimited(err)) {
         log.warn(
@@ -1296,7 +1308,7 @@ export async function runDiscoverIngest(): Promise<{
             lng <= b.maxLng,
         );
       });
-      phase3Events += await ingestTmEvents(relevant, existingSourceIds);
+      phase3Events += await ingestTmEvents(relevant, existingSourceIds, sales);
     } catch (err) {
       if (isTmRateLimited(err)) {
         log.warn(
@@ -1339,6 +1351,9 @@ export async function runDiscoverIngest(): Promise<{
     { event: 'discover.ingest.consolidate_singles', consolidated },
     'Phase 3.5 (single-night consolidation) complete',
   );
+
+  // After the healing above, so each performance points at the row that stays.
+  await sales.store();
 
   // ==========================================================================
   // Phase 4: Cleanup — delete old announcements

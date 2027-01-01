@@ -129,6 +129,7 @@ async function publishSource(source: ListingSource, now: Date, result: Published
           timeZone: p.timeZone,
           endsAt: p.endsAt,
           status: p.status,
+          ticketUrl: p.ticketUrl,
         });
       }
       await linkSavedShows(tx, production, id, dates);

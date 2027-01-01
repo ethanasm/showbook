@@ -143,7 +143,7 @@ describe('publishListings', () => {
     assert.equal(items[0]!.performanceDates!.length, 15);
     const stored = await db.select().from(performances).where(eq(performances.venueId, venue.id));
     assert.equal(stored.length, 17);
-    assert.ok(stored.every((p) => p.revision === 1));
+    assert.ok(stored.every((p) => p.revision === 1 && p.ticketUrl === 'https://tickets.test/1'));
     const { performances: choices } = await as(USER).performances({ announcementId: items[0]!.id });
     assert.deepEqual(choices.map((c) => `${c.localDate} ${c.localTime}`), STARTS);
   });
@@ -227,6 +227,10 @@ describe('publishListings', () => {
     }
     const [untouched] = await db.select().from(announcements).where(eq(announcements.id, ours!.id));
     assert.partialDeepStrictEqual(untouched, { ticketUrl: 'https://playhouse.test/event/come-from-away/', runEndDate: '2027-03-21' });
+
+    const tm = await db.select().from(performances).where(and(eq(performances.venueId, venue.id), eq(performances.source, 'ticketmaster')));
+    assert.equal(tm.length, 3);
+    assert.ok(tm.every((p) => p.announcementId !== ours!.id), 'their performances are on their row');
 
     assert.partialDeepStrictEqual(await publish(), { duplicates: 1, removed: 1 });
     const [theirs, ...others] = await row();
