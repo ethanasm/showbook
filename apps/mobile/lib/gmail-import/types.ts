@@ -11,6 +11,8 @@ export interface GmailTicket {
   venue_city: string | null;
   venue_state: string | null;
   date: string | null;
+  /** The start on the venue's clock, HH:MM. */
+  time?: string | null;
   seat: string | null;
   price: string | null;
   ticket_count: number | null;

@@ -24,7 +24,8 @@ import { parseInboundMime, pickBody, INBOUND_MAX_PDFS, INBOUND_PDF_MAX_BYTES } f
 import { unwrapForwardedEmail } from '../inbound-email/forwarded';
 import { detectGmailForwardingConfirmation } from '../inbound-email/gmail-confirmation';
 import { isDailyLimit } from '../inbound-email/charge';
-import { inboundMessageKey, isIsoDate, isSameShow, mergeTicket } from '../inbound-email/process';
+import { inboundMessageKey, isIsoDate } from '../inbound-email/process';
+import { isSameShow, mergeTicket } from '../ticket-match';
 
 const SECRET = 'x'.repeat(40);
 const ENV_KEYS = [

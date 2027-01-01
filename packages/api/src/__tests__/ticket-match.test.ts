@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { EmailImportTicket } from '@showbook/db';
-import { cleanTime, fitTime, matchTicket, nameKey, ticketAdds, type SavedShow } from '../ticket-match';
+import { cleanTime, fitTime, matchTicket, mergeTickets, nameKey, ticketAdds, type SavedShow } from '../ticket-match';
 
 const ticket: EmailImportTicket = {
   headliner: 'A Lead Actor',
@@ -95,5 +95,22 @@ describe('ticketAdds', () => {
     const mine: SavedShow = { ...evening, state: 'ticketed', seat: 'Row D 9', pricePaid: '50.00', ticketCount: 3 };
     assert.deepEqual(ticketAdds(mine, input), {});
     assert.deepEqual(ticketAdds({ ...mine, pricePaid: null }, input), { pricePaid: '48.00' });
+  });
+});
+
+describe('mergeTickets', () => {
+  const rows = (...found: Array<Partial<EmailImportTicket>>) =>
+    mergeTickets(found.map((t) => ({ ...ticket, ...t }))).map((t) => `${t.date} ${t.time} ${t.seat}`);
+
+  it('joins the emails about one show and fills the gaps', () => {
+    assert.deepEqual(rows({ seat: null, time: null }, { headliner: 'a lead actor' }), ['2027-02-20 19:00 Row C 4']);
+  });
+
+  it("keeps a day's two showings and another year's show apart", () => {
+    assert.equal(rows({}, { time: '13:00' }, { date: '2026-02-20' }).length, 3);
+  });
+
+  it('adds a ticket that could be for either showing as a row of its own', () => {
+    assert.equal(rows({}, { time: '13:00' }, { time: null }).length, 3);
   });
 });

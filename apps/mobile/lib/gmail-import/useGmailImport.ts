@@ -67,6 +67,7 @@ export function useGmailImport(
     if (!data) return [];
     return data.map((s) => ({
       date: s.date ?? null,
+      state: s.state,
       showPerformers: s.showPerformers.map((sp) => ({
         role: sp.role,
         performer: { name: sp.performer.name },
@@ -180,6 +181,8 @@ export function useGmailImport(
           sourceRefs: {
             gmail: true,
             gmailMessageId: t.gmailMessageId,
+            // Tells a matinee from that evening's show.
+            ...(t.time && { startTime: t.time }),
             scanAt: new Date().toISOString(),
           },
         });

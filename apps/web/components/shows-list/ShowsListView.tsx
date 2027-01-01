@@ -169,7 +169,7 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
     true;
 
   const isDuplicate = useCallback(
-    (ticket: { headliner: string; date: string | null }) => {
+    (ticket: { headliner: string; date: string | null; gmailMessageId?: string }) => {
       if (allShowsUnfiltered.length === 0) return false;
       return allShowsUnfiltered.some((show) => {
         const headlinerMatch = show.showPerformers.some(
@@ -178,7 +178,9 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
             sp.performer.name.toLowerCase() === ticket.headliner.toLowerCase(),
         );
         const dateMatch = ticket.date != null && show.date === ticket.date;
-        return headlinerMatch && dateMatch;
+        // The server puts a ticket from an email on the show they watch.
+        const takesIt = show.state === "watching" && ticket.gmailMessageId != null;
+        return headlinerMatch && dateMatch && !takesIt;
       });
     },
     [allShowsUnfiltered],

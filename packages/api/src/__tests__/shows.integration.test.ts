@@ -717,6 +717,49 @@ describe('shows router', () => {
     await db.delete(shows).where(eq(shows.id, created.id));
   });
 
+  it('puts a Gmail ticket on the show they watch, and only when that is certain', async () => {
+    const caller = callerFor(USER);
+    const show = {
+      kind: 'concert' as const,
+      headliner: { name: `${PREFIX} Watched` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-04-02',
+      ticketCount: 1,
+    };
+    const watched = (await caller.shows.create({ ...show, hasTickets: false, notes: 'with Sam' }))!;
+    assert.equal(watched.state, 'watching');
+    const ticket = {
+      ...show,
+      headliner: { name: `${PREFIX} WATCHED` },
+      seat: 'Row C',
+      pricePaid: '80.00',
+      ticketCount: 2,
+      hasTickets: true,
+      sourceRefs: { gmail: true, gmailMessageId: 'm2', startTime: '20:00' },
+    };
+    const first = (await caller.shows.create(ticket))!;
+    assert.equal(first.id, watched.id);
+    assert.deepEqual(
+      [first.state, first.seat, first.pricePaid, first.ticketCount, first.notes],
+      ['ticketed', 'Row C', '80.00', 2, 'with Sam'],
+    );
+    assert.equal((first.sourceRefs as { gmailMessageId?: string }).gmailMessageId, 'm2');
+
+    // The second email about it changes nothing. The matinee is another show,
+    // and so is one typed by hand.
+    const again = (await caller.shows.create({ ...ticket, sourceRefs: { ...ticket.sourceRefs, gmailMessageId: 'm3' } }))!;
+    assert.equal(again.id, watched.id);
+    const matinee = (await caller.shows.create({
+      ...ticket,
+      sourceRefs: { ...ticket.sourceRefs, gmailMessageId: 'm4', startTime: '14:00' },
+    }))!;
+    const byHand = (await caller.shows.create({ ...ticket, sourceRefs: undefined }))!;
+    assert.equal(new Set([watched.id, matinee.id, byHand.id]).size, 3);
+    const other = (await callerFor(OTHER_USER).shows.create(ticket))!;
+    assert.notEqual(other.id, watched.id);
+    for (const id of [watched.id, matinee.id, byHand.id, other.id]) await db.delete(shows).where(eq(shows.id, id));
+  });
+
   it('update mutates an existing show', async () => {
     const updated = await callerFor(USER).shows.update({
       showId: SHOW_TICKETED,

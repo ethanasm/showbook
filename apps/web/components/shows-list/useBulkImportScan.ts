@@ -18,6 +18,7 @@ export type BulkResult = {
   venue_city: string | null;
   venue_state: string | null;
   date: string | null;
+  time?: string | null;
   seat: string | null;
   price: string | null;
   ticket_count: number | null;
@@ -308,6 +309,8 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
           sourceRefs = {
             gmail: true,
             gmailMessageId: ticket.gmailMessageId,
+            // Tells a matinee from that evening's show.
+            ...(ticket.time && { startTime: ticket.time }),
             scanAt: new Date().toISOString(),
           };
         } else {

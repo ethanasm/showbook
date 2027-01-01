@@ -253,3 +253,7 @@ saved shows, and never changes one until they add the ticket.
 
 The start time comes from the email (not the doors time) and is kept in
 `shows.source_refs.startTime`.
+
+Tickets from the Gmail import follow the same rules inside `shows.create`, so
+phone apps already installed do too. One that could fit several shows is added
+as its own.

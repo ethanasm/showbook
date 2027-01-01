@@ -33,6 +33,12 @@ export type TicketMatch =
   | { kind: 'match'; show: SavedShow }
   | { kind: 'ask'; shows: SavedShow[] };
 
+/** What an email said, as far as matching goes. */
+export type TicketFacts = Pick<
+  EmailImportTicket,
+  'headliner' | 'production_name' | 'venue_name' | 'venue_city' | 'date' | 'time' | 'seat'
+>;
+
 type Fit = 'yes' | 'maybe' | 'no';
 
 /** Doors and curtain are often mixed up, and they are less than this apart. */
@@ -80,12 +86,12 @@ export function fitVenue(
   return citiesDiffer ? 'no' : 'maybe';
 }
 
-function fitsTitle(ticket: EmailImportTicket, show: SavedShow): boolean {
+function fitsTitle(ticket: TicketFacts, show: SavedShow): boolean {
   const said = new Set([ticket.headliner, ticket.production_name].map(nameKey).filter(Boolean));
   return show.titles.some((title) => said.has(nameKey(title)));
 }
 
-function fit(ticket: EmailImportTicket, show: SavedShow): Fit {
+function fit(ticket: TicketFacts, show: SavedShow): Fit {
   if (!ticket.date || !fitsTitle(ticket, show)) return 'no';
   const venue = fitVenue(
     { name: ticket.venue_name, city: ticket.venue_city },
@@ -109,7 +115,7 @@ function fit(ticket: EmailImportTicket, show: SavedShow): Fit {
   return otherSeat ? 'maybe' : 'yes';
 }
 
-export function matchTicket(ticket: EmailImportTicket, saved: SavedShow[]): TicketMatch {
+export function matchTicket(ticket: TicketFacts, saved: SavedShow[]): TicketMatch {
   const fits = saved.map((show) => ({ show, fit: fit(ticket, show) })).filter((f) => f.fit !== 'no');
   if (fits.length === 0) return { kind: 'none' };
   // With two showings saved, only a start that agrees exactly settles it.
@@ -139,4 +145,51 @@ export function ticketAdds(
     ...(!show.pricePaid && ticket.pricePaid && { pricePaid: ticket.pricePaid }),
     ...(untouched && ticket.ticketCount > 1 && { ticketCount: ticket.ticketCount }),
   };
+}
+
+/**
+ * Two emails about one show (the order confirmation, then "your tickets are
+ * ready") should be one row to review. Same artist, the same full date, and
+ * neither the venue nor the start says otherwise: next year's show and the
+ * day's other showing stay apart. When one of them has no date, the venue has
+ * to match, so an undated ticket does not swallow every later show by the
+ * same artist.
+ */
+export function isSameShow(a: EmailImportTicket, b: EmailImportTicket): boolean {
+  if (nameKey(a.headliner) !== nameKey(b.headliner)) return false;
+  if (fitTime(cleanTime(a.time), cleanTime(b.time)) === 'no') return false;
+  const venue = fitVenue(
+    { name: a.venue_name, city: a.venue_city },
+    { name: b.venue_name, city: b.venue_city },
+  );
+  return a.date && b.date ? a.date === b.date && venue !== 'no' : venue === 'yes';
+}
+
+/** Fill the gaps in `target` from `source`; never overwrites a value. */
+export function mergeTicket<T extends EmailImportTicket>(target: T, source: T): T {
+  return {
+    ...target,
+    production_name: target.production_name ?? source.production_name,
+    venue_name: target.venue_name ?? source.venue_name,
+    venue_city: target.venue_city ?? source.venue_city,
+    venue_state: target.venue_state ?? source.venue_state,
+    date: target.date ?? source.date,
+    ...((target.time ?? source.time) && { time: target.time ?? source.time }),
+    seat: target.seat ?? source.seat,
+    price: target.price ?? source.price,
+    ticket_count: target.ticket_count ?? source.ticket_count,
+    kind_hint: target.kind_hint ?? source.kind_hint,
+  };
+}
+
+/** One row for each show in what a mailbox scan found. */
+export function mergeTickets<T extends EmailImportTicket>(found: T[]): T[] {
+  const merged: T[] = [];
+  for (const ticket of found) {
+    // Two that fit are a day's two showings, and this one doesn't say which.
+    const twins = merged.flatMap((other, i) => (isSameShow(other, ticket) ? [i] : []));
+    if (twins.length === 1) merged[twins[0]!] = mergeTicket(merged[twins[0]!]!, ticket);
+    else merged.push(ticket);
+  }
+  return merged;
 }

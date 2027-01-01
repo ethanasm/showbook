@@ -31,7 +31,7 @@ import { HEURISTIC_THRESHOLD, scoreEmailLikelyTicket } from '../email-heuristic'
 import { extractShowFromPdfText, type ExtractedTicketInfo } from '../groq';
 import { correctExtractedYear } from '../routers/enrichment';
 import { extractPdfTextBounded } from '../pdf-extract';
-import { cleanTime, fitTime, fitVenue, nameKey } from '../ticket-match';
+import { cleanTime, isSameShow, mergeTicket } from '../ticket-match';
 import { getAccess } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
 import { runForTarget } from '../cost-actor';
@@ -139,24 +139,6 @@ function usable(ticket: EmailImportTicket | null): ticket is EmailImportTicket {
   return Boolean(ticket && ticket.headliner && ticket.confidence !== 'low');
 }
 
-/**
- * Two emails about one show (the order confirmation, then "your tickets are
- * ready") should be one row to review. Same artist, the same full date, and
- * neither the venue nor the start says otherwise: next year's show and the
- * day's other showing stay apart. When one of them has no date, the venue has
- * to match, so an undated ticket does not swallow every later show by the
- * same artist.
- */
-export function isSameShow(a: EmailImportTicket, b: EmailImportTicket): boolean {
-  if (nameKey(a.headliner) !== nameKey(b.headliner)) return false;
-  if (fitTime(cleanTime(a.time), cleanTime(b.time)) === 'no') return false;
-  const venue = fitVenue(
-    { name: a.venue_name, city: a.venue_city },
-    { name: b.venue_name, city: b.venue_city },
-  );
-  return a.date && b.date ? a.date === b.date && venue !== 'no' : venue === 'yes';
-}
-
 /** Whether a ticket is for this saved show. Without a date it can't be told. */
 async function isForShow(db: Database, showId: string, ticket: EmailImportTicket): Promise<boolean> {
   const show = await db.query.shows.findFirst({
@@ -168,26 +150,6 @@ async function isForShow(db: Database, showId: string, ticket: EmailImportTicket
   const names = [show.productionName, ...show.showPerformers.map((p) => p.performer.name)];
   const said = [ticket.headliner, ticket.production_name].map((name) => name?.toLowerCase().trim()).filter(Boolean);
   return names.some((name) => name && said.includes(name.toLowerCase().trim()));
-}
-
-/** Fill the gaps in `target` from `source`; never overwrites a value. */
-export function mergeTicket(
-  target: EmailImportTicket,
-  source: EmailImportTicket,
-): EmailImportTicket {
-  return {
-    ...target,
-    production_name: target.production_name ?? source.production_name,
-    venue_name: target.venue_name ?? source.venue_name,
-    venue_city: target.venue_city ?? source.venue_city,
-    venue_state: target.venue_state ?? source.venue_state,
-    date: target.date ?? source.date,
-    ...((target.time ?? source.time) && { time: target.time ?? source.time }),
-    seat: target.seat ?? source.seat,
-    price: target.price ?? source.price,
-    ticket_count: target.ticket_count ?? source.ticket_count,
-    kind_hint: target.kind_hint ?? source.kind_hint,
-  };
 }
 
 async function extractFromPdfs(

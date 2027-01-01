@@ -32,10 +32,12 @@ import {
 import { runForTarget } from '../cost-actor';
 import { extendPass } from '../show-pass';
 import { backfillVenuePlace } from '../venue-places';
+import { addToSavedShow, savedShows } from '../saved-show-tickets';
 import { assertUnderShowCap } from '../show-cap';
 import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
+import { matchTicket } from '../ticket-match';
 import { child } from '@showbook/observability';
 import {
   type PerformerSetlist,
@@ -674,6 +676,28 @@ export const showsRouter = router({
       if (input.id) {
         const already = await loadCreatedShow(ctx.db, userId, input.id);
         if (already) return already;
+      }
+
+      // A ticket found in Gmail goes on the show it is for, when that is
+      // certain. Done here so the phone apps already out there do it too.
+      if (input.sourceRefs?.gmail) {
+        const ticket = {
+          headliner: input.headliner.name,
+          production_name: input.productionName ?? null,
+          venue_name: input.venue.name,
+          venue_city: input.venue.city,
+          date: input.date,
+          time: typeof input.sourceRefs.startTime === 'string' ? input.sourceRefs.startTime : null,
+          seat: input.seat ?? null,
+        };
+        const match = matchTicket(ticket, await savedShows(ctx.db, userId, [input.date]));
+        if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, input))) {
+          const show = await loadCreatedShow(ctx.db, userId, match.show.id);
+          if (show) {
+            log.info({ event: 'shows.create.ticket_matched', userId, showId: show.id }, 'Gmail ticket put on a saved show');
+            return show;
+          }
+        }
       }
 
       // Date decides past vs upcoming; for upcoming, an explicit

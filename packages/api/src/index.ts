@@ -71,6 +71,7 @@ export {
 } from './performer-names';
 export { geocodeVenue } from './geocode';
 export type { GeocodeResult } from './geocode';
+export { mergeTickets } from './ticket-match';
 export { matchOrCreatePerformer } from './performer-matcher';
 export { resolvePerformerSpotifyId } from './resolve-performer-spotify-id';
 export { resolvePerformerWikidataId } from './resolve-performer-wikidata-id';
