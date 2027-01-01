@@ -35,6 +35,7 @@ import {
   runAsSystem,
   runAsUserId,
   deliverDuePushes,
+  queueDueSaleReminders,
   forgetOldPushes,
   openApns,
   pushConfigured,
@@ -311,6 +312,10 @@ const JOBS_TABLE: JobEntry[] = [
         const apns = openApns();
         try {
           await forgetOldPushes(db);
+          // Everything else waiting still goes out when this fails.
+          await queueDueSaleReminders(db).catch((err: unknown) =>
+            log.error({ err, event: 'sale_reminders.failed', alert: 'action' }, 'Sale reminders could not be queued'),
+          );
           return await deliverDuePushes(db, apns.send);
         } finally {
           apns.close();
