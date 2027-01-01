@@ -72,5 +72,8 @@ COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build /app/apps/web/public ./apps/web/public
 COPY --from=build /app/packages/db/dist/migrate.mjs ./migrate/migrate.mjs
 COPY --from=build /app/packages/db/drizzle ./migrate/drizzle
+# Last, so a new commit reuses every layer above. Shown by /api/health and in the log.
+ARG REVISION=
+ENV APP_REVISION=$REVISION
 EXPOSE 3001
 CMD ["node", "apps/web/server.js"]

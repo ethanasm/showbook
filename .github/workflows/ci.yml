@@ -718,6 +718,7 @@ jobs:
           file: apps/web/Dockerfile
           target: prod
           push: true
+          build-args: REVISION=${{ github.sha }}
           # Push a single manifest per tag, not an OCI index with untagged
           # provenance/SBOM attestation child manifests. Those children are
           # untagged, so the GHCR prune (delete-only-untagged-versions: false)

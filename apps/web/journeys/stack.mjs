@@ -113,6 +113,8 @@ export async function startStack() {
       HOME: process.env.HOME,
       LANG: process.env.LANG,
       NODE_ENV: 'production',
+      APP_STAGE: 'qa',
+      APP_REVISION: 'journey',
       // Not the reader's zone by accident: production runs in UTC.
       TZ: 'UTC',
       DATABASE_URL: databaseUrl,

@@ -37,6 +37,7 @@ point `showbook.md`.
 | [`operations.md`](operations.md) | Operator runbook — self-hosted runner / CD, prod DB query endpoint, E2E DB isolation, dev/prod port layout |
 | [`VERIFICATION.md`](./VERIFICATION.md) | Playwright testing strategy, screenshot conventions, data integrity checks, visual checklist |
 | [`journey-tests.md`](journey-tests.md) | Journey tests: real server, database and worker, with faults and a movable clock |
+| [`push-notifications.md`](push-notifications.md) | Notifications on iPhones: queue, delivery, phones, and the preview build. Switched off |
 | [`design-system.md`](design-system.md) | Datebook visual system: colour, type and radius tokens, web width classes, iPad size classes, per-screen responsive rules, screen inventory |
 
 ### Mobile

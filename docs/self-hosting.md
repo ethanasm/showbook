@@ -64,6 +64,14 @@ defaults and inline notes. The groups are below.
 
 `RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery), `EMAIL_PHYSICAL_ADDRESS` (the postal address in the digest footer, seen by every recipient: a PO box or business address, never a home one; unset shows a placeholder). In production the digest refuses to send while `EMAIL_FROM` is unset or an `example.com` address
 
+### iPhone notifications (optional)
+
+`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` file's text, line breaks as `\n`): Apple's push key. Unset → no phone is registered and nothing is sent. Don't set them yet: no published app can receive notifications. [How it works](specs/push-notifications.md)
+
+### Logs of test copies and test accounts (optional)
+
+`APP_STAGE` (`staging` or `qa`) marks any copy of the app that isn't the live one: its log lines say `env: test`, so they raise no alerts. Leave it unset in production. `QA_USER_IDS` (account ids, separated by commas) marks your own test accounts on the live site: every log line about them carries `qa: true`. Each image knows the commit it was built from; `/api/health/live` and `/api/health/ready` return it as `revision`
+
 ### Legal (optional)
 
 `LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, `/account-deletion` and `/support` pages; read per request, so a change needs only a container restart. Unset → the pages say "the operator of this site" and a generic jurisdiction rather than a made-up address

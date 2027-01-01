@@ -879,6 +879,14 @@ export const showsRouter = router({
       });
 
       if (!show) return loadCreatedShow(ctx.db, userId, input.id!);
+      const [stored] = await ctx.db.select({ id: shows.id }).from(shows).where(eq(shows.id, show.id));
+      if (!stored) {
+        log.error(
+          { event: 'save.lost', alert: 'urgent', userId, showId: show.id },
+          'A show was committed but is not in the database',
+        );
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Your show was not saved. Please try again.' });
+      }
 
       if (inlineSetlistsForInsert && headlinerId) {
         log.info(

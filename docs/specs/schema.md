@@ -338,6 +338,10 @@ the pass can be used; `last_day`; `ticketed_at`; `restored_for`, the cancellatio
 that gave it back), and `show_pass_uses`, a fingerprint of each email or flyer it
 had AI read. Both stay empty while plans are off (`docs/GUARDRAILS.md` § "Free,
 Pass and Pro").
+Migration 0086 added `push_devices` (one row per installed app, with the account
+it is signed in to and Apple's address for it), `push_notifications` (one row per
+piece of news for one account) and `push_deliveries` (one per notification and
+phone): [push-notifications.md](push-notifications.md). Empty while push is off.
 
 ---
 

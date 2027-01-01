@@ -13,9 +13,11 @@ export async function register() {
   // The `!== 'nodejs' return` shape is not recognised the same way and
   // causes the edge build to try to resolve `fs`.
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { logger, flushObservability, closeObservability } = await import('@showbook/observability');
+    const { logger, revision, flushObservability, closeObservability } = await import('@showbook/observability');
     const { startBoss, stopBoss, registerAllJobs } = await import('@showbook/jobs');
     const { validateEnv, envValidationOutcome } = await import('./lib/validate-env');
+
+    logger.info({ event: 'app.started', revision }, 'App starting');
 
     // Fail fast on a misconfigured prod environment. Before this guard a
     // missing/typo'd `.env.prod` var only surfaced lazily at first use; in

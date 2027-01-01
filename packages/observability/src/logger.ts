@@ -93,10 +93,34 @@ export function serializeErr(err: unknown): unknown {
   return out;
 }
 
+/** The commit this image was built from, short. `unknown` outside an image. */
+export const revision = (process.env.APP_REVISION || 'unknown').slice(0, 7);
+
+/**
+ * The shared alerts and dashboard skip only `env: test`, so every copy of the
+ * app but the live one says exactly that. A test copy runs the production
+ * image, so it names itself with `APP_STAGE` (`staging` or `qa`).
+ */
+export function environmentFields(env: NodeJS.ProcessEnv): { env: string; stage?: string } {
+  if (env.APP_STAGE) return { env: 'test', stage: env.APP_STAGE };
+  return { env: env.NODE_ENV === 'production' ? 'production' : 'test' };
+}
+
+/** `qa: true` on every line about an account in `QA_USER_IDS`, so its errors aren't read as a real person's. */
+export function qaMixin(ids: string | undefined): LoggerOptions['mixin'] {
+  const qa = new Set((ids ?? '').split(',').map((id) => id.trim()).filter(Boolean));
+  if (qa.size === 0) return undefined;
+  return (line, _level, logger) => {
+    const userId = (line as { userId?: unknown }).userId ?? (logger as Logger).bindings().userId;
+    return typeof userId === 'string' && qa.has(userId) ? { qa: true } : {};
+  };
+}
+
 const baseOptions: LoggerOptions = {
   level,
+  mixin: qaMixin(process.env.QA_USER_IDS),
   base: {
-    env: process.env.NODE_ENV ?? 'development',
+    ...environmentFields(process.env),
     app: 'showbook',
     service: 'showbook',
   },

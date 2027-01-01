@@ -97,7 +97,7 @@ const handler = async (req: Request) => {
         timeZone: req.headers.get(TIME_ZONE_HEADER),
         country: visitorCountry(req.headers),
       }),
-    onError: ({ path, error }) => {
+    onError: ({ path, type, error }) => {
       // 4xx-equivalent codes are expected client conditions (stale
       // session cookie after a user is deleted, missing required input,
       // unauthorized access attempts). Logging them at error level
@@ -112,7 +112,11 @@ const handler = async (req: Request) => {
         code: error.code,
       };
       if (isClientError) log.warn(payload, 'tRPC client error');
-      else log.error(payload, 'tRPC procedure error');
+      else {
+        // Someone tried to save something and couldn't.
+        const failedSave = type === 'mutation' && /^(shows|pass)\./.test(path ?? '');
+        log.error(failedSave ? { ...payload, alert: 'action' } : payload, 'tRPC procedure error');
+      }
     },
   });
 };

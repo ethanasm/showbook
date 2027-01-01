@@ -278,6 +278,7 @@ The morning health check at 07:00 ET reports the main ones if they didn't fire (
 | `health/morning-check` | 07:00 | Daily | Runs all health checks and emails the operator (one hour before the digest). |
 | `notifications/daily-digest` | 08:00 | Daily | Builds and sends each user's daily email digest. |
 | `spotify/recently-played` | 09:00 | Daily | Recently-played priming-stat sweep (~6h post-show). |
+| `push/deliver` | every minute | Sub-daily | Sends the notifications that are due ([how](push-notifications.md)). Scheduled only where Apple's push key is set. |
 | `billing/check-subscriptions` | every 15 min | Sub-daily | Re-reads subscriptions around a renewal, after someone opened the payment page, and once a day, in case a webhook never came. Scheduled only where paying on the website is set up. |
 | `billing/renewal-reminders` | every 3h | Sub-daily | Reminds yearly subscribers in the UK by email 10 days before the trial ends and 35 days before each renewal. Scheduled only where paying on the website is set up. |
 | `enrichment/setlist-tour-watch` | every 3h | Sub-daily | Refreshes setlists for performers on active multi-night runs (per-performer dedup → once/day each). |

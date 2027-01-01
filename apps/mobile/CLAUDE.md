@@ -216,7 +216,9 @@ bash scripts/setup-runner-android.sh   # Android SDK + AVD + Maestro
 launches it on iOS 26 and iOS 27 simulators against stubbed data,
 nightly and on ready PRs whose native code differs from `main`. A PR that
 renames something `e2e/ios-smoke/launch.yaml` looks for must update that
-file too: without native changes nothing on the PR runs it. The full flows are manual: they need the
+file too: without native changes nothing on the PR runs it. The same goes for
+`e2e/ios-journey/`, which saves against a real server
+(`docs/specs/journey-tests.md`). The full flows are manual: they need the
 e2e backend, which a hosted Mac can't reach, so they are a pre-push
 hygiene step on the dev Mac. From the repo root with the iOS Simulator
 booted:

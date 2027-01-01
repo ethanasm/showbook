@@ -29,6 +29,25 @@ To see that they can fail, `JOURNEY_FAULT=discard-save pnpm test:journey -g 00A`
 makes the server say a show was saved and throw it away. The run must end with
 `LOST OR DUPLICATED SAVE`.
 
+## On an iPhone
+
+`apps/mobile/e2e/ios-journey/run.mjs` runs the same stack next to an iPhone
+simulator: save a show in the app, find it in the database, edit it on the
+website, start the app again and read the change; open a notification from a
+cold start; sign out, sign in as someone else and go offline without seeing
+the first person's show or seat; start, update and end a widget and Live
+Activity. The `Save on a real server (iOS 26)` job in
+`.github/workflows/mobile-ios.yml` runs it nightly and on ready PRs that change
+native code or the journey itself, and its steps are the commands to repeat it
+on a Mac. Its `ios-journey` artifact has the screenshots, Maestro's log and the
+server's.
+
+Apple can't deliver to a simulator there, so a stand-in for Apple hands what
+the server sent to `simctl push`. The app it builds has native code the store
+builds don't ([preview build](push-notifications.md#the-preview-build)), so use
+a throwaway checkout. The launch checks in the same workflow use the store
+builds' code and made-up answers, and say nothing about saving.
+
 ## Use the stack by hand
 
 ```bash
@@ -37,6 +56,7 @@ pnpm journey:stack token pro_user             # a session for that account
 pnpm journey:stack clock +3h                  # moves the server's time; 0 puts it back
 pnpm journey:stack run shows/nightly          # runs a job in the app's own worker
 pnpm journey:stack fault drop-ack shows.create
+pnpm journey:stack signin-as pro_user         # who the iPhone app signs in as next
 ```
 
 The session goes in the `authjs.session-token` cookie, or in the phone app's

@@ -54,6 +54,7 @@ services:
         required: true
     environment:
       NODE_ENV: production
+      APP_STAGE: qa
       BILLING_MODE: test
       DATABASE_URL: postgresql://showbook_paytest:${POSTGRES_PASSWORD}@db:5432/showbook_paytest
       PORT: "3001"

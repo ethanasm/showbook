@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@showbook/db';
 import { getBossState } from '@showbook/jobs';
-import { child } from '@showbook/observability';
+import { child, revision } from '@showbook/observability';
 
 const log = child({ component: 'api.health.ready' });
 
@@ -58,6 +58,7 @@ export async function GET(): Promise<NextResponse> {
   return NextResponse.json(
     {
       status: ready ? 'ok' : 'unavailable',
+      revision,
       checks: {
         db: dbResult.ok ? 'ok' : 'fail',
         boss: bossState,

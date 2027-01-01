@@ -71,6 +71,11 @@ export async function claimPass(
     })
     .returning();
   if (claimed) {
+    const [stored] = await db.select({ showId: showPasses.showId }).from(showPasses).where(eq(showPasses.userId, userId));
+    if (stored?.showId !== showId) {
+      log.error({ event: 'show_pass.lost', alert: 'urgent', userId, showId }, 'A claimed pass is not in the database');
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Your pass was not used. Please try again.' });
+    }
     log.info({ event: 'show_pass.claimed', userId, showId }, 'Show pass claimed');
     return { showId, endsAt };
   }

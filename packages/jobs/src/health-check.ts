@@ -19,6 +19,7 @@ import {
   checkMissedSchedules,
   checkErrorVolume,
   checkCriticalEvents,
+  checkJobBudgets,
   checkDatabaseConnectivity,
   checkCostMeter,
   checkPgBossQueue,
@@ -238,6 +239,7 @@ export async function runHealthCheck(
     checkMissedSchedules(now, webBilling() !== null, pushConfigured()),
     checkErrorVolume(),
     checkCriticalEvents(),
+    checkJobBudgets(),
     checkExternalApis(pings),
     checkCiHealth(),
     // Elsewhere every purchase is a test one, or there are none.
