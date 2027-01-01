@@ -158,7 +158,8 @@ export async function addToSavedShow(
   const state = deriveShowState({
     date: show.date ?? input.date,
     endDate: show.endDate ?? typedEnd,
-    hasTickets: input.hasTickets ?? true,
+    // Only a watched show can stay one: once its night is over it is deleted.
+    hasTickets: show.state !== 'watching' || (input.hasTickets ?? true),
     seat: input.seat,
     pricePaid: input.pricePaid,
     clientToday: input.clientToday,

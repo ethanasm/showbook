@@ -853,9 +853,12 @@ describe('shows router', () => {
     assert.deepEqual(lineup(festPass), ['Low support', 'Top headliner']);
 
     // Its last day shows that a festival filed as past after one day is still on.
-    await db.update(shows).set({ state: 'past', endDate: null }).where(eq(shows.id, festival.id));
-    const stillOn = (await caller.shows.create({ ...fest, endDate: '2099-04-12', sourceRefs: wallet, hasTickets: true }))!;
-    assert.deepEqual([stillOn.id, stillOn.state], [festival.id, 'ticketed']);
+    // It never goes back to watching, where it would be deleted after its last day.
+    for (const hasTickets of [true, false]) {
+      await db.update(shows).set({ state: 'past', endDate: null }).where(eq(shows.id, festival.id));
+      const stillOn = (await caller.shows.create({ ...fest, endDate: '2099-04-12', sourceRefs: wallet, hasTickets }))!;
+      assert.deepEqual([stillOn.id, stillOn.state], [festival.id, 'ticketed']);
+    }
 
     // The form opens as a concert; a play's people are its cast.
     const play = (await caller.shows.create({ ...base, kind: 'theatre', headliner: { name: `${PREFIX} Drama` }, date: '2099-04-20' }))!;
