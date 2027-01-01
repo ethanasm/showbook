@@ -1,14 +1,17 @@
 import { z } from 'zod';
-import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
 import { cleanImportedPrice, EMAIL_IMPORT_BATCH_SIZE, InputMaxLength } from '@showbook/shared';
 import {
   emailForwardingAddresses,
   emailImports,
+  performances,
   performers,
   showPerformers,
   shows,
+  venues,
   type EmailImportTicket,
 } from '@showbook/db';
 import { router, protectedProcedure, type Context } from '../trpc';
@@ -20,6 +23,8 @@ import {
   inboundEmailsPerDay,
 } from '../inbound-email/config';
 import { isIsoDate } from '../inbound-email/process';
+import { extendPass } from '../show-pass';
+import { cleanTime, matchTicket, ticketAdds, type SavedShow } from '../ticket-match';
 import { showsRouter } from './shows';
 
 const log = child({ component: 'api.email_forwarding' });
@@ -45,51 +50,106 @@ function requireConfig() {
   return config;
 }
 
-/** `lower(headliner)|YYYY-MM-DD`, the key both import flows dedup on. */
-function showKey(headliner: string, date: string): string {
-  return `${headliner.toLowerCase().trim()}|${date.slice(0, 10)}`;
-}
-
-/**
- * Keys for every show the user already has on the given dates: one per
- * headliner, plus one for the production name (theatre and festivals keep
- * their title there, not in show_performers).
- */
-async function existingShowKeys(
-  ctx: Context,
-  userId: string,
-  dates: string[],
-): Promise<Set<string>> {
-  if (dates.length === 0) return new Set();
+/** The user's shows that a ticket for one of these days could be for. */
+async function savedShows(ctx: Context, userId: string, dates: string[]): Promise<SavedShow[]> {
+  if (dates.length === 0) return [];
+  const sorted = [...dates].sort();
+  const other = alias(performances, 'other');
   const rows = await ctx.db
     .select({
-      date: shows.date,
+      id: shows.id,
+      state: shows.state,
       productionName: shows.productionName,
       headliner: performers.name,
+      venueName: venues.name,
+      venueCity: venues.city,
+      date: shows.date,
+      endDate: shows.endDate,
+      performanceTime: performances.localTime,
+      twoThatDay: exists(
+        ctx.db
+          .select({ id: other.id })
+          .from(other)
+          .where(
+            and(
+              eq(other.announcementId, performances.announcementId),
+              eq(other.localDate, performances.localDate),
+              ne(other.id, performances.id),
+            ),
+          ),
+      ).mapWith(Boolean),
+      sourceRefs: shows.sourceRefs,
+      seat: shows.seat,
+      pricePaid: shows.pricePaid,
+      ticketCount: shows.ticketCount,
     })
     .from(shows)
+    .innerJoin(venues, eq(venues.id, shows.venueId))
+    .leftJoin(performances, eq(performances.id, shows.performanceId))
     .leftJoin(
       showPerformers,
       and(eq(showPerformers.showId, shows.id), eq(showPerformers.role, 'headliner')),
     )
     .leftJoin(performers, eq(performers.id, showPerformers.performerId))
-    .where(and(eq(shows.userId, userId), inArray(shows.date, dates)));
+    .where(
+      and(
+        eq(shows.userId, userId),
+        or(
+          inArray(shows.date, dates),
+          and(lte(shows.date, sorted.at(-1)!), gte(shows.endDate, sorted[0]!)),
+          and(isNull(shows.date), eq(shows.state, 'watching')),
+        ),
+      ),
+    );
 
-  const keys = new Set<string>();
-  for (const row of rows) {
-    if (!row.date) continue;
-    if (row.headliner) keys.add(showKey(row.headliner, row.date));
-    if (row.productionName) keys.add(showKey(row.productionName, row.date));
+  const byId = new Map<string, SavedShow>();
+  for (const { headliner, productionName, performanceTime, sourceRefs, ...row } of rows) {
+    const show: SavedShow = byId.get(row.id) ?? {
+      ...row,
+      time: cleanTime(performanceTime ?? (sourceRefs as { startTime?: string } | null)?.startTime),
+      titles: productionName ? [productionName] : [],
+    };
+    if (headliner) show.titles.push(headliner);
+    byId.set(row.id, show);
   }
-  return keys;
+  return [...byId.values()];
 }
 
-function isAlreadyAdded(ticket: EmailImportTicket, keys: Set<string>): boolean {
-  if (!isIsoDate(ticket.date)) return false;
-  if (keys.has(showKey(ticket.headliner, ticket.date))) return true;
-  return ticket.production_name
-    ? keys.has(showKey(ticket.production_name, ticket.date))
-    : false;
+const matchable = (ticket: EmailImportTicket): EmailImportTicket =>
+  isIsoDate(ticket.date) ? ticket : { ...ticket, date: null };
+
+/**
+ * Put a ticket on a show that is already saved. A watched show becomes
+ * ticketed and keeps its id, notes and photos; a show that isn't watched any
+ * more never goes back. Gaps are filled in the UPDATE itself, so a value the
+ * person typed meanwhile wins.
+ */
+async function addToSavedShow(
+  ctx: Context,
+  userId: string,
+  show: SavedShow,
+  input: ReturnType<typeof ticketToShowInput>,
+): Promise<boolean> {
+  const adds = ticketAdds(show, input);
+  const [updated] = await ctx.db
+    .update(shows)
+    .set({
+      state: sql`CASE WHEN ${shows.state} = 'watching' THEN 'ticketed'::state ELSE ${shows.state} END`,
+      date: sql`coalesce(${shows.date}, ${input.date}::date)`,
+      seat: sql`coalesce(nullif(${shows.seat}, ''), ${adds.seat ?? null})`,
+      pricePaid: sql`coalesce(${shows.pricePaid}, ${adds.pricePaid ?? null}::numeric)`,
+      ...(adds.ticketCount && {
+        ticketCount: sql`CASE WHEN ${shows.ticketCount} = 1 THEN ${adds.ticketCount}::int ELSE ${shows.ticketCount} END`,
+      }),
+      // What the show came from first stays: the Wallet import reads it.
+      sourceRefs: sql`${JSON.stringify(input.sourceRefs)}::jsonb || coalesce(${shows.sourceRefs}, '{}'::jsonb)`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(shows.id, show.id), eq(shows.userId, userId)))
+    .returning({ id: shows.id });
+  if (!updated) return false;
+  await extendPass(ctx.db, userId, show.id);
+  return true;
 }
 
 /** `price_paid` is a decimal column: "$1,095.00" becomes "1095.00", prose becomes nothing. */
@@ -125,7 +185,13 @@ export function ticketToShowInput(ticket: EmailImportTicket, importId: string, d
     productionName: ticket.production_name?.slice(0, InputMaxLength.productionName) ?? undefined,
     // Persisted so a show can be traced back to the forwarded message that
     // produced it, the way Gmail imports keep `gmailMessageId`.
-    sourceRefs: { email: true, emailImportId: importId, importedAt: new Date().toISOString() },
+    // The start time is what tells two showings on one day apart.
+    sourceRefs: {
+      email: true,
+      emailImportId: importId,
+      importedAt: new Date().toISOString(),
+      ...(cleanTime(ticket.time) && { startTime: cleanTime(ticket.time) }),
+    },
   };
 }
 
@@ -268,7 +334,7 @@ export const emailForwardingRouter = router({
       (r): r is typeof r & { ticket: EmailImportTicket } => r.status === 'pending' && r.ticket != null,
     );
     const dates = [...new Set(ticketRows.map((r) => r.ticket.date).filter(isIsoDate))];
-    const keys = await existingShowKeys(ctx, userId, dates);
+    const saved = await savedShows(ctx, userId, dates);
 
     const cutoff = Date.now() - CONFIRMATION_TTL_MS;
     const confirmationRow = rows.find(
@@ -276,12 +342,24 @@ export const emailForwardingRouter = router({
     );
 
     return {
-      tickets: ticketRows.map((r) => ({
-        id: r.id,
-        receivedAt: r.receivedAt,
-        duplicate: isAlreadyAdded(r.ticket, keys),
-        ...r.ticket,
-      })),
+      tickets: ticketRows.map((r) => {
+        const match = matchTicket(matchable(r.ticket), saved);
+        const option = ({ id, state, date, time, venueName }: SavedShow) => ({ id, state, date, time, venueName });
+        return {
+          id: r.id,
+          receivedAt: r.receivedAt,
+          /** Adding it changes nothing, or it may be a show already saved for that day. */
+          duplicate:
+            match.kind === 'match'
+              ? Object.keys(ticketAdds(match.show, ticketToShowInput(r.ticket, r.id, r.ticket.date!))).length === 0
+              : match.kind === 'ask' && match.shows.some((s) => s.date !== null),
+          /** The saved show this ticket goes on. */
+          match: match.kind === 'match' ? option(match.show) : null,
+          /** Saved shows it could be for. The person has to say (`choices`). */
+          possible: match.kind === 'ask' ? match.shows.map(option) : [],
+          ...r.ticket,
+        };
+      }),
       confirmation: confirmationRow?.confirmation
         ? {
             id: confirmationRow.id,
@@ -293,7 +371,10 @@ export const emailForwardingRouter = router({
   }),
 
   /**
-   * Add the chosen pending tickets as shows. Runs `shows.create` for each
+   * Add the chosen pending tickets. One that fits a saved show goes on that
+   * show, so a watched show becomes ticketed in place. Anything that could be
+   * for more than one is a show of its own unless `choices` says which.
+   * Otherwise runs `shows.create` for each
    * (venue matching, enrichment and all, exactly what the Gmail review flow
    * triggers from the client), then marks the row imported and drops the
    * stored ticket: the show now holds that data.
@@ -305,6 +386,8 @@ export const emailForwardingRouter = router({
         clientToday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         /** Dates the user typed for tickets whose email had none, by import id. */
         dates: z.record(z.string().uuid(), z.string().max(10)).optional(),
+        /** The saved show a ticket is for, or `new`, by import id. */
+        choices: z.record(z.string().uuid(), z.union([z.string().uuid(), z.literal('new')])).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -324,6 +407,7 @@ export const emailForwardingRouter = router({
       let imported = 0;
       let failed = 0;
       let claimedElsewhere = 0;
+      let matched = 0;
       for (const row of rows) {
         if (!row.ticket) continue;
         // No date in the email and none typed: it stays in the review list.
@@ -353,13 +437,21 @@ export const emailForwardingRouter = router({
           continue;
         }
         try {
-          const show = await createShow({
-            ...ticketToShowInput(claimed.ticket, row.id, date),
-            clientToday: input.clientToday,
-          });
+          const showInput = ticketToShowInput(claimed.ticket, row.id, date);
+          // Read again for each ticket: the one before may have made the show.
+          const match = matchTicket({ ...claimed.ticket, date }, await savedShows(ctx, userId, [date]));
+          const fits = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
+          const choice = input.choices?.[row.id];
+          const target = choice ? fits.find((s) => s.id === choice) : match.kind === 'match' ? match.show : undefined;
+          if (choice && choice !== 'new' && !target) {
+            throw new TRPCError({ code: 'NOT_FOUND', message: 'That show does not fit this ticket any more.' });
+          }
+          let showId = target && (await addToSavedShow(ctx, userId, target, showInput)) ? target.id : null;
+          if (showId) matched += 1;
+          else showId = (await createShow({ ...showInput, clientToday: input.clientToday }))?.id ?? null;
           await ctx.db
             .update(emailImports)
-            .set({ showId: show?.id ?? null, ticket: null })
+            .set({ showId, ticket: null })
             .where(eq(emailImports.id, row.id));
           imported += 1;
         } catch (err) {
@@ -378,7 +470,7 @@ export const emailForwardingRouter = router({
       // Ids that were not pending any more (imported from another device).
       const missing = input.ids.length - rows.length + claimedElsewhere;
       log.info(
-        { event: 'email_forwarding.imported', userId, imported, failed, missing },
+        { event: 'email_forwarding.imported', userId, imported, matched, failed, missing },
         'Forwarded tickets imported',
       );
       return { imported, failed, missing };

@@ -31,6 +31,7 @@ import { HEURISTIC_THRESHOLD, scoreEmailLikelyTicket } from '../email-heuristic'
 import { extractShowFromPdfText, type ExtractedTicketInfo } from '../groq';
 import { correctExtractedYear } from '../routers/enrichment';
 import { extractPdfTextBounded } from '../pdf-extract';
+import { cleanTime, fitTime, fitVenue, nameKey } from '../ticket-match';
 import { getAccess } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
 import { runForTarget } from '../cost-actor';
@@ -138,23 +139,22 @@ function usable(ticket: EmailImportTicket | null): ticket is EmailImportTicket {
   return Boolean(ticket && ticket.headliner && ticket.confidence !== 'low');
 }
 
-const headlinerKey = (t: EmailImportTicket) => t.headliner.toLowerCase().trim();
-const venueKey = (t: EmailImportTicket) => t.venue_name?.toLowerCase().trim() || null;
-const monthDay = (date: string) => date.slice(5);
-
 /**
  * Two emails about one show (the order confirmation, then "your tickets are
- * ready") should be one row to review. Same headliner, and the same day: a
- * year that differs alone is treated as the same show, since a wrong year is
- * the usual extraction slip. When one of them has no date, the venue has to
- * match instead, so an undated ticket does not swallow every later show by
- * the same artist.
+ * ready") should be one row to review. Same artist, the same full date, and
+ * neither the venue nor the start says otherwise: next year's show and the
+ * day's other showing stay apart. When one of them has no date, the venue has
+ * to match, so an undated ticket does not swallow every later show by the
+ * same artist.
  */
 export function isSameShow(a: EmailImportTicket, b: EmailImportTicket): boolean {
-  if (headlinerKey(a) !== headlinerKey(b)) return false;
-  if (a.date && b.date) return monthDay(a.date) === monthDay(b.date);
-  const venueA = venueKey(a);
-  return venueA !== null && venueA === venueKey(b);
+  if (nameKey(a.headliner) !== nameKey(b.headliner)) return false;
+  if (fitTime(cleanTime(a.time), cleanTime(b.time)) === 'no') return false;
+  const venue = fitVenue(
+    { name: a.venue_name, city: a.venue_city },
+    { name: b.venue_name, city: b.venue_city },
+  );
+  return a.date && b.date ? a.date === b.date && venue !== 'no' : venue === 'yes';
 }
 
 /** Whether a ticket is for this saved show. Without a date it can't be told. */
@@ -182,6 +182,7 @@ export function mergeTicket(
     venue_city: target.venue_city ?? source.venue_city,
     venue_state: target.venue_state ?? source.venue_state,
     date: target.date ?? source.date,
+    ...((target.time ?? source.time) && { time: target.time ?? source.time }),
     seat: target.seat ?? source.seat,
     price: target.price ?? source.price,
     ticket_count: target.ticket_count ?? source.ticket_count,
@@ -491,6 +492,7 @@ async function processForUser(
   // The model's date is free text until proven otherwise. Anything that is
   // not a real day is stored as unknown so it cannot break a date query.
   if (!isIsoDate(ticket.date)) ticket.date = null;
+  ticket.time = cleanTime(ticket.time);
 
   // A pass reads mail for its own show. Anything else it turned up isn't kept.
   if (passShowId && !(await isForShow(db, passShowId, ticket))) {
@@ -506,7 +508,9 @@ async function processForUser(
     .from(emailImports)
     .where(and(eq(emailImports.userId, userId), eq(emailImports.status, 'pending')))
     .orderBy(desc(emailImports.receivedAt));
-  const twin = pending.find((row) => row.ticket && isSameShow(row.ticket, ticket));
+  // Two that fit are a day's two showings, and this one doesn't say which.
+  const twins = pending.filter((row) => row.ticket && isSameShow(row.ticket, ticket));
+  const twin = twins.length === 1 ? twins[0] : undefined;
   if (twin?.ticket) {
     await db
       .update(emailImports)

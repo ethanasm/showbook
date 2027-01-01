@@ -1,0 +1,99 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import type { EmailImportTicket } from '@showbook/db';
+import { cleanTime, fitTime, matchTicket, nameKey, ticketAdds, type SavedShow } from '../ticket-match';
+
+const ticket: EmailImportTicket = {
+  headliner: 'A Lead Actor',
+  production_name: 'Come From Away',
+  venue_name: 'Julia Morgan Theater',
+  venue_city: 'Berkeley',
+  venue_state: 'California',
+  date: '2027-02-20',
+  time: '19:00',
+  seat: 'Row C 4',
+  price: '48.00',
+  ticket_count: 2,
+  kind_hint: 'theatre',
+  confidence: 'high',
+};
+const evening: SavedShow = {
+  id: 'evening',
+  state: 'watching',
+  titles: ['Come From Away'],
+  venueName: 'Julia Morgan Theatre',
+  venueCity: 'Berkeley',
+  date: '2027-02-20',
+  endDate: null,
+  time: '19:00',
+  twoThatDay: true,
+  seat: null,
+  pricePaid: null,
+  ticketCount: 1,
+};
+const matinee: SavedShow = { ...evening, id: 'matinee', time: '13:00' };
+
+const verdict = (t: Partial<EmailImportTicket>, ...saved: SavedShow[]): string => {
+  const match = matchTicket({ ...ticket, ...t }, saved);
+  if (match.kind === 'none') return 'none';
+  return match.kind === 'match' ? match.show.id : `ask ${match.shows.map((s) => s.id).join()}`;
+};
+
+describe('matchTicket', () => {
+  const unlisted: SavedShow = { ...evening, id: 'unlisted', time: null, twoThatDay: false };
+  const undated: SavedShow = { ...unlisted, id: 'undated', date: null };
+  const festival: SavedShow = { ...unlisted, id: 'festival', endDate: '2027-02-22' };
+  const seated: SavedShow = { ...unlisted, id: 'seated', state: 'ticketed', seat: 'Row A 1' };
+
+  for (const [name, t, saved, expected] of [
+    ['the showing it names', {}, [matinee, evening], 'evening'],
+    ['the only show that day', {}, [unlisted], 'unlisted'],
+    ['nothing when only the matinee is saved', {}, [matinee], 'none'],
+    ['nothing a year later', { date: '2028-02-20' }, [evening], 'none'],
+    ['nothing without a date', { date: null }, [evening], 'none'],
+    ['nothing for another title', { production_name: null, headliner: 'Rent' }, [evening], 'none'],
+    ['nothing in another city', { venue_name: 'Orpheum', venue_city: 'San Francisco' }, [evening], 'none'],
+    ['a question when it gives no time and there are two showings', { time: null }, [evening], 'ask evening'],
+    ['a question when both showings are saved', { time: null }, [matinee, evening], 'ask matinee,evening'],
+    ['a question when the time is half an hour off', { time: '18:30' }, [evening], 'ask evening'],
+    ['a question when the venue is missing', { venue_name: null }, [evening], 'ask evening'],
+    ['a question when the venue has another name', { venue_name: 'Main Stage' }, [evening], 'ask evening'],
+    ['a question before giving a watch a date', {}, [undated], 'ask undated'],
+    ['the dated one beside a watch with no date', {}, [undated, evening], 'evening'],
+    ['a question when the saved ticket is for another seat', {}, [seated], 'ask seated'],
+    ['a saved ticket for the same seat', { seat: 'row c, 4' }, [{ ...seated, seat: 'Row C 4' }], 'seated'],
+    ['any day of a festival', { date: '2027-02-21' }, [festival], 'festival'],
+    ['nothing after a festival', { date: '2027-02-23' }, [festival], 'none'],
+  ] as Array<[string, Partial<EmailImportTicket>, SavedShow[], string]>) {
+    it(`finds ${name}`, () => assert.equal(verdict(t, ...saved), expected));
+  }
+
+  it('asks when two saved shows fit equally', () => {
+    assert.equal(verdict({}, unlisted, { ...unlisted, id: 'copy' }), 'ask unlisted,copy');
+  });
+});
+
+describe('names and times', () => {
+  it('reads two spellings as one name', () => {
+    assert.equal(nameKey('The Fox Theatre'), nameKey('fox theater'));
+    assert.equal(nameKey('Beyoncé & Friends'), nameKey('BEYONCE and friends'));
+    assert.notEqual(nameKey('The The'), nameKey(''));
+  });
+
+  it('takes only a real time of day', () => {
+    assert.deepEqual(['19:30', '19:30:00', '7:30 PM', '24:00', null].map(cleanTime), ['19:30', '19:30', null, null, null]);
+    assert.equal(fitTime('13:00', '19:00'), 'no');
+  });
+});
+
+describe('ticketAdds', () => {
+  const input = { seat: 'Row C 4', pricePaid: '48.00', ticketCount: 2 };
+  it('fills a watched show and makes it ticketed', () => {
+    assert.deepEqual(ticketAdds(evening, input), { ticketed: true, ...input });
+  });
+  it('leaves what is there alone', () => {
+    const mine: SavedShow = { ...evening, state: 'ticketed', seat: 'Row D 9', pricePaid: '50.00', ticketCount: 3 };
+    assert.deepEqual(ticketAdds(mine, input), {});
+    assert.deepEqual(ticketAdds({ ...mine, pricePaid: null }, input), { pricePaid: '48.00' });
+  });
+});
