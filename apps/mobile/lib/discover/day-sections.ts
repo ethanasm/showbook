@@ -11,6 +11,8 @@
  * the results out.
  */
 
+import { performanceCount } from '@showbook/shared';
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -202,6 +204,8 @@ export interface RowTextInput extends DayKeyInput {
   onSaleDate?: string | Date | null;
   support?: string[] | null;
   performanceDates?: string[] | null;
+  /** Only for a production read from the venue's own website. */
+  listing?: { performances: number; room: string | null };
   kind: string;
 }
 
@@ -237,7 +241,8 @@ export function rowStatusLine(item: RowTextInput): RowStatusLine {
   if (isRunItem(item)) {
     const count = item.performanceDates?.length ?? 0;
     const end = formatShortDay(item.runEndDate);
-    detail = count > 0 ? `${count} dates to ${end}` : `to ${end}`;
+    if (item.listing) detail = `${performanceCount(item.listing.performances)} to ${end}`;
+    else detail = count > 0 ? `${count} dates to ${end}` : `to ${end}`;
   } else if (item.support && item.support.length > 0) {
     detail = `with ${item.support.join(', ')}`;
   } else if (item.onSaleStatus === 'presale' || item.onSaleStatus === 'announced') {
@@ -277,6 +282,7 @@ export function sheetSubtitle(kind: string, venueName: string, city: string | nu
 export function sheetDateLine(item: RowTextInput): string {
   if (isRunItem(item)) {
     const count = item.performanceDates?.length ?? 0;
+    if (item.listing) return `${runRangeLabel(item)}, ${performanceCount(item.listing.performances)}`;
     return count > 0 ? `${runRangeLabel(item)}, ${count} dates` : runRangeLabel(item);
   }
   const date = parseIsoDay(item.showDate);

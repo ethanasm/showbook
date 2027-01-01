@@ -1,0 +1,117 @@
+import { test, expect } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+// A production read from a venue's own website: the row counts its
+// performances, and saving it asks which one. A day with a matinee and an
+// evening show is two rows, and the one tapped is the one sent.
+
+const day = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const TWO_SHOWS = day(50);
+const PERFORMANCES = [
+  { id: '11111111-1111-4111-8111-111111111111', localDate: day(49), localTime: '19:00', room: 'Julia Morgan Theater' },
+  { id: '22222222-2222-4222-8222-222222222222', localDate: TWO_SHOWS, localTime: '13:00', room: 'Julia Morgan Theater' },
+  { id: '33333333-3333-4333-8333-333333333333', localDate: TWO_SHOWS, localTime: '19:00', room: 'Julia Morgan Theater' },
+  { id: '44444444-4444-4444-8444-444444444444', localDate: day(51), localTime: '14:00', room: 'Julia Morgan Theater' },
+];
+const RUN = {
+  id: 'a-come-from-away',
+  showDate: day(49),
+  runStartDate: day(49),
+  runEndDate: day(51),
+  performanceDates: [day(49), day(50), day(51)],
+  listing: { performances: 4, room: 'Julia Morgan Theater' },
+  kind: 'theatre',
+  headliner: 'Come From Away',
+  productionName: 'Come From Away',
+  support: [],
+  headlinerPerformerId: null,
+  supportPerformerIds: [],
+  venue: { id: 'venue-playhouse', name: 'Berkeley Playhouse', city: 'Berkeley' },
+  venueId: 'venue-playhouse',
+  onSaleDate: null,
+  onSaleStatus: 'on_sale',
+  sourceUrl: null,
+  ticketUrl: null,
+};
+const OUT_DIR = join(__dirname, '.screenshots');
+
+test('saving a listed run asks which performance and sends that one', async ({ page }) => {
+  mkdirSync(OUT_DIR, { recursive: true });
+  await page.addInitScript((user) => {
+    window.localStorage.setItem('secureStore::showbook.auth.token', 'performances-token');
+    window.localStorage.setItem('secureStore::showbook.auth.user', user);
+    window.localStorage.setItem('secureStore::showbook.auth.firstRunComplete', 'true');
+  }, JSON.stringify({ id: 'performances-user', email: 'performances@showbook.dev', name: 'Performances', image: null }));
+
+  const saved: unknown[] = [];
+  let chosenId: string | null = null;
+  let watching = false;
+  await page.route('**/api/trpc/**', async (route) => {
+    const url = new URL(route.request().url());
+    const names = (url.pathname.split('/api/trpc/')[1] ?? '').split(',');
+    const isBatch = url.searchParams.get('batch') === '1';
+    const body = route.request().postDataJSON() as Record<string, { json?: unknown }> | null;
+    const dataFor = (name: string, index: number): unknown => {
+      switch (name) {
+        case 'discover.followedFeed':
+          return { items: [RUN], nextCursor: null };
+        case 'discover.followedArtistsFeed':
+          return { items: [], nextCursor: null };
+        case 'discover.nearbyFeed':
+          return { items: [], hasRegions: false, nextCursors: {} };
+        case 'discover.performances':
+          return { performances: PERFORMANCES, chosenId };
+        case 'discover.watchlist': {
+          const input = (isBatch ? body?.[String(index)]?.json : (body as { json?: unknown } | null)?.json) as {
+            performanceId: string | null;
+          };
+          saved.push(input);
+          chosenId = input.performanceId;
+          watching = true;
+          return { id: 'show-1' };
+        }
+        case 'discover.watchedAnnouncementIds':
+          return watching ? [RUN.id] : [];
+        case 'preferences.get':
+          return { regions: [], notifications: { email: false, push: false }, emailDigest: { enabled: false } };
+        case 'venues.followed':
+          return [RUN.venue];
+        case 'discover.savedShows':
+        case 'performers.followed':
+        case 'shows.list':
+          return [];
+        default:
+          return null;
+      }
+    };
+    const results = names.map((name, index) => ({ result: { data: { json: dataFor(name, index) } } }));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(isBatch ? results : results[0]) });
+  });
+
+  await page.goto('/discover');
+  const row = page.getByTestId('discover-row-run-a-come-from-away').first();
+  await expect(row).toContainText('4 performances to');
+  await expect(row).toContainText('Berkeley Playhouse · Julia Morgan Theater');
+  await page.screenshot({ path: join(OUT_DIR, 'discover-performances-row.png'), animations: 'disabled' });
+
+  await page.getByRole('button', { name: 'Save Come From Away' }).click();
+  const sheet = page.getByTestId('performance-sheet-body');
+  await expect(sheet.getByTestId(`performance-${TWO_SHOWS}-13:00`)).toContainText('1 PM');
+  const evening = sheet.getByTestId(`performance-${TWO_SHOWS}-19:00`);
+  await expect(evening).toContainText('7 PM');
+  expect(saved).toEqual([]);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(OUT_DIR, 'discover-performances-sheet.png'), animations: 'disabled' });
+
+  await evening.click();
+  await expect.poll(() => saved).toEqual([{ announcementId: RUN.id, performanceId: PERFORMANCES[2]!.id }]);
+
+  // Opened again, it marks the evening show and can leave the date open.
+  await page.getByRole('button', { name: 'Change saved performance of Come From Away' }).click();
+  await expect(evening).toHaveAttribute('aria-selected', 'true');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(OUT_DIR, 'discover-performances-saved.png'), animations: 'disabled' });
+  await sheet.getByTestId('performance-undecided').click();
+  await expect.poll(() => saved.at(-1)).toEqual({ announcementId: RUN.id, performanceId: null });
+});

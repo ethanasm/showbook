@@ -70,7 +70,7 @@ export function UpcomingRow({
    */
   status?: string;
   /** The inline Watch button; omitted for kinds that can't be watched. */
-  watch?: { isWatching: boolean; onToggle: () => void };
+  watch?: { isWatching: boolean; listed?: boolean; onToggle: () => void };
   /** First row in the list: no rule above it. */
   first: boolean;
 }): React.JSX.Element {
@@ -108,7 +108,7 @@ export function UpcomingRow({
       })}
       accessibilityHint="Opens actions"
       accessibilityActions={
-        watch ? [MORE_ACTION, watchAccessibilityAction(watch.isWatching)] : [MORE_ACTION]
+        watch ? [MORE_ACTION, watchAccessibilityAction(watch.isWatching, Boolean(watch.listed))] : [MORE_ACTION]
       }
       onAccessibilityAction={(e) => {
         if (e.nativeEvent.actionName === 'longpress') onOpenSheet();
@@ -168,6 +168,7 @@ export function UpcomingRow({
         <WatchButton
           title={title}
           isWatching={watch.isWatching}
+          listed={watch.listed}
           onToggle={watch.onToggle}
           testID={`${testIDPrefix}-upcoming-watch-${id}`}
         />

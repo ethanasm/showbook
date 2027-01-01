@@ -25,6 +25,7 @@ export {
   toSetlistFmDate,
   type DateParts,
 } from './dates';
+export { formatClockTime, formatPerformanceDay, performanceCount } from './performance-label';
 export { addDays, instantInZone, isShowOver, isTimeZone, showOverAt, type ShowSpan } from './venue-time';
 export {
   formatCurrency,

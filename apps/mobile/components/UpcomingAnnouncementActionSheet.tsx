@@ -23,6 +23,7 @@ import { BookmarkCheck, BookmarkPlus, ExternalLink, Ticket, X } from '@/lib/icon
 
 import { Sheet } from './Sheet';
 import { TicketmasterMark } from './BrandIcons';
+import { watchActionLabel } from './discover/WatchButton';
 import { DateTile } from './design-system/DateTile';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -50,6 +51,8 @@ export interface UpcomingAnnouncementActionSheetProps {
    */
   canWatch: boolean;
   isWatching: boolean;
+  /** Save asks which performance first. */
+  listed?: boolean;
   /**
    * Set once the user has tickets for this show (or has been): the sheet
    * then opens that show in place of the watch and mark-as-ticketed rows.
@@ -80,6 +83,7 @@ export function UpcomingAnnouncementActionSheet({
   onClose,
   canWatch,
   isWatching,
+  listed = false,
   onOpenSavedShow,
   ticketUrl,
   onToggleWatch,
@@ -177,7 +181,7 @@ export function UpcomingAnnouncementActionSheet({
             )
           }
           iconBackground={isWatching ? colors.accent : colors.ink}
-          label={isWatching ? 'Remove from Saved' : SHOW_STATE_ACTIONS.watching}
+          label={watchActionLabel(isWatching, listed)}
           onPress={handleToggleWatch}
           testID="announcement-action-watch"
         />
