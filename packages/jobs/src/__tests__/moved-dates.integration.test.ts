@@ -1,0 +1,335 @@
+/**
+ * What Discover does when Ticketmaster moves a show. Only the network is a
+ * stand-in: the ingest and Postgres are real.
+ */
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { announcements, db, eq, performers, showAnnouncementLinks, shows, userVenueFollows, users, venues } from '@showbook/db';
+import { like } from 'drizzle-orm';
+import type { TMEvent } from '@showbook/api';
+import { ingestVenue } from '../discover-ingest';
+
+const P = 'ee5da7e5';
+const USER = `${P}-1111-4111-8111-111111111111`;
+const VENUE = `${P}-aaaa-4aaa-8aaa-aaaaaaaaaaa1`;
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+function tmEvent(
+  id: string,
+  date: string,
+  { status = 'onsale', segment = 'Music', name = 'Moved Date Band', start = {} } = {},
+): TMEvent {
+  const segmentId = segment === 'Music' ? 'KZFzniwnSyZfZ7v7nJ' : 'KZFzniwnSyZfZ7v7na';
+  return {
+    id: `${P}-${id}`,
+    name,
+    url: `https://www.ticketmaster.com/moved-date-test/event/${id}`,
+    dates: { start: { localDate: date, localTime: '20:00:00', ...start }, status: { code: status } },
+    classifications: [{ primary: true, segment: { id: segmentId, name: segment }, genre: { id: 'g', name: 'Rock' } }],
+    _embedded: {
+      venues: [{ id: `${P}-tm`, name: 'Moved Date Hall', city: { name: 'San Francisco' }, country: { name: 'US', countryCode: 'US' } }],
+      attractions: [{ id: `${P}-${name}`, name }],
+    },
+  } as TMEvent;
+}
+const play = (id: string, date: string, status?: string) =>
+  tmEvent(id, date, { segment: 'Arts & Theatre', name: 'Moved Date Play', status });
+
+const realFetch = globalThis.fetch;
+const realKey = process.env.TICKETMASTER_API_KEY;
+let events: TMEvent[];
+
+async function ingest(...listed: TMEvent[]) {
+  events = listed;
+  await ingestVenue(VENUE);
+  return listings();
+}
+const listings = () => db.select().from(announcements).where(eq(announcements.venueId, VENUE));
+const dates = (row: typeof announcements.$inferSelect | undefined) => [
+  row?.showDate,
+  row?.runStartDate,
+  row?.runEndDate,
+  row?.performanceDates,
+];
+
+async function save(announcementId: string, set: Partial<typeof shows.$inferInsert>) {
+  const [show] = await db
+    .insert(shows)
+    .values({ userId: USER, kind: 'concert', state: 'watching', venueId: VENUE, ...set })
+    .returning();
+  await db.insert(showAnnouncementLinks).values({ showId: show!.id, announcementId });
+  return async () => {
+    const [now] = await db.select().from(shows).where(eq(shows.id, show!.id));
+    return now!.date;
+  };
+}
+
+async function clear() {
+  await db.delete(shows).where(eq(shows.userId, USER));
+  await db.delete(announcements).where(eq(announcements.venueId, VENUE));
+}
+async function clearAll() {
+  await clear();
+  await db.delete(userVenueFollows).where(eq(userVenueFollows.userId, USER));
+  await db.delete(venues).where(eq(venues.id, VENUE));
+  await db.delete(performers).where(like(performers.ticketmasterAttractionId, `${P}%`));
+  await db.delete(users).where(eq(users.id, USER));
+}
+
+describe('a show that Ticketmaster moves', () => {
+  before(async () => {
+    await clearAll();
+    await db.insert(users).values({ id: USER, name: 'Moved Date', email: 'moved-date@test.local' });
+    await db.insert(venues).values({ id: VENUE, name: 'Moved Date Hall', city: 'San Francisco', country: 'US', ticketmasterVenueId: `${P}-tm` });
+    // Keeps another file's catalog sweep off these rows.
+    await db.insert(userVenueFollows).values({ userId: USER, venueId: VENUE });
+    process.env.TICKETMASTER_API_KEY = 'test';
+  });
+  beforeEach(async () => {
+    await clear();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (!String(input).startsWith('https://app.ticketmaster.com/')) throw new Error(`unexpected request to ${String(input)}`);
+      return Response.json({ _embedded: { events }, page: { size: 200, totalElements: events.length, totalPages: 1, number: 0 } });
+    }) as typeof fetch;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+  after(async () => {
+    if (realKey === undefined) delete process.env.TICKETMASTER_API_KEY;
+    else process.env.TICKETMASTER_API_KEY = realKey;
+    await clearAll();
+  });
+
+  it('gets its new date on Discover, and so do the people watching it', async () => {
+    const [first] = await ingest(tmEvent('a', day(40)));
+    const watched = await save(first!.id, { date: day(40) });
+    const otherDate = await save(first!.id, { date: day(41) });
+    const ticket = await save(first!.id, { date: day(40), state: 'ticketed' });
+
+    const [moved, ...rest] = await ingest(tmEvent('a', day(75)));
+    assert.equal(rest.length, 0);
+    assert.equal(moved!.id, first!.id);
+    assert.deepEqual(dates(moved), [day(75), day(75), day(75), [day(75)]]);
+    assert.equal(await watched(), day(75));
+    assert.equal(await otherDate(), day(41), 'a date someone changed is theirs');
+    assert.equal(await ticket(), day(40), 'tickets are not changed');
+  });
+
+  it('keeps its date while the new one is not set', async () => {
+    await ingest(tmEvent('a', day(40)));
+    for (const event of [
+      tmEvent('a', day(300), { status: 'postponed' }),
+      tmEvent('a', day(300), { start: { dateTBD: true } }),
+      tmEvent('a', day(300), { start: { dateTBA: true } }),
+      tmEvent('a', '', { start: { localDate: undefined } }),
+    ]) {
+      const [row] = await ingest(event);
+      assert.deepEqual(dates(row), [day(40), day(40), day(40), [day(40)]]);
+    }
+  });
+
+  it('goes by the show itself, not by a VIP package of it', async () => {
+    const [first] = await ingest(tmEvent('a', day(40)), tmEvent('a-vip', day(40)));
+    assert.equal(first!.sourceEventId, `${P}-a`);
+    const [trailing] = await ingest(tmEvent('a', day(75)), tmEvent('a-vip', day(40)));
+    assert.equal(trailing!.showDate, day(75));
+  });
+
+  it('follows the show when the listing was stored under the VIP package', async () => {
+    const [first] = await ingest(tmEvent('1-vip', day(40)), tmEvent('2', day(40)));
+    assert.equal(first!.sourceEventId, `${P}-1-vip`);
+    const listed = [tmEvent('1-vip', day(40)), tmEvent('2', day(75), { status: 'rescheduled' })];
+    assert.equal((await ingest(...listed))[0]!.showDate, day(75));
+    assert.equal((await ingest(...listed))[0]!.showDate, day(75), 'and stays there');
+  });
+
+  it('moves a day with a matinee and an evening show', async () => {
+    const both = (date: string, status?: string) => [
+      tmEvent('m', date, { segment: 'Arts & Theatre', name: 'Moved Date Play', status, start: { localTime: '14:00:00' } }),
+      play('e', date, status),
+    ];
+    const [first] = await ingest(...both(day(40)));
+    assert.equal(first!.sourceEventId, null);
+    const watched = await save(first!.id, { kind: 'theatre', date: day(40) });
+    const [moved, ...rest] = await ingest(...both(day(50), 'rescheduled'));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(dates(moved), [day(50), day(50), day(50), [day(50)]]);
+    assert.equal(await watched(), day(50));
+  });
+
+  it('moves one night of a run', async () => {
+    const [first] = await ingest(play('1', day(40)), play('2', day(41)), play('3', day(42)));
+    const watched = await save(first!.id, { kind: 'theatre', date: day(41) });
+    const other = await save(first!.id, { kind: 'theatre', date: day(42) });
+
+    const [moved, ...rest] = await ingest(play('1', day(40)), play('2', day(50), 'rescheduled'), play('3', day(42)));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(dates(moved), [day(40), day(40), day(50), [day(40), day(42), day(50)]]);
+    assert.equal(await watched(), day(50));
+    assert.equal(await other(), day(42));
+  });
+
+  it('moves one night of a run whose nights were first listed apart', async () => {
+    const band = (id: string, date: string, status?: string) => tmEvent(id, date, { status });
+    await ingest(band('1', day(40)));
+    await ingest(band('1', day(40)), band('2', day(41)));
+    const [run, ...apart] = await ingest(band('1', day(40)), band('2', day(41)), band('3', day(42)));
+    assert.equal(apart.length, 0);
+    assert.equal(run!.performanceDates!.length, 3);
+
+    const [moved] = await ingest(band('1', day(40)), band('2', day(50), 'rescheduled'), band('3', day(42)));
+    assert.deepEqual(dates(moved), [day(40), day(40), day(50), [day(40), day(42), day(50)]]);
+  });
+
+  it('keeps the nights of a run that are only off sale', async () => {
+    await ingest(play('1', day(40)), play('2', day(41)), play('3', day(42)));
+    const [row] = await ingest(play('1', day(40)), play('3', day(42)), play('4', day(43)));
+    assert.deepEqual(row!.performanceDates, [day(40), day(41), day(42), day(43)]);
+  });
+
+  it('keeps an off-sale night after another one has moved', async () => {
+    await ingest(play('1', day(40)), play('2', day(41)), play('3', day(42)));
+    await ingest(play('1', day(40)), play('2', day(50), 'rescheduled'), play('3', day(42)));
+    const [row] = await ingest(play('1', day(40)), play('2', day(50), 'rescheduled'));
+    assert.deepEqual(row!.performanceDates, [day(40), day(42), day(50)]);
+  });
+
+  it('follows a night moved too far to be grouped with the rest', async () => {
+    const band = (id: string, date: string, status?: string) => tmEvent(id, date, { status });
+    const [first] = await ingest(band('1', day(40)), band('2', day(41)), band('3', day(42)));
+    const watched = await save(first!.id, { date: day(42) });
+    const [row, ...rest] = await ingest(band('1', day(40)), band('2', day(41)), band('3', day(100), 'rescheduled'));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.performanceDates, [day(40), day(41), day(100)]);
+    assert.equal(await watched(), day(100));
+  });
+
+  it('does not list the last nights of a run a second time', async () => {
+    const band = (id: string, date: string) => tmEvent(id, date);
+    await ingest(band('1', day(40)), band('2', day(41)), band('3', day(42)));
+    const [row, ...rest] = await ingest(band('2', day(41)), band('3', day(42)));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.performanceDates, [day(40), day(41), day(42)]);
+  });
+
+  it('waits for the new date of a postponed night of a run', async () => {
+    await ingest(play('1', day(40)), play('2', day(41)), play('3', day(42)));
+    const [waiting] = await ingest(play('1', day(40)), play('2', day(300), 'postponed'), play('3', day(42)));
+    assert.deepEqual(waiting!.performanceDates, [day(40), day(41), day(42)]);
+    const [row] = await ingest(play('1', day(40)), play('2', day(60), 'rescheduled'), play('3', day(42)));
+    assert.deepEqual(row!.performanceDates, [day(40), day(42), day(60)]);
+  });
+
+  it('moves a whole festival', async () => {
+    const fest = (id: string, date: string, status?: string) => tmEvent(id, date, { name: 'Outside Lands Music Festival', status });
+    const [first] = await ingest(fest('1', day(40)), fest('2', day(41)), fest('3', day(42)));
+    assert.equal(first!.kind, 'festival');
+    const watched = await save(first!.id, { kind: 'festival', date: day(40), endDate: day(42) });
+
+    const [moved, ...rest] = await ingest(
+      fest('1', day(70), 'rescheduled'),
+      fest('2', day(71), 'rescheduled'),
+      fest('3', day(72), 'rescheduled'),
+    );
+    assert.equal(rest.length, 0);
+    assert.deepEqual(dates(moved), [day(70), day(70), day(72), [day(70), day(71), day(72)]]);
+    assert.equal(await watched(), day(70));
+    const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
+    assert.equal(show!.endDate, day(72));
+  });
+
+  it('leaves a watched festival alone when only more days are listed', async () => {
+    const fest = (id: string, date: string) => tmEvent(id, date, { name: 'Outside Lands Music Festival' });
+    const [first] = await ingest(fest('1', day(40)), fest('2', day(41)));
+    await save(first!.id, { kind: 'festival', date: day(40), endDate: day(41) });
+    await ingest(fest('1', day(40)), fest('2', day(41)), fest('next', day(350)));
+    const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
+    assert.deepEqual([show!.date, show!.endDate], [day(40), day(41)]);
+  });
+
+  it('keeps the length of a festival that is listed as one pass', async () => {
+    const pass = (date: string) => tmEvent('pass', date, { name: 'Outside Lands Music Festival' });
+    const [first] = await ingest(pass(day(40)));
+    await save(first!.id, { kind: 'festival', date: day(40), endDate: day(42) });
+    await ingest(pass(day(75)));
+    const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
+    assert.deepEqual([show!.date, show!.endDate], [day(75), day(77)]);
+  });
+
+  it('does not move a festival when other days of it go on sale', async () => {
+    const pass = (id: string, date: string, status?: string) => tmEvent(id, date, { name: 'Outside Lands Music Festival', status });
+    const [first] = await ingest(pass('3day', day(40)));
+    // As the merging of festival rows leaves it.
+    await db.update(announcements).set({ productionName: first!.headliner }).where(eq(announcements.id, first!.id));
+    await save(first!.id, { kind: 'festival', date: day(40), endDate: day(42) });
+    const [row, ...rest] = await ingest(pass('sat', day(41)), pass('sat-vip', day(41)));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.performanceDates, [day(40), day(41)]);
+    const [show] = await db.select().from(shows).where(eq(shows.userId, USER));
+    assert.deepEqual([show!.date, show!.endDate], [day(40), day(42)]);
+  });
+
+  it('keeps a festival listed when more passes for the same day appear', async () => {
+    const pass = (id: string) => tmEvent(id, day(40), { name: 'Outside Lands Music Festival' });
+    const [first] = await ingest(pass('a'));
+    await db.update(announcements).set({ productionName: first!.headliner }).where(eq(announcements.id, first!.id));
+    const rows = await ingest(pass('a'), pass('b'), pass('c'));
+    assert.deepEqual(rows.map((r) => r.id), [first!.id]);
+  });
+
+  it('keeps a complete run apart from a rescheduled show by the same act', async () => {
+    const band = (id: string, date: string, status?: string) => tmEvent(id, date, { status });
+    const nights = [band('1', day(40)), band('2', day(41)), band('3', day(42))];
+    await ingest(...nights);
+    const rows = await ingest(...nights, band('other', day(200), 'rescheduled'));
+    assert.deepEqual(rows.map((r) => r.performanceDates!.length).sort(), [1, 3]);
+  });
+
+  it('moves a night of a run while its VIP package trails behind', async () => {
+    const nights = (second: string, vip: string, status?: string) => [
+      play('1', day(40)),
+      play('2', second, status),
+      play('2-vip', vip),
+      play('3', day(42)),
+    ];
+    await ingest(...nights(day(41), day(41)));
+    const [row, ...rest] = await ingest(...nights(day(50), day(41), 'rescheduled'));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.performanceDates, [day(40), day(42), day(50)]);
+    const [again] = await ingest(...nights(day(50), day(41), 'rescheduled'));
+    assert.deepEqual(again!.performanceDates, [day(40), day(42), day(50)], 'the package does not bring the old night back');
+  });
+
+  it('moves a night of a run that was stored under its VIP package', async () => {
+    await ingest(play('1', day(40)), play('2-a-vip', day(41)), play('2-show', day(41)), play('3', day(42)));
+    const listed = [play('1', day(40)), play('2-show', day(50), 'rescheduled'), play('3', day(42))];
+    assert.deepEqual((await ingest(...listed))[0]!.performanceDates, [day(40), day(42), day(50)]);
+  });
+
+  it('moves a festival with only one pass still listed', async () => {
+    const pass = (id: string, date: string, status?: string) => tmEvent(id, date, { name: 'Outside Lands Music Festival', status });
+    const [first] = await ingest(pass('a', day(40)), pass('b', day(40)));
+    assert.equal(first!.sourceEventId, null);
+    const watched = await save(first!.id, { kind: 'festival', date: day(40), endDate: day(40) });
+    const [moved, ...rest] = await ingest(pass('a', day(75), 'rescheduled'));
+    assert.equal(rest.length, 0);
+    assert.deepEqual(moved!.performanceDates, [day(75)]);
+    assert.equal(await watched(), day(75));
+  });
+
+  it('keeps the whole lineup of a festival when one day is still listed', async () => {
+    const dayPass = (id: string, date: string, acts: string[]) => {
+      const event = tmEvent(id, date, { name: 'Outside Lands Music Festival' });
+      event._embedded!.attractions = acts.map((name) => ({ id: `${P}-${name}`, name }));
+      return event;
+    };
+    const saturday = dayPass('sat', day(41), ['Moved Date Act C', 'Moved Date Act D']);
+    const [first] = await ingest(dayPass('fri', day(40), ['Moved Date Act A', 'Moved Date Act B']), saturday);
+    assert.equal(first!.support!.length, 4);
+    const [row, ...rest] = await ingest(saturday);
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.support, first!.support);
+    assert.deepEqual(row!.supportPerformerIds, first!.supportPerformerIds);
+  });
+});
