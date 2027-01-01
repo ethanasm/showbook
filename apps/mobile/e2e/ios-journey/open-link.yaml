@@ -1,0 +1,20 @@
+# Opens LINK and waits for the text LANDS_ON. On a busy Mac iOS can take a minute
+# to ask "Open in Showbook?" and another to hand the link over.
+appId: me.ethanasm.showbook
+---
+- openLink: ${LINK}
+- repeat:
+    times: 6
+    while:
+      notVisible: ${LANDS_ON}
+    commands:
+      - runFlow:
+          when:
+            visible: "Open"
+          commands:
+            - tapOn: "Open"
+      - extendedWaitUntil:
+          visible: ${LANDS_ON}
+          timeout: 30000
+          optional: true
+- assertVisible: ${LANDS_ON}

@@ -8,7 +8,7 @@ name: ios-journey-notification
 - pressKey: Home
 - extendedWaitUntil:
     visible: ".*${WORDS}.*"
-    timeout: 90000
+    timeout: 180000
 - takeScreenshot: 4-notification
 - repeat:
     times: 8

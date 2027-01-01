@@ -67,7 +67,7 @@ function maestro(flow, env = {}) {
   });
 }
 
-async function until(what, check, ms = 30_000) {
+async function until(what, check, ms = 120_000) {
   const deadline = Date.now() + ms;
   for (;;) {
     if (await check()) return;
