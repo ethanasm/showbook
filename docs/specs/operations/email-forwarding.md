@@ -146,7 +146,7 @@ not work on the subdomain" below.
 | Messages processed per address per day (UTC) | 25 | `SHOWBOOK_INBOUND_EMAILS_PER_DAY` |
 | Message size | 5 MiB | Worker `MAX_BYTES`, app `SHOWBOOK_INBOUND_EMAIL_MAX_BYTES` |
 | PDF attachments read | first 1 of at most 3 kept, 2 MiB each | `packages/api/src/inbound-email/mime.ts` |
-| Groq calls per message | at most 2 (body, then one PDF; with `EMAIL_UPDATES=on`, one of them can be for news about a show) | `process.ts` |
+| Groq calls per message | at most 2 (body, then one PDF), and with `EMAIL_UPDATES=on` one more for news about a show | `process.ts` |
 | LLM budget | the forwarding user's own daily call quota and dollar cap (`SHOWBOOK_USER_DAILY_BUDGET_USD`), and the app-wide Groq limit (`GROQ_DAILY_USD_LIMIT`) | `inbound-email/charge.ts` |
 | Address rotation | 10 per hour per user | `routers/email-forwarding.ts` |
 
@@ -242,14 +242,15 @@ what it finds.
 ticket: a presale or sale with its code, a venue's instructions, or a
 cancelled, postponed or moved show. The result goes in `email_imports.update`
 with the status `update`, and on `show_id` when it fits one saved show by the
-rules below. It never changes a show, and news about a show that moved is never
-taken as a ticket for the new day.
+rules below. It never changes a show. A message the model calls a change is never
+taken as a ticket for the new day: when too little of it can be trusted, it ends
+as `not_ticket` with the reason `change_unread`.
 
 - **Everything kept was written in the message.** The model's answer is checked
   against the text, and what isn't there is dropped: a code has to match letter
-  for letter, a day has to be written out ("tomorrow" isn't one), instructions
-  are word for word, and the link is one of the message's own. A day without a
-  year counts only when the date it was sent leaves one choice, so a message
+  for letter, a day has to be written out ("tomorrow" isn't one), "5/4"
+  isn't one either, instructions are whole sentences word for word, and the link is one of the message's own. A year
+  counts only right next to its day. A day without one counts only when the date it was sent leaves one choice, so a message
   forwarded without its original date needs the year.
 - **The sender is not checked.** Anyone with the address can send one, so a
   screen has to say where a link goes and which domain the message names.

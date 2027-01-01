@@ -751,6 +751,25 @@ describe('email forwarding', () => {
       assert.equal(row!.showId, saved.id);
     });
 
+    it('does not fall back to a ticket when a change is unclear', async () => {
+      const id = user('news-unclear');
+      const recipient = await enable(id);
+      const ticket = { ...TICKET, headliner: artist, date: '2030-05-02' };
+      for (const update of [{ ...MOVED, confidence: 'low' as const }, { ...MOVED, headliner: null }, new LlmParseError('bad json')]) {
+        const { deps, calls } = fakeDeps({ update, email: ticket });
+        assert.equal((await processInboundEmail({ recipient, raw: moved() }, deps)).outcome, 'not_ticket');
+        assert.equal(calls.email.length, 0);
+      }
+      // Forwarded by hand, with the date it was sent lost: the change is kept, its days are not.
+      const body = `---------- Forwarded message ---------\nFrom: Hall <news@hall.test>\nSubject: Update\n\n${artist} on April 17 was rescheduled to May 2.`;
+      const { deps } = fakeDeps({ update: MOVED, email: ticket });
+      const raw = message({ subject: 'Fwd: Update', body });
+      assert.equal((await processInboundEmail({ recipient, raw }, deps)).outcome, 'update');
+      const row = (await importsOf(id)).find(({ status }) => status === 'update');
+      assert.ok(row?.update?.kind === 'change');
+      assert.deepEqual([row.update.date, row.update.new_date, row.showId], [null, null, null]);
+    });
+
     it('keeps news about a show that is not saved, on no show', async () => {
       const id = user('news-unsaved');
       const recipient = await enable(id);
@@ -758,7 +777,7 @@ describe('email forwarding', () => {
       assert.equal((await importsOf(id))[0]!.showId, null);
     });
 
-    it('still finds the ticket when it is no news, in two calls at most', async () => {
+    it('still finds the ticket when it is no news, in its text or its PDF', async () => {
       const id = user('news-ticket');
       const recipient = await enable(id);
       const sale = message({ subject: 'Your presale order confirmation', pdf: true });
@@ -766,10 +785,10 @@ describe('email forwarding', () => {
       assert.equal((await processInboundEmail({ recipient, raw: sale }, ticket.deps)).outcome, 'pending');
       assert.deepEqual([ticket.calls.updates, ticket.calls.email.length], [1, 1]);
 
-      const nothing = fakeDeps({ email: null, update: new LlmParseError('bad json') });
+      const nothing = fakeDeps({ email: null, pdf: null, update: new LlmParseError('bad json') });
       const again = message({ subject: 'Your presale order confirmation', pdf: true });
       assert.equal((await processInboundEmail({ recipient, raw: again }, nothing.deps)).outcome, 'not_ticket');
-      assert.deepEqual([nothing.calls.updates, nothing.calls.email.length, nothing.calls.pdfText.length], [1, 1, 0]);
+      assert.deepEqual([nothing.calls.updates, nothing.calls.email.length, nothing.calls.pdfText.length], [1, 1, 1]);
 
       const info = message({ body: `${TICKET_BODY} Clear bags only.` });
       const plain = fakeDeps();

@@ -383,11 +383,16 @@ async function processForUser(
 
   const read: { ticket: EmailImportTicket | null; news: EmailUpdate | null } = { ticket: null, news: null };
   let usedPdf = false;
-  /** Each Groq call is a unit of the user's quota, and a message gets two. The first is already charged. */
+  /** Ruled out as a ticket: it says a show changed, whatever could be made of it. */
+  let changed = false;
+  /**
+   * Each Groq call is a unit of the user's quota. The first is already
+   * charged. A message gets two, for its text and a PDF, and one more for news.
+   */
   let calls = 0;
   const mayCall = async (): Promise<boolean> => {
-    if (calls === 2) return false;
-    if (calls === 1) await chargeExtraCall(userId);
+    if (calls === (update === 'no' ? 2 : 3)) return false;
+    if (calls > 0) await chargeExtraCall(userId);
     calls += 1;
     return true;
   };
@@ -406,8 +411,11 @@ async function processForUser(
   };
   const readUpdate = async () => {
     if (!(await mayCall())) return;
-    const answer = await readable(() => extractUpdate(email, parsed.links));
-    read.news = answer && checkUpdate(answer, email, parsed.links);
+    const links = parsed.links();
+    const answer = await readable(() => extractUpdate(email, links));
+    read.news = answer && checkUpdate(answer, email, links);
+    // Read as a ticket, a show that moved would be one for its new day.
+    changed = answer ? answer.kind === 'change' : update === 'change';
   };
   const readTicket = async () => {
     let found: EmailImportTicket | null = null;
@@ -425,9 +433,11 @@ async function processForUser(
       withTrace(
         'inbound_email.extract',
         async () => {
-          if (update === 'first') await readUpdate();
-          if (!read.news) await readTicket();
-          if (!read.news && !read.ticket && update === 'maybe') await readUpdate();
+          if (update === 'sale' || update === 'change') await readUpdate();
+          // A receipt can have a bag policy too, and then it is the ticket that matters.
+          if (!changed && (!read.news || read.news.kind === 'info')) await readTicket();
+          if (read.ticket) read.news = null;
+          else if (update === 'info') await readUpdate();
         },
         { userId, tags: ['inbound-email', 'llm'] },
       ),
@@ -490,7 +500,7 @@ async function processForUser(
   }
   if (!ticket) {
     const recorded = await record({ status: 'not_ticket' });
-    return finish(recorded ? 'not_ticket' : 'duplicate', { reason: 'no_ticket_found' });
+    return finish(recorded ? 'not_ticket' : 'duplicate', { reason: changed ? 'change_unread' : 'no_ticket_found' });
   }
 
   // Only when the original send date is known. A hand-forwarded message

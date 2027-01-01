@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { EmailMoment, EmailUpdate } from '@showbook/db';
 import { promptTokenBound, withLlmRetry } from '../llm-call';
 import { EXTRACT_SHOW_UPDATE_FROM_EMAIL_PROMPT } from '../llm-prompts';
-import { cleanTime, nameKey } from '../ticket-match';
+import { cleanTime } from '../ticket-match';
 import { groq, INBOUND_BODY_CHARS, INBOUND_MODEL } from './extract';
 import type { UnwrappedEmail } from './forwarded';
 import type { InboundLink } from './mime';
@@ -24,21 +24,28 @@ export const emailUpdatesOn = (env: NodeJS.ProcessEnv = process.env): boolean =>
 
 // Anyone can send this mail: every pattern here stays linear.
 const SALE = /\bpre-?sales?\b|\b(?:on|go(?:es)?|general|public) (?:on )?sale\b|\b(?:access|unlock|promo) code\b/i;
-// Not "if it is cancelled", which is at the bottom of most receipts.
+// Receipts say "if it is cancelled" too. Asking about one of those costs a call and nothing else.
 const CHANGED =
-  /\b(?:has|have) been (?:cancell?ed|postponed|rescheduled|moved|relocated)\b|\bis now (?:cancell?ed|postponed|rescheduled|at|on)\b|\bnew (?:date|venue|show ?time|start time)(?: is\b|:)/i;
+  /\b(?:has|have|had|was|were|is now|are now) (?:been )?(?:cancell?ed|postponed|rescheduled|moved|relocated)\b|\brescheduled (?:to|for|from)\b|\bwill now (?:take place|be held|be at|start|begin|play)\b|\b(?:had|have|need|forced) to (?:cancel|postpone|reschedule|move)\b|\bnew (?:date|venue|show ?time|start time)(?: is\b|:)/i;
 const CHANGE_WORD = /\b(?:cancell?ed|cancell?ation|postponed|rescheduled|relocated|venue change|date change|event update)\b/i;
 const INFO =
   /\b(?:know before you go|bag policy|clear bags?|before you arrive|plan your visit|doors? open|entry requirements|important information)\b/i;
 
-/** Whether it is worth asking the model, and whether to ask before looking for a ticket. */
-export function looksLikeUpdate({ subject, body }: Pick<UnwrappedEmail, 'subject' | 'body'>): 'no' | 'maybe' | 'first' {
-  // A notice that a show moved can also read as a ticket for the new day.
-  if (SALE.test(subject) || CHANGE_WORD.test(subject) || CHANGED.test(body)) return 'first';
-  return INFO.test(subject) || INFO.test(body) || SALE.test(body) ? 'maybe' : 'no';
+/**
+ * Whether it is worth asking the model. `change` and `sale` are asked about
+ * before looking for a ticket, `info` only when there was no ticket.
+ */
+export function looksLikeUpdate({ subject, body }: Pick<UnwrappedEmail, 'subject' | 'body'>): 'no' | 'info' | 'sale' | 'change' {
+  if (CHANGE_WORD.test(subject) || CHANGED.test(subject) || CHANGED.test(body)) return 'change';
+  if (SALE.test(subject)) return 'sale';
+  return INFO.test(subject) || INFO.test(body) || SALE.test(body) ? 'info' : 'no';
 }
 
-const text = z.string().nullable();
+// A missing field is the same as a null one, and a code can be all digits.
+const text = z
+  .union([z.string(), z.number().transform(String)])
+  .nullish()
+  .transform((value) => value ?? null);
 const answerSchema = z.object({
   kind: z.enum(['sale', 'info', 'change', 'none']),
   headliner: text,
@@ -54,14 +61,14 @@ const answerSchema = z.object({
   closes_date: text,
   closes_time: text,
   time_zone: text,
-  link: z.number().nullable(),
-  change: z.enum(['cancelled', 'postponed', 'date', 'time', 'venue']).nullable(),
+  link: z.number().nullish().transform((value) => value ?? null),
+  change: z.enum(['cancelled', 'postponed', 'date', 'time', 'venue']).nullish().transform((value) => value ?? null),
   new_date: text,
   new_time: text,
   new_venue: text,
   refund_by_date: text,
   refund_by_time: text,
-  instructions: z.array(z.string()).nullable(),
+  instructions: z.array(z.string()).nullish().transform((value) => value ?? null),
   confidence: z.enum(['high', 'medium', 'low']),
 });
 export type UpdateAnswer = z.infer<typeof answerSchema>;
@@ -99,27 +106,40 @@ export async function extractUpdateFromEmail(email: UnwrappedEmail, links: Inbou
   });
 }
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTHS = 'January February March April May June July August September October November December'.split(' ');
+
+/** "January", "JAN", "jan." but not the "may" of "you may enter". */
+function monthNames(month: number): string {
+  const full = MONTHS[month - 1]!;
+  const forms = [full, full.slice(0, 3), ...(month === 9 ? ['Sept'] : [])];
+  const cased = forms.flatMap((form) => [form, form.toUpperCase(), ...(month === 5 ? [] : [form.toLowerCase()])]);
+  return `(?:${cased.join('|')})`;
+}
 
 /** The day, if the message names it and its year is beyond doubt. */
 export function saidDay(said: string, iso: string | null, sentAt: string | null): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
   const at = match ? Date.parse(`${iso}T00:00:00Z`) : NaN;
-  if (!match || Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== iso) return null;
+  if (!iso || !match || Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== iso) return null;
   const [year, month, day] = [match[1]!, Number(match[2]), Number(match[3])];
-  const name = `${MONTHS[month - 1]}[a-z]{0,6}\\.?`;
-  const d = `0?${day}(?:st|nd|rd|th)?`;
+  const name = `${monthNames(month)}\\.?`;
+  const d = `0?${day}(?:st|nd|rd|th|ST|ND|RD|TH)?`;
+  const ownYear = '(?:,?\\s{1,2}(20\\d{2})(?![\\d:]))?';
   const written = [
-    `\\b${name}\\s{1,3}${d}\\b`,
-    `\\b${d}\\s{1,3}(?:of\\s)?${name}(?![a-z])`,
-    `(?<![\\d/])0?${month}/0?${day}(?!\\d)`,
-    `\\b${iso}\\b`,
+    `\\b${name}\\s{1,3}${d}(?![\\w/])${ownYear}`,
+    `(?<![\\w/])${d}\\s{1,3}(?:of\\s)?${name}(?!\\w)${ownYear}`,
+    // "5/4" is May 4 or April 5, depending on who wrote it.
+    ...(day > 12 || day === month ? [`(?<![\\d/])0?${month}/0?${day}(?![\\d])(?:/(?:20)?(\\d{2})(?!\\d))?`] : []),
+    `\\b(${year})-${match[2]}-${match[3]}\\b`,
   ];
-  if (!written.some((pattern) => new RegExp(pattern, 'i').test(said))) return null;
-  // "Jan 16" means the first one after it was sent. Any other needs its year written out.
   const sent = sentAt ? Date.parse(sentAt) : NaN;
   const days = (at - sent) / 86_400_000;
-  return (days > -2 && days < 330) || new RegExp(`\\b${year}\\b`).test(said) ? iso : null;
+  // "Jan 16" means the first one after it was sent. Any other has its year next to it.
+  const next = days > -2 && days < 330;
+  const named = written.some((pattern) =>
+    [...said.matchAll(new RegExp(pattern, 'g'))].some(([, own]) => (own ? year.endsWith(own) : next)),
+  );
+  return named ? iso : null;
 }
 
 /** The clock time, if the message names it. */
@@ -130,22 +150,64 @@ export function saidTime(said: string, value: string | null): string | null {
   const noon = time === '12:00' ? '|\\bnoon\\b' : '';
   const half = hour < 12 ? 'a' : 'p';
   const minutes = minute === '00' ? '(?::00)?' : `:${minute}`;
-  const written = `(?<![\\d:])0?${hour % 12 || 12}${minutes}\\s{0,2}${half}\\.?m\\b|(?<![\\d:])${time}(?!\\s{0,2}[ap]\\.?m|\\d)${noon}`;
+  // Without AM or PM it is on a 24-hour clock, unless the end of a range has one: "10:00-11:00 PM".
+  const bare = `(?<![\\d:])${time}(?!\\d|(?:\\s?[-–]\\s?\\d{1,2}(?::\\d{2})?)?\\s{0,2}[ap]\\.?m)`;
+  const written = `(?<![\\d:])0?${hour % 12 || 12}${minutes}\\s{0,2}${half}\\.?m\\b|${bare}${noon}`;
   return new RegExp(written, 'i').test(said) ? time : null;
 }
 
 const MAX_INSTRUCTIONS = 6;
+const WORD = /[\p{L}\p{N}]/u;
+
+/** Same length, so a place found here is the same place in the message. */
+const plain = (value: string): string => {
+  const straight = value.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
+  const lower = straight.toLowerCase();
+  return lower.length === straight.length ? lower : straight;
+};
+
+/** The message's own words for `value`, whatever the case or quotes, as whole words. */
+function saidPhrase(flat: string, value: string | null, max = 200): string | null {
+  const wanted = plain((value ?? '').replace(/\s+/g, ' ').trim());
+  if (!WORD.test(wanted) || wanted.length > max) return null;
+  const all = plain(flat);
+  for (let at = all.indexOf(wanted); at !== -1; at = all.indexOf(wanted, at + wanted.length)) {
+    const end = at + wanted.length;
+    const cutsWord =
+      (WORD.test(wanted[0]!) && WORD.test(all[at - 1] ?? '')) || (WORD.test(wanted.at(-1)!) && WORD.test(all[end] ?? ''));
+    if (!cutsWord) return flat.slice(at, end);
+  }
+  return null;
+}
+
+/** A code exactly as written, and the whole of it. */
+function saidCode(said: string, value: string | null): string | null {
+  const code = value?.trim() ?? '';
+  // Printable ASCII, which every box office's keyboard has.
+  if (!/^[\x21-\x7e]{2,60}$/.test(code)) return null;
+  const edge = /[\p{L}\p{N}_-]/u;
+  for (let at = said.indexOf(code); at !== -1; at = said.indexOf(code, at + code.length)) {
+    if (!edge.test(said[at - 1] ?? '') && !edge.test(said[at + code.length] ?? '')) return code;
+  }
+  return null;
+}
+
+/** Whole sentences and whole lines, so that "No re-entry is allowed" can't lose its "No". */
+function sentences(said: string): Set<string> {
+  const tidy = (line: string) => line.replace(/^[\s•·*-]+/, '').replace(/\s+/g, ' ').trim();
+  const ends = (value: string) => value.split(/(?<=[.!?])\s/);
+  const all = [...said.split('\n').flatMap(ends), ...ends(said.replace(/\s+/g, ' '))].map(tidy);
+  // The second half of a wrapped line doesn't start like a sentence.
+  return new Set(all.filter((line) => line.length <= 300 && /^[\p{Lu}\p{N}]/u.test(line)));
+}
 
 /** What the message really says, or null when that is nothing worth keeping. */
 export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: InboundLink[]): EmailUpdate | null {
   if (answer.kind === 'none' || answer.confidence === 'low') return null;
-  // Only what the model was given.
-  const said = `${email.subject}\n${email.body.slice(0, INBOUND_BODY_CHARS)}`;
-  const words = ` ${nameKey(said)} `;
-  const phrase = (value: string | null, max = 200): string | null => {
-    const clean = value?.trim();
-    return clean && clean.length <= max && nameKey(clean) && words.includes(` ${nameKey(clean)} `) ? clean : null;
-  };
+  // Only what the model was given, less what Postgres can't store: control characters and half characters.
+  const said = `${email.subject}\n${email.body.slice(0, INBOUND_BODY_CHARS)}`.replace(/(?!\n)\p{Cc}|\p{Cs}/gu, ' ');
+  const flat = said.replace(/\s+/g, ' ');
+  const phrase = (value: string | null, max?: number) => saidPhrase(flat, value, max);
   const day = (value: string | null) => saidDay(said, value, email.date);
   const moment = (date: string | null, time: string | null): EmailMoment | null => {
     const on = day(date);
@@ -171,27 +233,27 @@ export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: 
   if (answer.kind === 'sale') {
     const opens = moment(answer.opens_date, answer.opens_time);
     const closes = moment(answer.closes_date, answer.closes_time);
-    // As written: some codes are case-sensitive.
-    const code = answer.code?.trim() ?? '';
-    const found = /^\S{2,60}$/.test(code) && said.includes(code) ? code : null;
-    if (!opens && !closes && !found) return null;
-    return { kind: 'sale', ...about, program: phrase(answer.program), code: found, opens, closes };
+    const code = saidCode(said, answer.code);
+    if (!opens && !closes && !code) return null;
+    return { kind: 'sale', ...about, program: phrase(answer.program), code, opens, closes };
   }
   if (answer.kind === 'info') {
-    const instructions = (answer.instructions ?? []).flatMap((line) => phrase(line, 300) ?? []).slice(0, MAX_INSTRUCTIONS);
+    const whole = sentences(said);
+    const instructions = (answer.instructions ?? [])
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .filter((line) => whole.has(line))
+      .slice(0, MAX_INSTRUCTIONS);
     return instructions.length > 0 ? { kind: 'info', ...about, instructions } : null;
   }
-  const to = { date: day(answer.new_date), time: saidTime(said, answer.new_time), venue: phrase(answer.new_venue) };
-  const change = answer.change;
-  // "It moved", without saying where to, is nothing to act on.
-  if (!change || ((change === 'date' || change === 'time' || change === 'venue') && !to[change])) return null;
+  if (!answer.change) return null;
+  // That it moved is worth knowing even when where to can't be trusted.
   return {
     kind: 'change',
     ...about,
-    change,
-    new_date: to.date,
-    new_time: to.time,
-    new_venue: to.venue,
+    change: answer.change,
+    new_date: day(answer.new_date),
+    new_time: saidTime(said, answer.new_time),
+    new_venue: phrase(answer.new_venue),
     refund_by: moment(answer.refund_by_date, answer.refund_by_time),
   };
 }

@@ -46,12 +46,17 @@ const SALE: UpdateAnswer = {
 
 describe('looksLikeUpdate', () => {
   const of = (subject: string, body = '') => looksLikeUpdate({ subject, body });
-  it('asks first about sales and changes, and last about anything less sure', () => {
-    assert.equal(of('Wilco presale starts Thursday'), 'first');
-    assert.equal(of('Event update: Wilco'), 'first');
-    assert.equal(of('About your tickets', 'Your show has been rescheduled to May 2.'), 'first');
-    assert.equal(of('Know before you go'), 'maybe');
-    assert.equal(of('See you Saturday', 'Clear bags only.'), 'maybe');
+  it('tells sales and changes from anything less sure', () => {
+    assert.equal(of('Wilco presale starts Thursday'), 'sale');
+    assert.equal(of('Event update: Wilco'), 'change');
+    for (const line of [
+      'Your show has been rescheduled to May 2.', 'The show was rescheduled to May 2.', 'The show has moved to the Fox.',
+      'We had to postpone tonight.', 'We have rescheduled the show.', 'It will now take place on May 2.', 'New date: May 2',
+    ]) {
+      assert.equal(of('About your tickets', line), 'change', line);
+    }
+    assert.equal(of('Know before you go'), 'info');
+    assert.equal(of('See you Saturday', 'Clear bags only.'), 'info');
     assert.equal(of('Lunch?', 'Are you free on Friday?'), 'no');
   });
 
@@ -84,6 +89,26 @@ describe('checkUpdate', () => {
     );
   });
 
+  it('takes a code whole or not at all, and nothing the database refuses', () => {
+    const code = (value: string, body = PRESALE.body) => {
+      const kept = checkUpdate({ ...SALE, code: value }, { ...PRESALE, body }, LINKS);
+      return kept?.kind === 'sale' ? kept.code : undefined;
+    };
+    assert.equal(code('WiLCO2'), null);
+    assert.equal(code('LCO27'), null);
+    assert.equal(code('A\0B', `${PRESALE.body} A\0B`), null);
+    const odd = checkUpdate(
+      { ...SALE, venue_name: 'Fox\0Theater', venue_city: 'Oak\ud800land' },
+      { ...PRESALE, body: `${PRESALE.body} Fox\0Theater, Oak\ud800land` }, LINKS,
+    );
+    assert.deepEqual([odd?.venue_name, odd?.venue_city], [null, null]);
+  });
+
+  it("keeps names in the message's own spelling", () => {
+    const made = checkUpdate({ ...SALE, headliner: "WILCO'S BAND" }, { ...PRESALE, body: `Wilco\u2019s\nBand. ${PRESALE.body}` }, []);
+    assert.equal(made?.headliner, 'Wilco\u2019s Band');
+  });
+
   it('keeps nothing when nothing is left, or the show is not named', () => {
     assert.equal(checkUpdate({ ...SALE, code: null, opens_date: null, closes_date: null }, PRESALE, LINKS), null);
     assert.equal(checkUpdate({ ...SALE, headliner: 'Phish' }, PRESALE, LINKS), null);
@@ -96,6 +121,10 @@ describe('checkUpdate', () => {
     const info = { ...SALE, kind: 'info' as const, instructions: ['Bags must be clear.', 'Bring a photo ID.'] };
     const kept = checkUpdate(info, email, []);
     assert.deepEqual(kept?.kind === 'info' && kept.instructions, ['Bags must be clear.']);
+    const strict = { ...email, body: 'Wilco on April 17. No re-entry is allowed. Bags up to 20 inches.\nNo\nRe-entry after 9' };
+    const cut = ['Re-entry is allowed.', 're-entry is allowed.', 'Bags up to $20 inches.', 'No re-entry is allowed.'];
+    const whole = checkUpdate({ ...info, instructions: cut }, strict, []);
+    assert.deepEqual(whole?.kind === 'info' && whole.instructions, ['No re-entry is allowed.']);
     assert.equal(checkUpdate({ ...info, instructions: ['Bring a photo ID.'] }, email, []), null);
   });
 
@@ -114,7 +143,8 @@ describe('checkUpdate', () => {
       [kept.date, kept.new_date, kept.new_time, kept.refund_by],
       ['2027-04-17', '2027-05-02', '19:30', { date: '2027-02-01', time: null, zone: null }],
     );
-    assert.equal(checkUpdate({ ...moved, new_date: '2027-05-03' }, email, []), null);
+    const elsewhere = checkUpdate({ ...moved, new_date: '2027-05-03' }, email, []);
+    assert.ok(elsewhere?.kind === 'change' && elsewhere.new_date === null);
     const off = checkUpdate({ ...moved, change: 'cancelled', new_date: null, refund_by_date: '2027-03-01' }, email, []);
     assert.ok(off?.kind === 'change' && off.refund_by === null);
   });
@@ -129,6 +159,11 @@ describe('a day and a time as written', () => {
       assert.equal(saidDay(`Opens ${said}.`, '2027-01-14', SENT), null, said);
     }
     assert.equal(saidDay('Feb 30', '2027-02-30', SENT), null);
+    for (const said of ['maybe 2', 'Only 2 may enter', 'you may 2']) assert.equal(saidDay(said, '2027-05-02', SENT), null, said);
+    assert.equal(saidDay('Market 5', '2027-03-05', SENT), null);
+    assert.equal(saidDay('2 May', '2027-05-02', SENT), '2027-05-02');
+    // May 4 or April 5: nobody can tell.
+    assert.equal(saidDay('5/4/2027', '2027-05-04', SENT), null);
   });
 
   it('needs the year written out when the day it was sent does not settle it', () => {
@@ -136,11 +171,14 @@ describe('a day and a time as written', () => {
     assert.equal(saidDay('March 4, 2027', '2027-03-04', null), '2027-03-04');
     assert.equal(saidDay('January 5', '2028-01-05', SENT), null);
     assert.equal(saidDay('January 5', '2027-01-05', SENT), null);
+    assert.equal(saidDay('January 5. (c) 2026 Tickets Inc.', '2026-01-05', SENT), null);
+    assert.equal(saidDay('April 17, 2028', '2027-04-17', SENT), null);
+    assert.equal(saidDay('4/17/28', '2028-04-17', null), '2028-04-17');
   });
 
   it('tells morning from evening', () => {
     for (const said of ['10am', '10 AM', '10:00 a.m.', '10:00']) assert.equal(saidTime(`at ${said} PT`, '10:00'), '10:00', said);
-    for (const said of ['10pm', '10:00 PM', '10:30 am', '110 am', '']) assert.equal(saidTime(`at ${said}`, '10:00'), null, said);
+    for (const said of ['10pm', '10:00 PM', '10:30 am', '110 am', '10:00-11:00 PM', '']) assert.equal(saidTime(`at ${said}`, '10:00'), null, said);
     assert.equal(saidTime('at noon', '12:00'), '12:00');
     assert.equal(saidTime('at 12:00 AM', '12:00'), null);
     assert.equal(saidTime('10am', 'soon'), null);
@@ -159,12 +197,12 @@ describe('pickLinks', () => {
 
   it('stays quick on a hostile message', () => {
     const started = performance.now();
-    for (const piece of ['<a href=', '<a ', 'href  ', `<a href="https://x.test/${'a'.repeat(1000)}`, 'https://']) {
+    for (const piece of ['<a href=', '<a ', '<a >', '<a href="https://x.test">', 'href  ', `<a href="https://x.test/${'a'.repeat(1000)}`, 'https://']) {
       pickLinks(undefined, piece.repeat(Math.ceil(500_000 / piece.length)));
       pickLinks(piece.repeat(Math.ceil(500_000 / piece.length)), undefined);
       looksLikeUpdate({ subject: piece.repeat(1000), body: piece.repeat(50_000) });
     }
-    assert.ok(performance.now() - started < 5000);
+    assert.ok(performance.now() - started < 3000);
   });
 });
 
@@ -182,6 +220,13 @@ describe('extractUpdateFromEmail', () => {
     const content = sent[0]!.messages[1]!.content;
     assert.match(content, /1\. foxtheater\.test: Get tickets/);
     assert.ok(!content.includes('https://'));
+  });
+
+  it('reads an answer with fields left out, or a code of digits', async () => {
+    const short = { kind: 'sale', headliner: 'Wilco', code: 4421, confidence: 'high' };
+    const create = async () => ({ choices: [{ message: { content: JSON.stringify(short) } }] });
+    __test.setClient({ chat: { completions: { create } } });
+    assert.deepEqual(await extractUpdateFromEmail(PRESALE, []), { ...NOTHING, ...short, code: '4421' });
   });
 
   it('is off unless it is switched on', () => {
