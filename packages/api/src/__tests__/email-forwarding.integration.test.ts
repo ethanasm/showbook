@@ -23,6 +23,7 @@ import {
   users,
   type EmailImportTicket,
 } from '@showbook/db';
+import type { UpdateAnswer } from '../inbound-email/update';
 import { processInboundEmail, type InboundDeps } from '../inbound-email/process';
 import { InboundRetryError } from '../inbound-email/extract';
 import { LlmCallError, LlmParseError, LlmValidationError } from '../llm-call';
@@ -61,6 +62,13 @@ const TICKET_BODY = [
   'Sat, Aug 16, 2025. Doors open 7pm. Venue: Example Arena.',
   'Section 104, Row 5, Seat 3. Total $95.00',
 ].join('\n');
+
+const NO_UPDATE: UpdateAnswer = {
+  kind: 'none', headliner: null, production_name: null, venue_name: null, venue_city: null, date: null, time: null,
+  program: null, code: null, opens_date: null, opens_time: null, closes_date: null, closes_time: null, time_zone: null,
+  link: null, change: null, new_date: null, new_time: null, new_venue: null, refund_by_date: null, refund_by_time: null,
+  instructions: null, confidence: 'high',
+};
 
 let messageSeq = 0;
 
@@ -110,6 +118,7 @@ interface Calls {
   email: Array<{ subject: string; body: string; from: string; date?: string }>;
   pdfText: string[];
   pdfBytes: number;
+  updates: number;
 }
 
 /** Extraction steps that never reach Groq, recording what they were given. */
@@ -118,10 +127,11 @@ function fakeDeps(
     email?: EmailImportTicket | null | Error;
     pdf?: EmailImportTicket | null | Error;
     pdfText?: string | Error;
+    update?: Partial<UpdateAnswer> | Error;
     now?: Date;
   } = {},
 ): { deps: InboundDeps; calls: Calls } {
-  const calls: Calls = { email: [], pdfText: [], pdfBytes: 0 };
+  const calls: Calls = { email: [], pdfText: [], pdfBytes: 0, updates: 0 };
   const give = <T,>(value: T | Error): T => {
     if (value instanceof Error) throw value;
     return value;
@@ -130,6 +140,10 @@ function fakeDeps(
     extractFromEmail: async (subject, body, from, date) => {
       calls.email.push({ subject, body, from, date });
       return give('email' in overrides ? overrides.email! : { ...TICKET });
+    },
+    extractUpdate: async () => {
+      calls.updates += 1;
+      return { ...NO_UPDATE, ...give(overrides.update ?? {}) };
     },
     extractFromPdfText: async (text) => {
       calls.pdfText.push(text);
@@ -669,6 +683,112 @@ describe('email forwarding', () => {
       assert.deepEqual(await processInboundEmail({ recipient: address, raw }, deps), { outcome: 'failed' });
       assert.equal(calls.email.length, 0);
       assert.equal((await importsOf(userId))[0]!.status, 'failed');
+    });
+  });
+
+  describe('news about a show, with EMAIL_UPDATES on', () => {
+    const artist = `${PREFIX} Wilco`;
+    const SALE: Partial<UpdateAnswer> = {
+      kind: 'sale', headliner: artist, venue_name: VENUE_NAME, date: '2030-04-17', code: 'SECRET27',
+      opens_date: '2030-01-14', opens_time: '10:00', time_zone: 'PT',
+    };
+    const presale = () =>
+      message({
+        from: 'Hall <news@hall.test>',
+        subject: `${artist} presale`,
+        date: 'Fri, 11 Jan 2030 10:00:00 +0000',
+        body: `${artist} at ${VENUE_NAME} on April 17. Presale January 14, 10 AM PT. Code SECRET27.`,
+      });
+    const moved = () =>
+      message({
+        subject: 'About your tickets',
+        date: 'Fri, 11 Jan 2030 10:00:00 +0000',
+        body: `${TICKET_BODY}\n${artist} on April 17 at ${VENUE_NAME} has been rescheduled to May 2.`,
+      });
+    const MOVED: Partial<UpdateAnswer> = {
+      kind: 'change', headliner: artist, venue_name: VENUE_NAME, date: '2030-04-17', change: 'date', new_date: '2030-05-02',
+    };
+    const show = async (userId: string) =>
+      (await callerFor(userId).shows.create({
+        kind: 'concert', headliner: { name: artist }, venue: { name: VENUE_NAME, city: 'NYC' }, date: '2030-04-17',
+      }))!;
+
+    before(() => {
+      process.env.EMAIL_UPDATES = 'on';
+    });
+    after(() => {
+      delete process.env.EMAIL_UPDATES;
+    });
+
+    it('keeps a presale on the saved show it is for, and changes nothing else', async () => {
+      const id = user('news-sale');
+      const recipient = await enable(id);
+      const saved = await show(id);
+      const { deps, calls } = fakeDeps({ update: SALE });
+      assert.deepEqual(await processInboundEmail({ recipient, raw: presale() }, deps), { outcome: 'update' });
+      assert.deepEqual([calls.updates, calls.email.length], [1, 0]);
+      const [row] = await importsOf(id);
+      assert.deepEqual([row!.status, row!.showId, row!.ticket], ['update', saved.id, null]);
+      assert.ok(row!.update?.kind === 'sale');
+      assert.deepEqual([row!.update.code, row!.update.from], ['SECRET27', 'hall.test']);
+      assert.deepEqual(row!.update.opens, { date: '2030-01-14', time: '10:00', zone: 'PT' });
+      const [after] = await db.select().from(shows).where(eq(shows.id, saved.id));
+      assert.deepEqual([after!.state, after!.date], ['watching', '2030-04-17']);
+      // Nothing to review yet: no screen shows these.
+      assert.deepEqual((await callerFor(id).emailForwarding.pending()).tickets, []);
+      assert.equal((await callerFor(id).emailForwarding.pendingCount()).count, 0);
+    });
+
+    it('takes a show that moved as a change, never as a ticket for the new day', async () => {
+      const id = user('news-moved');
+      const recipient = await enable(id);
+      const saved = await show(id);
+      const { deps, calls } = fakeDeps({ update: MOVED, email: { ...TICKET, headliner: artist, date: '2030-05-02' } });
+      assert.equal((await processInboundEmail({ recipient, raw: moved() }, deps)).outcome, 'update');
+      assert.equal(calls.email.length, 0);
+      const [row] = await importsOf(id);
+      assert.ok(row!.update?.kind === 'change' && row!.update.new_date === '2030-05-02');
+      assert.equal(row!.showId, saved.id);
+    });
+
+    it('keeps news about a show that is not saved, on no show', async () => {
+      const id = user('news-unsaved');
+      const recipient = await enable(id);
+      assert.equal((await processInboundEmail({ recipient, raw: presale() }, fakeDeps({ update: SALE }).deps)).outcome, 'update');
+      assert.equal((await importsOf(id))[0]!.showId, null);
+    });
+
+    it('still finds the ticket when it is no news, in two calls at most', async () => {
+      const id = user('news-ticket');
+      const recipient = await enable(id);
+      const sale = message({ subject: 'Your presale order confirmation', pdf: true });
+      const ticket = fakeDeps();
+      assert.equal((await processInboundEmail({ recipient, raw: sale }, ticket.deps)).outcome, 'pending');
+      assert.deepEqual([ticket.calls.updates, ticket.calls.email.length], [1, 1]);
+
+      const nothing = fakeDeps({ email: null, update: new LlmParseError('bad json') });
+      const again = message({ subject: 'Your presale order confirmation', pdf: true });
+      assert.equal((await processInboundEmail({ recipient, raw: again }, nothing.deps)).outcome, 'not_ticket');
+      assert.deepEqual([nothing.calls.updates, nothing.calls.email.length, nothing.calls.pdfText.length], [1, 1, 0]);
+
+      const info = message({ body: `${TICKET_BODY} Clear bags only.` });
+      const plain = fakeDeps();
+      await processInboundEmail({ recipient, raw: info }, plain.deps);
+      assert.deepEqual([plain.calls.updates, plain.calls.email.length], [0, 1]);
+    });
+
+    it('reads none of it while it is off', async () => {
+      const id = user('news-off');
+      const recipient = await enable(id);
+      delete process.env.EMAIL_UPDATES;
+      try {
+        const { deps, calls } = fakeDeps({ update: SALE });
+        const raw = message({ subject: 'Presale', body: 'Opens soon.' });
+        assert.equal((await processInboundEmail({ recipient, raw }, deps)).outcome, 'not_ticket');
+        assert.equal(calls.updates, 0);
+      } finally {
+        process.env.EMAIL_UPDATES = 'on';
+      }
     });
   });
 

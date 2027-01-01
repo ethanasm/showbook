@@ -96,7 +96,7 @@ Langfuse and Axiom keys. Langfuse records model, token usage and outcome for eve
 
 ### Email forwarding (optional)
 
-`INBOUND_EMAIL_DOMAIN` (the domain or subdomain that receives forwarded ticket mail) and `INBOUND_EMAIL_SECRET` (32+ characters, shared with the Cloudflare Email Worker in `infra/email-worker`). Both unset → the feature is off: `/api/inbound-email` answers 404 and the settings card is hidden. `INBOUND_EMAIL_ADDRESS_MODE` (`subaddress` default, or `catchall` for an apex domain) and `INBOUND_EMAIL_MAILBOX` (default `tickets`) pick the address shape. Setup, including the Cloudflare Email Routing steps: [`docs/specs/operations/email-forwarding.md`](specs/operations/email-forwarding.md).
+`INBOUND_EMAIL_DOMAIN` (the domain or subdomain that receives forwarded ticket mail) and `INBOUND_EMAIL_SECRET` (32+ characters, shared with the Cloudflare Email Worker in `infra/email-worker`). Both unset → the feature is off: `/api/inbound-email` answers 404 and the settings card is hidden. `INBOUND_EMAIL_ADDRESS_MODE` (`subaddress` default, or `catchall` for an apex domain) and `INBOUND_EMAIL_MAILBOX` (default `tickets`) pick the address shape. Leave `EMAIL_UPDATES` unset: `on` also reads presale codes, venue instructions and changes, which no screen shows yet. Setup, including the Cloudflare Email Routing steps: [`docs/specs/operations/email-forwarding.md`](specs/operations/email-forwarding.md).
 
 ### Per-user guardrails (optional overrides)
 

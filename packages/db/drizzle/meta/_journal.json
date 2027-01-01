@@ -638,6 +638,13 @@
       "when": 1798812000000,
       "tag": "0090_sale_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1798845600000,
+      "tag": "0091_email_updates",
+      "breakpoints": true
     }
   ]
 }

@@ -223,6 +223,7 @@ export async function buildAccountExport(userId: string) {
       receivedAt: emailImports.receivedAt,
       outcome: emailImports.status,
       ticket: emailImports.ticket,
+      update: emailImports.update,
       confirmation: emailImports.confirmation,
       showId: emailImports.showId,
       resolvedAt: emailImports.resolvedAt,

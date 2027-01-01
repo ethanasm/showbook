@@ -25,13 +25,15 @@ import {
   shows,
   type Database,
   type EmailImportTicket,
+  type EmailUpdate,
 } from '@showbook/db';
 import { child, withTrace } from '@showbook/observability';
 import { HEURISTIC_THRESHOLD, scoreEmailLikelyTicket } from '../email-heuristic';
 import { extractShowFromPdfText, type ExtractedTicketInfo } from '../groq';
 import { correctExtractedYear } from '../routers/enrichment';
 import { extractPdfTextBounded } from '../pdf-extract';
-import { cleanTime, twinOf, mergeTicket } from '../ticket-match';
+import { savedShows } from '../saved-show-tickets';
+import { cleanTime, matchTicket, twinOf, mergeTicket, type TicketFacts } from '../ticket-match';
 import { getAccess } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
 import { runForTarget } from '../cost-actor';
@@ -42,6 +44,7 @@ import { inboundEmailConfig, inboundEmailsPerDay, parseRecipientToken } from './
 import { InboundRetryError, classifyLlmFailure, extractTicketFromEmail } from './extract';
 import { unwrapForwardedEmail } from './forwarded';
 import { detectGmailForwardingConfirmation } from './gmail-confirmation';
+import { checkUpdate, emailUpdatesOn, extractUpdateFromEmail, looksLikeUpdate } from './update';
 import { parseInboundMime, type InboundPdf, type ParsedInboundEmail } from './mime';
 
 const log = child({ component: 'api.inbound_email' });
@@ -63,6 +66,8 @@ export type InboundOutcome =
   | 'not_ticket'
   | 'pending'
   | 'merged'
+  /** News about a show, not a ticket (`update.ts`). */
+  | 'update'
   | 'failed';
 
 export interface InboundResult {
@@ -84,6 +89,7 @@ export interface InboundDeps {
     from: string,
     date?: string,
   ) => Promise<ExtractedTicketInfo | null>;
+  extractUpdate?: typeof extractUpdateFromEmail;
   extractFromPdfText?: typeof extractShowFromPdfText;
   pdfToText?: (bytes: Uint8Array) => Promise<string>;
   now?: () => Date;
@@ -140,7 +146,7 @@ function usable(ticket: EmailImportTicket | null): ticket is EmailImportTicket {
 }
 
 /** Whether a ticket is for this saved show. Without a date it can't be told. */
-async function isForShow(db: Database, showId: string, ticket: EmailImportTicket): Promise<boolean> {
+async function isForShow(db: Database, showId: string, ticket: Pick<TicketFacts, 'headliner' | 'production_name' | 'date'>): Promise<boolean> {
   const show = await db.query.shows.findFirst({
     where: eq(shows.id, showId),
     with: { showPerformers: { with: { performer: true } } },
@@ -303,7 +309,7 @@ async function processForUser(
 
   /** Insert this message's row. False when a concurrent delivery won. */
   const record = async (
-    values: Pick<typeof emailImports.$inferInsert, 'status' | 'ticket' | 'confirmation'>,
+    values: Pick<typeof emailImports.$inferInsert, 'status' | 'ticket' | 'update' | 'showId' | 'confirmation'>,
   ): Promise<boolean> => {
     const inserted = await db
       .insert(emailImports)
@@ -347,7 +353,8 @@ async function processForUser(
   const bodyLooksLikeTicket = score >= HEURISTIC_THRESHOLD;
   // A PDF keeps a low-scoring message alive ("tickets attached" and nothing
   // else), but the body is then not worth a Groq call of its own.
-  if (!bodyLooksLikeTicket && parsed.pdfs.length === 0) {
+  const update = emailUpdatesOn() ? looksLikeUpdate(email) : 'no';
+  if (!bodyLooksLikeTicket && parsed.pdfs.length === 0 && update === 'no') {
     const recorded = await record({ status: 'not_ticket' });
     return finish(recorded ? 'not_ticket' : 'duplicate', { reason: 'heuristic' });
   }
@@ -372,39 +379,55 @@ async function processForUser(
     pdfToText: deps.pdfToText ?? defaultPdfToText,
   };
 
-  let ticket: EmailImportTicket | null = null;
+  const extractUpdate = deps.extractUpdate ?? extractUpdateFromEmail;
+
+  const read: { ticket: EmailImportTicket | null; news: EmailUpdate | null } = { ticket: null, news: null };
   let usedPdf = false;
+  /** Each Groq call is a unit of the user's quota, and a message gets two. The first is already charged. */
+  let calls = 0;
+  const mayCall = async (): Promise<boolean> => {
+    if (calls === 2) return false;
+    if (calls === 1) await chargeExtraCall(userId);
+    calls += 1;
+    return true;
+  };
+  /** An unusable answer is no answer; the next step may still find something. Anything else ends the message. */
+  const readable = async <T>(read: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await read();
+    } catch (err) {
+      if (classifyLlmFailure(err) !== 'unreadable') throw err;
+      log.warn(
+        { event: 'inbound_email.extract_unreadable', userId, reason: errorName(err) },
+        'Forwarded mail extraction gave nothing usable',
+      );
+      return null;
+    }
+  };
+  const readUpdate = async () => {
+    if (!(await mayCall())) return;
+    const answer = await readable(() => extractUpdate(email, parsed.links));
+    read.news = answer && checkUpdate(answer, email, parsed.links);
+  };
+  const readTicket = async () => {
+    let found: EmailImportTicket | null = null;
+    if (bodyLooksLikeTicket && (await mayCall())) {
+      found = await readable(() => extractFromEmail(email.subject, email.body, email.from, email.date ?? undefined));
+    }
+    if (!usable(found) && parsed.pdfs.length > 0 && (await mayCall())) {
+      found = await extractFromPdfs(parsed.pdfs, pdfDeps, userId);
+      usedPdf = usable(found);
+    }
+    read.ticket = usable(found) ? found : null;
+  };
   try {
-    ticket = await chargeToUser(userId, () => runForTarget({ showId: passShowId ?? undefined }, () =>
+    await chargeToUser(userId, () => runForTarget({ showId: passShowId ?? undefined }, () =>
       withTrace(
         'inbound_email.extract',
         async () => {
-          let found: EmailImportTicket | null = null;
-          if (bodyLooksLikeTicket) {
-            try {
-              found = await extractFromEmail(
-                email.subject,
-                email.body,
-                email.from,
-                email.date ?? undefined,
-              );
-            } catch (err) {
-              // An unusable answer is "no ticket in the body"; the PDF may
-              // still have one. Anything else ends the message below.
-              if (classifyLlmFailure(err) !== 'unreadable') throw err;
-              log.warn(
-                { event: 'inbound_email.extract_unreadable', userId, reason: errorName(err) },
-                'Forwarded mail extraction gave nothing usable',
-              );
-            }
-          }
-          if (!usable(found) && parsed.pdfs.length > 0) {
-            // A second Groq call is a second unit of the user's quota.
-            if (bodyLooksLikeTicket) await chargeExtraCall(userId);
-            found = await extractFromPdfs(parsed.pdfs, pdfDeps, userId);
-            usedPdf = usable(found);
-          }
-          return usable(found) ? found : null;
+          if (update === 'first') await readUpdate();
+          if (!read.news) await readTicket();
+          if (!read.news && !read.ticket && update === 'maybe') await readUpdate();
         },
         { userId, tags: ['inbound-email', 'llm'] },
       ),
@@ -443,6 +466,28 @@ async function processForUser(
     return finish('failed', { reason: 'extract' });
   }
 
+  // A pass reads mail for its own show. Anything else it turned up isn't kept.
+  const notForPass = async (): Promise<InboundResult> => {
+    const recorded = await record({ status: 'not_ticket' });
+    return {
+      ...finish(recorded ? 'pro_required' : 'duplicate', { reason: 'other_show' }),
+      ...(recorded && { reject: 'Your free show pass only reads tickets for its own show.' }),
+    };
+  };
+
+  const { ticket, news } = read;
+  if (news) {
+    if (passShowId && !(await isForShow(db, passShowId, news))) return notForPass();
+    // Only which show it is about. Changing the show is for the person to say.
+    const match = matchTicket({ ...news, seat: null }, await savedShows(db, userId, news.date ? [news.date] : []));
+    const showId = match.kind === 'match' ? match.show.id : null;
+    const recorded = await record({ status: 'update', update: news, showId });
+    return finish(recorded ? 'update' : 'duplicate', {
+      reason: news.kind,
+      forwarded: email.forwarded,
+      matched: showId !== null,
+    });
+  }
   if (!ticket) {
     const recorded = await record({ status: 'not_ticket' });
     return finish(recorded ? 'not_ticket' : 'duplicate', { reason: 'no_ticket_found' });
@@ -456,14 +501,7 @@ async function processForUser(
   if (!isIsoDate(ticket.date)) ticket.date = null;
   ticket.time = cleanTime(ticket.time);
 
-  // A pass reads mail for its own show. Anything else it turned up isn't kept.
-  if (passShowId && !(await isForShow(db, passShowId, ticket))) {
-    const recorded = await record({ status: 'not_ticket' });
-    return {
-      ...finish(recorded ? 'pro_required' : 'duplicate', { reason: 'other_show' }),
-      ...(recorded && { reject: 'Your free show pass only reads tickets for its own show.' }),
-    };
-  }
+  if (passShowId && !(await isForShow(db, passShowId, ticket))) return notForPass();
 
   const pending = await db
     .select({ id: emailImports.id, ticket: emailImports.ticket })

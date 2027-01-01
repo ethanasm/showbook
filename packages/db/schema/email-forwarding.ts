@@ -28,6 +28,10 @@ import { shows } from './shows';
  *   - `status`, what happened to it;
  *   - `ticket`, the structured extraction result, only while the row is
  *     `pending` (cleared on import or dismiss);
+ *   - `update`, what a message about a show said when it wasn't a ticket: when
+ *     a sale opens and the code for it, a venue's instructions, or a change.
+ *     A code is private to the account, so this is never copied to a shared
+ *     table;
  *   - `confirmation`, the code and link from Gmail's "confirm forwarding
  *     address" mail, only while the row is `confirmation`.
  *   Rows also count toward the per-user daily cap on processed messages.
@@ -49,6 +53,8 @@ export const emailForwardingAddresses = pgTable('email_forwarding_addresses', {
  * - `dismissed`: the user discarded it.
  * - `merged`: a second email about a show that is already pending; its
  *   details were folded into that row.
+ * - `update`: no ticket, but news about a show (`update`), on `show_id` when it
+ *   fits one the user saved. Only with `EMAIL_UPDATES=on`.
  * - `not_ticket`: the pre-filter or the model found no ticket in it.
  * - `confirmation`: Gmail's forwarding-confirmation mail, waiting for the
  *   user to act on the code.
@@ -60,6 +66,7 @@ export type EmailImportStatus =
   | 'imported'
   | 'dismissed'
   | 'merged'
+  | 'update'
   | 'not_ticket'
   | 'confirmation'
   | 'confirmation_done'
@@ -82,6 +89,43 @@ export interface EmailImportTicket {
   confidence: 'high' | 'medium' | 'low';
 }
 
+/** A day and time as the message gave them. `zone` is its own words: "PT", "local time". */
+export interface EmailMoment {
+  date: string;
+  time: string | null;
+  zone: string | null;
+}
+
+interface EmailUpdateAbout
+  extends Pick<EmailImportTicket, 'headliner' | 'production_name' | 'venue_name' | 'venue_city' | 'date'> {
+  time: string | null;
+  /** A link from the message. Anyone can write one, so show where it goes. */
+  link: string | null;
+  /** The domain it says it came from, which nothing has checked. */
+  from?: string;
+}
+
+/** News about a show. Everything in it was written in the message. */
+export type EmailUpdate = EmailUpdateAbout &
+  (
+    | {
+        kind: 'sale';
+        program: string | null;
+        code: string | null;
+        opens: EmailMoment | null;
+        closes: EmailMoment | null;
+      }
+    | { kind: 'info'; instructions: string[] }
+    | {
+        kind: 'change';
+        change: 'cancelled' | 'postponed' | 'date' | 'time' | 'venue';
+        new_date: string | null;
+        new_time: string | null;
+        new_venue: string | null;
+        refund_by: EmailMoment | null;
+      }
+  );
+
 export interface EmailImportConfirmation {
   /** The numeric confirmation code Gmail asks the user to type. */
   code: string | null;
@@ -101,6 +145,7 @@ export const emailImports = pgTable(
     messageKey: text('message_key').notNull(),
     status: text('status').$type<EmailImportStatus>().notNull(),
     ticket: jsonb('ticket').$type<EmailImportTicket>(),
+    update: jsonb('update').$type<EmailUpdate>(),
     confirmation: jsonb('confirmation').$type<EmailImportConfirmation>(),
     showId: uuid('show_id').references(() => shows.id, { onDelete: 'set null' }),
     receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow().notNull(),
