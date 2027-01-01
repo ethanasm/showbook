@@ -1,8 +1,9 @@
 /**
  * PerformanceSheet: which performance of a run to save. Every one still to
  * come is a small tile under its month, in the venue's own time, so that a
- * long run fits on one screen. A matinee and that evening's show are two. Closing it saves nothing. Opened again
- * on a saved run it marks the choice, changes it in place, or removes it.
+ * long run fits on one screen. A matinee and that evening's show are two.
+ * Closing it saves nothing. Opened again on a saved run it marks the choice,
+ * changes it in place, or removes it.
  *
  * `usePerformanceWatch` is what the screens use: it puts the sheet in front
  * of the Watch toggle for productions whose performances we know and leaves
@@ -99,7 +100,11 @@ function PerformanceSheet({
     onPick(id);
   };
 
-  const look = (selected: boolean) => ({ backgroundColor: selected ? colors.accent : colors.surfaceRaised });
+  const look = (selected: boolean) => ({
+    backgroundColor: selected ? colors.accent : colors.surfaceRaised,
+    // In the dark the fill is almost the sheet's own.
+    borderColor: selected ? colors.accent : colors.ruleStrong,
+  });
   const ink = (selected: boolean): string => (selected ? colors.accentText : colors.ink);
 
   return (
@@ -145,7 +150,7 @@ function PerformanceSheet({
                   testID={`performance-${c.localDate}-${c.localTime ?? 'day'}`}
                   style={({ pressed }) => [
                     styles.tile,
-                    { width: fontScale > 1.3 ? '48.5%' : '31.5%' },
+                    { width: fontScale > 1.3 ? '48.5%' : '31%' },
                     look(selected),
                     pressed && { opacity: 0.7 },
                   ]}
@@ -229,6 +234,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 4,
+    borderWidth: 1,
     borderRadius: RADII.md,
   },
   dayLine: {
@@ -240,12 +246,15 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 21,
+    flexShrink: 1,
+    textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
   time: {
     fontFamily: 'Figtree 400',
     fontSize: 16,
     lineHeight: 21,
+    textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
   room: {
@@ -265,6 +274,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingVertical: 8,
     paddingHorizontal: 18,
+    borderWidth: 1,
     borderRadius: RADII.pill,
   },
 });

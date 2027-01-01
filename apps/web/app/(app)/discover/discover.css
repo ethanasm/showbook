@@ -1058,6 +1058,8 @@ button.discover-day:hover {
   border: 0;
   border-radius: var(--r-md);
   background: var(--surface2);
+  /* In the dark the fill is almost the dialog's own. */
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -1069,6 +1071,7 @@ button.discover-day:hover {
 }
 .discover-performances__tile[aria-pressed="true"] {
   background: var(--accent);
+  box-shadow: none;
   color: var(--accent-text);
 }
 .discover-performances [aria-disabled="true"] {

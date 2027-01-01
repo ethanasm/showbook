@@ -88,7 +88,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   await fresh.goto('/discover');
   await saveButton(fresh, title).click();
   await expect(fresh.getByRole('dialog').getByRole('button', { pressed: true })).toContainText(
-    `${groupByMonth([{ localDate: twoShows }], today)[0]!.performances[0]!.day} 7 PM`,
+    `${groupByMonth([{ localDate: twoShows }], today.slice(0, 4))[0]!.performances[0]!.day} 7 PM`,
   );
 
   // Reading the site again adds nothing and keeps the choice.
