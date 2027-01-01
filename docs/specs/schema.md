@@ -304,7 +304,7 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 | `revision` | Goes up by one when the start changes. Anything written about a sale has to remember its id and this: a later presale of the same name can take over the row |
 | `missing_since` | The first look that no longer listed it. Most have ended by then, so it isn't a cancelled sale |
 
-`sale_reminders` has a row for each sale somebody wants to hear about: the show and the sale. It goes when either does. See [push notifications](push-notifications.md#sale-reminders).
+`sale_reminders` has a row for each sale somebody wants to hear about: the show and the sale. It goes when either does. It has no `revision` on purpose: it follows the sale to a new time, and to a later presale of the same name. See [push notifications](push-notifications.md#sale-reminders).
 
 ## User
 
