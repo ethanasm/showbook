@@ -1,0 +1,139 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { assertSavedOnce, closeObserver, storedShows } from './observe.mjs';
+import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
+import { faultLog, outsideCalls, setFault } from './stack.mjs';
+
+/**
+ * R0, web and server. A save is only believed once the database shows it.
+ *
+ * JOURNEY_FAULT=discard-save runs the ordinary save against a server that lies
+ * about it. That run has to fail. The normal run includes the same lie as a
+ * check that expects the failure, so it stays green.
+ */
+
+const free = PERSONAS.free_user;
+
+async function signIn(browser: Browser, baseURL: string, persona = free): Promise<Page> {
+  const context = await browser.newContext({ baseURL });
+  await context.addCookies([
+    { name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  return context.newPage();
+}
+
+function comedyNight() {
+  const tag = randomUUID().slice(0, 8);
+  return {
+    headliner: `Comic ${tag}`,
+    venue: `Back Room ${tag}`,
+    city: 'Oakland',
+    date: '2027-09-17',
+    notes: `Ask for the corner table ${tag}`,
+  };
+}
+
+async function typeShow(page: Page, show: ReturnType<typeof comedyNight>) {
+  await page.goto('/add');
+  await page.waitForLoadState('networkidle');
+  await page.locator('.add-kind', { hasText: 'Comedy' }).first().click();
+  await page.getByRole('textbox', { name: 'Artist', exact: true }).fill(show.headliner);
+  await page.locator('#add-date').fill(show.date);
+  await page.locator('#add-venue').fill(show.venue);
+  await page.getByTestId('add-venue-use-typed').click();
+  await page.locator('#add-venue-city').fill(show.city);
+  await page.locator('#add-notes').fill(show.notes);
+}
+
+const save = (page: Page) => page.getByTestId('add-save').click();
+const savedPage = (page: Page) => page.waitForURL(/\/shows\/[0-9a-f-]{36}/, { timeout: 20_000 });
+
+test.afterEach(() => setFault('none', ''));
+test.afterAll(closeObserver);
+
+test('00A a manual show survives the browser it was typed in', async ({ browser, baseURL }) => {
+  if (process.env.JOURNEY_FAULT === 'discard-save') await setFault('discard', 'shows.create');
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await save(page);
+  await savedPage(page);
+  const stored = await assertSavedOnce(free, show);
+
+  const fresh = await signIn(browser, baseURL!);
+  await fresh.goto(`/shows/${stored.id}`);
+  await expect(fresh.getByRole('heading', { name: show.headliner }).first()).toBeVisible();
+  await fresh.getByRole('tab', { name: 'Notes' }).click();
+  const notes = fresh.getByRole('textbox', { name: 'Show notes' });
+  await expect(notes).toHaveValue(show.notes);
+
+  // Edited here, read back through a third session.
+  const edited = `${show.notes}, doors at 8`;
+  await notes.fill(edited);
+  await expect.poll(async () => (await storedShows(free)).find((s) => s.id === stored.id)?.notes).toBe(edited);
+  const again = await signIn(browser, baseURL!);
+  await again.goto(`/shows/${stored.id}`);
+  await again.getByRole('tab', { name: 'Notes' }).click();
+  await expect(again.getByRole('textbox', { name: 'Show notes' })).toHaveValue(edited);
+});
+
+test('00B control: a server that lies about saving is caught', async ({ browser, baseURL }) => {
+  await setFault('discard', 'shows.create');
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await save(page);
+  // The page believes it, as it would in real life.
+  await savedPage(page);
+  expect(await faultLog()).toContainEqual({ procedure: 'shows.create', mode: 'discard' });
+  await expect(assertSavedOnce(free, show)).rejects.toThrow(/LOST OR DUPLICATED SAVE.*found 0/);
+});
+
+test('00B a lost reply and a second Save leave one show', async ({ browser, baseURL }) => {
+  await setFault('drop-ack', 'shows.create');
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await save(page);
+  await expect(page.getByText('Failed to save show. Please try again.')).toBeVisible();
+
+  // The server did commit it; only the answer was lost.
+  const committed = await assertSavedOnce(free, show);
+  expect((await faultLog()).at(-1)).toMatchObject({ mode: 'drop-ack', upstreamStatus: 200 });
+
+  await save(page);
+  await savedPage(page);
+  const stored = await assertSavedOnce(free, show);
+  expect(stored.id).toBe(committed.id);
+});
+
+test('00B a refused save says so and keeps what was typed', async ({ browser, baseURL }) => {
+  await setFault('reject', 'shows.create');
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await save(page);
+  await expect(page.getByText('Failed to save show. Please try again.')).toBeVisible();
+  expect((await storedShows(free)).filter((s) => s.headliner === show.headliner)).toEqual([]);
+
+  await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+  await save(page);
+  await savedPage(page);
+  await assertSavedOnce(free, show);
+});
+
+test('00C another account sees none of it', async ({ browser, baseURL }) => {
+  const [show] = await storedShows(free);
+  const other = await signIn(browser, baseURL!, PERSONAS.other_user);
+  await other.goto(`/shows/${show.id}`);
+  await expect(other.getByText(show.headliner)).toHaveCount(0);
+  const answer = await other.request.get(
+    `/api/trpc/shows.detail?input=${encodeURIComponent(JSON.stringify({ json: { showId: show.id } }))}`,
+  );
+  expect(answer.status()).toBe(404);
+  expect(await answer.text()).not.toContain(show.headliner);
+});
+
+test('nothing unexpected was called outside', () => {
+  expect(outsideCalls().filter((call) => !call.known)).toEqual([]);
+});

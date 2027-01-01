@@ -1,0 +1,89 @@
+// Loaded into the journey server with `node --require`. Nothing in the app
+// imports it, so none of this exists in a real build.
+//
+// 1. Outside services: known ones get a fixed answer, anything else is refused.
+//    Every attempt is written to JOURNEY_LEDGER, one JSON line each, so a test
+//    can count provider calls and prove there were none.
+// 2. Clock: JOURNEY_CLOCK names a file holding a number of milliseconds to add
+//    to the server's time. Changing the file moves `Date` within 100 ms.
+//    Postgres keeps its own clock.
+'use strict';
+const fs = require('node:fs');
+const net = require('node:net');
+
+const ledgerPath = process.env.JOURNEY_LEDGER;
+function record(entry) {
+  if (ledgerPath) fs.appendFileSync(ledgerPath, `${JSON.stringify(entry)}\n`);
+}
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** What each service says when it knows nothing about what was asked. */
+const ANSWERS = {
+  'app.ticketmaster.com': () => json({ page: { size: 0, totalElements: 0, totalPages: 0, number: 0 } }),
+  'places.googleapis.com': (url) => json(url.pathname.includes('autocomplete') ? { suggestions: [] } : { places: [] }),
+  'nominatim.openstreetmap.org': () => json([]),
+  'api.setlist.fm': () => json({ code: 404, status: 'Not Found' }, 404),
+  'api.groq.com': () => json({ error: { message: 'No model in the journey stack' } }, 400),
+  'api.resend.com': () => json({ id: 'journey-email' }),
+  'itunes.apple.com': () => json({ resultCount: 0, results: [] }),
+  'accounts.spotify.com': () => json({ error: 'invalid_client' }, 400),
+  'api.spotify.com': () => json({ error: { status: 401, message: 'No token' } }, 401),
+};
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = async function journeyFetch(input, init) {
+  const url = new URL(typeof input === 'string' ? input : (input.url ?? String(input)));
+  if (LOOPBACK.has(url.hostname)) return realFetch(input, init);
+  const answer = ANSWERS[url.hostname];
+  const method = init?.method ?? input?.method ?? 'GET';
+  record({ at: new Date().toISOString(), host: url.hostname, path: url.pathname, method, known: Boolean(answer) });
+  if (!answer) throw new TypeError(`fetch failed: ${url.hostname} is not allowed in the journey stack`);
+  return answer(url);
+};
+
+// Anything that doesn't go through fetch (an SDK on node:https, SMTP, a
+// WebSocket) still has to open a socket.
+const realConnect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function journeyConnect(...args) {
+  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+  const options = typeof first === 'object' && first !== null ? first : { port: first, host: typeof args[1] === 'string' ? args[1] : undefined };
+  const host = options.host ?? options.hostname ?? 'localhost';
+  if (!options.path && !LOOPBACK.has(host)) {
+    record({ at: new Date().toISOString(), host, path: `:${options.port}`, method: 'CONNECT', known: false });
+    process.nextTick(() => this.destroy(Object.assign(new Error(`${host} is not allowed in the journey stack`), { code: 'ECONNREFUSED' })));
+    return this;
+  }
+  return realConnect.apply(this, args);
+};
+
+const clockPath = process.env.JOURNEY_CLOCK;
+if (clockPath) {
+  let offset = 0;
+  const read = () => {
+    try {
+      offset = Number(fs.readFileSync(clockPath, 'utf8')) || 0;
+    } catch {
+      offset = 0;
+    }
+  };
+  read();
+  const RealDate = Date;
+  const now = () => RealDate.now() + offset;
+  // Next copies Date's own properties when it wraps it, so they have to be own
+  // properties here too. An inherited Date.UTC would be lost.
+  const JourneyDate = function Date(...args) {
+    if (!new.target) return new RealDate(now()).toString();
+    return Reflect.construct(RealDate, args.length === 0 ? [now()] : args, new.target);
+  };
+  Object.defineProperties(JourneyDate, {
+    ...Object.getOwnPropertyDescriptors(RealDate),
+    now: { value: now, writable: true, configurable: true },
+  });
+  RealDate.prototype.constructor = JourneyDate;
+  globalThis.Date = JourneyDate;
+  setInterval(read, 100).unref();
+}

@@ -301,6 +301,10 @@ has no tunnel ingress at all.
   test has a 60 s per-test timeout (overridable via
   `INTEGRATION_PER_TEST_TIMEOUT_MS`) enforced by `scripts/run-integration.mjs`,
   and the batch is killed after 5 min.
+- `pnpm test:journey` — stories against the built app, a real Postgres and the
+  real job worker, checked in the database itself (`docs/specs/journey-tests.md`).
+  CI runs them in `Build + Lint + Typecheck`. Anything that saves a person's data
+  gets one.
 - `pnpm email:smoke` — render the daily digest with sample data to disk
 - `pnpm email:preview` — react-email dev server with hot reload
 

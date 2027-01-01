@@ -1,0 +1,38 @@
+/**
+ * What the database holds, read on its own connection. A journey never takes
+ * the app's word for a save: the app is what is being tested.
+ */
+import assert from 'node:assert/strict';
+import postgres from 'postgres';
+import { databaseUrl } from './stack.mjs';
+
+const sql = postgres(databaseUrl, { max: 2 });
+export const closeObserver = () => sql.end();
+
+/** Every show an account has, as stored. */
+export function storedShows(persona) {
+  return sql`
+    SELECT s.id, s.state, s.date::text AS date, s.notes, s.seat, s.updated_at,
+      v.name AS venue, v.city,
+      (SELECT p.name FROM show_performers sp JOIN performers p ON p.id = sp.performer_id
+        WHERE sp.show_id = s.id AND sp.role = 'headliner' LIMIT 1) AS headliner
+    FROM shows s JOIN venues v ON v.id = s.venue_id
+    WHERE s.user_id = ${persona.id}
+    ORDER BY s.created_at`;
+}
+
+/** The check every save has to pass: this show is stored, once, as typed. */
+export async function assertSavedOnce(persona, expected) {
+  const all = await storedShows(persona);
+  const matching = all.filter((show) => show.headliner === expected.headliner);
+  assert.equal(
+    matching.length,
+    1,
+    `LOST OR DUPLICATED SAVE: expected one stored "${expected.headliner}" for ${persona.key}, found ${matching.length}`,
+  );
+  const [show] = matching;
+  for (const [field, value] of Object.entries(expected)) {
+    assert.equal(show[field], value, `stored ${field} is not what was typed`);
+  }
+  return show;
+}
