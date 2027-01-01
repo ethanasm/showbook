@@ -261,6 +261,26 @@ describe('00D the pass', () => {
     assert.equal(await callerFor(id).subscription.status(), null);
   });
 
+  it('says which performance, by its listed time, its ticket or its seat', async () => {
+    const id = await account('when', ['when-listed', 'when-ticket', 'when-moved', 'when-seat', 'when-none']);
+    const set = (name: string, values: Partial<typeof shows.$inferInsert>) =>
+      db.update(shows).set({ state: 'ticketed', ...values }).where(eq(shows.id, showId(name)));
+    const performance = async (name: string, localDate: string, localTime: string) =>
+      (await recordPerformance(db, { source: PREFIX, sourceId: name, venueId: VENUE, localDate, localTime, timeZone: LA })).id;
+    const date = '2031-05-10';
+    await set('when-listed', { date, performanceId: await performance('when-listed', date, '13:00'), sourceRefs: { startTime: '12:00' } });
+    await set('when-ticket', { date, sourceRefs: { startTime: '19:30' }, seat: 'FLOOR' });
+    // Moved to the next day at 9 PM: this ticket is still for the 10th.
+    await set('when-moved', { date, performanceId: await performance('when-moved', '2031-05-11', '21:00'), sourceRefs: { startTime: '20:00' } });
+    await set('when-seat', { date, sourceRefs: { startTime: 'soon' }, seat: 'GA' });
+    await set('when-none', { date, seat: ' ' });
+    const found = new Map((await passShows(db, id, { now: NOW })).map((show) => [show.id, show.detail]));
+    assert.deepEqual(
+      ['when-listed', 'when-ticket', 'when-moved', 'when-seat', 'when-none'].map((name) => found.get(showId(name))),
+      ['1 PM', '7:30 PM', '8 PM', 'GA', null],
+    );
+  });
+
   it('says the whole of a festival, and looks up the artist whose setlist it predicts', async () => {
     const id = await account('fest', ['fest']);
     const artist = fakeUuid(PREFIX, 'fest-artist');

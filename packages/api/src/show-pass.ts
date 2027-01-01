@@ -12,13 +12,14 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { performances, showPasses, showPassUses, shows, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { addDays, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow } from '@showbook/shared';
+import { addDays, formatClockTime, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
 import { runForTarget } from './cost-actor';
 import { enqueueSetlistCorpusFill } from './job-queue';
 import { lastShowDaySql } from './last-show-day';
 import { resolvePerformerMbid } from './setlist-lookup';
 import { passEndLabel, passEndsAt, type PassClock } from './show-pass-time';
+import { cleanTime } from './ticket-match';
 import { loadVenueNameOverrides } from './venue-names';
 
 const log = child({ component: 'api.show_pass' });
@@ -63,6 +64,8 @@ export async function passShows(
     .select({
       id: shows.id,
       date: shows.date,
+      seat: shows.seat,
+      startTime: sql<string | null>`${shows.sourceRefs}->>'startTime'`,
       venueId: venues.id,
       venue: venues.name,
       ticketedAt: showPasses.ticketedAt,
@@ -113,12 +116,16 @@ export async function passShows(
     const first = row.date ? formatPerformanceDay(row.date, thisYear) : '';
     const last = row.lastDay ? formatPerformanceDay(row.lastDay, thisYear) : first;
     const day = first === last ? first : `${first} to ${last}`;
+    // A ticket keeps its day when the performance moves, and then the new time isn't its time.
+    const listed = row.performance?.localDate === row.date ? row.performance?.localTime : null;
+    const start = first === last ? formatClockTime(cleanTime(listed ?? row.startTime)) : '';
     const ticketed = { ...clock, ticketedAt: now, state: 'ticketed' as const };
     return {
       id: row.id,
       title: getHeadliner(show),
       setlist: setlistArtist(show) !== undefined,
       day,
+      detail: start || row.seat?.trim() || null,
       venue: names.get(row.venueId) ?? row.venue,
       until: passEndLabel(clock, now),
       untilWithTicket: clock.ticketedAt ? null : passEndLabel(ticketed, now),
