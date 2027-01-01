@@ -17,8 +17,10 @@ export default async function SubscriptionPage({
   if ((await searchParams).updated) await refreshSubscription((await auth())?.user?.id);
   const caller = await getServerCaller();
   const status = await caller.subscription.status();
+  const plan = status ? null : await caller.pass.status();
   // Switched off, or doesn't apply to this account.
-  if (!status) redirect("/preferences");
+  if (!status && !plan) redirect("/preferences");
+  await prefetch("pass.status", undefined, async () => plan);
   await prefetch("subscription.status", undefined, async () => status);
 
   return (

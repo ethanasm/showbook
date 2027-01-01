@@ -34,7 +34,7 @@ import { PlanRequiredError } from '../daily-limit';
 import { forwardingAddress, inboundEmailConfig } from '../inbound-email/config';
 import { processInboundEmail } from '../inbound-email/process';
 import { recordPerformance } from '../performances';
-import { admitPassUse, claimPass, extendPass, restorePass } from '../show-pass';
+import { admitPassUse, claimPass, extendPass, passShows, prepareSetlist, restorePass } from '../show-pass';
 import { chargePaidCall, reserveLlmSpend, takeFestivalFill, takeSetlistFmCall, takeTicketmasterCall } from '../spend';
 import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
 
@@ -108,7 +108,8 @@ describe('00D who may spend', () => {
       assert.equal(await paidWork(db), null);
       assert.equal(await as(id, takeTicketmasterCall), true);
       await as(id, () => chargePaidCall('places.photo'));
-      await assert.rejects(callerFor(id).pass.status(), { code: 'NOT_FOUND' });
+      assert.equal(await callerFor(id).pass.status(), null);
+      await assert.rejects(callerFor(id).pass.shows(), { code: 'NOT_FOUND' });
       await assert.rejects(callerFor(id).pass.claim({ showId: showId('off') }), { code: 'NOT_FOUND' });
     }
     assert.equal(await passOf(id), undefined);
@@ -223,6 +224,67 @@ describe('00D the pass', () => {
     assert.equal(await extendPass(db, id, showId('ends'), NOW), false);
     assert.equal(await tier(id, at('2031-05-11T18:59:00Z')), 'pass');
     assert.equal(await tier(id, at('2031-05-11T19:00:00Z')), 'free');
+  });
+
+  it('can be looked at for every show it could go on, without using it', async () => {
+    const id = await account('look', ['look-watch', 'look-over', 'look-undated', 'look-cancelled', 'look-later']);
+    await createTestShow({ id: showId('look-ticket'), userId: id, venueId: VENUE, state: 'ticketed', date: '2031-05-09' });
+    const set = (name: string, values: Partial<typeof shows.$inferInsert>) =>
+      db.update(shows).set(values).where(eq(shows.id, showId(name)));
+    const performance = (name: string, more: object) =>
+      recordPerformance(db, { source: PREFIX, sourceId: name, venueId: VENUE, localDate: '2031-05-10', timeZone: LA, ...more });
+    await set('look-watch', { performanceId: (await performance('look-watch', { localTime: '19:00' })).id });
+    await set('look-cancelled', { performanceId: (await performance('look-cancelled', { status: 'cancelled' })).id });
+    await set('look-over', { date: '2031-04-30' });
+    await set('look-undated', { date: null });
+    await set('look-later', { date: '2032-01-02', kind: 'theatre', productionName: 'The Play' });
+
+    const found = await passShows(db, id, { now: NOW });
+    assert.deepEqual(found.map((s) => s.id), ['look-ticket', 'look-watch', 'look-later'].map(showId));
+    assert.deepEqual(found.map(({ until, untilWithTicket }) => [until, untilWithTicket]), [
+      ['noon PDT on Sat, May 10', null],
+      ['7 PM PDT on Sat, May 10', 'noon PDT on Sun, May 11'],
+      ['the end of Fri, Jan 2, 2032', 'noon PST on Sat, Jan 3, 2032'],
+    ]);
+    assert.equal(found[2]!.title, 'The Play');
+    assert.equal(await passOf(id), undefined);
+    // Nobody else's.
+    assert.deepEqual(await passShows(db, await account('look-other'), { now: NOW }), []);
+
+    const before = await callerFor(id).pass.status();
+    assert.deepEqual([before?.tier, before?.passAvailable, before?.pass], ['free', true, null]);
+    assert.equal(before?.subscription.state, 'none');
+    await callerFor(id).pass.claim({ showId: showId('look-later') });
+    const after = await callerFor(id).pass.status();
+    assert.deepEqual([after?.tier, after?.passAvailable, after?.pass?.title], ['pass', false, 'The Play']);
+    // The app's lock stays out of it.
+    assert.equal(await callerFor(id).subscription.status(), null);
+  });
+
+  it('says the whole of a festival, and looks up the artist whose setlist it predicts', async () => {
+    const id = await account('fest', ['fest']);
+    const artist = fakeUuid(PREFIX, 'fest-artist');
+    await db.insert(performers).values({ id: artist, name: `${PREFIX} Artist`, musicbrainzId: fakeUuid(PREFIX, 'mbid') });
+    assert.equal((await passShows(db, id, { now: NOW }))[0]!.setlist, false);
+    await db.update(shows).set({ kind: 'festival', endDate: '2031-05-12' }).where(eq(shows.id, showId('fest')));
+    await db.insert(showPerformers).values({ showId: showId('fest'), performerId: artist, role: 'headliner', sortOrder: 0 });
+    const [found] = await passShows(db, id, { now: NOW });
+    assert.deepEqual([found!.setlist, found!.day, found!.until], [
+      true, 'Sat, May 10 to Mon, May 12', 'the end of Mon, May 12',
+    ]);
+
+    const holder = globalThis as unknown as { __showbookSender?: unknown };
+    const before = holder.__showbookSender;
+    const sent: unknown[] = [];
+    holder.__showbookSender = { send: async (...job: unknown[]) => void sent.push(job) };
+    try {
+      await as(id, () => prepareSetlist(db, id, showId('fest')));
+    } finally {
+      holder.__showbookSender = before;
+    }
+    assert.deepEqual(sent, [
+      ['enrichment/setlist-corpus-fill', { performerId: artist, mode: 'predict', userId: id, showId: showId('fest') }],
+    ]);
   });
 
   it("doesn't move when its owner edits the date", async () => {

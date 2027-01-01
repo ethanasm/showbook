@@ -8,6 +8,7 @@ import {
   APPLE_SUBSCRIPTIONS_URL,
   canSubscribe,
   needsSubscription,
+  planNotice,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
   subscriptionNotice,
@@ -21,13 +22,14 @@ import {
   type SubscriptionPeriod,
 } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
+import { ProPaywall } from "@/components/ProPaywall";
 import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preferences/DeleteModals";
+import { checkoutRefusal, STATEMENT_NOTE, TOO_MANY } from "@/lib/checkout-words";
 import { rememberSubscribing } from "@/lib/new-subscriber";
 import { trpc } from "@/lib/trpc";
+import { useRefreshSubscription, useSubscription } from "@/lib/useSubscription";
 import "@/components/preferences/settings.css";
 
-const STATEMENT_NOTE =
-  "Payments are handled by Link, a Stripe company. Your statement will show LINK.COM.";
 /** The words on Stripe's buttons. */
 const PAY_NOTE =
   'On Stripe\'s page, press your plan under "Active plans", then "Pay failed amount". Pick a card that works and press "Pay and save". Later payments use that card too.';
@@ -50,18 +52,15 @@ export function SubscriptionView({
   const utils = trpc.useUtils();
   const [period, setPeriod] = useState<SubscriptionPeriod>("monthly");
   const [deleting, setDeleting] = useState<"shows" | "account" | null>(null);
-  const { data: status } = trpc.subscription.status.useQuery(undefined, {
-    // It may have been bought or cancelled on the phone since.
-    refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
-  });
+  const { status, plan } = useSubscription({ fresh: true });
+  const refresh = useRefreshSubscription();
   const subscribe = trpc.subscription.testSubscribe.useMutation({
     // Also after a refusal: it may have been bought on the phone meanwhile.
-    onSettled: () => utils.subscription.status.invalidate(),
+    onSettled: refresh,
   });
   const testEvent = trpc.subscription.testEvent.useMutation({
     onSuccess: async () => {
-      await utils.subscription.status.invalidate();
+      await refresh();
       // The app's layout decides again whether this account may be here.
       router.refresh();
     },
@@ -69,7 +68,7 @@ export function SubscriptionView({
   const leave = { onSuccess: ({ url }: { url: string }) => window.location.assign(url) };
   const checkout = trpc.subscription.checkout.useMutation({
     ...leave,
-    onError: () => utils.subscription.status.invalidate(),
+    onError: refresh,
   });
   const manage = trpc.subscription.manage.useMutation(leave);
   const paysStripe = status?.stores.includes("stripe") === true && !status.pretend;
@@ -78,7 +77,7 @@ export function SubscriptionView({
   const withdrawal = trpc.subscription.withdrawal.useQuery(undefined, { enabled: paysStripe });
   const [withdrawing, setWithdrawing] = useState(false);
   const withdraw = trpc.subscription.withdraw.useMutation({
-    onSuccess: () => utils.subscription.status.invalidate(),
+    onSuccess: refresh,
     // It may have gone through all the same, here or in another tab.
     onError: () => utils.subscription.invalidate(),
   });
@@ -99,6 +98,10 @@ export function SubscriptionView({
     if (open) router.replace("/home");
   }, [open, router]);
   if (!status || open) return null;
+  // Someone with a payment to fix, or one still coming in, buys nothing here.
+  // After withdrawing, the page says what happens to the money first.
+  if (plan && plan.tier !== "pro" && canSubscribe(status) && !confirming && !withdraw.data && !withdraw.error)
+    return <ProPaywall plan={plan} />;
 
   const { offer } = status;
   const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);
@@ -107,7 +110,7 @@ export function SubscriptionView({
   // The state is the first store's: Stripe's page can't fix an Apple payment.
   const fixing =
     (unpaid || status.state === "payment_problem") && status.stores[0] === "stripe";
-  const notice = subscriptionNotice(status);
+  const notice = plan ? planNotice(status) : subscriptionNotice(status);
   const [title, intro] = confirming
     ? [
         "Payment received",
@@ -160,12 +163,12 @@ export function SubscriptionView({
 
       {failed && (
         <p className="set-note" role="alert">
-          {failed.data?.code === "CONFLICT"
-            ? failed.message
-            : failed.data?.code === "TOO_MANY_REQUESTS"
-              ? "You've opened this page many times. Try again in 10 minutes."
-              : checkout.error
-                ? "Couldn't open the payment page. Nothing was charged. Try again in a minute."
+          {checkout.error
+            ? checkoutRefusal(checkout.error)
+            : failed.data?.code === "CONFLICT"
+              ? failed.message
+              : failed.data?.code === "TOO_MANY_REQUESTS"
+                ? TOO_MANY
                 : "Couldn't open your subscription on Stripe. Try again in a minute."}
         </p>
       )}

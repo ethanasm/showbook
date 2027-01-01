@@ -33,6 +33,7 @@ import {
   isPretend,
   productFor,
   productPeriod,
+  readSubscriptionStatus,
   sellsFor,
   subscriptionOffer,
   webBilling,
@@ -173,7 +174,7 @@ export const subscriptionRouter = router({
     const billing = await requireStripe(ctx.db, userId);
     // It may have been bought on the phone or in another tab.
     await refreshAccount(ctx.db, userId);
-    const status = await getSubscriptionStatus(ctx.db, userId, ctx.country);
+    const status = await readSubscriptionStatus(ctx.db, userId, ctx.country);
     refuseUnpaid(status);
     if (!status || !canSubscribe(status)) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });

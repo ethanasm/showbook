@@ -376,8 +376,17 @@ export async function getSubscriptionStatus(
   country?: string | null,
   now: Date = new Date(),
 ): Promise<SubscriptionStatus | null> {
-  // The clients lock the whole app on this. They learn about Free and Pro later.
-  if (accessPolicyOn()) return null;
+  // The clients lock the whole app on this. With plans they ask `pass.status`.
+  return accessPolicyOn() ? null : readSubscriptionStatus(db, userId, country, now);
+}
+
+/** The same, also while Free, Pass and Pro apply. */
+export async function readSubscriptionStatus(
+  db: Db,
+  userId: string,
+  country?: string | null,
+  now: Date = new Date(),
+): Promise<SubscriptionStatus | null> {
   const access = await getSubscriptionAccess(db, userId, now);
   if (!access) return null;
   const { state, subscriptions, email } = access;

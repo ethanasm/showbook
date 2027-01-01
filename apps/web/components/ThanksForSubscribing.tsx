@@ -5,16 +5,14 @@ import { subscriptionThanks } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
 import { Modal } from "@/components/design-system/Modal";
 import { forgetSubscribing, whoWasSubscribing } from "@/lib/new-subscriber";
-import { trpc } from "@/lib/trpc";
+import { useSubscription } from "@/lib/useSubscription";
 import "@/components/preferences/settings.css";
 
 /** Thanks someone once, on the first page they see after subscribing. */
 export function ThanksForSubscribing() {
   const [email, setEmail] = useState<string | null>(null);
   useEffect(() => setEmail(whoWasSubscribing()), []);
-  const { data: status } = trpc.subscription.status.useQuery(undefined, {
-    enabled: email !== null,
-  });
+  const { status } = useSubscription({ enabled: email !== null });
   const thanks = email !== null && status?.email === email ? subscriptionThanks(status, "Settings") : null;
   const shown = thanks !== null;
   useEffect(() => {

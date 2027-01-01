@@ -16,8 +16,9 @@ import {
   Sun,
   Trash2,
 } from "lucide-react";
-import { AI_SETTING, subscriptionSummary } from "@showbook/shared";
+import { AI_SETTING, canSubscribe, planSummary, subscriptionSummary } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
+import { useSubscription } from "@/lib/useSubscription";
 import { useTheme } from "@/components/design-system/ThemeProvider";
 import { SegmentedControl } from "@/components/design-system/SegmentedControl";
 import { Button, Toggle } from "@/components/design-system";
@@ -56,7 +57,7 @@ export default function PreferencesView() {
     staleTime: 5 * 60_000,
   });
   // Null while the subscription is off, which hides the row.
-  const { data: subscription } = trpc.subscription.status.useQuery();
+  const { status: subscription, plan } = useSubscription();
   const isAdmin = amIAdminQuery.data?.isAdmin ?? false;
 
   const updatePrefs = trpc.preferences.update.useMutation({
@@ -163,8 +164,8 @@ export default function PreferencesView() {
           <SettingsLinkLine
             href="/preferences/subscription"
             icon={Star}
-            label="Manage subscription"
-            detail={subscriptionSummary(subscription)}
+            label={plan && plan.tier !== "pro" ? "Showbook Pro" : "Manage subscription"}
+            detail={plan && plan.tier !== "pro" && canSubscribe(subscription) ? planSummary(plan) : subscriptionSummary(subscription)}
           />
         )}
         {/* The id keeps "manage regions" links in older digest emails useful. */}

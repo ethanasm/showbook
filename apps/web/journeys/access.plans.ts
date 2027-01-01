@@ -106,7 +106,28 @@ test('00D a pass is for one show, claimed once', async ({ request }) => {
   expect((await call(request, PERSONAS.pass_user, 'pass.claim', { showId: other })).status).toBe(409);
   expect((await call(request, PERSONAS.free_user, 'pass.claim', { showId: show })).status).toBe(404);
   const { data } = await call(request, PERSONAS.pass_user, 'pass.status');
-  expect(data).toMatchObject({ tier: 'pass', passShowId: show, passAvailable: false });
+  expect(data).toMatchObject({ tier: 'pass', pass: { id: show }, passAvailable: false });
+});
+
+test('00D the Pro screen uses the free pass for the show picked on it', async ({ page, request, baseURL }) => {
+  const persona = PERSONAS.expired_user;
+  const [show] = await fillLogbook(request, persona);
+  await page.context().addCookies([
+    { name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL! },
+  ]);
+  // Where the whole-app paywall is: nobody is held there with plans.
+  await page.goto('/subscribe');
+  await expect(page).toHaveURL(/\/preferences\/subscription$/);
+  await expect(page.getByTestId('pro-paywall')).toBeVisible();
+  await page.getByRole('button', { name: 'Preview free pass' }).click();
+  await page.getByLabel('Show', { exact: true }).selectOption(show!);
+  await expect(page.getByTestId('pro-pass-cutoff')).toContainText('It lasts until the end of');
+  expect((await call(request, persona, 'pass.status')).data.pass).toBeNull();
+  await page.getByRole('button', { name: 'Use my free pass' }).click();
+  await expect(page.getByTestId('pro-pass-running')).toContainText('Your free pass is on Band');
+  expect((await call(request, persona, 'pass.status')).data.pass.id).toBe(show);
+  await page.getByRole('link', { name: 'Continue with Free Logbook' }).click();
+  await expect(page).toHaveURL(/\/preferences$/);
 });
 
 test('00D the same day and night for Pro does cause calls', async ({ request }) => {

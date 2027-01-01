@@ -9,17 +9,22 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, count, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { performances, showPasses, showPassUses, shows, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { addDays, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
+import { runForTarget } from './cost-actor';
+import { enqueueSetlistCorpusFill } from './job-queue';
 import { lastShowDaySql } from './last-show-day';
-import { passEndsAt } from './show-pass-time';
+import { resolvePerformerMbid } from './setlist-lookup';
+import { passEndLabel, passEndsAt, type PassClock } from './show-pass-time';
+import { loadVenueNameOverrides } from './venue-names';
 
 const log = child({ component: 'api.show_pass' });
 
 /** What one pass may have read by AI. */
-export const PASS_LIMITS = { email: 5, flyer: 1 } as const;
+export const PASS_LIMITS = { email: PASS_EMAILS, flyer: 1 } as const;
 export type PassUse = keyof typeof PASS_LIMITS;
 
 type Tx = Pick<Database, 'select' | 'insert' | 'update' | 'delete'>;
@@ -39,6 +44,113 @@ async function loadClock(db: Pick<Database, 'select'>, userId: string, showId: s
     .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
     .where(and(eq(shows.id, showId), eq(shows.userId, userId)));
   return row ?? null;
+}
+
+/** Enough to choose from. The ones soonest come first. */
+const MOST_SHOWS = 200;
+
+/**
+ * The saved shows a pass could go on now, with when it would stop on each.
+ * With `showId`, only that one, wherever its pass has got to. Changes nothing.
+ */
+export async function passShows(
+  db: Database,
+  userId: string,
+  { showId, now = new Date() }: { showId?: string; now?: Date } = {},
+): Promise<PassShow[]> {
+  const lastDay = sql<string | null>`coalesce(${showPasses.lastDay}, ${lastShowDaySql()})`;
+  const rows = await db
+    .select({
+      id: shows.id,
+      date: shows.date,
+      venueId: venues.id,
+      venue: venues.name,
+      ticketedAt: showPasses.ticketedAt,
+      lastDay,
+      state: shows.state,
+      venueZone: venues.timeZone,
+      performance: performances,
+    })
+    .from(shows)
+    .innerJoin(venues, eq(venues.id, shows.venueId))
+    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
+    .where(
+      and(
+        eq(shows.userId, userId),
+        showId
+          ? eq(shows.id, showId)
+          : and(
+              inArray(shows.state, ['watching', 'ticketed']),
+              // Yesterday's may still be on somewhere. `claimPass` decides by the venue's clock.
+              gte(lastShowDaySql(), addDays(now.toISOString().slice(0, 10), -2)),
+            ),
+      ),
+    )
+    .orderBy(asc(shows.date), asc(shows.id))
+    .limit(MOST_SHOWS);
+
+  const open = rows.flatMap((row) => {
+    const clock: PassClock = { ...row, ticketedAt: row.ticketedAt ?? (row.state === 'watching' ? null : now) };
+    const endsAt = passEndsAt(clock);
+    if (!showId && (!endsAt || endsAt <= now || row.performance?.status === 'cancelled')) return [];
+    return [{ row, clock }];
+  });
+  if (open.length === 0) return [];
+
+  const ids = open.map(({ row }) => row.id);
+  const [titled, names] = await Promise.all([
+    db.query.shows.findMany({
+      where: inArray(shows.id, ids),
+      columns: { id: true, kind: true, productionName: true },
+      with: { showPerformers: { with: { performer: true } } },
+    }),
+    loadVenueNameOverrides(db, userId, open.map(({ row }) => row.venueId)),
+  ]);
+  const thisYear = now.toISOString().slice(0, 4);
+  return open.map(({ row, clock }) => {
+    const show = titled.find(({ id }) => id === row.id)!;
+    const first = row.date ? formatPerformanceDay(row.date, thisYear) : '';
+    const last = row.lastDay ? formatPerformanceDay(row.lastDay, thisYear) : first;
+    const day = first === last ? first : `${first} to ${last}`;
+    const ticketed = { ...clock, ticketedAt: now, state: 'ticketed' as const };
+    return {
+      id: row.id,
+      title: getHeadliner(show),
+      setlist: setlistArtist(show) !== undefined,
+      day,
+      venue: names.get(row.venueId) ?? row.venue,
+      until: passEndLabel(clock, now),
+      untilWithTicket: clock.ticketedAt ? null : passEndLabel(ticketed, now),
+    };
+  });
+}
+
+/** Whose setlist a show's prediction is about, if it gets one. */
+const setlistArtist = (show: Parameters<typeof getHeadlinerId>[0] & { kind: string }) =>
+  show.kind === 'concert' || show.kind === 'festival' ? getHeadlinerId(show) : undefined;
+
+/**
+ * Looks up what the prediction needs as soon as a pass covers the show. The
+ * nightly job only reads artists playing within 30 days, and a pass used on the
+ * day itself would be over before it ran. Call it as the user: it is on their
+ * limits. Never throws, since the pass is already used.
+ */
+export async function prepareSetlist(db: Database, userId: string, showId: string): Promise<void> {
+  try {
+    const show = await db.query.shows.findFirst({
+      where: and(eq(shows.id, showId), eq(shows.userId, userId)),
+      with: { showPerformers: { with: { performer: true } } },
+    });
+    const artist = show && show.showPerformers.find(({ performer }) => performer.id === setlistArtist(show))?.performer;
+    if (!artist) return;
+    const mbid = await runForTarget({ showId }, () =>
+      resolvePerformerMbid({ performerId: artist.id, performerName: artist.name, existingMbid: artist.musicbrainzId }),
+    );
+    if (mbid) await enqueueSetlistCorpusFill(artist.id, 'predict', { userId, showId });
+  } catch (err) {
+    log.warn({ event: 'show_pass.setlist_failed', err, showId }, "Couldn't look up setlists for a pass");
+  }
 }
 
 /**

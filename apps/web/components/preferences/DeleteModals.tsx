@@ -7,6 +7,7 @@ import { APPLE_DELETE_NOTE } from "@showbook/shared";
 import { Button, Modal } from "@/components/design-system";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { trpc } from "@/lib/trpc";
+import { useSubscription } from "@/lib/useSubscription";
 import "@/components/preferences/settings.css";
 
 /**
@@ -98,7 +99,7 @@ export function DeleteAccountModal({
 }) {
   const utils = trpc.useUtils();
   const deleteMutation = trpc.account.delete.useMutation();
-  const status = trpc.subscription.status.useQuery().data;
+  const { status } = useSubscription();
   const pays = status?.stores.includes("stripe") === true;
   const paysApple = status?.stores.includes("app_store") === true && !status.pretend;
   const refund = trpc.subscription.withdrawal.useQuery(undefined, { enabled: pays }).data?.refund;

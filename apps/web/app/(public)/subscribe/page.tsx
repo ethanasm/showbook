@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSubscriptionStatus } from "@showbook/api";
+import { accessPolicyOn, getSubscriptionStatus } from "@showbook/api";
 import { db } from "@showbook/db";
 import { needsSubscription } from "@showbook/shared";
 import { auth } from "@/auth";
@@ -36,7 +36,10 @@ export default async function SubscribePage({
     session.user.id,
     visitorCountry(await headers()),
   );
-  if (!needsSubscription(status)) redirect("/home");
+  if (!status && accessPolicyOn()) {
+    // With plans nobody is held here. They went to pay from that page, so back to it.
+    if (!confirming) redirect("/preferences/subscription");
+  } else if (!needsSubscription(status)) redirect("/home");
   await prefetch("subscription.status", undefined, async () => status);
 
   return (

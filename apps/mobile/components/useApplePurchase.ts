@@ -24,6 +24,7 @@ import { useAuth } from '@/lib/auth';
 import { useFeedback } from '@/lib/feedback';
 import { reportClientEvent } from '@/lib/telemetry';
 import { trpc } from '@/lib/trpc';
+import { useRefreshSubscription } from '@/lib/useSubscription';
 
 export interface ApplePurchase {
   /** Null until the App Store has answered. */
@@ -43,6 +44,8 @@ export interface ApplePurchase {
 
 const OTHER_ACCOUNT =
   "This Apple account's subscription belongs to another Showbook account. Sign in to that one, or contact support if you deleted it.";
+/** Purchases still going through, by account, so leaving the screen can't hide one. */
+const waitingFor = new Map<string, ApplePurchase['waiting']>();
 /** How often to look while a purchase waits: the server hears of it by itself. */
 const LOOK_MS = 20_000;
 
@@ -93,23 +96,26 @@ function report(stage: string, err: unknown, elapsedMs?: number): void {
 export function useApplePurchase(apiKey: string | null): ApplePurchase {
   const { user } = useAuth();
   const { showToast } = useFeedback();
-  const utils = trpc.useUtils();
+  const refreshStatus = useRefreshSubscription();
   const { mutateAsync } = trpc.subscription.refresh.useMutation();
   const [plans, setPlans] = React.useState<ApplePlans | null>(null);
   const [problem, setProblem] = React.useState<ApplePurchase['problem']>(null);
-  const [waiting, setWaiting] = React.useState<ApplePurchase['waiting']>(null);
   const [busy, setBusy] = React.useState(false);
   const [tries, setTries] = React.useState(0);
   const running = React.useRef(false);
   const userId = user?.id;
-
-  React.useEffect(() => setWaiting(null), [userId]);
+  const [waiting, showWaiting] = React.useState<ApplePurchase['waiting']>(null);
+  const setWaiting = (next: ApplePurchase['waiting']) => {
+    if (userId) waitingFor.set(userId, next);
+    showWaiting(next);
+  };
+  React.useEffect(() => showWaiting((userId && waitingFor.get(userId)) || null), [userId]);
 
   React.useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => void utils.subscription.status.invalidate(), LOOK_MS);
+    const timer = setInterval(() => void refreshStatus(), LOOK_MS);
     return () => clearInterval(timer);
-  }, [waiting, utils]);
+  }, [waiting, refreshStatus]);
 
   React.useEffect(() => {
     if (!apiKey || !userId) return;
@@ -138,7 +144,10 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
 
   const say = (text: string) => showToast({ kind: 'error', text });
   // The gate then takes the account back into the app.
-  const opened = () => utils.subscription.status.invalidate();
+  const opened = async () => {
+    await refreshStatus();
+    setWaiting(null);
+  };
   const refresh = () => mutateAsync();
 
   const run = (stage: string, failed: string, work: () => Promise<unknown>) => {
@@ -167,7 +176,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       const before = await mutateAsync({ buying: true }).catch((err: unknown) => {
         // Another one is unpaid or already there: nothing to buy, and why.
         if (!(err instanceof TRPCClientError) || err.data?.code !== 'CONFLICT') return null;
-        void utils.subscription.status.invalidate();
+        void refreshStatus();
         return { open: false, refused: err.message };
       });
       if (!before) return say("Couldn't check your account. Nothing was charged. Try again in a few minutes.");

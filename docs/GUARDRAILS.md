@@ -818,8 +818,14 @@ Built, switched off, and can't be switched on for the live site yet:
 `showbook_prod` database (`accessPolicyOn` in `billing/mode.ts`). While it is
 off, nothing below reads the database and every account keeps the access it has.
 
-With it on, nothing in the logbook is locked and the subscribe screens stay
-hidden. What costs money or draws on a shared key is checked where it is spent:
+With it on, nothing in the logbook is locked. `subscription.status` answers
+null, because the apps lock themselves on it, and `pass.status` carries the
+plan, the free pass and the subscription instead. Settings then links to the Pro
+screen (`ProPaywall.tsx`, one on web and one on the phone), which offers the
+free pass and the subscription and can always be left. Off, `pass.status` is
+null and the screen can't be reached. Its list of benefits is in
+`packages/shared/src/plans.ts`: add one only once it works for everybody, on
+both. What costs money or draws on a shared key is checked where it is spent:
 
 - **`planCovers` (`access-policy.ts`)** runs at the start of `chargePaidCall`,
   `reserveLlmSpend`, `takeTicketmasterCall`, `takeSetlistFmCall` and

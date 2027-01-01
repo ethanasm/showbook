@@ -18,6 +18,7 @@ import { gateMove, isHeld, PAYWALL } from '@/lib/subscription-gate';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
+import { useSubscription } from '@/lib/useSubscription';
 import { Button } from './design-system';
 import { Sheet } from './Sheet';
 import { useAppleRenewals } from './useApplePurchase';
@@ -30,7 +31,8 @@ export function SubscriptionGate(): React.JSX.Element {
   const { data, refetch } = trpc.subscription.status.useQuery(undefined, {
     enabled: Boolean(token) && online,
   });
-  useAppleRenewals(token ? data : null);
+  const { status: paying } = useSubscription({ enabled: Boolean(token) && online });
+  useAppleRenewals(token ? paying : null);
   const { client } = trpc.useUtils();
   const queryClient = useQueryClient();
   const signedIn = Boolean(token);
