@@ -24,5 +24,31 @@ export function formatPerformanceDay(day: string, thisYear: string): string {
   });
 }
 
+/** What a list of performances is grouped under: "February", with the year when it isn't `thisYear`. */
+export function groupByMonth<T extends { localDate: string }>(
+  performances: readonly T[],
+  thisYear: string,
+): { key: string; label: string; performances: (T & { day: string })[] }[] {
+  const months = new Map<string, { key: string; label: string; performances: (T & { day: string })[] }>();
+  for (const performance of performances) {
+    const date = new Date(`${performance.localDate}T12:00:00Z`);
+    const key = performance.localDate.slice(0, 7);
+    const month = months.get(key) ?? {
+      key,
+      label: date.toLocaleDateString('en-US', {
+        month: 'long',
+        timeZone: 'UTC',
+        ...(key.startsWith(thisYear) ? {} : { year: 'numeric' }),
+      }),
+      performances: [],
+    };
+    // "Sat 20": the month is right above it.
+    const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+    month.performances.push({ ...performance, day: `${weekday} ${date.getUTCDate()}` });
+    months.set(key, month);
+  }
+  return [...months.values()];
+}
+
 /** "17 performances", "1 performance". */
 export const performanceCount = (count: number): string => `${count} performance${count === 1 ? '' : 's'}`;

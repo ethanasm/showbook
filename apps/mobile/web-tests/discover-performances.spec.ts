@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 // A production read from a venue's own website: the row counts its
 // performances, and saving it asks which one. A day with a matinee and an
-// evening show is two rows, and the one tapped is the one sent.
+// evening show is two tiles, and the one tapped is the one sent.
 
 const day = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const TWO_SHOWS = day(50);
@@ -106,6 +106,8 @@ test('saving a listed run asks which performance and sends that one', async ({ p
   await expect(sheet.getByTestId(`performance-${TWO_SHOWS}-13:00`)).toContainText('1 PM');
   const evening = sheet.getByTestId(`performance-${TWO_SHOWS}-19:00`);
   await expect(evening).toContainText('7 PM');
+  // Every one is in view at once, the way out included.
+  await expect(sheet.getByTestId('performance-undecided')).toBeInViewport();
   expect(saved).toEqual([]);
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(OUT_DIR, 'discover-performances-sheet.png'), animations: 'disabled' });

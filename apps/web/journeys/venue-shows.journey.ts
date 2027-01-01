@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 // By path: loaded as `@showbook/shared` from a module, its names don't resolve.
 import { todayInTimeZone } from '../../../packages/shared/src/utils/add-show-timing';
-import { formatPerformanceDay } from '../../../packages/shared/src/utils/performance-label';
+import { groupByMonth } from '../../../packages/shared/src/utils/performance-label';
 import { addDays } from '../../../packages/shared/src/utils/venue-time';
 import { listProduction, savedPerformances, venueIdOf } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
@@ -88,7 +88,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   await fresh.goto('/discover');
   await saveButton(fresh, title).click();
   await expect(fresh.getByRole('dialog').getByRole('button', { pressed: true })).toContainText(
-    `${formatPerformanceDay(twoShows, today.slice(0, 4))}7 PM`,
+    `${groupByMonth([{ localDate: twoShows }], today)[0]!.performances[0]!.day} 7 PM`,
   );
 
   // Reading the site again adds nothing and keeps the choice.
