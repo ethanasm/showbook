@@ -331,8 +331,15 @@ the sign-in screen on mobile: one shared account anyone can open without signing
   the current cookie's `sub` names, so with one, "Sign in with Google" from
   inside the demo would attach that person's account to the demo user.
 
-The show list lives in `packages/api/src/demo-data.ts`. Dates are relative to
-today and refresh on the first visit of each UTC day.
+The show list lives in `packages/api/src/demo-data.ts`. The shows are real: each
+has its real date, venue, lineup and setlist, with the source in a comment, and
+only seats, prices and notes are sample data. Artists are matched by MusicBrainz
+id, so a name several artists share can't bring in the wrong one. On the first
+visit of each San Francisco day the demo is brought up to date: a ticket becomes
+a past show after its date (the nightly jobs then fetch its setlist), a watched
+show drops off, and when fewer than six shows are ahead, real Ticketmaster
+listings at the same venues fill in. `demo.running_low` (warn) means even that
+wasn't enough.
 
 ### Spend report
 

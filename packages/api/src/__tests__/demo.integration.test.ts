@@ -11,17 +11,32 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { TRPCError } from '@trpc/server';
-import { eq } from 'drizzle-orm';
-import { db, pgClient, performers, showPerformers, shows, userRegions, users } from '@showbook/db';
+import { and, eq, inArray } from 'drizzle-orm';
+import {
+  announcements,
+  db,
+  pgClient,
+  performers,
+  showPerformers,
+  shows,
+  userPerformerFollows,
+  userRegions,
+  users,
+  venues,
+} from '@showbook/db';
 import { AI_CONSENT_REQUIRED_MESSAGE, DEMO_USER_ID } from '@showbook/shared';
 import { DemoReadOnlyError, ensureDemoUser } from '../demo';
-import { DEMO_SHOWS } from '../demo-data';
+import { DEMO_ARTISTS, DEMO_FOLLOWED_ARTISTS, DEMO_MIN_UPCOMING, DEMO_SHOWS, demoShowsOn } from '../demo-data';
 import { appRouter } from '../root';
 import { getUserAccess, musicServices } from '../user-access';
 import { APPLE_ENV } from './_fake-apple-music';
 import { callerFor, withTimeout } from './_test-helpers';
 
 const savedFlag = process.env.SHOWBOOK_DEMO_ENABLED;
+/** Noon in San Francisco, so the day is the same there and in UTC. */
+const on = (day: string) => new Date(`${day}T20:00:00Z`);
+const LISTING_IDS = [1, 2, 3].map((n) => `00000000-0000-4000-8000-0000000fe00${n}`);
+const IMPOSTOR_MBID = '936a1d22-e8c4-4940-876e-09b47190d571';
 const demoShows = () => db.select().from(shows).where(eq(shows.userId, DEMO_USER_ID));
 
 describe('demo account', () => {
@@ -34,25 +49,91 @@ describe('demo account', () => {
     if (savedFlag === undefined) delete process.env.SHOWBOOK_DEMO_ENABLED;
     else process.env.SHOWBOOK_DEMO_ENABLED = savedFlag;
     await withTimeout(10_000, async () => {
+      await db.delete(announcements).where(inArray(announcements.id, LISTING_IDS));
       await db.delete(users).where(eq(users.id, DEMO_USER_ID));
       await pgClient.end({ timeout: 5 });
     });
   });
 
   it('seeds once when two visitors arrive together', async () => {
-    await Promise.all([ensureDemoUser(), ensureDemoUser()]);
+    const now = on('2027-01-01');
+    await Promise.all([ensureDemoUser({ now }), ensureDemoUser({ now })]);
     assert.equal((await demoShows()).length, DEMO_SHOWS.length);
     const regions = await db.select().from(userRegions).where(eq(userRegions.userId, DEMO_USER_ID));
     assert.equal(regions.length, 1);
   });
 
-  it('keeps show ids and moves the dates on a later day', async () => {
-    const before = new Map((await demoShows()).map((s) => [s.id, s.date]));
-    await ensureDemoUser({ now: new Date(Date.now() + 10 * 86_400_000) });
-    for (const s of await demoShows()) {
-      const was = Date.parse(before.get(s.id)!);
-      assert.equal(Date.parse(s.date!) - was, 10 * 86_400_000, s.id);
+  it('keeps real dates and moves shows on as they pass', async () => {
+    const fetched = { sections: [{ kind: 'set' as const, songs: [{ title: 'Ashes of American Flags' }] }] };
+    const wilco = DEMO_SHOWS.find((s) => s.headliner === 'Wilco')!;
+    const phoebe = DEMO_SHOWS.find((s) => s.headliner === 'Phoebe Bridgers')!;
+    const stored = async (id: string) =>
+      (await db.select().from(shows).where(eq(shows.id, id)))[0]!;
+    const phoebeBefore = await stored(phoebe.id);
+
+    // The nightly jobs add the openers' sets and the setlists of new past shows.
+    await db.update(shows).set({ setlists: { someone: fetched } }).where(eq(shows.id, wilco.id));
+    await db
+      .update(shows)
+      .set({ setlists: { ...phoebeBefore.setlists, opener: fetched } })
+      .where(eq(shows.id, phoebe.id));
+
+    await ensureDemoUser({ now: on('2027-05-11') });
+    const rows = new Map((await demoShows()).map((s) => [s.id, s]));
+    for (const show of demoShowsOn('2027-05-11')) {
+      assert.equal(rows.get(show.id)?.date, show.date, show.id);
+      assert.equal(rows.get(show.id)?.state, show.state, show.id);
     }
+    assert.equal(rows.get(wilco.id)?.state, 'past');
+    assert.deepEqual(rows.get(wilco.id)?.setlists, { someone: fetched });
+    assert.deepEqual(rows.get(phoebe.id)?.setlists, { ...phoebeBefore.setlists, opener: fetched });
+    const giants = DEMO_SHOWS.find((s) => s.headliner === 'They Might Be Giants')!;
+    assert.equal(rows.has(giants.id), false, 'a watched show drops off after its date');
+  });
+
+  it('fills in real listings when few shows are left ahead', async () => {
+    const [fillmore] = await db.select().from(venues).where(eq(venues.name, 'The Fillmore'));
+    const artists = await db
+      .select()
+      .from(performers)
+      .where(inArray(performers.name, ['Jack White', 'Khruangbin', 'The National']));
+    const listing = (n: number, showDate: string, runEndDate = showDate) => ({
+      id: LISTING_IDS[n]!,
+      venueId: fillmore!.id,
+      kind: 'concert' as const,
+      headliner: artists[n]!.name,
+      headlinerPerformerId: artists[n]!.id,
+      showDate,
+      runEndDate,
+      onSaleStatus: 'on_sale' as const,
+      source: 'ticketmaster' as const,
+    });
+    await db.insert(announcements).values([
+      listing(0, '2031-02-01'),
+      listing(1, '2031-02-02', '2031-02-05'),
+      { ...listing(2, '2031-02-03'), onSaleStatus: 'cancelled' as const },
+    ]);
+
+    await ensureDemoUser({ now: on('2031-01-15') });
+    const ahead = (await demoShows()).filter((s) => s.state !== 'past');
+    const ours = ahead.filter((s) => LISTING_IDS.includes(s.id));
+    assert.deepEqual(
+      ours.map((s) => [s.id, s.state, s.date]),
+      [[LISTING_IDS[0], 'watching', '2031-02-01']],
+    );
+    assert.ok(ahead.length <= DEMO_MIN_UPCOMING);
+
+    await ensureDemoUser({ now: on('2031-02-02') });
+    assert.equal((await demoShows()).some((s) => s.id === LISTING_IDS[0]), false);
+  });
+
+  it('stores the cast and follows exactly as listed', async () => {
+    const extra = await db.select().from(performers).where(eq(performers.name, 'Turnstile'));
+    await db
+      .insert(userPerformerFollows)
+      .values({ userId: DEMO_USER_ID, performerId: extra[0]!.id })
+      .onConflictDoNothing();
+    await ensureDemoUser({ now: on('2027-01-01') });
     const cast = await db
       .select()
       .from(showPerformers)
@@ -60,13 +141,35 @@ describe('demo account', () => {
       .where(eq(shows.userId, DEMO_USER_ID));
     const expected = DEMO_SHOWS.reduce((n, s) => n + (s.headliner ? 1 : 0) + (s.support?.length ?? 0), 0);
     assert.equal(cast.length, expected);
-    await ensureDemoUser();
+    const follows = await db
+      .select()
+      .from(userPerformerFollows)
+      .where(eq(userPerformerFollows.userId, DEMO_USER_ID));
+    assert.equal(follows.length, DEMO_FOLLOWED_ARTISTS.length);
+  });
+
+  it("never uses another artist's row that has the same name", async (t) => {
+    const mbid = DEMO_ARTISTS.Turnstile!;
+    const [impostor] = await db
+      .insert(performers)
+      .values({ name: 'Turnstile', musicbrainzId: IMPOSTOR_MBID })
+      .returning();
+    t.after(() => db.delete(performers).where(eq(performers.id, impostor!.id)));
+    await ensureDemoUser({ now: on('2027-01-01'), force: true });
+    const cast = await db
+      .select({ mbid: performers.musicbrainzId })
+      .from(showPerformers)
+      .innerJoin(shows, eq(shows.id, showPerformers.showId))
+      .innerJoin(performers, eq(performers.id, showPerformers.performerId))
+      .where(and(eq(shows.userId, DEMO_USER_ID), eq(performers.name, 'Turnstile')));
+    assert.deepEqual(cast, [{ mbid }]);
   });
 
   it('uses the artist rows the catalog already has', async () => {
-    const rows = await db.select().from(performers).where(eq(performers.name, 'Wolf Parade'));
-    await ensureDemoUser({ force: true });
-    const again = await db.select().from(performers).where(eq(performers.name, 'Wolf Parade'));
+    const rows = await db.select().from(performers).where(eq(performers.name, 'RÜFÜS DU SOL'));
+    assert.equal(rows.length, 1);
+    await ensureDemoUser({ now: on('2027-01-01'), force: true });
+    const again = await db.select().from(performers).where(eq(performers.name, 'RÜFÜS DU SOL'));
     assert.equal(again.length, rows.length);
   });
 
