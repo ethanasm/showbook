@@ -32,6 +32,7 @@ const wilco: PassShow = {
   id: 'wilco',
   title: 'Wilco',
   day: 'Sat, Feb 20',
+  detail: '7 PM',
   venue: 'Fox Theater',
   setlist: true,
   until: '7 PM PST on Sat, Feb 20',
@@ -455,6 +456,31 @@ describe('the Pro screen', () => {
     assert.equal(page.queryByText(/A predicted setlist/), null);
     fireEvent.click(page.getByText('Use my free pass on this show'));
     assert.deepEqual(state.calls, [['claim', { showId: 'play' }]]);
+  });
+
+  it('tells a matinee from the evening show, before and after', () => {
+    withPlan();
+    const matinee = { ...play, detail: '1 PM' };
+    state.shows = [matinee, { ...play, id: 'evening' }];
+    const page = render(<SubscriptionView />);
+    fireEvent.click(page.getByText('Preview free pass'));
+    const names = page.getAllByRole('option').map((option) => option.textContent);
+    assert.deepEqual(names, ['1 PM', '7 PM'].map((time) => `Sat, Feb 20, ${time}: The Play, Fox Theater`));
+    fireEvent.change(page.getByLabelText('Show'), { target: { value: 'evening' } });
+    assert.ok(page.getByText('The Play, Sat, Feb 20, 7 PM, Fox Theater'));
+    fireEvent.click(page.getByText('Use my free pass on this show'));
+    assert.deepEqual(state.calls, [['claim', { showId: 'evening' }]]);
+    page.unmount();
+    withPlan({ tier: 'pass', passAvailable: false, pass: matinee });
+    assert.match(render(<SubscriptionView />).getByTestId('pro-pass-running').textContent!, /Sat, Feb 20, 1 PM/);
+  });
+
+  it('warns when two saved shows read the same', () => {
+    withPlan();
+    state.shows = [play, { ...play, id: 'again' }];
+    const page = render(<SubscriptionView />);
+    fireEvent.click(page.getByText('Preview free pass'));
+    assert.ok(page.getByText(/another show that looks the same/));
   });
 
   it('keeps a pass from being used where it does nothing, or on no show', () => {

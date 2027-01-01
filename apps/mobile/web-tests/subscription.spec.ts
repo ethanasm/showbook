@@ -78,12 +78,14 @@ const WILCO = {
   id: 'wilco',
   title: 'Wilco',
   day: 'Sat, Feb 20',
+  detail: '7 PM',
   venue: 'Fox Theater',
   setlist: true,
   until: '7 PM PST on Sat, Feb 20',
   untilWithTicket: 'noon PST on Sun, Feb 21',
 };
 const PLAY = { ...WILCO, id: 'play', title: 'The Play', setlist: false };
+const MATINEE = { ...PLAY, id: 'matinee', detail: '1 PM' };
 
 async function start(
   page: Page,
@@ -120,7 +122,7 @@ async function start(
         'subscription.status': status,
         'subscription.refresh': open,
         'pass.status': plan && { ...plan, tier: pass ? 'pass' : 'free', passAvailable: !pass, pass },
-        'pass.shows': [WILCO, PLAY],
+        'pass.shows': [WILCO, MATINEE, PLAY, { ...PLAY, id: 'twin' }],
       };
       const json = answers[name] ?? null;
       return { result: { data: { json } } };
@@ -376,12 +378,16 @@ test('with plans, the app stays open and the Pro screen previews and uses the fr
   await page.getByTestId('pro-pass-preview').click();
   await expect(page.getByTestId('pro-pass-cutoff')).toContainText('until 7 PM PST on Sat, Feb 20');
   await page.getByTestId('pro-pass-pick').click();
-  await page.getByTestId('pro-pass-show-play').click();
+  await expect(page.getByTestId('pro-pass-show-matinee')).toContainText('Sat, Feb 20, 1 PM: The Play');
+  await page.getByRole('button', { name: 'Sat, Feb 20, 7 PM: The Play, Fox Theater' }).first().click();
+  await expect(page.getByTestId('pro-pass')).toContainText('another show that looks the same');
+  await expect(page.getByTestId('pro-pass')).toContainText('Sat, Feb 20, 7 PM: The Play, Fox Theater');
   await expect(page.getByTestId('pro-pass')).not.toContainText('A predicted setlist');
   await page.getByTestId('pro-pass-pick').click();
   await page.getByTestId('pro-pass-show-wilco').click();
   await page.getByTestId('pro-pass-use').click();
   await expect(page.getByTestId('pro-pass-running')).toContainText('Your free pass is on Wilco');
+  await expect(page.getByTestId('pro-pass-running')).toContainText('Sat, Feb 20, 7 PM, Fox Theater');
   await expect(page.getByTestId('pro-pass')).toHaveCount(0);
   await page.getByTestId('pro-stay').click();
   await expect(row).toContainText('Free pass on Wilco');

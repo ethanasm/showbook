@@ -9,7 +9,10 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   passBenefits,
+  passChoice,
   passCutoff,
+  passLookalike,
+  passWhen,
   planNotice,
   PLAN_WORDS,
   proBenefits,
@@ -86,6 +89,7 @@ export function ProPaywall({
               <Text accessibilityRole="header" style={[styles.boxTitle, { color: colors.ink }]}>
                 Your free pass is on {plan.pass.title}
               </Text>
+              <Text style={body}>{passWhen(plan.pass)}</Text>
               <Text style={body}>{passCutoff(plan.pass)}</Text>
             </PassBox>
           ) : null}
@@ -279,7 +283,7 @@ function PassOffer({ plan }: { plan: PlanStatus }): React.JSX.Element {
   });
   const show = shows.data?.find((each) => each.id === id) ?? shows.data?.[0];
   const body = [styles.body, { color: colors.ink }];
-  const describe = (each: PassShow) => `${each.title}, ${each.day}, ${each.venue}`;
+  const lookalike = show && passLookalike(show, shows.data ?? []);
 
   return (
     <PassBox testID="pro-pass">
@@ -303,7 +307,7 @@ function PassOffer({ plan }: { plan: PlanStatus }): React.JSX.Element {
         ? shows.data?.map((each) => (
             <TextLink
               key={each.id}
-              label={describe(each)}
+              label={passChoice(each)}
               onPress={() => {
                 setId(each.id);
                 setChoosing(false);
@@ -314,7 +318,8 @@ function PassOffer({ plan }: { plan: PlanStatus }): React.JSX.Element {
         : null}
       {open && show && !choosing ? (
         <>
-          <Text style={[styles.body, styles.bold, { color: colors.ink }]}>{describe(show)}</Text>
+          <Text style={[styles.body, styles.bold, { color: colors.ink }]}>{passChoice(show)}</Text>
+          {lookalike ? <Text style={body}>{lookalike}</Text> : null}
           {(shows.data?.length ?? 0) > 1 ? (
             <TextLink label="Pick another show" onPress={() => setChoosing(true)} testID="pro-pass-pick" />
           ) : null}
