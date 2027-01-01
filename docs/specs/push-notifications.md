@@ -37,17 +37,23 @@ answer "not found" while push is off. The sale times come from
 - A show's sales are those of the performance it is tied to, or of every
   performance on its date in the listing it was saved from. A show without a
   date has none.
+- A night the ingest joined into a run is found through the run.
 - Each minute, before sending, `queueDueSaleReminders`
   (`packages/api/src/sale-reminders.ts`) queues the sales that open within the
-  hour. It reads the sale as it is then, so a sale that moved is announced at
-  its new time and one that was taken down isn't announced at all. Two sales
-  that open together are one notification.
+  hour, 200 at most. It reads the sale as it is then, so a sale that moved is
+  announced at its new time and one that Ticketmaster took off the event isn't
+  announced at all. Two sales that open together are one notification. A
+  second try checks the sale again too.
+- Somebody without a phone, or with notifications off, isn't queued for, so a
+  phone that registers during the hour still gets it.
 - It is only for shows still being watched, and only in the plan that covers
   the show.
 
 Before this is switched on: sale times are read once a night, so a sale moved
 on its last day is announced at the old time. They need another look on that
-day. There are also no quiet hours.
+day. An event that Ticketmaster stops listing altogether keeps its last known
+sales and would still be announced; that second look has to catch it. There are
+also no quiet hours.
 
 ## Phones
 

@@ -4,32 +4,31 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, eq, gt, isNotNull, isNull, lte, ne, sql, inArray, type SQL } from 'drizzle-orm';
-import { performances, performanceSales, saleReminders, shows, type Database } from '@showbook/db';
+import { and, asc, eq, exists, gt, inArray, isNotNull, lte, notExists, sql } from 'drizzle-orm';
+import {
+  performances,
+  performanceSales,
+  pushDevices,
+  pushNotifications,
+  saleReminders,
+  shows,
+  userPreferences,
+  type Database,
+} from '@showbook/db';
 import { child } from '@showbook/observability';
-import { covers, getAccess } from './access-policy';
+import { covers, getAccess, type Access } from './access-policy';
 import { accessPolicyOn } from './billing/mode';
+import { PlanRequiredError } from './daily-limit';
 import { queuePush } from './push/deliver';
+import { isListed, isOfShow } from './show-sales';
 
 const log = child({ component: 'api.sale_reminders' });
 
 /** How long before a sale opens its reminder goes out. */
 export const REMIND_AHEAD_MS = 60 * 60_000;
 
-/**
- * The performances a show can be: the one it is tied to, or those on its date
- * in the listing it was saved from. A show without a date has none yet.
- */
-const isOfShow = (): SQL => sql`(
-  ${performances.id} = ${shows.performanceId}
-  OR (
-    ${shows.performanceId} IS NULL
-    AND ${performances.localDate} = ${shows.date}
-    AND EXISTS (
-      SELECT 1 FROM show_announcement_links l
-      WHERE l.show_id = ${shows.id} AND l.announcement_id = ${performances.announcementId}
-    )
-  ))`;
+/** A run queues no more than this, so that what is waiting to be sent gets its turn. The next minute has the rest. */
+const MAX_PER_RUN = 200;
 
 export interface SaleOfShow {
   id: string;
@@ -61,43 +60,53 @@ async function ownShow(db: Database, userId: string, showId: string) {
   return show;
 }
 
-/** The published sales of a show, the first to open first. Says nothing about whether tickets are left. */
-export async function salesOfShow(db: Database, userId: string, showId: string, now: Date = new Date()): Promise<SaleOfShow[]> {
-  await ownShow(db, userId, showId);
+/**
+ * The sales of a show, each with the ids of all its rows: a VIP package is
+ * listed as an event of its own, usually with the same sales as the plain
+ * tickets.
+ */
+async function groupedSales(db: Database, showId: string, now: Date): Promise<{ sale: SaleOfShow; ids: string[] }[]> {
   const rows = await db
     .select({ sale: performanceSales, performance: performances, remindedAt: saleReminders.createdAt })
     .from(performanceSales)
     .innerJoin(performances, eq(performances.id, performanceSales.performanceId))
     .innerJoin(shows, and(eq(shows.id, showId), isOfShow()))
     .leftJoin(saleReminders, and(eq(saleReminders.saleId, performanceSales.id), eq(saleReminders.showId, showId)))
-    .where(and(isNull(performanceSales.missingSince), ne(performances.status, 'cancelled')))
+    .where(isListed())
     .orderBy(performanceSales.startsAt, performanceSales.id);
 
-  // A VIP package is listed as an event of its own, usually with the same
-  // sales as the plain tickets.
-  const sales = new Map<string, SaleOfShow>();
+  const groups = new Map<string, { sale: SaleOfShow; ids: string[] }>();
   for (const { sale, performance, remindedAt } of rows) {
     const key = JSON.stringify([performance.localTime, sale.kind, sale.name?.toLowerCase(), sale.startsAt]);
-    const same = sales.get(key);
+    const same = groups.get(key);
     if (same) {
-      // The one with the reminder, so that it can be taken off again.
-      if (remindedAt && !same.reminder) Object.assign(same, { id: sale.id, reminder: true });
+      same.ids.push(sale.id);
+      same.sale.reminder ||= remindedAt !== null;
       continue;
     }
-    sales.set(key, {
-      id: sale.id,
-      kind: sale.kind,
-      name: sale.name,
-      startsAt: sale.startsAt,
-      endsAt: sale.endsAt,
-      state: stateOf(sale, now),
-      localTime: performance.localTime,
-      timeZone: performance.timeZone,
-      url: sale.url ?? performance.ticketUrl,
-      reminder: remindedAt !== null,
+    groups.set(key, {
+      ids: [sale.id],
+      sale: {
+        id: sale.id,
+        kind: sale.kind,
+        name: sale.name,
+        startsAt: sale.startsAt,
+        endsAt: sale.endsAt,
+        state: stateOf(sale, now),
+        localTime: performance.localTime,
+        timeZone: performance.timeZone,
+        url: sale.url ?? performance.ticketUrl,
+        reminder: remindedAt !== null,
+      },
     });
   }
-  return [...sales.values()];
+  return [...groups.values()];
+}
+
+/** The published sales of a show, the first to open first. Says nothing about whether tickets are left. */
+export async function salesOfShow(db: Database, userId: string, showId: string, now: Date = new Date()): Promise<SaleOfShow[]> {
+  await ownShow(db, userId, showId);
+  return (await groupedSales(db, showId, now)).map(({ sale }) => sale);
 }
 
 /** Turns the reminder for one sale on or off. Asking twice changes nothing. */
@@ -108,15 +117,21 @@ export async function setSaleReminder(
   now: Date = new Date(),
 ): Promise<void> {
   const show = await ownShow(db, userId, showId);
+  const group = (await groupedSales(db, showId, now)).find(({ ids }) => ids.includes(saleId));
   if (!on) {
-    await db.delete(saleReminders).where(and(eq(saleReminders.showId, showId), eq(saleReminders.saleId, saleId)));
+    await db
+      .delete(saleReminders)
+      .where(and(eq(saleReminders.showId, showId), inArray(saleReminders.saleId, group?.ids ?? [saleId])));
     return;
   }
-  if (show.state !== 'watching') throw new TRPCError({ code: 'BAD_REQUEST', message: 'You already have tickets to this show' });
-  if (accessPolicyOn() && !covers(await getAccess(db, userId, now), { showId })) {
-    throw new TRPCError({ code: 'FORBIDDEN', message: 'Sale reminders are part of Showbook Pro' });
+  if (show.state !== 'watching') {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Sale reminders are for shows you are watching' });
   }
-  const sale = (await salesOfShow(db, userId, showId, now)).find((s) => s.id === saleId);
+  if (accessPolicyOn() && !covers(await getAccess(db, userId, now), { showId })) {
+    const cause = new PlanRequiredError('ai');
+    throw new TRPCError({ code: 'FORBIDDEN', message: cause.message, cause });
+  }
+  const sale = group?.sale;
   if (!sale) throw new TRPCError({ code: 'NOT_FOUND', message: 'This sale is no longer listed' });
   if (sale.state !== 'upcoming' && sale.state !== 'unknown') {
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'This sale has already opened' });
@@ -125,10 +140,13 @@ export async function setSaleReminder(
 }
 
 /**
- * Queues the reminders of sales that open within the hour. It reads the sale
- * as it is now and queues only when it is due, so one that moved, was taken
- * down, or whose show was bought or changed to another night never leaves an
- * old reminder behind. Run it right before `deliverDuePushes`.
+ * Queues the reminders of sales that open within the hour, each once. It reads
+ * the sale as it is now and queues only when it is due, so one that moved, was
+ * taken down, or whose show was bought or changed to another night isn't
+ * announced. Run it right before `deliverDuePushes`.
+ *
+ * Nothing is queued for somebody who can't get it right now: a notification
+ * that was skipped can't be queued again, and they may still turn it on in time.
  */
 export async function queueDueSaleReminders(
   db: Database,
@@ -146,14 +164,45 @@ export async function queueDueSaleReminders(
         isNotNull(performanceSales.startsAt),
         gt(performanceSales.startsAt, now),
         lte(performanceSales.startsAt, new Date(now.getTime() + REMIND_AHEAD_MS)),
-        isNull(performanceSales.missingSince),
-        ne(performances.status, 'cancelled'),
+        isListed(),
         eq(shows.state, 'watching'),
+        exists(
+          db.select({ one: sql`1` }).from(pushDevices)
+            .where(and(eq(pushDevices.userId, shows.userId), isNotNull(pushDevices.token))),
+        ),
+        notExists(
+          db.select({ one: sql`1` }).from(userPreferences)
+            .where(and(eq(userPreferences.userId, shows.userId), eq(userPreferences.pushNotifications, false))),
+        ),
+        // The rest of its dedupe key: a show that was tied to a performance,
+        // or whose performance changed, gets a new one.
+        notExists(
+          db.select({ one: sql`1` }).from(pushNotifications).where(
+            and(
+              eq(pushNotifications.showId, shows.id),
+              eq(pushNotifications.kind, 'sale_soon'),
+              eq(pushNotifications.expiresAt, performanceSales.startsAt),
+              sql`${pushNotifications.performanceId} IS NOT DISTINCT FROM ${shows.performanceId}`,
+              sql`(${shows.performanceId} IS NULL OR ${pushNotifications.performanceRevision} = ${performances.revision})`,
+            ),
+          ),
+        ),
         only ? inArray(shows.userId, only.userIds) : undefined,
       ),
-    );
+    )
+    .orderBy(asc(performanceSales.startsAt), asc(shows.id));
+
+  const plans = new Map<string, Access>();
+  const inPlan = async (userId: string, showId: string) => {
+    if (!accessPolicyOn()) return true;
+    const access = plans.get(userId) ?? (await getAccess(db, userId, now));
+    plans.set(userId, access);
+    return covers(access, { showId });
+  };
   let queued = 0;
   for (const { userId, showId, startsAt } of due) {
+    if (queued >= MAX_PER_RUN) break;
+    if (!(await inPlan(userId, showId))) continue;
     // About the time and not the sale: two presales that open together are one reminder.
     const isNew = await queuePush(db, {
       userId, showId, kind: 'sale_soon', about: startsAt!.toISOString(), sendAt: now, expiresAt: startsAt!,

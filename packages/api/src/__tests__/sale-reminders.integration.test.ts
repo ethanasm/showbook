@@ -6,10 +6,14 @@ import { after, afterEach, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { eq, like } from 'drizzle-orm';
-import { announcements, db, performances, pushNotifications, saleReminders, showAnnouncementLinks, shows } from '@showbook/db';
+import type { TRPCError } from '@trpc/server';
+import {
+  announcements, db, performances, performanceSales, pushDevices, pushNotifications, saleReminders, showAnnouncementLinks, showPasses, shows, userPreferences,
+} from '@showbook/db';
+import { PlanRequiredError } from '../daily-limit';
 import { recordPerformance } from '../performances';
 import { recordSales, type SaleInput } from '../performance-sales';
-import type { PushMessage } from '../push/apns';
+import type { PushMessage, PushResult } from '../push/apns';
 import { deliverDuePushes } from '../push/deliver';
 import { queueDueSaleReminders, salesOfShow, setSaleReminder } from '../sale-reminders';
 import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
@@ -54,8 +58,9 @@ async function setUp(name: string, sales: SaleInput[], { date = '2031-08-10' as 
   await list(performance.id, sales);
   await callerFor(userId).push.register({ installationId: fakeUuid(PREFIX, `phone-${name}`), token: fakeUuid(PREFIX, name).replaceAll('-', '').repeat(2), sandbox: false });
   const sent: PushMessage[] = [];
+  const answers: PushResult[] = [];
   return {
-    userId, showId, performance, night, list, sent,
+    userId, showId, announcementId, performance, night, list, sent, answers,
     sales: (now = NOW) => salesOfShow(db, userId, showId, now),
     remind: async (which: string | null, on = true) => {
       const found = (await salesOfShow(db, userId, showId, NOW)).find((s) => s.name === which)!;
@@ -65,7 +70,7 @@ async function setUp(name: string, sales: SaleInput[], { date = '2031-08-10' as 
     minute: async (now: Date) => {
       const only = { userIds: [userId] };
       await queueDueSaleReminders(db, now, only);
-      await deliverDuePushes(db, async (message) => (sent.push(message), { kind: 'accepted' }), () => now, only);
+      await deliverDuePushes(db, async (message) => (sent.push(message), answers.shift() ?? { kind: 'accepted' }), () => now, only);
       return sent.length;
     },
   };
@@ -176,6 +181,78 @@ describe('a reminder', () => {
     });
   }
 
+  it('follows a night that the ingest joined into a run', async () => {
+    const t = await setUp('joined', [sale('Fan presale', at(DAY))]);
+    await t.remind('Fan presale');
+    const run = fakeUuid(PREFIX, 'ann-run');
+    await db.update(announcements).set({ sourceEventId: 'joined-main' }).where(eq(announcements.id, t.announcementId));
+    await db.insert(announcements).values({
+      id: run, venueId: VENUE, kind: 'concert', headliner: 'joined', showDate: '2031-08-09', onSaleStatus: 'announced',
+      source: 'ticketmaster', sourceEventId: 'joined-first', extraSourceEventIds: ['joined-main'],
+    });
+    await db.update(performances).set({ announcementId: run }).where(eq(performances.id, t.performance.id));
+    assert.deepEqual((await t.sales()).map((s) => s.reminder), [true]);
+    assert.equal(await t.minute(at(DAY - 10)), 1);
+  });
+
+  for (const [what, change] of [
+    ['moved', (t) => t.list(t.performance.id, [sale('Fan presale', at(2 * DAY))])],
+    ['taken down', (t) => t.list(t.performance.id, [])],
+    ['turned off', (t) => t.remind('Fan presale', false)],
+  ] as [string, (t: Awaited<ReturnType<typeof setUp>>) => Promise<unknown>][]) {
+    it(`isn't tried again once it is ${what}`, async () => {
+      const t = await setUp(`retry-${what.replace(' ', '')}`, [sale('Fan presale', at(DAY))]);
+      await t.remind('Fan presale');
+      t.answers.push({ kind: 'retry', reason: 'down' });
+      assert.equal(await t.minute(at(DAY - 30)), 1);
+      await change(t);
+      assert.equal(await t.minute(at(DAY - 20)), 1);
+      const [row] = await db.select().from(pushNotifications).where(eq(pushNotifications.userId, t.userId));
+      assert.equal(row!.reason, 'superseded');
+    });
+  }
+
+  it('still reaches a phone or a setting that comes during the hour, and is queued once', async () => {
+    const t = await setUp('late', [sale('Fan presale', at(DAY))]);
+    await t.remind('Fan presale');
+    const phone = (token: string | null) => db.update(pushDevices).set({ token }).where(eq(pushDevices.userId, t.userId));
+    const token = (await db.select().from(pushDevices).where(eq(pushDevices.userId, t.userId)))[0]!.token;
+    const wants = (pushNotifications: boolean) => db.insert(userPreferences).values({ userId: t.userId, pushNotifications })
+      .onConflictDoUpdate({ target: userPreferences.userId, set: { pushNotifications } });
+    await phone(null);
+    assert.equal(await t.minute(at(DAY - 50)), 0);
+    await phone(token);
+    await wants(false);
+    assert.equal(await t.minute(at(DAY - 40)), 0);
+    await wants(true);
+    assert.equal(await t.minute(at(DAY - 30)), 1);
+    const queries = mock.method(db, 'insert');
+    assert.equal(await queueDueSaleReminders(db, at(DAY - 20), { userIds: [t.userId] }), 0);
+    assert.equal(queries.mock.callCount(), 0, 'not even tried again');
+  });
+
+  it('is part of the plan that covers the show', async () => {
+    const t = await setUp('plan', [sale('Fan presale', at(DAY))]);
+    const saleId = (await t.sales())[0]!.id;
+    await t.remind('Fan presale');
+    Object.assign(process.env, { BILLING_MODE: 'test', ACCESS_POLICY: 'enforce' });
+    const on = () => setSaleReminder(db, t.userId, { showId: t.showId, saleId, on: true }, NOW);
+    await assert.rejects(on(), (err: TRPCError) => err.code === 'FORBIDDEN' && err.cause instanceof PlanRequiredError);
+    assert.equal(await t.minute(at(DAY - 50)), 0);
+
+    const other = fakeUuid(PREFIX, 'show-plan-other');
+    await createTestShow({ id: other, userId: t.userId, venueId: VENUE, state: 'watching', date: '2031-09-10' });
+    await db.insert(showPasses).values({ userId: t.userId, showId: other, claimedAt: NOW });
+    await assert.rejects(on(), { code: 'FORBIDDEN' });
+    await db.update(showPasses).set({ showId: t.showId }).where(eq(showPasses.userId, t.userId));
+    await on();
+    assert.equal(await t.minute(at(DAY - 40)), 1);
+
+    await db.delete(showPasses).where(eq(showPasses.userId, t.userId));
+    await t.remind('Fan presale', false);
+    assert.equal((await t.sales())[0]!.reminder, false);
+  });
+
   it("can't be set for somebody else's show, an open sale, a sale of another show or a bought ticket", async () => {
     const t = await setUp('mine', [sale('Open', at(-5)), sale('Fan presale', at(DAY))]);
     const other = await setUp('theirs', [sale('Fan presale', at(DAY))]);
@@ -199,6 +276,10 @@ describe('a reminder', () => {
     const [only, ...others] = await t.sales();
     assert.equal(others.length, 0);
     assert.equal(only!.reminder, true);
+    // Both can have one, from when they opened at different times.
+    for (const { id } of await db.select({ id: performanceSales.id }).from(performanceSales).where(eq(performanceSales.performanceId, vip.id))) {
+      await db.insert(saleReminders).values({ showId: t.showId, saleId: id });
+    }
     await t.remind(null, false);
     assert.equal((await t.sales())[0]!.reminder, false);
   });
