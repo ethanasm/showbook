@@ -256,6 +256,24 @@ describe('ticket sale times from Ticketmaster', () => {
     assert.equal((await readAll())[0]!.announcementId, run!.id);
   });
 
+  it('follows the last night of a run, also when it moves weeks away', async () => {
+    const play = { act: 'Sale Test Play', segment: 'Arts & Theatre', genre: 'Theatre' };
+    const nights = [40, 41, 42].map((n) => tmEvent(`night-${n}`, { ...play, date: day(n), sales: { public: { startDateTime: at(5) } } }));
+    events = nights;
+    await ingestVenue(VENUE);
+    const [run, ...others] = await db.select().from(announcements).where(eq(announcements.venueId, VENUE));
+    assert.equal(others.length, 0);
+    events = [
+      tmEvent('night-42', { ...play, date: day(80), status: 'rescheduled', sales: { public: { startDateTime: at(6) } } }),
+    ];
+    await ingestVenue(VENUE);
+    assert.equal((await db.select().from(announcements).where(eq(announcements.venueId, VENUE))).length, 1);
+    const moved = (await readAll()).find((p) => p.sourceId === `${P}-night-42`)!;
+    assert.equal(moved.localDate, day(80));
+    assert.equal(moved.announcementId, run!.id);
+    assert.deepEqual(brief(await salesOf('night-42')), [['public', null, at(6), 2, false]]);
+  });
+
   it('notices when a sale loses its time', async () => {
     events = [tmEvent('a', { sales: { public: { startDateTime: at(5) } } })];
     await ingestVenue(VENUE);
