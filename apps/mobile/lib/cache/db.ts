@@ -56,8 +56,9 @@ let _db: SQLiteLikeNative | null = null;
 let _opening: Promise<SQLiteLikeNative> | null = null;
 /** The file is being deleted. Opening waits, so nothing is written to it. */
 let _deleting: Promise<void> | null = null;
-/** Changes being written to the outbox right now. */
+/** Changes being written to the outbox right now, and how many have been. */
 let _enqueuing = 0;
+let _enqueued = 0;
 
 /**
  * Open the cache database (once per process), apply pending migrations,
@@ -126,17 +127,23 @@ let _wipeOwed = false;
 /**
  * Whose queued writes the shared outbox holds: the last user who signed in.
  * It is not cleared on sign-out, because a screen that saves on its way out
- * can still be writing. Nothing is sent while signed out.
+ * can still be writing. Nothing is sent while signed out. Call it no later
+ * than requests start to carry the new session, or such a late save could be
+ * sent with it.
  */
 export function setCacheUser(userId: string): void {
+  if (_userId !== null && _userId !== userId) _session += 1;
   _userId = userId;
 }
 
-let _signOuts = 0;
+let _session = 0;
 
-/** Changes at every sign-out, so late work can tell its session is over. */
+/**
+ * Changes at every sign-out and when someone else signs in, so late work can
+ * tell its session is over.
+ */
 export function cacheSession(): number {
-  return _signOuts;
+  return _session;
 }
 
 /**
@@ -146,7 +153,8 @@ export function cacheSession(): number {
  * its way in, the whole file goes.
  */
 export async function clearCacheOnSignOut(userId: string): Promise<void> {
-  _signOuts += 1;
+  _session += 1;
+  const before = _enqueued;
   const db = lazyCacheSqliteLike();
   let waiting: unknown;
   try {
@@ -157,7 +165,8 @@ export async function clearCacheOnSignOut(userId: string): Promise<void> {
   } catch {
     // An unreadable file holds nothing worth keeping.
   }
-  if (!waiting && _enqueuing === 0) {
+  // The answer above may be older than a change written since.
+  if (!waiting && _enqueuing === 0 && _enqueued === before) {
     await deleteCacheDatabase();
     return;
   }
@@ -250,6 +259,7 @@ export function getCacheOutbox(): Outbox {
         return await outbox.enqueue(input);
       } finally {
         _enqueuing -= 1;
+        _enqueued += 1;
       }
     },
   };

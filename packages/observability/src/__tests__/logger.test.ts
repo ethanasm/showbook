@@ -88,6 +88,8 @@ describe('serializeErr', () => {
     const token = 'ab'.repeat(32);
     const clash = Object.assign(new Error('unique violation'), { detail: `Key (token)=(${token}) already exists.` });
     assert.equal((serializeErr(clash) as { detail: string }).detail, 'Key (token)=([hidden]) already exists.');
+    const row = Object.assign(new Error('null value'), { detail: 'Failing row contains (1, my\nnote, seat 4).' });
+    assert.equal((serializeErr(row) as { detail: string }).detail, 'Failing row contains [hidden]');
   });
 
   it('walks err.cause one level (Drizzle wrapping postgres-js)', () => {

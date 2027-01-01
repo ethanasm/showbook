@@ -22,7 +22,7 @@ import { applyMigrations, MIGRATIONS } from '../cache/schema';
 import { onOutboxSyncRequested, replaces, withTargetLock, writeTarget } from '../cache/outbox-order';
 import { __setOutboxClockForTest, createOutbox, type PendingWrite } from '../cache/outbox';
 import { invalidateAllShowsLists, patchShowsLists } from '../cache/invalidate';
-import { queuedMessage, runOptimisticMutation, saveOrQueue } from '../mutations/index';
+import { queuedMessage, runOptimisticMutation, saveOrQueue, saveTogether } from '../mutations/index';
 import { replayOutbox } from '../network';
 import { isTerminal, shouldQueue, swallowAlreadyInState } from '../write-errors';
 
@@ -488,6 +488,25 @@ describe('replayOutbox', () => {
   });
 });
 
+describe('saveTogether', () => {
+  it('sends in order, and says which were turned down', async () => {
+    const sent: string[] = [];
+    const { done, queued, failed } = await saveTogether(['a', 'b', 'c'], (performerId) =>
+      saveOrQueue({
+        mutation: 'shows.setSetlist',
+        input: { showId: SHOW, performerId, setlist: { sections: [] } },
+        outbox: getCacheOutbox(),
+        call: async () => {
+          sent.push(performerId);
+          if (performerId === 'b') throw http(400);
+        },
+      }),
+    );
+    assert.deepEqual([sent[0], sent[1], done, queued?.signedOut], ['a', 'b', ['a', 'c'], queued ? false : undefined]);
+    assert.match(String((failed?.err as Error).message), /400/);
+  });
+});
+
 describe('sign-out', () => {
   it('keeps unsent changes for the same account and hides them from another', async () => {
     await note('mine', async () => {
@@ -635,6 +654,66 @@ describe('someone else signs in while a save is under way', () => {
       });
     }
   }
+
+  for (const [when, sql, at] of [
+    ['before it is on the phone', /^INSERT INTO pending_writes/, 'before'],
+    ['just before it is sent', /FROM pending_writes\s+WHERE user_id/, 'after'],
+  ] as const) {
+    it(`a save begun after the sign-out is not sent as them either: ${when}`, async () => {
+      await clearCacheOnSignOut('ana');
+      const sent: string[] = [];
+      const held = holdNext(sql, at);
+      const saving = note('late', async () => sent.push('call'));
+      await held.stopped;
+      setCacheUser('ben');
+      held.go();
+      assert.equal((await saving).status, 'queued');
+      await replay(sent, 'ben');
+      assert.deepEqual(sent, []);
+      setCacheUser('ana');
+      assert.equal((await pending()).length, 1);
+    });
+  }
+
+  it('keeps every save from one tap with the person who tapped', async () => {
+    const sent: string[] = [];
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let started = (): void => undefined;
+    const sending = new Promise<void>((resolve) => (started = resolve));
+    const saving = saveTogether(['p1', 'p2'], (performerId) =>
+      saveOrQueue({
+        mutation: 'shows.setSetlist',
+        input: { showId: SHOW, performerId, setlist: { sections: [] } },
+        outbox: getCacheOutbox(),
+        call: async () => {
+          sent.push(performerId);
+          started();
+          await answered;
+        },
+      }),
+    );
+    await sending;
+    await signInAsBen();
+    answer();
+    assert.deepEqual(await saving, { done: ['p1', 'p2'], queued: { signedOut: true }, failed: null });
+    assert.deepEqual(sent, ['p1']);
+    assert.deepEqual(await pending(), []);
+    setCacheUser('ana');
+    assert.deepEqual((await pending()).map((w) => (w.payload as { performerId: string }).performerId), ['p2']);
+  });
+
+  it('keeps a change written while sign-out was looking for one', async () => {
+    const held = holdNext(/^SELECT id FROM pending_writes LIMIT/, 'after');
+    const signingOut = clearCacheOnSignOut('ana');
+    await held.stopped;
+    await note('late', async () => {
+      throw offline();
+    });
+    held.go();
+    await signingOut;
+    assert.equal((await pending()).length, 1);
+  });
 
   it('a replay that had just read the change does not send it', async () => {
     await note('mine', async () => {

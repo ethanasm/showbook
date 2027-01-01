@@ -30,7 +30,7 @@ import {
   type PendingWrite,
 } from './cache/outbox';
 import { isDemoReadOnly } from '@showbook/shared';
-import { cacheSession, getCacheOutbox, setCacheUser } from './cache/db';
+import { cacheSession, getCacheOutbox } from './cache/db';
 import {
   onOutboxSyncRequested,
   replaces,
@@ -570,11 +570,6 @@ export function OfflineSyncProvider({
   pollMs = 2000,
   outbox: outboxProp,
 }: OfflineSyncProviderProps): React.JSX.Element {
-  // First, so every read below sees the right user's rows.
-  React.useEffect(() => {
-    if (userId) setCacheUser(userId);
-  }, [userId]);
-
   const network = useNetwork();
   const { showBanner, dismissBanner, showToast } = useFeedback();
   const [outbox, setOutbox] = React.useState<Outbox | null>(outboxProp ?? null);

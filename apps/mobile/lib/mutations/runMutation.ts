@@ -6,7 +6,7 @@
  *      the optimistic patch (cache writes, badge updates, etc.).
  *   2. Persist a `pending_writes` row in the outbox.
  *   3. Wait for any earlier write to the same record (`outbox-order.ts`).
- *   4. Fire the network call, unless the person has signed out since. The call
+ *   4. Fire the network call, unless the session has ended since. The call
  *      would carry the next person's session, so the row waits for its owner.
  *   5a. Success → drop the outbox row, run `reconcile` so the cache picks
  *       up the canonical server payload.
@@ -21,7 +21,7 @@
  * the same thing saved twice. `runOptimisticMutation` rolls back and throws,
  * for callers that explain the queued state themselves.
  *
- * Every dependency but the sign-out counter is injected, so the runners are
+ * Every dependency but the session counter is injected, so the runners are
  * unit-testable without React Native, expo-sqlite, or a live tRPC client.
  */
 
@@ -193,6 +193,34 @@ export async function saveOrQueue<TInput, TSnapshot, TResult>(
   await giveUp(ctx, pendingId, done);
   rollback();
   throw done.err;
+}
+
+/**
+ * Several saves from one tap. They all start at once, so each belongs to
+ * whoever tapped; waiting for one before starting the next would hand the rest
+ * to the next person if this one signed out meanwhile. Writes to the same
+ * record still go out in order.
+ */
+export async function saveTogether<TKey>(
+  keys: readonly TKey[],
+  save: (key: TKey) => Promise<SaveOutcome<unknown>>,
+): Promise<{
+  /** Saved or queued. */
+  done: TKey[];
+  queued: { signedOut: boolean } | null;
+  /** The first one the server turned down. */
+  failed: { err: unknown } | null;
+}> {
+  const results = await Promise.allSettled(keys.map(save));
+  const queued = results.flatMap((r) =>
+    r.status === 'fulfilled' && r.value.status === 'queued' ? [r.value] : [],
+  );
+  const refused = results.find((r) => r.status === 'rejected');
+  return {
+    done: keys.filter((_, i) => results[i]!.status === 'fulfilled'),
+    queued: queued.length > 0 ? { signedOut: queued.some((q) => q.signedOut) } : null,
+    failed: refused ? { err: refused.reason } : null,
+  };
 }
 
 /** What to tell the user about a queued write. */
