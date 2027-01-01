@@ -115,14 +115,14 @@ function present(payload) {
   simctl('push', udid, BUNDLE, file);
 }
 
-// Apple's side of the connection: what the worker sends goes to the simulator.
+// Apple's side of the connection. It only answers: putting a notification on the
+// simulator can take longer than the 10 seconds the worker waits for Apple.
 const delivered = [];
 const apple = createServer((req, res) => {
   let body = '';
   req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
     delivered.push(body);
-    present(body);
     res.writeHead(200);
     res.end();
   });
@@ -172,11 +172,13 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 25_000));
     const id = await queuePushFor(a, show.id);
     await runJob('push/deliver');
-    // A banner goes away after a few seconds, and Maestro may still be starting.
-    const again = setInterval(() => delivered[0] && present(delivered[0]), 8_000);
-    await opening.finally(() => clearInterval(again));
+    // The worker's own every-minute run can be the one that sends it.
+    await until('the notification was sent', async () => (await queuedPush(id)).status === 'done');
     assert.equal(delivered.length, 1);
-    assert.equal((await queuedPush(id)).status, 'done');
+    present(delivered[0]);
+    // A banner goes away after a few seconds, and Maestro may still be starting.
+    const again = setInterval(() => present(delivered[0]), 8_000);
+    await opening.finally(() => clearInterval(again));
     assert.ok(!delivered[0].includes(tag), 'the notification names the show');
   });
   await step('00C signing out takes the phone off the account', async () => {
@@ -184,7 +186,8 @@ try {
     await until('the phone left the account', async () => (await registeredPhones(a)).length === 0);
     const id = await queuePushFor(a, show.id);
     await runJob('push/deliver');
-    assert.deepEqual(await queuedPush(id), { status: 'skipped', reason: 'no_device' });
+    await until('the notification was dropped', async () => (await queuedPush(id)).status === 'skipped');
+    assert.equal((await queuedPush(id)).reason, 'no_device');
   });
   await step('00C the next person learns nothing from an old notification', async () => {
     // As if one had been on its way during sign-out.

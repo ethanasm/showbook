@@ -230,9 +230,13 @@ export async function runJob(name, data = {}) {
   boss.on('error', () => {});
   await boss.start();
   try {
-    const id = await boss.send(name, data);
-    if (!id) throw new Error(`[journey] ${name} was not queued (one is already waiting)`);
     const deadline = performance.now() + 60_000;
+    let id;
+    // null while the schedule's own run is still waiting to start.
+    while (!(id = await boss.send(name, data))) {
+      if (performance.now() > deadline) throw new Error(`[journey] ${name} was not queued (one is already waiting)`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
     for (;;) {
       const job = await boss.getJobById(name, id);
       if (job && ['completed', 'failed', 'cancelled'].includes(job.state)) return { state: job.state, output: job.output };
