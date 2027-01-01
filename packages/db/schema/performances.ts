@@ -61,7 +61,7 @@ export const performanceSales = pgTable(
     kind: text('kind', { enum: ['public', 'presale'] }).notNull(),
     /** What the source calls a presale. Null for the public sale. */
     name: text('name'),
-    /** Null while the source says the time is still to be announced. */
+    /** Null while the source lists the sale without a usable time. */
     startsAt: timestamp('starts_at', { withTimezone: true }),
     endsAt: timestamp('ends_at', { withTimezone: true }),
     url: text('url'),

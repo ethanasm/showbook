@@ -1,85 +1,166 @@
-import { announcements, db, venues } from '@showbook/db';
-import { recordPerformance, recordSales, type TmListing } from '@showbook/api';
+import { announcements, db, eq, performances, and, venues } from '@showbook/db';
+import { readTmListing, recordPerformance, recordSales, type TMEvent, type TmListing } from '@showbook/api';
 import { child } from '@showbook/observability';
-import { eq } from 'drizzle-orm';
+import type { EventRun } from './run-grouping';
 
 const ownLog = child({ component: 'jobs.ticket_sales' });
 
 /** So many failures in a row mean the database, not the event. */
 const GIVE_UP_AFTER = 5;
-/** Enough events that not one of them naming a sale means we misread them. */
+/** Enough events that not one of them naming a sale time means we misread them. */
 const ENOUGH_TO_JUDGE = 50;
+
+type Run = Pick<EventRun, 'venueId' | 'productionName' | 'kind' | 'sourceEventIds' | 'extraSourceEventIds'>;
+
+/** Every Ticketmaster announcement, the one to prefer first. */
+async function loadAnnouncements() {
+  const rows = await db
+    .select({
+      id: announcements.id,
+      venueId: announcements.venueId,
+      kind: announcements.kind,
+      productionName: announcements.productionName,
+      dates: announcements.performanceDates,
+      discoveredAt: announcements.discoveredAt,
+      timeZone: venues.timeZone,
+      eventId: announcements.sourceEventId,
+      otherEventIds: announcements.extraSourceEventIds,
+    })
+    .from(announcements)
+    .innerJoin(venues, eq(venues.id, announcements.venueId))
+    .where(eq(announcements.source, 'ticketmaster'));
+  // A night merged into a run keeps its own row while somebody saved it. Both
+  // then name the event, and the run is the one that stays.
+  return rows.sort(
+    (a, b) =>
+      (b.dates?.length ?? 1) - (a.dates?.length ?? 1) ||
+      a.discoveredAt.getTime() - b.discoveredAt.getTime() ||
+      a.id.localeCompare(b.id),
+  );
+}
 
 /**
  * Keeps when tickets to each fetched Ticketmaster performance go on sale,
  * presales included. It reads answers the ingest already has, so it makes no
- * calls of its own, and no screen shows what it stores. It never throws: the
- * ingest it runs in matters more. `TICKET_SALES=off` stops it.
+ * calls of its own, and no screen shows what it stores. Nothing here throws:
+ * the ingest it runs in matters more. `TICKET_SALES=off` stops it.
  *
  * Only for events that became an announcement. Ticketmaster lists each VIP
  * package of a show as an event, so one night can have several performances
  * here under the same announcement, date and time.
  */
-export async function collectTicketSales(
-  listings: ReadonlyMap<string, TmListing>,
-  now: Date = new Date(),
-  log: Pick<typeof ownLog, 'info' | 'warn' | 'error'> = ownLog,
-): Promise<void> {
-  if (process.env.TICKET_SALES === 'off' || listings.size === 0) return;
-  const startedAt = Date.now();
-  const counts = { events: listings.size, stored: 0, withSales: 0, upcoming: 0, added: 0, moved: 0, gone: 0, failed: 0 };
-  let firstError: unknown;
-  try {
-    const rows = await db
-      .select({
-        id: announcements.id,
-        venueId: announcements.venueId,
-        timeZone: venues.timeZone,
-        eventId: announcements.sourceEventId,
-        otherEventIds: announcements.extraSourceEventIds,
-      })
-      .from(announcements)
-      .innerJoin(venues, eq(venues.id, announcements.venueId))
-      .where(eq(announcements.source, 'ticketmaster'));
-    const announcementOf = new Map(
-      rows.flatMap((row) => [row.eventId, ...(row.otherEventIds ?? [])].flatMap((id) => (id ? [[id, row] as const] : []))),
-    );
+export class TicketSales {
+  private readonly listings = new Map<string, TmListing & { fetchedAt: Date }>();
+  /** A run's announcement doesn't name its nights, so the ingest says which are whose. */
+  private readonly runs = new Map<string, Run>();
+  private readonly off = process.env.TICKET_SALES === 'off';
+  private failed = 0;
+  private firstError: unknown;
 
-    let failedInARow = 0;
-    for (const { eventId, sales, ...listing } of listings.values()) {
-      const announcement = announcementOf.get(eventId);
-      if (!announcement) continue;
+  constructor(private readonly log: Pick<typeof ownLog, 'info' | 'warn' | 'error'> = ownLog) {}
+
+  read(events: readonly TMEvent[], fetchedAt: Date = new Date()): void {
+    if (this.off) return;
+    for (const event of events) {
       try {
-        const recorded = await db.transaction(async (tx) => {
-          const performance = await recordPerformance(tx, {
-            ...listing,
-            source: 'ticketmaster',
-            sourceId: eventId,
-            venueId: announcement.venueId,
-            announcementId: announcement.id,
-            timeZone: listing.timeZone ?? announcement.timeZone,
-          });
-          return sales && (await recordSales(tx, performance.id, sales, now));
-        });
-        failedInARow = 0;
-        counts.stored++;
-        if (sales?.length) counts.withSales++;
-        counts.upcoming += sales?.filter((sale) => sale.startsAt && sale.startsAt > now).length ?? 0;
-        counts.added += recorded?.added ?? 0;
-        counts.moved += recorded?.moved ?? 0;
-        counts.gone += recorded?.gone ?? 0;
+        const listing = readTmListing(event);
+        if (listing) this.listings.set(listing.eventId, { ...listing, fetchedAt });
       } catch (err) {
-        firstError ??= err;
-        counts.failed++;
-        if (++failedInARow >= GIVE_UP_AFTER) break;
+        this.fail(err);
       }
     }
-  } catch (err) {
-    firstError = err;
   }
-  const line = { event: 'ticket_sales.collected', ...counts, durationMs: Date.now() - startedAt };
-  if (firstError) log.error({ ...line, err: firstError, status: 'error' }, 'Some ticket sale times were not stored');
-  else if (counts.stored >= ENOUGH_TO_JUDGE && counts.withSales === 0) {
-    log.warn({ ...line, status: 'dropped', alert: 'action' }, 'Ticketmaster named no sale time for any event');
-  } else log.info({ ...line, status: 'ok' }, 'Ticket sale times stored');
+
+  inRun(run: Run): void {
+    for (const id of [...run.sourceEventIds, ...run.extraSourceEventIds]) this.runs.set(id, run);
+  }
+
+  /** Call it once the announcements are as they will stay. */
+  async store(now: Date = new Date()): Promise<void> {
+    if (this.listings.size === 0 && !this.firstError) return;
+    const startedAt = Date.now();
+    const counts = { stored: 0, unmatched: 0, outdated: 0, withSales: 0, upcoming: 0, added: 0, moved: 0, gone: 0 };
+    try {
+      const rows = await loadAnnouncements();
+      const byEvent = new Map<string, (typeof rows)[number]>();
+      for (const row of rows) {
+        for (const id of [row.eventId, ...(row.otherEventIds ?? [])]) if (id && !byEvent.has(id)) byEvent.set(id, row);
+      }
+      const ofRun = (run: Run | undefined, date: string) => {
+        if (!run) return undefined;
+        const same = rows.filter((r) => r.venueId === run.venueId && r.productionName === run.productionName && r.kind === run.kind);
+        return same.find((r) => r.dates?.includes(date)) ?? same[0];
+      };
+
+      let failedInARow = 0;
+      for (const listing of this.listings.values()) {
+        const announcement = ofRun(this.runs.get(listing.eventId), listing.localDate) ?? byEvent.get(listing.eventId);
+        if (!announcement) {
+          counts.unmatched++;
+          continue;
+        }
+        try {
+          const recorded = await this.storeOne(listing, announcement);
+          failedInARow = 0;
+          if (!recorded) {
+            counts.outdated++;
+            continue;
+          }
+          counts.stored++;
+          if (listing.sales?.some((sale) => sale.startsAt)) counts.withSales++;
+          counts.upcoming += listing.sales?.filter((sale) => sale.startsAt && sale.startsAt > now).length ?? 0;
+          counts.added += recorded.added;
+          counts.moved += recorded.moved;
+          counts.gone += recorded.gone;
+        } catch (err) {
+          this.fail(err);
+          if (++failedInARow >= GIVE_UP_AFTER) break;
+        }
+      }
+    } catch (err) {
+      this.firstError ??= err;
+    }
+    const line = {
+      event: 'ticket_sales.collected',
+      events: this.listings.size,
+      ...counts,
+      failed: this.failed,
+      durationMs: Date.now() - startedAt,
+    };
+    if (this.firstError) {
+      this.log.error({ ...line, err: this.firstError, status: 'error' }, 'Some ticket sale times were not stored');
+    } else if (counts.stored >= ENOUGH_TO_JUDGE && counts.withSales === 0) {
+      this.log.warn({ ...line, status: 'dropped', alert: 'action' }, 'Ticketmaster named no sale time for any event');
+    } else this.log.info({ ...line, status: 'ok' }, 'Ticket sale times stored');
+  }
+
+  private fail(err: unknown): void {
+    this.firstError ??= err;
+    this.failed++;
+  }
+
+  /** Null when a later answer is stored already: the nightly run keeps its answers until its end. */
+  private storeOne(
+    { eventId, sales, fetchedAt, ...listing }: TmListing & { fetchedAt: Date },
+    announcement: { id: string; venueId: string; timeZone: string | null },
+  ) {
+    return db.transaction(async (tx) => {
+      const [known] = await tx
+        .select({ lastSeenAt: performances.lastSeenAt })
+        .from(performances)
+        .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)))
+        .for('update');
+      if (known && known.lastSeenAt > fetchedAt) return null;
+      const performance = await recordPerformance(tx, {
+        ...listing,
+        source: 'ticketmaster',
+        sourceId: eventId,
+        venueId: announcement.venueId,
+        announcementId: announcement.id,
+        timeZone: listing.timeZone ?? announcement.timeZone,
+        seenAt: fetchedAt,
+      });
+      return sales ? recordSales(tx, performance.id, sales, fetchedAt) : { added: 0, moved: 0, gone: 0 };
+    });
+  }
 }

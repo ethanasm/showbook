@@ -51,8 +51,11 @@ describe('readTmListing', () => {
     ]);
   });
 
-  it("drops times that can't be this show's", () => {
-    assert.deepEqual(sales({ public: { startDateTime: '1900-01-01T06:00:00Z' }, presales: [{ startDateTime: '2009-05-01T17:00:00Z' }, { startDateTime: 'soon' }] }), []);
+  it("keeps a listed sale without a time that can't be this show's", () => {
+    const starts = (value: TMEvent['sales']) => sales(value)!.map((sale) => sale.startsAt);
+    assert.deepEqual(starts({ public: { startDateTime: '1900-01-01T06:00:00Z' }, presales: [{ startDateTime: '2009-05-01T17:00:00Z' }, { startDateTime: 'soon' }] }), [null, null, null]);
+    assert.deepEqual(starts({ public: {}, presales: [{}] }), [null, null]);
+    assert.deepEqual(starts({ public: { startDateTime: '2027-01-15T18:00:00Z', startTBA: true } }), [null]);
     assert.equal(sales({ public: { startDateTime: '2027-01-15T18:00:00Z', endDateTime: '2027-01-15T18:00:00Z' } })![0]!.endsAt, null);
   });
 

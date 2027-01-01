@@ -18,6 +18,8 @@ export interface PerformanceInput {
   /** The source's own word for it. */
   sourceStatus?: string | null;
   ticketUrl?: string | null;
+  /** When the source was asked, if that wasn't just now. */
+  seenAt?: Date;
 }
 
 /**
@@ -47,6 +49,8 @@ export async function recordPerformance(db: Pick<Database, 'select' | 'insert' |
       announcementId: input.announcementId ?? null,
       sourceStatus: input.sourceStatus ?? null,
       ticketUrl: input.ticketUrl ?? null,
+      firstSeenAt: input.seenAt,
+      lastSeenAt: input.seenAt,
     })
     .onConflictDoUpdate({
       target: [performances.source, performances.sourceId],
@@ -56,7 +60,7 @@ export async function recordPerformance(db: Pick<Database, 'select' | 'insert' |
         announcementId: sql`coalesce(excluded.announcement_id, ${performances.announcementId})`,
         sourceStatus: sql`excluded.source_status`,
         ticketUrl: sql`coalesce(excluded.ticket_url, ${performances.ticketUrl})`,
-        lastSeenAt: sql`now()`,
+        lastSeenAt: sql`excluded.last_seen_at`,
         revision: sql`${performances.revision} + case when
           (${performances.localDate}, ${performances.localTime}, ${performances.startsAt}, ${performances.endsAt}, ${performances.status})
           is distinct from

@@ -280,7 +280,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 
 One performance on one night, in `performances`. A matinee and that evening's show are two rows. An Announcement is the run they belong to, and a Show is one person's ticket to or watch on one of them, linked by `shows.performance_id` when it is known. The three ids never stand in for each other: a show keeps its own id when its performance moves, is cancelled or is pruned.
 
-`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Ticketmaster's come in with `discover/ingest`, one for each event it fetches. Nothing shown to anyone is read from them yet.
+`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Ticketmaster's come in with `discover/ingest`, one for each event that becomes an announcement. Nothing shown to anyone is read from them yet.
 
 | Field | Notes |
 |-------|-------|
@@ -300,8 +300,8 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 | Field | Notes |
 |-------|-------|
 | `kind`, `name` | `public`, or `presale` with the source's name for it |
-| `starts_at`, `ends_at` | `starts_at` is null while the source says it is still to be announced. Neither is ever worked out |
-| `revision` | Goes up by one when the start changes |
+| `starts_at`, `ends_at` | `starts_at` is null while the source lists the sale without a usable time, such as one still to be announced. Neither is ever worked out |
+| `revision` | Goes up by one when the start changes. Anything written about a sale has to remember its id and this: a later presale of the same name can take over the row |
 | `missing_since` | The first look that no longer listed it. Most have ended by then, so it isn't a cancelled sale |
 
 ## User

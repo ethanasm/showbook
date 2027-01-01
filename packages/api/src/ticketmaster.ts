@@ -82,6 +82,8 @@ export interface TMEvent {
       startDateTime?: string;
       endDateTime?: string;
       startTBD?: boolean;
+      /** Not in the documentation, which names only the one above. */
+      startTBA?: boolean;
     };
     presales?: Array<{
       name?: string;
@@ -721,16 +723,26 @@ function httpsUrl(value: string | undefined): string | null {
 /**
  * What an event says about one performance and when its tickets are sold.
  * Nothing is guessed: a time Ticketmaster marks as not settled is left out.
+ * Throws if the answer isn't shaped as documented.
  */
 export function readTmListing(event: TMEvent): TmListing | null {
   const { start, end, status, timezone } = event.dates ?? {};
   if (!start?.localDate) return null;
 
-  const window = (kind: SaleInput['kind'], name: string | null, sale: { startDateTime?: string; endDateTime?: string; url?: string }, toBeAnnounced: boolean): SaleInput[] => {
+  const window = (
+    kind: SaleInput['kind'],
+    sale: { name?: string; startDateTime?: string; endDateTime?: string; url?: string },
+    toBeAnnounced = false,
+  ): SaleInput => {
     const startsAt = toBeAnnounced ? null : saleTime(sale.startDateTime, start.localDate);
-    if (!startsAt && !toBeAnnounced) return [];
     const endsAt = saleTime(sale.endDateTime, start.localDate);
-    return [{ kind, name, startsAt, endsAt: endsAt && startsAt && endsAt <= startsAt ? null : endsAt, url: httpsUrl(sale.url) }];
+    return {
+      kind,
+      name: kind === 'presale' ? sale.name?.trim().slice(0, 200) || null : null,
+      startsAt,
+      endsAt: endsAt && startsAt && endsAt <= startsAt ? null : endsAt,
+      url: httpsUrl(sale.url),
+    };
   };
   const { sales } = event;
   const code = status?.code ?? null;
@@ -751,10 +763,8 @@ export function readTmListing(event: TMEvent): TmListing | null {
     ticketUrl: isPrimaryEventUrl(event.url) ? event.url! : null,
     sales: sales
       ? [
-          ...(sales.public ? window('public', null, sales.public, sales.public.startTBD === true) : []),
-          ...(sales.presales ?? []).flatMap((p) =>
-            window('presale', p.name?.trim().slice(0, 200) || null, p, !p.startDateTime),
-          ),
+          ...(sales.public ? [window('public', sales.public, sales.public.startTBD || sales.public.startTBA)] : []),
+          ...(sales.presales ?? []).map((presale) => window('presale', presale)),
         ]
       : null,
   };

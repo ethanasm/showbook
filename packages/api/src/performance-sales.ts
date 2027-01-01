@@ -4,7 +4,7 @@ export interface SaleInput {
   kind: 'public' | 'presale';
   /** What the source calls a presale. Null for the public sale. */
   name: string | null;
-  /** Null when the source says it is still to be announced. */
+  /** Null when the source lists the sale without a usable time. */
   startsAt: Date | null;
   endsAt: Date | null;
   url: string | null;

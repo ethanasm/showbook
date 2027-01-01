@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { announcements, asc, db, eq, inArray, performanceSales, performances, performers, userVenueFollows, users, venues } from '@showbook/db';
 import { like } from 'drizzle-orm';
 import type { TMEvent } from '@showbook/api';
-import { collectTicketSales } from '../collect-ticket-sales';
+import { TicketSales } from '../collect-ticket-sales';
 import { ingestVenue } from '../discover-ingest';
 
 const P = 'ee5a1e55';
@@ -16,14 +16,16 @@ const VENUE = `${P}-aaaa-4aaa-8aaa-aaaaaaaaaaa1`;
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 const at = (offset: number, time = '18:00:00') => `${day(offset)}T${time}Z`;
 
-function tmEvent(id: string, { date = day(90), time = '20:00:00', act = 'Sale Test Band', status = 'onsale', sales }: { date?: string; time?: string; act?: string; status?: string; sales?: TMEvent['sales'] } = {}): TMEvent {
+const SEGMENTS: Record<string, string> = { Music: 'KZFzniwnSyZfZ7v7nJ', 'Arts & Theatre': 'KZFzniwnSyZfZ7v7na' };
+
+function tmEvent(id: string, { date = day(90), time = '20:00:00', act = 'Sale Test Band', status = 'onsale', segment = 'Music', genre = 'Rock', sales }: { date?: string; time?: string; act?: string; status?: string; segment?: string; genre?: string; sales?: TMEvent['sales'] } = {}): TMEvent {
   return {
     id: `${P}-${id}`,
     name: act,
     url: `https://www.ticketmaster.com/sale-test/event/${id}`,
     dates: { start: { localDate: date, localTime: time }, timezone: 'America/Los_Angeles', status: { code: status } },
     sales,
-    classifications: [{ primary: true, segment: { id: 'KZFzniwnSyZfZ7v7nJ', name: 'Music' }, genre: { id: 'g', name: 'Rock' } }],
+    classifications: [{ primary: true, segment: { id: SEGMENTS[segment]!, name: segment }, genre: { id: 'g', name: genre } }],
     _embedded: {
       venues: [{ id: `${P}-tm`, name: 'Sale Test Hall', city: { name: 'San Francisco' }, country: { name: 'US', countryCode: 'US' } }],
       attractions: [{ id: `${P}-${act}`, name: act }],
@@ -198,29 +200,101 @@ describe('ticket sale times from Ticketmaster', () => {
     assert.equal((await salesOf('a')).length, 2);
   });
 
+  /** Each listed night with the day of its public sale, and how many announcements they share. */
+  async function nights() {
+    const rows = await readAll();
+    const sales = await Promise.all(rows.map((row) => salesOf(row.sourceId.slice(P.length + 1))));
+    return {
+      nights: rows.map((row, i) => [row.sourceId.slice(P.length + 1), sales[i]![0]?.startsAt?.toISOString().slice(0, 10)]),
+      announcements: new Set(rows.map((row) => row.announcementId)),
+    };
+  }
+
+  describe('every night of a run', () => {
+    const run = (over: Parameters<typeof tmEvent>[1]) =>
+      [0, 1, 2].map((n) => tmEvent(`n${n}`, { ...over, date: day(90 + n), sales: { public: { startDateTime: at(5 + n) } } }));
+    const expected = [0, 1, 2].map((n) => [`n${n}`, day(5 + n)]);
+
+    for (const [what, over] of [
+      ['a play', { act: 'Sale Test Play', segment: 'Arts & Theatre', genre: 'Theatre' }],
+      ['a band staying three nights', {}],
+      ['a festival', { act: 'Sale Test Music Festival', genre: 'Festival' }],
+    ] as const) {
+      it(`of ${what}, each time it is read`, async () => {
+        events = run(over);
+        for (let time = 0; time < 2; time++) {
+          await ingestVenue(VENUE);
+          const stored = await nights();
+          assert.deepEqual(stored.nights, expected);
+          const found = await db.select().from(announcements).where(eq(announcements.venueId, VENUE));
+          assert.equal(found.length, 1);
+          assert.deepEqual([...stored.announcements], [found[0]!.id]);
+        }
+      });
+    }
+
+    it('and the VIP package beside one of them', async () => {
+      events = [...run({}), tmEvent('vip', { date: day(91), sales: { public: { startDateTime: at(20) } } })];
+      await ingestVenue(VENUE);
+      const stored = await nights();
+      assert.deepEqual(stored.nights.sort(), [...expected, ['vip', day(20)]]);
+      assert.equal(stored.announcements.size, 1);
+    });
+  });
+
+  it('points at the run when a saved night still has its own announcement', async () => {
+    const row = { venueId: VENUE, kind: 'concert', headliner: 'Sale Test Band', productionName: 'Sale Test Band', onSaleStatus: 'on_sale', source: 'ticketmaster' } as const;
+    const [run] = await db
+      .insert(announcements)
+      .values([
+        { ...row, showDate: day(90), performanceDates: [day(90), day(91), day(92)], sourceEventId: `${P}-x`, extraSourceEventIds: [`${P}-a`] },
+        { ...row, showDate: day(91), performanceDates: [day(91)], sourceEventId: `${P}-a`, discoveredAt: new Date(0) },
+      ])
+      .returning();
+    events = [tmEvent('a', { date: day(91) })];
+    await ingestVenue(VENUE);
+    assert.equal((await readAll())[0]!.announcementId, run!.id);
+  });
+
+  it('notices when a sale loses its time', async () => {
+    events = [tmEvent('a', { sales: { public: { startDateTime: at(5) } } })];
+    await ingestVenue(VENUE);
+    events = [tmEvent('a', { sales: { public: { startDateTime: '1900-01-01T06:00:00Z' } } })];
+    await ingestVenue(VENUE);
+    assert.deepEqual(brief(await salesOf('a')), [['public', null, null, 2, false]]);
+  });
+
+  it('keeps the newer answer when an older one is stored after it', async () => {
+    const event = (offset: number) => tmEvent('a', { sales: { public: { startDateTime: at(offset) } } });
+    const nightly = new TicketSales();
+    nightly.read([event(5)], new Date(Date.now() - 60_000));
+    events = [event(6)];
+    await ingestVenue(VENUE);
+    await nightly.store();
+    assert.deepEqual(brief(await salesOf('a')), [['public', null, at(6), 1, false]]);
+  });
+
+  it('stores the rest, and the shows themselves, when one answer makes no sense', async () => {
+    events = [tmEvent('odd', { sales: { presales: {} as never } }), tmEvent('a', { date: day(120), sales: { public: { startDateTime: at(5) } } })];
+    assert.deepEqual(await ingestVenue(VENUE), { events: 2 });
+    assert.deepEqual((await nights()).nights, [['a', day(5)]]);
+  });
+
   it('stores nothing when it is switched off', async () => {
     process.env.TICKET_SALES = 'off';
-    events = [tmEvent('a', { sales: { public: { startDateTime: at(5) } } })];
-    assert.deepEqual(await ingestVenue(VENUE), { events: 1 });
+    events = [tmEvent('a', { sales: { public: { startDateTime: at(5) } } }), tmEvent('odd', { date: day(120), sales: { presales: {} as never } })];
+    assert.deepEqual(await ingestVenue(VENUE), { events: 2 });
     assert.equal((await readAll()).length, 0);
   });
 
   describe('its log line', () => {
     type Line = Record<string, unknown>;
-    const collect = async (ids: string[], sales: 'none' | 'broken') => {
+    const collect = async (ids: string[], date = day(90)) => {
       const lines: [string, Line][] = [];
       const write = (level: string) => (line: unknown) => void lines.push([level, line as Line]);
-      const log = { info: write('info'), warn: write('warn'), error: write('error') } as never;
-      await collectTicketSales(
-        new Map(
-          ids.map((id) => [
-            `${P}-${id}`,
-            { eventId: `${P}-${id}`, localDate: sales === 'broken' ? 'nonsense' : day(90), localTime: null, timeZone: null, endsAt: null, status: 'scheduled' as const, sourceStatus: null, ticketUrl: null, sales: null },
-          ]),
-        ),
-        new Date(),
-        log,
-      );
+      const sales = new TicketSales({ info: write('info'), warn: write('warn'), error: write('error') } as never);
+      sales.read(ids.map((id) => tmEvent(id, { date, sales: { public: {} } })));
+      await sales.store();
       assert.equal(lines.length, 1);
       return lines[0]!;
     };
@@ -232,14 +306,14 @@ describe('ticket sale times from Ticketmaster', () => {
       });
     });
 
-    it('asks for a look when no event names a sale', async () => {
-      const [level, line] = await collect(ids, 'none');
-      assert.deepEqual([level, line.status, line.alert, line.stored], ['warn', 'dropped', 'action', 50]);
-      assert.equal((await collect(ids.slice(1), 'none'))[0], 'info');
+    it('asks for a look when no event names a sale time', async () => {
+      const [level, line] = await collect([...ids, 'unknown']);
+      assert.deepEqual([level, line.status, line.alert, line.stored, line.unmatched], ['warn', 'dropped', 'action', 50, 1]);
+      assert.equal((await collect(ids.slice(1)))[0], 'info');
     });
 
     it('stops after five failures in a row, without throwing', async () => {
-      const [level, line] = await collect(ids, 'broken');
+      const [level, line] = await collect(ids, 'nonsense');
       assert.deepEqual([level, line.status, line.failed, line.stored], ['error', 'error', 5, 0]);
     });
   });
