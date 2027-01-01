@@ -93,7 +93,7 @@ Examples:
 **Discover:**
 - Followed tab with announcements grouped by venue
 - Near You tab
-- Saved state (after tapping Save)
+- Watching state (after tapping Watch), with Undo
 - Empty state (no followed venues)
 
 **Map:**

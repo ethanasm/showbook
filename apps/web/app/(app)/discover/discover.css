@@ -53,6 +53,7 @@
   flex-direction: column;
   gap: 22px;
   min-width: 0;
+  container: discover-main / inline-size;
 }
 
 /* ── Header ── */
@@ -1200,8 +1201,9 @@ button.discover-day:hover {
   }
 }
 
-/* Large text on a small phone: Watch drops under the show. */
-@container discover-list (max-width: 279px) {
+/* Large text on a small phone: Watch drops under the show. Asked of the list
+   itself, and not a width class: it is about the room one row has. */
+@container discover-list (inline-size < 280px) {
   .discover-row {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "title" "venue" "meta" "actions";
@@ -1520,26 +1522,18 @@ button.discover-day:hover {
   .discover-main {
     gap: 16px;
   }
-  /* Large text leaves room for fewer days: the strip scrolls sideways, and
-     the calendar stays at its edge. */
   .discover-days {
     gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
   .discover-day {
     flex-basis: 0;
-    min-width: 46px;
     min-height: 56px;
   }
   .discover-day--extra {
     display: none;
   }
   .discover-day--pick {
-    position: sticky;
-    right: 0;
     flex: 0 0 44px;
-    min-width: 0;
   }
   .discover-day__pick-btn {
     min-height: 56px;
@@ -1567,6 +1561,13 @@ button.discover-day:hover {
     max-width: 8rem;
   }
   .discover-footer__right {
+    display: none;
+  }
+}
+
+/* Large text leaves room for fewer days. The calendar has the rest. */
+@container discover-main (inline-size < 270px) {
+  .discover-day:nth-child(n + 4):not(.discover-day--pick) {
     display: none;
   }
 }
