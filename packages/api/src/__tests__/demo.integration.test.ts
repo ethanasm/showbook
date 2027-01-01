@@ -133,7 +133,45 @@ describe('demo account', () => {
     assert.deepEqual(await callerFor(DEMO_USER_ID).discover.watchedAnnouncementIds(), [LISTING_IDS[0]]);
     assert.ok(ahead.length <= DEMO_MIN_UPCOMING);
 
-    await ensureDemoUser({ now: on('2031-02-02') });
+    // The show is moved, its headliner changes and its opener is replaced.
+    const [jack, khruangbin, national] = ['Jack White', 'Khruangbin', 'The National'].map(
+      (name) => artists.find((a) => a.name === name)!.id,
+    );
+    for (const [day, headliner, supports] of [
+      ['2031-01-16', jack, [national, khruangbin]],
+      ['2031-01-17', national, [jack]],
+      ['2031-01-18', national, []],
+    ] as const) {
+      await db
+        .update(announcements)
+        .set({
+          showDate: '2031-02-04',
+          runEndDate: '2031-02-04',
+          ticketUrl: 'https://www.ticketmaster.com/x/event/moved',
+          headlinerPerformerId: headliner!,
+          supportPerformerIds: supports.map((id) => id!),
+        })
+        .where(eq(announcements.id, LISTING_IDS[0]!));
+      await ensureDemoUser({ now: on(day) });
+      const moved = (await demoShows()).find((s) => s.id === LISTING_IDS[0]);
+      assert.equal(moved?.date, '2031-02-04');
+      assert.equal(moved?.ticketUrl, 'https://www.ticketmaster.com/x/event/moved');
+      const bill = await db
+        .select({ id: showPerformers.performerId, role: showPerformers.role })
+        .from(showPerformers)
+        .where(eq(showPerformers.showId, LISTING_IDS[0]!))
+        .orderBy(showPerformers.sortOrder);
+      assert.deepEqual(bill, [
+        { id: headliner, role: 'headliner' },
+        ...supports.map((id) => ({ id, role: 'support' })),
+      ]);
+    }
+    await db
+      .update(announcements)
+      .set({ onSaleStatus: 'cancelled' })
+      .where(eq(announcements.id, LISTING_IDS[0]!));
+
+    await ensureDemoUser({ now: on('2031-01-19') });
     assert.equal((await demoShows()).some((s) => s.id === LISTING_IDS[0]), false);
   });
 
