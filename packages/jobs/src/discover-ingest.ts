@@ -377,7 +377,11 @@ async function nightsOfStoredRuns(
         stored.includes(e.date) ||
         (isMissingNight && listedNight(eventsById.get(e.sourceEventId))?.rescheduled),
     );
-    if (nights.length > 0) runs.push(makeRun(nights));
+    if (nights.length > 0) {
+      const run = makeRun(nights);
+      // One festival pass names only its own day's acts, so keep the stored ones.
+      runs.push(kind === 'festival' ? { ...run, support: null, supportPerformerIds: null } : run);
+    }
     rest.push(...events.filter((e) => !nights.includes(e)));
   }
   return { rest, runs };

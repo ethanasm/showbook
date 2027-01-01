@@ -317,4 +317,19 @@ describe('a show that Ticketmaster moves', () => {
     assert.deepEqual(moved!.performanceDates, [day(75)]);
     assert.equal(await watched(), day(75));
   });
+
+  it('keeps the whole lineup of a festival when one day is still listed', async () => {
+    const dayPass = (id: string, date: string, acts: string[]) => {
+      const event = tmEvent(id, date, { name: 'Outside Lands Music Festival' });
+      event._embedded!.attractions = acts.map((name) => ({ id: `${P}-${name}`, name }));
+      return event;
+    };
+    const saturday = dayPass('sat', day(41), ['Moved Date Act C', 'Moved Date Act D']);
+    const [first] = await ingest(dayPass('fri', day(40), ['Moved Date Act A', 'Moved Date Act B']), saturday);
+    assert.equal(first!.support!.length, 4);
+    const [row, ...rest] = await ingest(saturday);
+    assert.equal(rest.length, 0);
+    assert.deepEqual(row!.support, first!.support);
+    assert.deepEqual(row!.supportPerformerIds, first!.supportPerformerIds);
+  });
 });
