@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getBossState, stopBoss } from '../boss';
+import { getBoss, getBossState, stopBoss } from '../boss';
 
 // boss.ts backs its singleton + lifecycle flag with a `globalThis`-keyed
 // holder (`__showbookBossLifecycle`) so every transpiled copy of the module —
@@ -37,4 +37,13 @@ test('stopBoss is a no-op when nothing was started', async () => {
   h.started = false;
   await assert.doesNotReject(stopBoss());
   assert.equal(getBossState(), 'stopped');
+});
+
+test('an error from pg-boss is heard, so it cannot end the worker that hit it', () => {
+  const h = holder();
+  h.boss = null;
+  process.env.DATABASE_URL ??= 'postgresql://nobody@127.0.0.1:1/none';
+  const boss = getBoss();
+  for (let i = 0; i < 2; i++) assert.ok(boss.emit('error', new Error('connection timeout')));
+  h.boss = null;
 });

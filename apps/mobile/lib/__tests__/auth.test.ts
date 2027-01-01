@@ -518,6 +518,21 @@ describe('loadE2ETestSession', () => {
     assert.deepEqual(store.calls, []);
   });
 
+  it('asks the test server for the session when a session address is set', async (t) => {
+    const answers: unknown[] = [{ token: 'jwt-from-server', user: VALID_USER }, {}];
+    const asked: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string) => {
+      asked.push(url);
+      return Response.json(answers.shift());
+    });
+    const store = makeStore({});
+    const options = { bundledToken: '', bundledUserJson: '', sessionUrl: 'http://localhost:1/session' };
+    assert.deepEqual(await loadE2ETestSession(store, options), { token: 'jwt-from-server', user: VALID_USER });
+    assert.equal(await loadE2ETestSession(store, options), null);
+    assert.deepEqual(asked, [options.sessionUrl, options.sessionUrl]);
+    assert.deepEqual(store.calls, []);
+  });
+
   it('prefers bundled env over SecureStore when both are present', async () => {
     const store = makeStore({
       [E2E_TOKEN_KEY]: 'jwt-from-securestore',

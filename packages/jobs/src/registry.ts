@@ -34,6 +34,11 @@ import {
   pruneCarriedLimits,
   runAsSystem,
   runAsUserId,
+  deliverDuePushes,
+  forgetOldPushes,
+  openApns,
+  pushConfigured,
+  runForTarget,
   UnknownCostActorError,
   runSongIndexRebuild,
   runWithdrawal,
@@ -54,6 +59,7 @@ import { sendWithdrawalEmail } from './withdrawal-email';
 import { runScrapers } from '@showbook/scrapers';
 
 export const JOBS = {
+  PUSH_DELIVER: 'push/deliver',
   SHOWS_NIGHTLY: 'shows/nightly',
   SETLIST_RETRY: 'enrichment/setlist-retry',
   DISCOVER_INGEST: 'discover/ingest',
@@ -291,6 +297,26 @@ type JobEntry = {
 };
 
 const JOBS_TABLE: JobEntry[] = [
+  // Only scheduled once Apple's push key is set. One run at a time: a slow one
+  // makes the next wait.
+  {
+    name: JOBS.PUSH_DELIVER,
+    queueOptions: { ...LONG_BATCH_CRON, expireInSeconds: 300, retryLimit: 0 },
+    schedule: pushConfigured() ? '* * * * *' : undefined,
+    handler: defineJobHandler({
+      name: JOBS.PUSH_DELIVER,
+      run: async () => {
+        if (!pushConfigured()) return null;
+        const apns = openApns();
+        try {
+          await forgetOldPushes(db);
+          return await deliverDuePushes(db, apns.send);
+        } finally {
+          apns.close();
+        }
+      },
+    }),
+  },
   // Looks again at subscriptions whose webhook may never have come. Not
   // scheduled where nothing can be paid for.
   {
@@ -572,9 +598,12 @@ const JOBS_TABLE: JobEntry[] = [
     }),
   },
   {
+    // A show is over at 4 AM where it is played. 4:30 ET catches the East
+    // Coast, 7:30 everything to California, 12:30 Hawaii and the venues whose
+    // zone isn't known.
     name: JOBS.SHOWS_NIGHTLY,
     queueOptions: LONG_BATCH_CRON,
-    schedule: '0 3 * * *',
+    schedule: '30 4,7,12 * * *',
     handler: defineJobHandler({
       name: JOBS.SHOWS_NIGHTLY,
       run: () => runShowsNightly(),
@@ -585,6 +614,7 @@ const JOBS_TABLE: JobEntry[] = [
         queued: r.queued,
         catchupQueued: r.catchupQueued,
         deleted: r.deleted,
+        zonesSet: r.zonesSet,
       }),
     }),
   },
@@ -603,9 +633,11 @@ const JOBS_TABLE: JobEntry[] = [
     }),
   },
   {
+    // The second run is for the shows that shows/nightly filed that morning.
+    // Each row waits a day between attempts either way.
     name: JOBS.SETLIST_RETRY,
     queueOptions: LONG_BATCH_CRON,
-    schedule: '0 4 * * *',
+    schedule: '0 4,13 * * *',
     handler: defineJobHandler({
       name: JOBS.SETLIST_RETRY,
       run: () => runSetlistRetry(),
@@ -1174,7 +1206,7 @@ const JOBS_TABLE: JobEntry[] = [
   {
     name: JOBS.SETLIST_CORPUS_FILL,
     queueOptions: FAST_INGEST,
-    handler: defineJobHandler<{ performerId: string; mode: CorpusFillMode; userId?: string }>({
+    handler: defineJobHandler<{ performerId: string; mode: CorpusFillMode; userId?: string; showId?: string }>({
       name: JOBS.SETLIST_CORPUS_FILL,
       skipWhen: (job) => !job.data?.performerId,
       run: async (job) => {
@@ -1185,7 +1217,7 @@ const JOBS_TABLE: JobEntry[] = [
         const result = await runAsTrigger<SetlistCorpusFillResult>(
           job.data.userId,
           { ...target, fetched: 0, inserted: 0, updated: 0, skipped: 'account_deleted' },
-          () => runSetlistCorpusFill(target),
+          () => runForTarget({ showId: job.data.showId }, () => runSetlistCorpusFill(target)),
         );
         // Chain a performer-scoped song-index rebuild so the freshly
         // ingested corpus is queryable for the algorithm. Inline-await

@@ -4,7 +4,7 @@ import './load-env-local';
 
 import { db, shows, venues, showPerformers, performers } from '@showbook/db';
 import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
-import { searchEvents, pickPrimaryEventUrl, isTmRateLimited } from '@showbook/api';
+import { searchEvents, pickPrimaryEventUrl, isTmRateLimited, paidWork } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 import { eventSearchWindow, eventsOnDay } from '@showbook/shared';
 
@@ -44,6 +44,7 @@ function sleep(ms: number) {
  * `pnpm --filter @showbook/jobs exec tsx src/backfill-show-ticket-urls.ts`
  */
 export async function runBackfillShowTicketUrls(): Promise<BackfillShowTicketUrlsSummary> {
+  const paid = await paidWork(db);
   const candidates = await db
     .select({
       id: shows.id,
@@ -60,6 +61,7 @@ export async function runBackfillShowTicketUrls(): Promise<BackfillShowTicketUrl
         inArray(shows.state, ['watching', 'ticketed']),
         ne(shows.kind, 'festival'),
         isNotNull(shows.date),
+        paid?.show(),
       ),
     );
 

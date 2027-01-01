@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revision } from '@showbook/observability';
 
 /**
  * Liveness probe. Returns 200 unconditionally once the Next.js process
@@ -14,5 +15,5 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export function GET(): NextResponse {
-  return NextResponse.json({ status: 'ok' }, { status: 200 });
+  return NextResponse.json({ status: 'ok', revision }, { status: 200 });
 }

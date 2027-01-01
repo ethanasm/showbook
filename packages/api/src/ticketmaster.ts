@@ -1,6 +1,7 @@
 // Ticketmaster Discovery API client
 // https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/
 
+import { recordLimitUse } from './limit-usage';
 import { takeTicketmasterCall } from './spend';
 import { child } from '@showbook/observability';
 
@@ -229,6 +230,8 @@ async function rateLimitedFetch(
   await waitForSlot();
 
   const startedAt = Date.now();
+  // Each try, answered or not: a call that reached them counts on their side.
+  void recordLimitUse('ticketmaster_requests');
   const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   const durationMs = Date.now() - startedAt;
   if (response.status === 429) {

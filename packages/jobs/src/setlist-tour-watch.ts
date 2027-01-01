@@ -32,7 +32,7 @@ import {
   shows,
   tourSetlists,
 } from '@showbook/db';
-import { detectMultiNightRun, loadCorpusForPrediction } from '@showbook/api';
+import { detectMultiNightRun, loadCorpusForPrediction, paidWork } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { getBoss } from './boss';
 import { JOBS } from './registry';
@@ -52,6 +52,7 @@ export interface TourWatchSummary {
 
 export async function runSetlistTourWatch(): Promise<TourWatchSummary> {
   const now = new Date();
+  const paid = await paidWork(db, now);
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
   // Headliner performers in any user's `watching` show tonight or
@@ -74,6 +75,7 @@ export async function runSetlistTourWatch(): Promise<TourWatchSummary> {
         eq(showPerformers.role, 'headliner'),
         gte(shows.date, formatDate(now)),
         lte(shows.date, formatDate(tomorrow)),
+        paid?.show(),
       ),
     );
 

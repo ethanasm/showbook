@@ -78,3 +78,16 @@ export class DailyLimitError extends TRPCError {
 export function isDailyLimitError(err: unknown): err is DailyLimitError {
   return err instanceof DailyLimitError;
 }
+
+/**
+ * A call the account's plan doesn't include (access-policy.ts). A kind of
+ * daily-limit refusal so that everything which already carries on without the
+ * lookup does so here too. The formatter in trpc.ts tells the two apart.
+ */
+export class PlanRequiredError extends DailyLimitError {
+  constructor(limit: DailyLimitKind) {
+    super(limit);
+    this.name = 'PlanRequiredError';
+    this.message = 'This is part of Showbook Pro.';
+  }
+}

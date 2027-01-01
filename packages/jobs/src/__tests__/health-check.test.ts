@@ -187,11 +187,11 @@ describe('runHealthCheck', () => {
   it('runs every check and rolls up status (ok when all clean and Axiom unset)', async () => {
     const result = await runHealthCheck({ costMeterReady, loadSpend: noSpend,  pings: noopPings, resend: null, generatePreamble: noPreamble });
     // 7 ok (db, cost meter, queue, freshness, stalled, missed_schedules, external)
-    // + 5 unknown (the token-gated checks: failed_jobs, error_volume,
-    //   critical_events, backup, ci_health — Axiom + GitHub tokens are unset in the test env).
-    assert.equal(result.checks.length, 12);
+    // + 6 unknown (the token-gated checks: failed_jobs, error_volume,
+    //   critical_events, job_budgets, backup, ci_health — Axiom + GitHub tokens are unset in the test env).
+    assert.equal(result.checks.length, 13);
     assert.equal(result.failCount, 0);
-    assert.equal(result.unknownCount, 5);
+    assert.equal(result.unknownCount, 6);
     assert.equal(result.okCount, 7);
     assert.equal(result.status, 'ok');
     assert.equal(result.emailSent, false); // no recipient configured
@@ -407,7 +407,7 @@ describe('runHealthCheck', () => {
       resend: fake,
       generatePreamble,
     });
-    assert.equal(capturedCount, 12);
+    assert.equal(capturedCount, 13);
     assert.ok(['ok', 'warn', 'fail', 'unknown'].includes(capturedStatus ?? ''));
   });
 

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createTRPCUntypedClient } from '@trpc/client';
 import superjson from 'superjson';
 import { deviceTimeZone, TIME_ZONE_HEADER } from '@showbook/shared';
-import { buildTrpcHttpLink } from '../trpc-links.js';
+import { buildTrpcHttpLinks } from '../trpc-links.js';
 
 function ok(data: unknown) {
   return { result: { data: superjson.serialize(data) } };
@@ -37,7 +37,7 @@ function fakeServer(ticketmaster: Promise<void> = Promise.resolve()) {
   return { calls, auth, fetchImpl };
 }
 
-describe('buildTrpcHttpLink (mobile)', () => {
+describe('buildTrpcHttpLinks (mobile)', () => {
   it('sends search.futureShows on its own request so search.global is not held back', async () => {
     let answerTicketmaster = () => {};
     const ticketmaster = new Promise<void>((resolve) => {
@@ -45,7 +45,7 @@ describe('buildTrpcHttpLink (mobile)', () => {
     });
     const { calls, auth, fetchImpl } = fakeServer(ticketmaster);
     const client = createTRPCUntypedClient({
-      links: [buildTrpcHttpLink('http://test.local/api/trpc', () => ({ authorization: 'Bearer t' }), fetchImpl)],
+      links: buildTrpcHttpLinks('http://test.local/api/trpc', () => 't', fetchImpl),
     });
 
     const global = client.query('search.global', { query: 'Wolf Parade' });
@@ -64,7 +64,7 @@ describe('buildTrpcHttpLink (mobile)', () => {
   it('still batches local queries together', async () => {
     const { calls, fetchImpl } = fakeServer();
     const client = createTRPCUntypedClient({
-      links: [buildTrpcHttpLink('http://test.local/api/trpc', () => ({ authorization: 'Bearer t' }), fetchImpl)],
+      links: buildTrpcHttpLinks('http://test.local/api/trpc', () => 't', fetchImpl),
     });
     await Promise.all([
       client.query('search.global', { query: 'x' }),
@@ -81,7 +81,7 @@ describe('buildTrpcHttpLink (mobile)', () => {
       return fake.fetchImpl(input, init);
     }) as typeof fetch;
     const client = createTRPCUntypedClient({
-      links: [buildTrpcHttpLink('http://test.local/api/trpc', () => ({}), fetchImpl)],
+      links: buildTrpcHttpLinks('http://test.local/api/trpc', () => null, fetchImpl),
     });
     await Promise.all([client.query('shows.list', {}), client.query('search.futureShows', {})]);
     assert.deepEqual(zones, [deviceTimeZone(), deviceTimeZone()]);
@@ -89,19 +89,32 @@ describe('buildTrpcHttpLink (mobile)', () => {
   });
 
   it('sends nothing until the saved session has been read', async () => {
-    let read = (_: Record<string, string>) => {};
-    const headers = new Promise<Record<string, string>>((resolve) => {
+    let read = (_: string) => {};
+    const saved = new Promise<string>((resolve) => {
       read = resolve;
     });
     const { auth, fetchImpl } = fakeServer();
     const client = createTRPCUntypedClient({
-      links: [buildTrpcHttpLink('http://test.local/api/trpc', () => headers, fetchImpl)],
+      links: buildTrpcHttpLinks('http://test.local/api/trpc', () => saved, fetchImpl),
     });
     const answers = Promise.all([client.query('shows.detail'), client.query('search.futureShows')]);
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(auth, []);
-    read({ authorization: 'Bearer t' });
+    read('t');
     await answers;
     assert.deepEqual(auth, ['Bearer t', 'Bearer t']);
+  });
+
+  it('keeps a request with the person who made it when someone else signs in', async () => {
+    const { auth, fetchImpl } = fakeServer();
+    let token: string | null = 'ana';
+    const client = createTRPCUntypedClient({
+      links: buildTrpcHttpLinks('http://test.local/api/trpc', () => token, fetchImpl),
+    });
+    const made = [client.mutation('shows.create', { id: '1' }), client.query('search.futureShows')];
+    token = 'ben';
+    await Promise.all(made);
+    await client.query('shows.list', {});
+    assert.deepEqual(auth, ['Bearer ana', 'Bearer ana', 'Bearer ben']);
   });
 });

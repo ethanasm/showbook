@@ -206,6 +206,43 @@ jobs:
       - name: Build + lint + typecheck
         run: pnpm verify:coverage
 
+      # The save-and-come-back tests (docs/specs/journey-tests.md) run the
+      # build above as a real server with its own database and worker. Here
+      # rather than in the e2e job because this job can block a merge.
+      - name: Start Postgres
+        uses: ./.github/actions/start-postgres
+
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "version=$(pnpm --filter web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright browsers
+        id: pw-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Playwright browsers
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            pnpm --filter web exec playwright install-deps chromium
+          else
+            pnpm --filter web exec playwright install --with-deps chromium
+          fi
+
+      - name: Journey tests
+        run: pnpm test:journey && pnpm test:journey:plans
+
+      - name: Upload journey results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: journey-results
+          path: apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
       # Names the files this run tested, for scripts/ci-reuse-pr-result.sh.
       # Uploading it claims nothing by itself: main also checks that this
       # whole run passed. Not on a draft, whose run passes without the browser
@@ -681,6 +718,7 @@ jobs:
           file: apps/web/Dockerfile
           target: prod
           push: true
+          build-args: REVISION=${{ github.sha }}
           # Push a single manifest per tag, not an OCI index with untagged
           # provenance/SBOM attestation child manifests. Those children are
           # untagged, so the GHCR prune (delete-only-untagged-versions: false)

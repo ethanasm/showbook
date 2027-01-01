@@ -15,7 +15,7 @@ import { createTRPCReact } from '@trpc/react-query';
 import { observable } from '@trpc/server/observable';
 import type { TRPCLink } from '@trpc/client';
 import type { AppRouter } from '@showbook/api';
-import { buildTrpcHttpLink } from './trpc-links';
+import { buildTrpcHttpLinks } from './trpc-links';
 import { API_URL } from './env';
 import { noteDemoRefusal } from './demo';
 import { hapticSuccess, hapticWarning } from './haptics';
@@ -202,10 +202,7 @@ export function createTrpcClient(
   return trpc.createClient({
     links: [
       errorReporterLink(onDemoReadOnly, onSubscriptionRequired),
-      buildTrpcHttpLink(`${API_URL}/api/trpc`, async () => {
-        const token = await getToken();
-        return token ? { authorization: `Bearer ${token}` } : {};
-      }),
+      ...buildTrpcHttpLinks(`${API_URL}/api/trpc`, getToken),
     ],
   });
 }

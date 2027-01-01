@@ -3,6 +3,7 @@
 // no Node imports, no DB calls.
 
 import { DEMO_USER_EMAIL, isDemoEnabled } from '@showbook/shared';
+import { isTestIdentity, testIdentitiesAllowed } from './test-identity';
 
 export function parseAllowlist(env: string | undefined): string[] {
   return (env ?? '')
@@ -15,7 +16,9 @@ export function isEmailAllowed(
   email: string | null | undefined,
   opts: { emails: string[]; domains: string[] },
 ): boolean {
-  if (opts.emails.length === 0 && opts.domains.length === 0) return true;
+  if (opts.emails.length === 0 && opts.domains.length === 0) {
+    return !isTestIdentity(email) || testIdentitiesAllowed();
+  }
   if (!email) return false;
   const e = email.toLowerCase();
   if (opts.emails.includes(e)) return true;

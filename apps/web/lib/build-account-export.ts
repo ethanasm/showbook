@@ -16,6 +16,10 @@ import {
   showAppleMusicPlaylists,
   showPerformers,
   showSpotifyPlaylists,
+  pushDevices,
+  pushNotifications,
+  showPasses,
+  showPassUses,
   shows,
   userActivityDays,
   userAppleMusicSkippedArtists,
@@ -272,6 +276,44 @@ export async function buildAccountExport(userId: string) {
     .where(eq(predictionSnapshots.servedToUserId, userId))
     .orderBy(predictionSnapshots.createdAt);
 
+  const [pass] = await db
+    .select({
+      showId: showPasses.showId,
+      claimedAt: showPasses.claimedAt,
+      lastDay: showPasses.lastDay,
+      ticketedAt: showPasses.ticketedAt,
+    })
+    .from(showPasses)
+    .where(eq(showPasses.userId, userId));
+  const passReads = await db
+    .select({ kind: showPassUses.kind, readAt: showPassUses.createdAt })
+    .from(showPassUses)
+    .where(eq(showPassUses.userId, userId))
+    .orderBy(showPassUses.createdAt);
+
+  const phones = await db
+    .select({
+      signedInAt: pushDevices.createdAt,
+      lastSeenAt: pushDevices.updatedAt,
+      testBuild: pushDevices.sandbox,
+    })
+    .from(pushDevices)
+    .where(eq(pushDevices.userId, userId));
+  const notifications = await db
+    .select({
+      about: pushNotifications.kind,
+      showId: pushNotifications.showId,
+      sendAt: pushNotifications.sendAt,
+      expiresAt: pushNotifications.expiresAt,
+      outcome: pushNotifications.status,
+      reason: pushNotifications.reason,
+      queuedAt: pushNotifications.createdAt,
+      finishedAt: pushNotifications.finishedAt,
+    })
+    .from(pushNotifications)
+    .where(eq(pushNotifications.userId, userId))
+    .orderBy(pushNotifications.sendAt);
+
   // Everything above names venues and artists by id, so include those rows:
   // the file has to make sense on its own.
   const venueIds = unique([
@@ -335,6 +377,8 @@ export async function buildAccountExport(userId: string) {
     predictedSetlistsSeen,
     activeDays: activeDays.map((r) => r.day),
     ...(subscriptions.length > 0 ? { subscriptions } : {}),
+    ...(pass ? { showPass: { ...pass, reads: passReads } } : {}),
+    ...(phones.length + notifications.length > 0 ? { phones, notifications } : {}),
     emailForwarding: forwarding
       ? {
           address: inbound ? forwardingAddress(forwarding.token, inbound) : null,

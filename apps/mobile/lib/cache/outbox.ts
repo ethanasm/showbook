@@ -143,6 +143,8 @@ export function createOutbox(
   } = {},
 ): Outbox {
   const owner = opts.userId ?? (() => null);
+  /** The last row being written. Row order says which change is older. */
+  let inserting: Promise<unknown> = Promise.resolve();
   let migrationsReady: Promise<unknown> | null = opts.ensureMigrations
     ? null
     : Promise.resolve();
@@ -157,6 +159,9 @@ export function createOutbox(
 
   return {
     async enqueue({ id, mutation, payload }) {
+      // Read before anything is awaited: it belongs to whoever made the change,
+      // even if someone else has signed in by the time it is written.
+      const userId = owner();
       await ready();
       const row: PendingWrite = {
         id: id ?? genId(),
@@ -166,11 +171,16 @@ export function createOutbox(
         attempts: 0,
         lastError: null,
       };
-      await db.runAsync(
-        `INSERT INTO pending_writes (id, mutation, payload, created_at, attempts, last_error, user_id)
+      // iOS may finish two statements in either order, so one at a time.
+      const insert = inserting.then(() =>
+        db.runAsync(
+          `INSERT INTO pending_writes (id, mutation, payload, created_at, attempts, last_error, user_id)
          VALUES (?, ?, ?, ?, 0, NULL, ?)`,
-        [row.id, row.mutation, JSON.stringify(row.payload), row.createdAt, owner()],
+          [row.id, row.mutation, JSON.stringify(row.payload), row.createdAt, userId],
+        ),
       );
+      inserting = insert.catch(() => undefined);
+      await insert;
       return row;
     },
     async list() {

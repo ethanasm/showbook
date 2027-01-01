@@ -25,6 +25,8 @@ on:
       - 'apps/mobile/assets/**'
       - 'apps/mobile/modules/**'
       - 'apps/mobile/e2e/ios-smoke/**'
+      - 'apps/mobile/e2e/ios-journey/**'
+      - 'apps/mobile/native-preview/**'
       - 'scripts/ci-ios-native-changed.sh'
       - 'scripts/ci-ios-fingerprint.cjs'
       - 'patches/**'
@@ -37,7 +39,13 @@ on:
     # iOS images. A failure stays in the morning health email until a newer
     # run passes.
     - cron: '0 8 * * *'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Which half to run
+        type: choice
+        options: [all, launch, journey]
+        default: all
 
 permissions:
   contents: read
@@ -82,7 +90,7 @@ jobs:
     # `native` is skipped outside PRs. If it failed, build anyway.
     if: >-
       ${{ !cancelled() && github.event.action != 'closed' && !github.event.pull_request.draft
-      && needs.native.outputs.changed != 'false' }}
+      && needs.native.outputs.changed != 'false' && inputs.only != 'journey' }}
     runs-on: xcode-27
     timeout-minutes: 100
     outputs:
@@ -197,4 +205,94 @@ jobs:
           path: |
             /tmp/shots
             /tmp/maestro
+          retention-days: 14
+
+  # Saves on the iPhone against the real server, Postgres and job worker, and
+  # the app's notification, widget and Live Activity code, which no store build
+  # has yet. It builds its own app so the one above stays what the stores get.
+  # On a macos-26 Mac because those are easier to come by.
+  journey:
+    name: Save on a real server (iOS 26)
+    needs: native
+    if: >-
+      ${{ !cancelled() && github.event.action != 'closed' && !github.event.pull_request.draft
+      && needs.native.outputs.changed != 'false' && inputs.only != 'launch' }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      EXPO_PUBLIC_API_URL: http://localhost:3004
+      EXPO_PUBLIC_E2E_MODE: '1'
+      EXPO_PUBLIC_E2E_SESSION_URL: http://localhost:3004/__journey/session
+      JOURNEY_POSTGRES_URL: postgresql://showbook:showbook_dev@localhost:5432/showbook
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the server
+        run: pnpm build
+      - name: Add the notification and widget code
+        run: node apps/mobile/native-preview/prepare.mjs --change-this-checkout
+      - name: Typecheck it
+        working-directory: apps/mobile
+        run: npx tsc --noEmit
+      - name: Generate the Xcode project
+        working-directory: apps/mobile
+        env:
+          CI: '1'
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+      - name: Build the app
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Showbook.xcworkspace -scheme Showbook \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            > xcodebuild.log 2>&1 || {
+              grep -nE 'error:|BUILD FAILED|fatal' xcodebuild.log | head -40
+              tail -60 xcodebuild.log
+              exit 1
+            }
+          ls build/Build/Products/Release-iphonesimulator/Showbook.app/PlugIns
+          tar -czf showbook-app.tgz -C build/Build/Products/Release-iphonesimulator Showbook.app
+      - name: Start Postgres
+        run: |
+          brew install postgresql@16
+          brew services start postgresql@16
+          bin="$(brew --prefix postgresql@16)/bin"
+          until "$bin/pg_isready" -q; do sleep 1; done
+          "$bin/psql" postgres -c "CREATE ROLE showbook SUPERUSER LOGIN PASSWORD 'showbook_dev'"
+          "$bin/createdb" -O showbook showbook
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Maestro
+        env:
+          MAESTRO_VERSION: 2.14.0
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Save, edit, switch accounts, notify
+        timeout-minutes: 45
+        run: node apps/mobile/e2e/ios-journey/run.mjs "$PWD/apps/mobile/ios/showbook-app.tgz"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-journey
+          path: |
+            /tmp/shots
+            /tmp/maestro
+            apps/web/test-results/journey-stack
+            apps/mobile/ios/xcodebuild.log
+            apps/mobile/ios/showbook-app.tgz
           retention-days: 14

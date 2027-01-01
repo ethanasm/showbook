@@ -22,6 +22,7 @@ import {
   db as defaultDb,
   emailForwardingAddresses,
   emailImports,
+  shows,
   type Database,
   type EmailImportTicket,
 } from '@showbook/db';
@@ -30,6 +31,10 @@ import { HEURISTIC_THRESHOLD, scoreEmailLikelyTicket } from '../email-heuristic'
 import { extractShowFromPdfText, type ExtractedTicketInfo } from '../groq';
 import { correctExtractedYear } from '../routers/enrichment';
 import { extractPdfTextBounded } from '../pdf-extract';
+import { getAccess } from '../access-policy';
+import { accessPolicyOn } from '../billing/mode';
+import { runForTarget } from '../cost-actor';
+import { admitPassUse } from '../show-pass';
 import { canUseApp } from '../subscription';
 import { chargeExtraCall, chargeToUser } from './charge';
 import { inboundEmailConfig, inboundEmailsPerDay, parseRecipientToken } from './config';
@@ -49,6 +54,8 @@ export type InboundOutcome =
   | 'daily_limit'
   /** The account has to subscribe first (subscription.ts). */
   | 'subscription_required'
+  /** Reading it is part of Pro, or of a show pass for another show (access-policy.ts). */
+  | 'pro_required'
   /** The user is out of LLM budget for today. */
   | 'llm_limit'
   | 'confirmation'
@@ -148,6 +155,19 @@ export function isSameShow(a: EmailImportTicket, b: EmailImportTicket): boolean 
   if (a.date && b.date) return monthDay(a.date) === monthDay(b.date);
   const venueA = venueKey(a);
   return venueA !== null && venueA === venueKey(b);
+}
+
+/** Whether a ticket is for this saved show. Without a date it can't be told. */
+async function isForShow(db: Database, showId: string, ticket: EmailImportTicket): Promise<boolean> {
+  const show = await db.query.shows.findFirst({
+    where: eq(shows.id, showId),
+    with: { showPerformers: { with: { performer: true } } },
+  });
+  if (!show?.date || !ticket.date) return false;
+  if (ticket.date < show.date || ticket.date > (show.endDate ?? show.date)) return false;
+  const names = [show.productionName, ...show.showPerformers.map((p) => p.performer.name)];
+  const said = [ticket.headliner, ticket.production_name].map((name) => name?.toLowerCase().trim()).filter(Boolean);
+  return names.some((name) => name && said.includes(name.toLowerCase().trim()));
 }
 
 /** Fill the gaps in `target` from `source`; never overwrites a value. */
@@ -369,6 +389,20 @@ async function processForUser(
     return finish(recorded ? 'not_ticket' : 'duplicate', { reason: 'heuristic' });
   }
 
+  // Before any AI reads it. No row, so it can be forwarded again after
+  // upgrading.
+  const access = accessPolicyOn() ? await getAccess(db, userId, now()) : null;
+  const passShowId = access?.tier === 'pass' ? access.showId : null;
+  if (access?.tier === 'free') {
+    return { ...finish('pro_required'), reject: 'Reading tickets from email is part of Showbook Pro.' };
+  }
+  if (passShowId && !(await admitPassUse(db, userId, passShowId, 'email', messageKey))) {
+    return {
+      ...finish('pro_required', { reason: 'pass_limit' }),
+      reject: 'Your free show pass has read all the emails it can. Showbook Pro reads the rest.',
+    };
+  }
+
   const extractFromEmail = deps.extractFromEmail ?? extractTicketFromEmail;
   const pdfDeps = {
     extractFromPdfText: deps.extractFromPdfText ?? extractShowFromPdfText,
@@ -378,7 +412,7 @@ async function processForUser(
   let ticket: EmailImportTicket | null = null;
   let usedPdf = false;
   try {
-    ticket = await chargeToUser(userId, () =>
+    ticket = await chargeToUser(userId, () => runForTarget({ showId: passShowId ?? undefined }, () =>
       withTrace(
         'inbound_email.extract',
         async () => {
@@ -411,7 +445,7 @@ async function processForUser(
         },
         { userId, tags: ['inbound-email', 'llm'] },
       ),
-    );
+    ));
   } catch (err) {
     const failure = classifyLlmFailure(err);
     if (failure === 'limit') {
@@ -457,6 +491,15 @@ async function processForUser(
   // The model's date is free text until proven otherwise. Anything that is
   // not a real day is stored as unknown so it cannot break a date query.
   if (!isIsoDate(ticket.date)) ticket.date = null;
+
+  // A pass reads mail for its own show. Anything else it turned up isn't kept.
+  if (passShowId && !(await isForShow(db, passShowId, ticket))) {
+    const recorded = await record({ status: 'not_ticket' });
+    return {
+      ...finish(recorded ? 'pro_required' : 'duplicate', { reason: 'other_show' }),
+      ...(recorded && { reject: 'Your free show pass only reads tickets for its own show.' }),
+    };
+  }
 
   const pending = await db
     .select({ id: emailImports.id, ticket: emailImports.ticket })

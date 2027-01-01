@@ -5,10 +5,12 @@
  * Run with:
  *   pnpm --filter @showbook/jobs test:integration
  */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, users, shows, venues, sql } from '@showbook/db';
+import { db, performances, users, shows, venues, sql } from '@showbook/db';
 import { eq, like } from 'drizzle-orm';
+import { recordPerformance } from '@showbook/api';
+import { instantInZone } from '@showbook/shared';
 import { runShowsNightly } from '../shows-nightly';
 
 const PREFIX = 'eea00a11';
@@ -30,7 +32,7 @@ describe('runShowsNightly', () => {
     const day = (offset: number) => sql`CURRENT_DATE + ${offset}::int`;
     await db.transaction(async (tx) => {
       await tx.insert(users).values({ id: USER, name: 'N', email: `${PREFIX}@test.local` });
-      await tx.insert(venues).values({ id: VENUE, name: 'Park', city: 'NYC', country: 'US' });
+      await tx.insert(venues).values({ id: VENUE, name: 'Park', city: 'NYC', country: 'US', timeZone: 'America/New_York' });
       const base = { userId: USER, venueId: VENUE, ticketCount: 1 };
       const cases = [
         { tag: 'running', start: -1, end: 1 },
@@ -55,7 +57,9 @@ describe('runShowsNightly', () => {
       );
     });
 
-    await runShowsNightly();
+    // 5 AM in New York on the day Postgres calls today.
+    const [{ today }] = await db.execute<{ today: string }>(sql`SELECT CURRENT_DATE::text AS today`);
+    await runShowsNightly(instantInZone(today, '05:00', 'America/New_York'));
 
     const rows = await db
       .select({ name: shows.productionName, state: shows.state })
@@ -71,6 +75,129 @@ describe('runShowsNightly', () => {
       'watching running': 'watching',
       'watching last-day': 'watching',
       'watching tonight': 'watching',
+    });
+  });
+
+  describe('by the venue clock', () => {
+    // Long ago, so that the jobs' clock reaches nobody else's rows.
+    const LA = 'America/Los_Angeles';
+    const NIGHT = '2001-06-04';
+    const la = (date: string, time: string) => instantInZone(date, time, LA);
+
+    async function seed(
+      venue: Partial<typeof venues.$inferInsert>,
+      names: string[],
+      show: Partial<typeof shows.$inferInsert> = {},
+    ) {
+      await db.transaction(async (tx) => {
+        await tx.insert(users).values({ id: USER, name: 'N', email: `${PREFIX}@test.local` });
+        await tx.insert(venues).values({ id: VENUE, name: 'Club', city: 'Los Angeles', country: 'US', ...venue });
+        await tx.insert(shows).values(
+          names.flatMap((name) =>
+            (['ticketed', 'watching'] as const).map((state) => ({
+              userId: USER,
+              venueId: VENUE,
+              kind: 'comedy' as const,
+              state,
+              productionName: `${state} ${name}`,
+              date: NIGHT,
+              ...show,
+            })),
+          ),
+        );
+      });
+    }
+    const states = async () =>
+      Object.fromEntries(
+        (
+          await db
+            .select({ name: shows.productionName, state: shows.state })
+            .from(shows)
+            .where(eq(shows.userId, USER))
+        ).map((r) => [r.name, r.state]),
+      );
+    const KEPT = { 'ticketed late': 'ticketed', 'watching late': 'watching' };
+
+    beforeEach(cleanup);
+
+    it('keeps a late Los Angeles show through UTC midnight and local midnight', async () => {
+      // No zone stored: the job works it out from the coordinates first.
+      await seed({ latitude: 34.05, longitude: -118.24 }, ['late']);
+      for (const now of [
+        new Date('2001-06-05T00:30:00Z'), // 5:30 PM, before the doors
+        la('2001-06-05', '00:15'),
+        la('2001-06-05', '03:59'),
+      ]) {
+        await runShowsNightly(now);
+        assert.deepEqual(await states(), KEPT, now.toISOString());
+      }
+      const [venue] = await db.select({ zone: venues.timeZone }).from(venues).where(eq(venues.id, VENUE));
+      assert.equal(venue.zone, LA);
+
+      await runShowsNightly(la('2001-06-05', '04:00'));
+      assert.deepEqual(await states(), { 'ticketed late': 'past' });
+      // And again: nothing left to do.
+      await runShowsNightly(la('2001-06-05', '04:00'));
+      assert.deepEqual(await states(), { 'ticketed late': 'past' });
+    });
+
+    it('waits for the day to end everywhere when the zone is unknown', async () => {
+      await seed({}, ['late']);
+      await runShowsNightly(new Date('2001-06-05T15:59:00Z'));
+      assert.deepEqual(await states(), KEPT);
+      await runShowsNightly(new Date('2001-06-05T16:00:00Z'));
+      assert.deepEqual(await states(), { 'ticketed late': 'past' });
+    });
+
+    it('never ends a watch with no date', async () => {
+      await seed({ timeZone: LA }, ['late'], { date: null });
+      await runShowsNightly(la('2001-12-01', '12:00'));
+      assert.deepEqual(await states(), KEPT);
+    });
+
+    it('follows the performance: its known end, a later date, a postponement', async () => {
+      await seed({ timeZone: LA }, ['late']);
+      const base = { source: 'test', sourceId: `${PREFIX}-p`, venueId: VENUE, localDate: NIGHT, localTime: '23:00', timeZone: LA };
+      const first = await recordPerformance(db, { ...base, endsAt: la('2001-06-05', '06:00') });
+      assert.equal(first.startsAt?.toISOString(), la(NIGHT, '23:00').toISOString());
+      await db.update(shows).set({ performanceId: first.id }).where(eq(shows.userId, USER));
+      await runShowsNightly(la('2001-06-05', '05:59'));
+      assert.deepEqual(await states(), KEPT);
+
+      const moved = await recordPerformance(db, { ...base, localDate: '2001-06-20' });
+      assert.deepEqual([moved.id, moved.revision], [first.id, 2]);
+      await runShowsNightly(la('2001-06-10', '12:00'));
+      assert.deepEqual(await states(), KEPT);
+
+      const off = await recordPerformance(db, { ...base, localDate: '2001-06-20', status: 'postponed' });
+      assert.equal(off.revision, 3);
+      await runShowsNightly(la('2001-08-01', '12:00'));
+      assert.deepEqual(await states(), KEPT);
+
+      // Heard again with nothing new: same revision.
+      assert.equal(
+        (await recordPerformance(db, { ...base, localDate: '2001-06-20', status: 'postponed' })).revision,
+        3,
+      );
+      await recordPerformance(db, { ...base, localDate: '2001-06-20' });
+      await runShowsNightly(la('2001-06-21', '04:00'));
+      assert.deepEqual(await states(), { 'ticketed late': 'past' });
+
+      // The show outlives the performance.
+      await db.delete(performances).where(eq(performances.id, first.id));
+      const [left] = await db.select().from(shows).where(eq(shows.userId, USER));
+      assert.equal(left.performanceId, null);
+    });
+
+    it('keeps a matinee and that evening apart', async () => {
+      await seed({ timeZone: LA }, ['late']);
+      const play = { source: 'test', venueId: VENUE, localDate: NIGHT, timeZone: LA };
+      const matinee = await recordPerformance(db, { ...play, sourceId: `${PREFIX}-2pm`, localTime: '14:00' });
+      const evening = await recordPerformance(db, { ...play, sourceId: `${PREFIX}-8pm`, localTime: '20:00' });
+      const unknown = await recordPerformance(db, { ...play, sourceId: `${PREFIX}-tba` });
+      assert.notEqual(matinee.id, evening.id);
+      assert.equal(Number(evening.startsAt) - Number(matinee.startsAt), 6 * 3_600_000);
+      assert.deepEqual([unknown.localTime, unknown.startsAt], [null, null]);
     });
   });
 });

@@ -6,6 +6,7 @@ import { auth } from '@/auth';
 import { visitorCountry } from '@/lib/client-ip';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
+import { isSave } from '@/lib/is-save';
 import { bodyRejectedResponse, readCappedRequest, TRPC_MAX_BATCH_SIZE } from '@/lib/trpc-request-limits';
 import { resolveTrpcSession } from './resolve-session';
 
@@ -97,7 +98,7 @@ const handler = async (req: Request) => {
         timeZone: req.headers.get(TIME_ZONE_HEADER),
         country: visitorCountry(req.headers),
       }),
-    onError: ({ path, error }) => {
+    onError: ({ path, type, error }) => {
       // 4xx-equivalent codes are expected client conditions (stale
       // session cookie after a user is deleted, missing required input,
       // unauthorized access attempts). Logging them at error level
@@ -112,7 +113,9 @@ const handler = async (req: Request) => {
         code: error.code,
       };
       if (isClientError) log.warn(payload, 'tRPC client error');
-      else log.error(payload, 'tRPC procedure error');
+      else {
+        log.error(isSave(type, path) ? { ...payload, alert: 'action' } : payload, 'tRPC procedure error');
+      }
     },
   });
 };

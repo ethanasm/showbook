@@ -10,6 +10,8 @@
  *     mutation-touching tables.
  */
 
+import { mock } from 'node:test';
+import { getLogger } from '@showbook/observability';
 import {
   db,
   performers,
@@ -179,4 +181,18 @@ export async function withTimeout<T>(ms: number, fn: () => Promise<T>): Promise<
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+/** Every line logged from here on, until `mock.restoreAll()`. */
+export function logged(): { event?: string; alert?: string; level?: number }[] {
+  const logger = getLogger() as unknown as Record<symbol, { write: (line: string) => void }>;
+  let proto: object | null = logger;
+  let stream: symbol | undefined;
+  while (proto && !stream) {
+    stream = Object.getOwnPropertySymbols(proto).find((s) => s.description === 'pino.stream');
+    proto = Object.getPrototypeOf(proto) as object | null;
+  }
+  const lines: ReturnType<typeof logged> = [];
+  mock.method(logger[stream!]!, 'write', (line: string) => void lines.push(JSON.parse(line) as (typeof lines)[number]));
+  return lines;
 }

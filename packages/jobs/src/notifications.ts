@@ -24,6 +24,7 @@ import {
   loadPerformerNameOverrides,
   recordEmailsSent,
   canUseApp,
+  paidWork,
 } from '@showbook/api';
 import { child, withTrace } from '@showbook/observability';
 import {
@@ -426,6 +427,7 @@ export async function runDailyDigest(
   // The per-user "New for you" snapshot is built for everyone (the
   // `emailNotifications` preference now gates only the email send below), so
   // the Discover tab stays populated regardless of email settings.
+  const paid = await paidWork(db);
   const allUsers = await db
     .select({
       userId: userPreferences.userId,
@@ -440,7 +442,9 @@ export async function runDailyDigest(
       acceptedAiAt: userPreferences.acceptedAiAt,
     })
     .from(userPreferences)
-    .innerJoin(users, eq(userPreferences.userId, users.id));
+    .innerJoin(users, eq(userPreferences.userId, users.id))
+    // The daily email is part of Pro. A show pass doesn't include it.
+    .where(paid ? inArray(users.id, paid.userIds) : undefined);
 
   for (const user of allUsers) {
     try {

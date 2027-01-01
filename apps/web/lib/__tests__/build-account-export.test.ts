@@ -16,6 +16,7 @@ const NOT_EXPORTED: Record<string, string> = {
   mcpOauthCodes: 'hashes of sign-in secrets',
   mcpOauthTokens: 'hashes of sign-in secrets',
   enrichmentQueue: 'which shows still need a setlist looked up; gone once found',
+  pushDeliveries: 'which of the phones a notification went to, for retries',
   setlistSongAppearances: 'an index rebuilt from the setlists in `shows`',
 };
 const SECRET = 'a sign-in secret';
@@ -48,6 +49,17 @@ const COLUMNS_NOT_EXPORTED: Record<string, Record<string, string>> = {
     updatedAt: 'when we last heard from the store',
   },
   emailImports: { messageKey: 'a one-way fingerprint, named on /privacy' },
+  showPasses: { restoredFor: 'the id of an event, not about the user' },
+  pushDevices: {
+    installationId: 'made up by the app, means nothing outside it',
+    token: 'whoever has it and our key could write to the phone',
+  },
+  pushNotifications: {
+    dedupeKey: 'the other columns run together',
+    performanceId: 'about the event, not the user',
+    performanceRevision: 'about the event, not the user',
+  },
+  showPassUses: { submissionKey: 'a one-way fingerprint' },
   mcpOauthGrants: { clientId: 'exported as the name of the assistant' },
   userDigestEntries: {
     announcementId: 'exported as the announcement itself',

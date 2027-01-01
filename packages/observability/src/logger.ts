@@ -73,17 +73,27 @@ export function serializeErr(err: unknown): unknown {
     // objects without surprises).
     return pino.stdSerializers.err(err as never);
   }
+  // Drizzle puts a failed statement's values in its message: notes, seats, a
+  // phone's push address. The statement itself stays.
+  const message = err.message.replace(/\nparams: [\s\S]*$/, '');
   const out: Record<string, unknown> = {
     type: err.constructor?.name ?? err.name ?? 'Error',
     name: err.name,
-    message: err.message,
-    stack: err.stack,
+    message,
+    stack: err.stack?.replace(err.message, () => message).replace(/\nparams: [\s\S]*?(?=\n {4}at |$)/, ''),
   };
   const anyErr = err as unknown as Record<string, unknown>;
   for (const key of ALLOWED_ERROR_FIELDS) {
     const value = anyErr[key];
     if (value !== undefined && out[key] === undefined) {
-      out[key] = value;
+      // Postgres names the clashing value, which can be a phone's push address,
+      // or lists the whole row.
+      out[key] =
+        key === 'detail'
+          ? String(value)
+              .replace(/(Failing row contains )[\s\S]*/, '$1[hidden]')
+              .replace(/[0-9a-f]{64,}/gi, '[hidden]')
+          : value;
     }
   }
   const cause = (err as Error & { cause?: unknown }).cause;
@@ -93,10 +103,34 @@ export function serializeErr(err: unknown): unknown {
   return out;
 }
 
+/** The commit this image was built from, short. `unknown` outside an image. */
+export const revision = (process.env.APP_REVISION || 'unknown').slice(0, 7);
+
+/**
+ * The shared alerts and dashboard skip only `env: test`, so every copy of the
+ * app but the live one says exactly that. A test copy runs the production
+ * image, so it names itself with `APP_STAGE` (`staging` or `qa`).
+ */
+export function environmentFields(env: NodeJS.ProcessEnv): { env: string; stage?: string } {
+  if (env.APP_STAGE) return { env: 'test', stage: env.APP_STAGE };
+  return { env: env.NODE_ENV === 'production' ? 'production' : 'test' };
+}
+
+/** `qa: true` on every line about an account in `QA_USER_IDS`, so its errors aren't read as a real person's. */
+export function qaMixin(ids: string | undefined): LoggerOptions['mixin'] {
+  const qa = new Set((ids ?? '').split(',').map((id) => id.trim()).filter(Boolean));
+  if (qa.size === 0) return undefined;
+  return (line, _level, logger) => {
+    const userId = (line as { userId?: unknown }).userId ?? (logger as Logger).bindings().userId;
+    return typeof userId === 'string' && qa.has(userId) ? { qa: true } : {};
+  };
+}
+
 const baseOptions: LoggerOptions = {
   level,
+  mixin: qaMixin(process.env.QA_USER_IDS),
   base: {
-    env: process.env.NODE_ENV ?? 'development',
+    ...environmentFields(process.env),
     app: 'showbook',
     service: 'showbook',
   },

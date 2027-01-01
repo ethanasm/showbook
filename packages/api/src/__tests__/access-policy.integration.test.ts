@@ -1,0 +1,380 @@
+/**
+ * Free, Pass and Pro against Postgres: who may spend, the one free pass, and
+ * what the nightly jobs still do. Each test uses its own accounts.
+ *
+ * Run with:
+ *   DATABASE_URL=postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e \
+ *     pnpm --filter @showbook/api exec node --import tsx --test \
+ *     src/__tests__/access-policy.integration.test.ts
+ */
+
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { and, eq, inArray, like } from 'drizzle-orm';
+import {
+  db,
+  emailForwardingAddresses,
+  emailImports,
+  performances,
+  performers,
+  pgClient,
+  showPasses,
+  showPerformers,
+  shows,
+  userPerformerFollows,
+  userSubscriptions,
+  userVenueFollows,
+  users,
+  venues,
+} from '@showbook/db';
+import { DEMO_USER_ID } from '@showbook/shared';
+import { getAccess, paidWork, planCovers } from '../access-policy';
+import { runAsUser, runForTarget } from '../cost-actor';
+import { PlanRequiredError } from '../daily-limit';
+import { forwardingAddress, inboundEmailConfig } from '../inbound-email/config';
+import { processInboundEmail } from '../inbound-email/process';
+import { recordPerformance } from '../performances';
+import { admitPassUse, claimPass, extendPass, restorePass } from '../show-pass';
+import { chargePaidCall, reserveLlmSpend, takeFestivalFill, takeSetlistFmCall, takeTicketmasterCall } from '../spend';
+import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
+
+const PREFIX = 'acc3550a';
+const VENUE = fakeUuid(PREFIX, 'venue');
+const OTHER_VENUE = fakeUuid(PREFIX, 'other-venue');
+const LA = 'America/Los_Angeles';
+const DAY = 86_400_000;
+const user = (name: string) => `${PREFIX}-${name}`;
+const showId = (name: string) => fakeUuid(PREFIX, name);
+const saved = { ...process.env };
+
+/** Before every show below, which are all on 2031-05-10. */
+const NOW = new Date('2031-05-01T12:00:00Z');
+const at = (iso: string) => new Date(iso);
+
+async function cleanup() {
+  await db.delete(shows).where(like(shows.userId, `${PREFIX}%`));
+  await db.delete(performances).where(eq(performances.source, PREFIX));
+  await cleanupByPrefix(PREFIX);
+}
+
+async function account(name: string, showNames: string[] = [], state: 'watching' | 'ticketed' = 'watching') {
+  const id = user(name);
+  await createTestUser(id);
+  for (const show of showNames) {
+    await createTestShow({ id: showId(show), userId: id, venueId: VENUE, state, date: '2031-05-10' });
+  }
+  return id;
+}
+
+async function subscribe(userId: string, values: Partial<typeof userSubscriptions.$inferInsert> = {}) {
+  await db.insert(userSubscriptions).values({
+    userId, store: 'stripe', sandbox: true, productId: 'showbook_monthly',
+    periodStartedAt: new Date(Date.now() - DAY), expiresAt: new Date('2032-01-01T00:00:00Z'), ...values,
+  });
+}
+
+const passOf = async (userId: string) =>
+  (await db.select().from(showPasses).where(eq(showPasses.userId, userId)))[0];
+const tier = async (userId: string, now = NOW) => (await getAccess(db, userId, now)).tier;
+const as = <T>(userId: string, fn: () => T) => runAsUser({ userId, exempt: false }, fn);
+
+before(async () => {
+  await cleanup();
+  for (const id of [VENUE, OTHER_VENUE]) {
+    await createTestVenue({ id, name: `${PREFIX} ${id === VENUE ? 'Hall' : 'Club'}`, city: 'Los Angeles', stateRegion: 'CA' });
+  }
+  await db.update(venues).set({ timeZone: LA }).where(eq(venues.id, VENUE));
+});
+after(cleanup);
+beforeEach(() => {
+  process.env.BILLING_MODE = 'test';
+  process.env.ACCESS_POLICY = 'enforce';
+});
+afterEach(() => {
+  process.env = { ...saved };
+});
+
+describe('00D who may spend', () => {
+  it('changes nothing while it is off, or on a live server', async () => {
+    const id = await account('off', ['off']);
+    for (const env of [
+      { ACCESS_POLICY: '', BILLING_MODE: 'off' },
+      { ACCESS_POLICY: 'enforce', BILLING_MODE: 'off' },
+      { ACCESS_POLICY: 'enforce', BILLING_MODE: 'live' },
+      { ACCESS_POLICY: 'enforce', BILLING_MODE: 'test', DATABASE_URL: 'postgresql://localhost/showbook_prod' },
+    ]) {
+      Object.assign(process.env, env);
+      assert.equal(await planCovers(db, { kind: 'user', userId: id, exempt: false }, { api: 'x' }), true);
+      assert.equal(await paidWork(db), null);
+      assert.equal(await as(id, takeTicketmasterCall), true);
+      await as(id, () => chargePaidCall('places.photo'));
+      await assert.rejects(callerFor(id).pass.status(), { code: 'NOT_FOUND' });
+      await assert.rejects(callerFor(id).pass.claim({ showId: showId('off') }), { code: 'NOT_FOUND' });
+    }
+    assert.equal(await passOf(id), undefined);
+  });
+
+  it('gives each kind of account its tier', async () => {
+    const accounts: Array<[string, Partial<typeof userSubscriptions.$inferInsert> | null, string]> = [
+      ['free', null, 'free'],
+      ['monthly', {}, 'pro'],
+      ['old-apple-product', { store: 'app_store', productId: 'showbook_yearly' }, 'pro'],
+      ['trial', { isTrial: true }, 'pro'],
+      ['cancelled-still-paid', { willRenew: false }, 'pro'],
+      ['expired', { willRenew: false, expiresAt: new Date('2031-04-30T00:00:00Z') }, 'free'],
+      // A refund ends the period on the spot.
+      ['refunded', { expiresAt: new Date(Date.now() - 1000), willRenew: false, refundedIds: ['sub_x'] }, 'free'],
+    ];
+    for (const [name, subscription, expected] of accounts) {
+      const id = await account(name);
+      if (subscription) await subscribe(id, subscription);
+      assert.equal(await tier(id), expected, name);
+    }
+    const lifetime = await account('lifetime');
+    const { email } = (await db.query.users.findFirst({ where: eq(users.id, lifetime) }))!;
+    process.env.BILLING_FREE_EMAILS = email!;
+    assert.equal(await tier(lifetime), 'pro');
+    assert.equal(await tier(DEMO_USER_ID), 'free');
+  });
+
+  it('refuses a free account every paid call and shared key, and nothing in the logbook', async () => {
+    const id = await account('refused', ['refused']);
+    await as(id, async () => {
+      await assert.rejects(chargePaidCall('places.photo'), PlanRequiredError);
+      await assert.rejects(reserveLlmSpend('openai/gpt-oss-120b', { maxInputTokens: 10, maxOutputTokens: 10 }), PlanRequiredError);
+      assert.equal(await takeTicketmasterCall(), false);
+      assert.equal(await takeSetlistFmCall(), false);
+      assert.equal(await takeFestivalFill(), false);
+    });
+    const caller = callerFor(id);
+    const made = await caller.shows.create({
+      kind: 'theatre', headliner: { name: 'A Play' }, venue: { name: 'A New Room', city: 'Fresno' }, date: '2020-02-02',
+    });
+    assert.ok(made);
+    assert.equal((await caller.shows.list({})).length, 2);
+    assert.equal(await caller.subscription.status(), null, 'the old paywall stays out of the way');
+  });
+
+  it('costs nothing for 50 free accounts asking for 20 venue photos each', async () => {
+    const ids = Array.from({ length: 50 }, (_, n) => user(`crowd-${n}`));
+    await Promise.all(ids.map((id) => createTestUser(id)));
+    const asked = await Promise.allSettled(ids.flatMap((id) =>
+      Array.from({ length: 20 }, () => as(id, () => chargePaidCall('places.photo')))));
+    assert.equal(asked.length, 1000);
+    assert.ok(asked.every((a) => a.status === 'rejected' && a.reason instanceof PlanRequiredError));
+    const [{ rows } = { rows: -1 }] = await pgClient<{ rows: number }[]>`
+      SELECT count(*)::int AS rows FROM mcpbg_counters WHERE key LIKE ${`%${PREFIX}-crowd-%`}`;
+    assert.equal(rows, 0, 'no meter was touched');
+  });
+
+  it('is read again at every call, so losing Pro stops work already queued', async () => {
+    const id = await account('downgraded');
+    await subscribe(id);
+    assert.equal(await as(id, takeTicketmasterCall), true);
+    await db.update(userSubscriptions).set({ willRenew: false, expiresAt: new Date(Date.now() - 1000) }).where(eq(userSubscriptions.userId, id));
+    assert.equal(await as(id, takeTicketmasterCall), false);
+  });
+
+  it('covers only the show and venue of a pass', async () => {
+    const id = await account('pass-scope', ['scope-mine', 'scope-other']);
+    await claimPass(db, id, showId('scope-mine'), new Date());
+    const allowed = (target: Parameters<typeof runForTarget>[0]) => as(id, () => runForTarget(target, takeTicketmasterCall));
+    assert.equal(await allowed({ showId: showId('scope-mine') }), true);
+    assert.equal(await allowed({ venueId: VENUE }), true);
+    assert.equal(await allowed({ showId: showId('scope-other') }), false);
+    assert.equal(await allowed({ venueId: OTHER_VENUE }), false);
+    assert.equal(await allowed({}), false);
+    assert.equal(await as(id, takeTicketmasterCall), false);
+  });
+});
+
+describe('00D the pass', () => {
+  it('goes to one show when two phones claim at once', async () => {
+    const id = await account('race', ['race-a', 'race-b']);
+    const claims = await Promise.allSettled(['race-a', 'race-b'].map((name) => claimPass(db, id, showId(name), NOW)));
+    assert.deepEqual(claims.map((c) => c.status).sort(), ['fulfilled', 'rejected']);
+    const held = (await passOf(id))!.showId!;
+    // The reply got lost: asking again for the same show succeeds.
+    assert.equal((await claimPass(db, id, held, NOW)).showId, held);
+  });
+
+  it("refuses another account's show, a show that is over, and one without a date", async () => {
+    await account('owner', ['owned']);
+    const id = await account('refusals', ['undated']);
+    await db.update(shows).set({ date: null }).where(eq(shows.id, showId('undated')));
+    await assert.rejects(claimPass(db, id, showId('owned'), NOW), { code: 'NOT_FOUND' });
+    await assert.rejects(claimPass(db, id, showId('undated'), NOW), /Pick a date/);
+    await assert.rejects(claimPass(db, user('owner'), showId('owned'), at('2031-06-01T00:00:00Z')), /over/);
+    assert.equal(await passOf(id), undefined);
+  });
+
+  it("ends at the end of the venue's day, or at noon after a ticket", async () => {
+    const id = await account('ends', ['ends']);
+    const { endsAt } = await claimPass(db, id, showId('ends'), NOW);
+    assert.equal(endsAt.toISOString(), '2031-05-11T07:00:00.000Z'); // midnight in Los Angeles
+    assert.equal(await tier(id, at('2031-05-11T06:59:00Z')), 'pass');
+    assert.equal(await tier(id, at('2031-05-11T07:00:00Z')), 'free');
+
+    await db.update(shows).set({ state: 'ticketed' }).where(eq(shows.id, showId('ends')));
+    // A ticket found too late doesn't bring it back.
+    assert.equal(await extendPass(db, id, showId('ends'), at('2031-05-11T08:00:00Z')), false);
+    assert.equal(await tier(id, at('2031-05-11T08:00:00Z')), 'free');
+    assert.equal(await extendPass(db, id, showId('ends'), NOW), true);
+    assert.equal(await extendPass(db, id, showId('ends'), NOW), false);
+    assert.equal(await tier(id, at('2031-05-11T18:59:00Z')), 'pass');
+    assert.equal(await tier(id, at('2031-05-11T19:00:00Z')), 'free');
+  });
+
+  it("doesn't move when its owner edits the date", async () => {
+    const id = await account('moved', ['moved']);
+    await claimPass(db, id, showId('moved'), NOW);
+    await db.update(shows).set({ date: '2033-01-01' }).where(eq(shows.id, showId('moved')));
+    assert.equal(await tier(id, at('2031-05-12T00:00:00Z')), 'free');
+  });
+
+  it('is extended by marking the show as ticketed in the app', async () => {
+    const id = await account('marks', ['marks']);
+    await claimPass(db, id, showId('marks'), new Date());
+    assert.equal((await passOf(id))!.ticketedAt, null);
+    await callerFor(id).shows.updateState({ showId: showId('marks'), newState: 'ticketed' });
+    assert.ok((await passOf(id))!.ticketedAt);
+    // As if the first try had stopped right after marking the show.
+    await db.update(showPasses).set({ ticketedAt: null }).where(eq(showPasses.userId, id));
+    await callerFor(id).shows.updateState({ showId: showId('marks'), newState: 'ticketed' });
+    assert.ok((await passOf(id))!.ticketedAt, 'a resend finishes it');
+  });
+
+  it('comes back once when the event is cancelled, and not again after it is reused', async () => {
+    const id = await account('cancel', ['cancel-a', 'cancel-b']);
+    const night = { source: PREFIX, sourceId: 'cancel', venueId: VENUE, localDate: '2031-05-10' };
+    const performance = await recordPerformance(db, night);
+    await db.update(shows).set({ performanceId: performance.id })
+      .where(inArray(shows.id, [showId('cancel-a'), showId('cancel-b')]));
+    await claimPass(db, id, showId('cancel-a'), NOW);
+    for (let n = 0; n < 5; n++) assert.equal(await admitPassUse(db, id, showId('cancel-a'), 'email', `m${n}`), true);
+
+    const cancelled = { ...night, status: 'cancelled' as const };
+    await Promise.all([recordPerformance(db, cancelled), recordPerformance(db, cancelled)]);
+    assert.equal(await tier(id), 'free');
+    assert.equal((await passOf(id))!.claimedAt, null);
+
+    // Un-cancelled and claimed for the same show again: the old notice is spent.
+    const back = await recordPerformance(db, night);
+    await claimPass(db, id, showId('cancel-b'), NOW);
+    assert.equal(await restorePass(db, showId('cancel-b'), `${back.id}:${back.revision - 1}`), false);
+    assert.equal(await tier(id), 'pass');
+    assert.equal(await admitPassUse(db, id, showId('cancel-b'), 'email', 'm0'), true, 'its emails start over');
+  });
+
+  it('keeps running while the event is postponed without a new date', async () => {
+    const id = await account('postponed', ['postponed']);
+    const night = { source: PREFIX, sourceId: 'postponed', venueId: VENUE, localDate: '2031-05-10' };
+    const performance = await recordPerformance(db, night);
+    await db.update(shows).set({ performanceId: performance.id }).where(eq(shows.id, showId('postponed')));
+    await claimPass(db, id, showId('postponed'), NOW);
+    await recordPerformance(db, { ...night, status: 'postponed' });
+    assert.equal(await tier(id, at('2031-08-01T00:00:00Z')), 'pass');
+    await recordPerformance(db, { ...night, localDate: '2031-09-01' });
+    assert.equal(await tier(id, at('2031-09-01T20:00:00Z')), 'pass');
+    assert.equal(await tier(id, at('2031-09-02T08:00:00Z')), 'free');
+  });
+
+  it('reads five emails and one flyer, however many arrive at once', async () => {
+    const id = await account('uses', ['uses']);
+    await claimPass(db, id, showId('uses'), NOW);
+    const use = (kind: 'email' | 'flyer', key: string) => admitPassUse(db, id, showId('uses'), kind, key);
+    const emails = await Promise.all(Array.from({ length: 12 }, (_, n) => use('email', `m${n}`)));
+    assert.equal(emails.filter(Boolean).length, 5);
+    const flyers = await Promise.all(['f1', 'f2', 'f3'].map((key) => use('flyer', key)));
+    assert.equal(flyers.filter(Boolean).length, 1);
+    // A redelivery of one that was read is not a sixth.
+    const admitted = `m${emails.indexOf(true)}`;
+    assert.equal(await use('email', admitted), true);
+    assert.equal(await admitPassUse(db, id, showId('race-a'), 'email', 'm1'), false);
+  });
+});
+
+describe('00D forwarded mail', () => {
+  const DOMAIN = 'in.example.test';
+  const mail = (id: string) =>
+    Buffer.from(
+      `From: Ticketmaster <orders@ticketmaster.com>\r\nTo: x@${DOMAIN}\r\nSubject: Your ticket order confirmation\r\nMessage-ID: <${id}@mail.test>\r\nContent-Type: text/plain\r\n\r\nYou're going! Order confirmation. Seats: Row A. Venue: Hall. Total $50.\r\n`,
+    );
+  let reads = 0;
+  const deliver = async (userId: string, token: string, id: string, headliner = 'The Band') => {
+    await db.insert(emailForwardingAddresses).values({ userId, token }).onConflictDoNothing();
+    return processInboundEmail(
+      { recipient: forwardingAddress(token, inboundEmailConfig()!), raw: mail(id) },
+      {
+        extractFromEmail: async () => {
+          reads++;
+          return { headliner, date: '2031-05-10', venue_name: 'Hall', confidence: 'high' } as never;
+        },
+      },
+    );
+  };
+  beforeEach(() => {
+    reads = 0;
+    process.env.INBOUND_EMAIL_DOMAIN = DOMAIN;
+    process.env.INBOUND_EMAIL_SECRET = 'x'.repeat(40);
+  });
+
+  it('bounces for a free account before any AI reads it', async () => {
+    const id = await account('mail-free');
+    const result = await deliver(id, 'a'.repeat(24), 'one');
+    assert.equal(result.outcome, 'pro_required');
+    assert.match(result.reject!, /Showbook Pro/);
+    assert.equal(reads, 0);
+    assert.equal((await db.select().from(emailImports).where(eq(emailImports.userId, id))).length, 0);
+  });
+
+  it("keeps only the pass's own show, and stops after five", async () => {
+    const id = await account('mail-pass', ['mail-pass']);
+    const band = fakeUuid(PREFIX, 'the-band');
+    await db.insert(performers).values({ id: band, name: 'The Band' });
+    await db.insert(showPerformers).values({ showId: showId('mail-pass'), performerId: band, role: 'headliner', sortOrder: 0 });
+    await claimPass(db, id, showId('mail-pass'), new Date());
+    const token = 'b'.repeat(24);
+    assert.equal((await deliver(id, token, 'p1')).outcome, 'pending');
+    assert.equal((await deliver(id, token, 'p1')).outcome, 'duplicate');
+    assert.equal((await deliver(id, token, 'p2', 'Somebody Else')).outcome, 'pro_required');
+    for (const n of ['p3', 'p4', 'p5']) assert.equal((await deliver(id, token, n)).outcome, 'merged');
+    assert.equal(reads, 5);
+    assert.equal((await deliver(id, token, 'p6')).outcome, 'pro_required');
+    assert.equal(reads, 5);
+  });
+});
+
+describe('00D nightly jobs', () => {
+  it('work only for covered shows, artists and venues', async () => {
+    const free = await account('jobs-free', ['jobs-free']);
+    const pass = await account('jobs-pass', ['jobs-pass', 'jobs-pass-other']);
+    const pro = await account('jobs-pro', ['jobs-pro']);
+    await subscribe(pro);
+    await claimPass(db, pass, showId('jobs-pass'), NOW);
+    const artist = (name: string) => fakeUuid(PREFIX, `artist-${name}`);
+    for (const name of ['jobs-free', 'jobs-pass', 'jobs-pro', 'followed-free', 'followed-pro']) {
+      await db.insert(performers).values({ id: artist(name), name: `${PREFIX} ${name}` });
+    }
+    for (const name of ['jobs-free', 'jobs-pass', 'jobs-pro']) {
+      await db.insert(showPerformers).values({ showId: showId(name), performerId: artist(name), role: 'headliner', sortOrder: 0 });
+    }
+    await db.insert(userPerformerFollows).values([
+      { userId: free, performerId: artist('followed-free') },
+      { userId: pro, performerId: artist('followed-pro') },
+    ]);
+    await db.insert(userVenueFollows).values({ userId: free, venueId: OTHER_VENUE });
+
+    const work = (await paidWork(db, NOW))!;
+    assert.ok(work.userIds.includes(pro) && !work.userIds.includes(free) && !work.userIds.includes(pass));
+    const covered = await db.select({ id: shows.id }).from(shows)
+      .where(and(inArray(shows.userId, [free, pass, pro]), work.show()));
+    assert.deepEqual(covered.map((s) => s.id).sort(), [showId('jobs-pass'), showId('jobs-pro')].sort());
+    const artists = await db.select({ name: performers.name }).from(performers)
+      .where(and(like(performers.name, `${PREFIX} %`), work.performer(performers.id)));
+    assert.deepEqual(artists.map((a) => a.name.split(' ')[1]).sort(), ['followed-pro', 'jobs-pass', 'jobs-pro']);
+    const rooms = await db.select({ id: venues.id }).from(venues)
+      .where(and(inArray(venues.id, [VENUE, OTHER_VENUE]), work.venue(venues.id)));
+    assert.deepEqual(rooms.map((v) => v.id), [VENUE]);
+  });
+});

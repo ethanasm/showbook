@@ -93,6 +93,7 @@ services:
         required: true
     environment:
       NODE_ENV: production
+      APP_STAGE: qa
       DATABASE_URL: postgresql://showbook_e2e:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env.e2e}@db:5432/showbook_e2e
       PORT: "3001"
       # The prod WSL box also hosts prod web (4 GB cap), the Android

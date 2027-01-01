@@ -1,7 +1,7 @@
 /**
  * Integration tests for runPrunePastAnnouncements: the daily cron at
  * 02:00 ET that drops announcements whose last performance
- * (`COALESCE(run_end_date, show_date)`) is before today.
+ * (`COALESCE(run_end_date, show_date)`) is over at the venue.
  *
  * Concurrency note: node:test runs integration test FILES in parallel,
  * so `runPruneOrphanCatalog()` from a sibling test file can fire mid-
@@ -26,9 +26,11 @@ import {
   userPerformerFollows,
   userVenueFollows,
   performers,
+  performances,
   sql,
 } from '@showbook/db';
 import { like, eq } from 'drizzle-orm';
+import { recordPerformance } from '@showbook/api';
 import { runPrunePastAnnouncements } from '../prune-past-announcements';
 
 const PREFIX = 'eea0050a';
@@ -51,6 +53,9 @@ function offsetDate(days: number): string {
   d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+/** 5 AM at the test venue: yesterday's shows are over, today's are not. */
+const MORNING = new Date(`${offsetDate(0)}T05:00:00Z`);
 
 async function cleanup(): Promise<void> {
   const p = `${PREFIX}%`;
@@ -82,7 +87,7 @@ describe('runPrunePastAnnouncements', () => {
         { id: USER_A, name: 'A', email: 'a@test.local' },
       ]);
       await tx.insert(venues).values([
-        { id: VENUE, name: 'Hall', city: 'NYC', country: 'US' },
+        { id: VENUE, name: 'Hall', city: 'NYC', country: 'US', timeZone: 'UTC' },
       ]);
       await tx.insert(userVenueFollows).values([
         { userId: USER_A, venueId: VENUE },
@@ -121,7 +126,7 @@ describe('runPrunePastAnnouncements', () => {
       ]);
     });
 
-    const result = await runPrunePastAnnouncements();
+    const result = await runPrunePastAnnouncements(MORNING);
 
     assert.ok(result.announcements >= 1, 'reports the dropped row count');
     const past = await db.select().from(announcements).where(eq(announcements.id, ANN_PAST));
@@ -143,7 +148,7 @@ describe('runPrunePastAnnouncements', () => {
         { id: USER_A, name: 'A', email: 'a@test.local' },
       ]);
       await tx.insert(venues).values([
-        { id: VENUE, name: 'Hall', city: 'NYC', country: 'US' },
+        { id: VENUE, name: 'Hall', city: 'NYC', country: 'US', timeZone: 'UTC' },
       ]);
       await tx.insert(userVenueFollows).values([
         { userId: USER_A, venueId: VENUE },
@@ -182,7 +187,7 @@ describe('runPrunePastAnnouncements', () => {
       ]);
     });
 
-    await runPrunePastAnnouncements();
+    await runPrunePastAnnouncements(MORNING);
 
     const ongoing = await db
       .select()
@@ -207,7 +212,7 @@ describe('runPrunePastAnnouncements', () => {
         { id: USER_A, name: 'A', email: 'a@test.local' },
       ]);
       await tx.insert(venues).values([
-        { id: VENUE, name: 'Hall', city: 'NYC', country: 'US' },
+        { id: VENUE, name: 'Hall', city: 'NYC', country: 'US', timeZone: 'UTC' },
       ]);
       await tx.insert(userVenueFollows).values([
         { userId: USER_A, venueId: VENUE },
@@ -233,7 +238,7 @@ describe('runPrunePastAnnouncements', () => {
       ]);
     });
 
-    await runPrunePastAnnouncements();
+    await runPrunePastAnnouncements(MORNING);
 
     const ann = await db
       .select()
@@ -248,7 +253,7 @@ describe('runPrunePastAnnouncements', () => {
         { id: USER_A, name: 'A', email: 'a@test.local' },
       ]);
       await tx.insert(venues).values([
-        { id: VENUE, name: 'Hall', city: 'NYC', country: 'US' },
+        { id: VENUE, name: 'Hall', city: 'NYC', country: 'US', timeZone: 'UTC' },
       ]);
       await tx.insert(userVenueFollows).values([
         { userId: USER_A, venueId: VENUE },
@@ -280,7 +285,7 @@ describe('runPrunePastAnnouncements', () => {
       ]);
     });
 
-    await runPrunePastAnnouncements();
+    await runPrunePastAnnouncements(MORNING);
 
     const ann = await db.select().from(announcements).where(eq(announcements.id, ANN_PAST_LINKED));
     const link = await db
@@ -291,5 +296,43 @@ describe('runPrunePastAnnouncements', () => {
     assert.equal(ann.length, 0, 'past announcement deleted');
     assert.equal(link.length, 0, 'link row cascaded away');
     assert.equal(show.length, 1, 'user show preserved');
+  });
+
+  it('goes by the venue clock, and keeps a performance somebody saved', async () => {
+    // Long ago, so that the job's clock reaches nobody else's rows.
+    const gone = `${PREFIX}-gone`;
+    const saved = `${PREFIX}-saved`;
+    await db.transaction(async (tx) => {
+      await tx.insert(users).values({ id: USER_A, name: 'A', email: 'a@test.local' });
+      await tx.insert(venues).values({
+        id: VENUE, name: 'Hall', city: 'Los Angeles', country: 'US', timeZone: 'America/Los_Angeles',
+      });
+      await tx.insert(userVenueFollows).values({ userId: USER_A, venueId: VENUE });
+      await tx.insert(announcements).values({
+        id: ANN_PAST, venueId: VENUE, kind: 'concert', headliner: 'X', showDate: '2001-06-04',
+        onSaleStatus: 'on_sale', source: 'ticketmaster',
+      });
+      const night = { venueId: VENUE, localDate: '2001-06-04', announcementId: ANN_PAST, source: 'test' };
+      await recordPerformance(tx, { ...night, sourceId: gone });
+      const kept = await recordPerformance(tx, { ...night, sourceId: saved });
+      await tx.insert(shows).values({
+        id: SHOW_X, userId: USER_A, venueId: VENUE, kind: 'concert', state: 'past', date: '2001-06-04',
+        performanceId: kept.id,
+      });
+    });
+    const left = async () => ({
+      announcements: (await db.select().from(announcements).where(eq(announcements.id, ANN_PAST))).length,
+      performances: (await db.select().from(performances).where(like(performances.sourceId, `${PREFIX}%`)))
+        .map((p) => p.sourceId)
+        .sort(),
+    });
+
+    // 2 AM Eastern, when the job runs, is 11 PM in Los Angeles.
+    await runPrunePastAnnouncements(new Date('2001-06-05T06:00:00Z'));
+    assert.deepEqual(await left(), { announcements: 1, performances: [gone, saved] });
+    await runPrunePastAnnouncements(new Date('2001-06-06T06:00:00Z'));
+    assert.deepEqual(await left(), { announcements: 0, performances: [gone, saved] });
+    await runPrunePastAnnouncements(new Date('2001-06-20T06:00:00Z'));
+    assert.deepEqual(await left(), { announcements: 0, performances: [saved] });
   });
 });

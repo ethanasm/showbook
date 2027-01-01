@@ -17,6 +17,7 @@ git rev-parse -q --verify "$base^{commit}" >/dev/null 2>&1 || decide true "no ba
 # fixtures.ts and other stub data are left to the nightly run.
 direct=$(git diff --name-only "$base" HEAD -- \
   patches apps/mobile/modules apps/mobile/eas.json apps/mobile/e2e/ios-smoke \
+  apps/mobile/e2e/ios-journey apps/mobile/native-preview \
   .github/workflows/mobile-ios.yml \
   scripts/ci-ios-native-changed.sh scripts/ci-ios-fingerprint.cjs) || decide true "diff failed"
 [ -z "$direct" ] || decide true "changed: $(echo "$direct" | xargs)"

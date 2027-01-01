@@ -10,6 +10,7 @@ import {
   searchEvents,
   selectBestImage,
   isTmRateLimited,
+  paidWork,
 } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
@@ -49,6 +50,7 @@ interface CandidateRow {
  * `pnpm --filter @showbook/jobs exec tsx src/backfill-show-cover-images.ts`
  */
 export async function runBackfillShowCoverImages(): Promise<BackfillShowCoverImagesSummary> {
+  const paid = await paidWork(db);
   const rows: CandidateRow[] = await db
     .select({
       id: shows.id,
@@ -65,6 +67,7 @@ export async function runBackfillShowCoverImages(): Promise<BackfillShowCoverIma
         or(eq(shows.kind, 'theatre'), eq(shows.kind, 'festival')),
         // productionName is what we'd search by — without it we have nothing.
         ne(sql`coalesce(${shows.productionName}, '')`, ''),
+        paid?.show(),
       ),
     );
 

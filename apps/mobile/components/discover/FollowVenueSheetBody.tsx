@@ -29,7 +29,7 @@ import { trpc } from '@/lib/trpc';
 import { useNetwork } from '@/lib/network';
 import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
-import { getCacheOutbox, invalidateDiscoverFeeds } from '@/lib/cache';
+import { cacheSession, getCacheOutbox, invalidateDiscoverFeeds } from '@/lib/cache';
 import { useVenueSearch } from '@/lib/useVenueSearch';
 import { newPlacesSessionToken } from '@/lib/places-token';
 import { getDailyLimit } from '@/lib/daily-limit';
@@ -144,7 +144,10 @@ export function FollowVenueSheetBody({
           // the createFromPlace mutation (geocode + insert) and the
           // follow that chases it. We surface the error and bail rather
           // than queuing a half-done state.
+          const session = cacheSession();
           const created = await venueSearch.resolvePlace(suggestion.placeId, suggestion.name);
+          // They signed out meanwhile. Don't follow it as the next person.
+          if (cacheSession() !== session) return;
           venueId = created.id;
           displayName = created.name;
         }

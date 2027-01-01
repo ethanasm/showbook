@@ -254,12 +254,16 @@ export interface LoadE2ETestSessionOptions {
   bundledToken?: string | undefined;
   /** Override for `process.env.EXPO_PUBLIC_E2E_TEST_USER_JSON` (testing). */
   bundledUserJson?: string | undefined;
+  /** Override for `process.env.EXPO_PUBLIC_E2E_SESSION_URL` (testing). */
+  sessionUrl?: string | undefined;
 }
 
 /**
  * Read the Maestro-targeted test session. Tries the bundle-time env
  * vars first (the path the CI workflow uses) and falls through to
  * SecureStore (legacy path, still works if a deeplink handler is added).
+ * The iPhone journey (e2e/ios-journey) asks a server on its own machine
+ * instead, which lets one build sign in as more than one person.
  *
  * Returns null when neither source yields a token + a valid user blob,
  * so callers surface a sign-in error rather than silently signing in.
@@ -278,6 +282,13 @@ export async function loadE2ETestSession(
       : process.env.EXPO_PUBLIC_E2E_TEST_USER_JSON;
   const bundled = parseSession(bundledToken, bundledUserJson);
   if (bundled) return bundled;
+
+  const sessionUrl =
+    options.sessionUrl !== undefined ? options.sessionUrl : process.env.EXPO_PUBLIC_E2E_SESSION_URL;
+  if (sessionUrl) {
+    const answer = (await (await fetch(sessionUrl)).json()) as { token?: string; user?: unknown };
+    return parseSession(answer.token, JSON.stringify(answer.user ?? null));
+  }
 
   const [token, userJson] = await Promise.all([
     store.getItemAsync(E2E_TOKEN_KEY),
