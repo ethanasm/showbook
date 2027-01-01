@@ -204,9 +204,10 @@ describe('pickLinks', () => {
   it('stays quick on a hostile message', () => {
     const started = performance.now();
     for (const piece of ['<a href=', '<a ', '<a >', '<a href="https://x.test">', 'href  ', `<a href="https://x.test/${'a'.repeat(1000)}`, 'https://']) {
-      pickLinks(undefined, piece.repeat(Math.ceil(500_000 / piece.length)));
-      pickLinks(piece.repeat(Math.ceil(500_000 / piece.length)), undefined);
-      looksLikeUpdate({ subject: piece.repeat(1000), body: piece.repeat(50_000) });
+      const long = piece.repeat(Math.ceil(1_000_000 / piece.length));
+      pickLinks(undefined, long);
+      pickLinks(long, undefined);
+      looksLikeUpdate({ subject: long.slice(0, 10_000), body: long });
     }
     assert.ok(performance.now() - started < 3000);
   });
