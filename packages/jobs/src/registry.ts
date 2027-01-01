@@ -572,9 +572,12 @@ const JOBS_TABLE: JobEntry[] = [
     }),
   },
   {
+    // A show is over at 4 AM where it is played. 4:30 ET catches the East
+    // Coast, 7:30 everything to California, 12:30 Hawaii and the venues whose
+    // zone isn't known.
     name: JOBS.SHOWS_NIGHTLY,
     queueOptions: LONG_BATCH_CRON,
-    schedule: '0 3 * * *',
+    schedule: '30 4,7,12 * * *',
     handler: defineJobHandler({
       name: JOBS.SHOWS_NIGHTLY,
       run: () => runShowsNightly(),
@@ -585,6 +588,7 @@ const JOBS_TABLE: JobEntry[] = [
         queued: r.queued,
         catchupQueued: r.catchupQueued,
         deleted: r.deleted,
+        zonesSet: r.zonesSet,
       }),
     }),
   },
@@ -603,9 +607,11 @@ const JOBS_TABLE: JobEntry[] = [
     }),
   },
   {
+    // The second run is for the shows that shows/nightly filed that morning.
+    // Each row waits a day between attempts either way.
     name: JOBS.SETLIST_RETRY,
     queueOptions: LONG_BATCH_CRON,
-    schedule: '0 4 * * *',
+    schedule: '0 4,13 * * *',
     handler: defineJobHandler({
       name: JOBS.SETLIST_RETRY,
       run: () => runSetlistRetry(),

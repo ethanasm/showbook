@@ -261,12 +261,12 @@ The morning health check at 07:00 ET reports the main ones if they didn't fire (
 
 | Job (queue) | Time (ET) | Cadence | What it does |
 |-------------|-----------|---------|--------------|
-| `prune/nightly` | 02:00 | Daily | Combined prune sweep, in order: past-dated announcements → orphaned catalog rows (venues/performers/announcements) → orphaned `media_assets`, then drains `media_blob_deletions` (R2 keys queued by a trigger whenever a `media_assets` row is deleted, including account and show deletes), then AI request records older than 21 days at Langfuse, then the daily limits kept for deleted accounts (`docs/GUARDRAILS.md`). |
+| `prune/nightly` | 02:00 | Daily | Combined prune sweep, in order: announcements whose last night is over at the venue, and week-old performances nobody saved → orphaned catalog rows (venues/performers/announcements) → orphaned `media_assets`, then drains `media_blob_deletions` (R2 keys queued by a trigger whenever a `media_assets` row is deleted, including account and show deletes), then AI request records older than 21 days at Langfuse, then the daily limits kept for deleted accounts (`docs/GUARDRAILS.md`). |
 | `enrichment/album-metadata-fill` | 02:30 | Daily | Fills Spotify album/track metadata per performer (stalest-first), budget-bounded. |
-| `shows/nightly` | 03:00 | Daily | Show state transitions (watching → ticketed → past) and follow-on queueing. |
+| `shows/nightly` | 04:30, 07:30, 12:30 | 3× a day | Ticketed shows become past, and watched ones are deleted, once the night is over at the venue: 4 AM there the next morning, or the known end if later. Each run covers more of the map; a venue whose zone isn't known waits for the last one, when the day has ended everywhere. Also gives venues their time zone from their coordinates (no outside call) and queues setlist lookups. |
 | `eval/run-daily-backtest` | 03:15 | Daily | Prediction-eval back-test against stored `tour_setlists` (shadow mode). |
 | `enrichment/setlist-style-refresh` | 03:30 | Daily | Reclassifies each performer's setlist style from their corpus. |
-| `enrichment/setlist-retry` | 04:00 | Daily | Retries failed/incomplete setlist enrichments. |
+| `enrichment/setlist-retry` | 04:00, 13:00 | 2× a day | Retries failed/incomplete setlist enrichments. |
 | `backfill/performer-mbids` | 04:30 | Daily | Resolves missing MusicBrainz IDs (before corpus-fill, which consumes them). |
 | `enrichment/setlist-corpus-fill-refresh` | 04:45 | Daily | Refreshes setlist corpus for top-followed + upcoming-show performers; rebuilds song index. |
 | `discover/ingest` | 05:00 | Daily | Ticketmaster ingest (phases 1–4), then the calendar page of each venue an admin set one for, at the frequency chosen there (plain page fetch plus one Groq call per 10,000 characters of page text, charged to the system allowance). Feeds the Discover tab and the digest's "new announcements". (Was weekly; now daily.) |

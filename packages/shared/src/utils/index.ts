@@ -25,6 +25,7 @@ export {
   toSetlistFmDate,
   type DateParts,
 } from './dates';
+export { addDays, instantInZone, isShowOver, isTimeZone, showOverAt, type ShowSpan } from './venue-time';
 export {
   formatCurrency,
   formatSeatDisplay,

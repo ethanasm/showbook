@@ -258,8 +258,8 @@ Runs inside the Next.js process in the `showbook-dev-web` container. Uses a jobs
 | Job | Schedule | What it does |
 |-----|----------|-------------|
 | `discover/ingest` | Daily, 2:00 AM | Fetch TM events for followed venues + regions → upsert Announcements → prune expired |
-| `shows/nightly` | Daily, 3:00 AM | ticketed → past, delete expired watching, queue setlist enrichment |
-| `enrichment/setlist-retry` | Daily, 4:00 AM | Fetch setlist.fm for queued concerts |
+| `shows/nightly` | 4:30 AM, 7:30 AM, 12:30 PM | ticketed → past, delete expired watching, queue setlist enrichment |
+| `enrichment/setlist-retry` | 4:00 AM, 1:00 PM | Fetch setlist.fm for queued concerts |
 | `notifications/digest` | Per user `digest_time` | New announcements + upcoming shows → email |
 
 Event-driven (triggered on write, not scheduled):

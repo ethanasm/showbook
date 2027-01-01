@@ -12,6 +12,7 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import type { PerformerSetlistsMap } from '@showbook/shared';
 import { users } from './users';
 import { venues } from './venues';
@@ -64,6 +65,11 @@ export const shows = pgTable(
     // picks a date or buys tickets, this is set. Not "missing data."
     date: date('date'),
     endDate: date('end_date'),
+    // The performance this is a ticket to or a watch on, when it is known.
+    // The show keeps its own id whatever happens to the performance. The
+    // foreign key (ON DELETE SET NULL) is in migration 0084 only: importing
+    // `performances` here would be a cycle.
+    performanceId: uuid('performance_id'),
     seat: text('seat'),
     pricePaid: decimal('price_paid', { precision: 10, scale: 2 }),
     ticketCount: integer('ticket_count').notNull().default(1),
@@ -90,6 +96,7 @@ export const shows = pgTable(
     index('shows_user_date_idx').on(table.userId, table.date),
     index('shows_user_kind_idx').on(table.userId, table.kind),
     index('shows_venue_idx').on(table.venueId),
+    index('shows_performance_idx').on(table.performanceId).where(sql`${table.performanceId} IS NOT NULL`),
   ]
 );
 

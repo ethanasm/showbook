@@ -52,6 +52,8 @@ export {
   type VenueForShaping,
 } from './performer-upcoming';
 export { lastShowDaySql } from './last-show-day';
+export { fillVenueTimeZones } from './venue-time-zone';
+export { recordPerformance, type PerformanceInput } from './performances';
 export { matchOrCreateVenue, isUniqueViolation } from './venue-matcher';
 export {
   loadVenueNameOverrides,

@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import postgres from 'postgres';
 import { databaseUrl } from './stack.mjs';
 
-const sql = postgres(databaseUrl, { max: 2 });
-export const closeObserver = () => sql.end();
+// Shared by the test files, so it closes itself when idle and not by one of them.
+const sql = postgres(databaseUrl, { max: 2, idle_timeout: 2 });
 
 /** Every show an account has, as stored. */
 export function storedShows(persona) {

@@ -3,6 +3,7 @@ export * from './venues';
 export * from './performers';
 export * from './shows';
 export * from './announcements';
+export * from './performances';
 export * from './follows';
 export * from './user-venue-names';
 export * from './user-performer-names';

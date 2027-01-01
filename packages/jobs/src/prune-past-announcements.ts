@@ -1,11 +1,13 @@
-import { db, sql } from '@showbook/db';
+import { and, announcements, db, inArray, sql } from '@showbook/db';
+import { addDays, isShowOver } from '@showbook/shared';
 
 export type PrunePastAnnouncementsResult = {
   announcements: number;
+  performances: number;
 };
 
 /**
- * Deletes announcements whose LAST performance is before today. These
+ * Deletes announcements whose LAST night is over at the venue. These
  * are advertised events that already happened, so they have no place
  * in Discover, in any followed-venue or followed-artist feed, or in
  * region search. The orphan-prune backstop preserves announcements
@@ -27,11 +29,35 @@ export type PrunePastAnnouncementsResult = {
  *   so cascading drops only the link row — a user's `shows` row that
  *   was created from this announcement stays intact.
  */
-export async function runPrunePastAnnouncements(): Promise<PrunePastAnnouncementsResult> {
-  const deleted = await db.execute(sql`
-    DELETE FROM announcements
-    WHERE COALESCE(run_end_date, show_date) < CURRENT_DATE
-    RETURNING id
+export async function runPrunePastAnnouncements(now: Date = new Date()): Promise<PrunePastAnnouncementsResult> {
+  const today = now.toISOString().slice(0, 10);
+  const ended = await db.execute<{ id: string; last_day: string; time_zone: string | null }>(sql`
+    SELECT a.id, COALESCE(a.run_end_date, a.show_date)::text AS last_day, v.time_zone
+    FROM announcements a JOIN venues v ON v.id = a.venue_id
+    WHERE COALESCE(a.run_end_date, a.show_date) <= ${today}::date
   `);
-  return { announcements: deleted.length };
+  const ids = ended
+    .filter((row) => isShowOver({ lastDay: row.last_day, timeZone: row.time_zone }, now))
+    .map((row) => row.id);
+  const deleted = ids.length
+    ? await db
+        .delete(announcements)
+        .where(
+          and(
+            inArray(announcements.id, ids),
+            // Extended by an ingest in between: leave it.
+            sql`COALESCE(${announcements.runEndDate}, ${announcements.showDate}) <= ${today}::date`,
+          ),
+        )
+        .returning({ id: announcements.id })
+    : [];
+  // A performance outlives its announcement while a saved show points at it.
+  const performances = await db.execute(sql`
+    DELETE FROM performances p
+    WHERE p.local_date < ${addDays(today, -7)}::date
+      AND NOT EXISTS (SELECT 1 FROM shows WHERE performance_id = p.id)
+      AND NOT EXISTS (SELECT 1 FROM announcements WHERE id = p.announcement_id)
+    RETURNING p.id
+  `);
+  return { announcements: deleted.length, performances: performances.length };
 }

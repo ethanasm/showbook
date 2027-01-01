@@ -419,6 +419,9 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.1197.0
         version: 3.1197.0
+      '@photostructure/tz-lookup':
+        specifier: ^11.8.0
+        version: 11.8.0
       '@showbook/db':
         specifier: workspace:*
         version: link:../db
@@ -2415,6 +2418,9 @@ packages:
 
   '@panva/hkdf@1.2.1':
     resolution: {integrity: sha512-6oclG6Y3PiDFcoyk8srjLfVKyMfVCKJ27JwNPViuXziFpmdz+MZnZN/aKY0JGXgYuO/VghU0jcOAZgWXZ1Dmrw==}
+
+  '@photostructure/tz-lookup@11.8.0':
+    resolution: {integrity: sha512-RvTkAjjWAfgvoaHVXugwi9XOw4rwyrL8wuqox4PwRLW9FZwpmPhNUY31MgY7k5avK6sbD9S7i1/rUtM4A310/g==}
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
@@ -9109,6 +9115,8 @@ snapshots:
   '@oxc-project/types@0.154.0': {}
 
   '@panva/hkdf@1.2.1': {}
+
+  '@photostructure/tz-lookup@11.8.0': {}
 
   '@pinojs/redact@0.4.0': {}
 

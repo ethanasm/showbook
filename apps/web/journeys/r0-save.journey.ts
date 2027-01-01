@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { assertSavedOnce, closeObserver, storedShows } from './observe.mjs';
+import { assertSavedOnce, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
 import { faultLog, outsideCalls, setFault } from './stack.mjs';
 
@@ -49,7 +49,6 @@ const save = (page: Page) => page.getByTestId('add-save').click();
 const savedPage = (page: Page) => page.waitForURL(/\/shows\/[0-9a-f-]{36}/, { timeout: 20_000 });
 
 test.afterEach(() => setFault('none', ''));
-test.afterAll(closeObserver);
 
 test('00A a manual show survives the browser it was typed in', async ({ browser, baseURL }) => {
   if (process.env.JOURNEY_FAULT === 'discard-save') await setFault('discard', 'shows.create');

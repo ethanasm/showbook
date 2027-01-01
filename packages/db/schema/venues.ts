@@ -44,6 +44,9 @@ export const venues = pgTable(
     // venue Google cannot resolve is not asked about again on every follow or
     // show save (see `venue-places.ts`).
     placesLookupAt: timestamp('places_lookup_at', { withTimezone: true }),
+    // IANA zone, worked out from the coordinates by `fillVenueTimeZones`. Null
+    // until then, and for a venue without coordinates.
+    timeZone: text('time_zone'),
     scrapeConfig: jsonb('scrape_config'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },

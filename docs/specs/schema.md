@@ -17,6 +17,7 @@ The core entity. A live event as it relates to the user — both objective event
 | `venue_id` | FK → Venue | no | user input → matched | |
 | `date` | date | no | user input or enrichment | Start date. For festivals, this is day 1 |
 | `end_date` | date | yes | user input | Only used for multi-day festivals. Null for single-day shows |
+| `performance_id` | uuid | yes | system | The Performance this is for, when it is known |
 | `seat` | string | yes | user input | e.g. "ORCH L · 14", "GA FLOOR". Null for `watching` |
 | `price_paid` | decimal | yes | user input | What the user actually paid. Null for `watching` |
 | `tour_name` | string | yes | enrichment (setlist.fm) | |
@@ -111,10 +112,12 @@ Three states. Watching shows auto-delete on expiry.
 | *(new)* | `ticketed` | User adds future show via Add flow with seat/price | Full enrichment pipeline runs |
 | *(new)* | `past` | User adds show via Add flow with past date | Full enrichment pipeline runs. Setlist.fm queried immediately |
 | `watching` | `ticketed` | User taps "I have tickets", enters seat/price | Enrichment pipeline runs for any missing data |
-| `ticketed` | `past` | Automatic — last day (`end_date`, else `date`) `< today` | Nightly job or on-access check. Triggers setlist.fm enrichment for concerts |
+| `ticketed` | `past` | Automatic — the night is over at the venue (see below) | `shows/nightly`. Triggers setlist.fm enrichment for concerts |
 | `ticketed` | `past` | User taps "I went", offered from the show's day (`shows.updateState` refuses it earlier) | None at once; the nightly setlist retry covers it |
 | `past` | `ticketed` | User taps Undo after "I went" | None |
-| `watching` | *(deleted)* | Automatic — last day (`end_date`, else `date`) `< today` | Nightly job. Row removed. Announcement remains in Discover (already aged out by then) |
+| `watching` | *(deleted)* | Automatic — the night is over at the venue (see below). Never for a watch without a date | `shows/nightly`. Row removed. Announcement remains in Discover (already aged out by then) |
+
+**When a night is over** (`showOverAt` in `packages/shared/src/utils/venue-time.ts`): 4 AM at the venue on the morning after the last day (a festival's `end_date`, else `date`), or the performance's known end if that is later. A venue whose zone isn't known waits until the day has ended everywhere, which is 16:00 UTC the next day. A linked performance that moved to a later date moves this with it, and one that is postponed holds it open. The apps show a ticketed show as past by the phone's own clock in the meantime.
 
 ---
 
@@ -205,6 +208,7 @@ Canonical venue entity. All shows and announcements reference this by FK.
 | `longitude` | float | yes | TM venue data, Google Places or Nominatim | Same as above |
 | `google_coords_at` | timestamp | yes | system | When latitude/longitude were last written from a Google Places response. Null when they came from anywhere else. Google allows caching coordinates for 30 days, so the nightly venue job re-fetches older ones by place ID |
 | `places_lookup_at` | timestamp | yes | system | When Places was last asked about this venue, hit or miss. A venue is not asked about again for 30 days |
+| `time_zone` | string | yes | system | IANA zone, worked out from the coordinates on this server by `shows/nightly`. Null without coordinates |
 | `ticketmaster_venue_id` | string | yes | Ticketmaster | Primary dedup key. Null for manually-entered venues not on TM |
 | `google_place_id` | string | yes | Google Places | Dedup key and the handle for photo and coordinate refreshes. Null if Places has no match |
 | `scrape_config` | jsonb | yes | operator | Calendar page to read for shows Ticketmaster doesn't list. See below |
@@ -260,7 +264,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 
 - Created by the discovery ingestion pipeline (see `pipelines.md`)
 - Never updated after creation (on_sale_status is a snapshot at ingestion time — no polling)
-- Pruned by nightly job: `DELETE WHERE show_date < now() - interval '7 days'`
+- Pruned by `prune/nightly` once its last night is over at the venue
 - User watchlisting creates a Show (`state=watching`) and a `show_announcement_link` row
 
 ### Derived fields (not stored)
@@ -271,6 +275,21 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 | `watchlisted` | `EXISTS (SELECT 1 FROM show_announcement_link sal JOIN shows s ON sal.show_id = s.id WHERE sal.announcement_id = this AND s.user_id = current_user)` |
 
 ---
+
+## Performance
+
+One performance on one night, in `performances`. A matinee and that evening's show are two rows. An Announcement is the run they belong to, and a Show is one person's ticket to or watch on one of them, linked by `shows.performance_id` when it is known. The three ids never stand in for each other: a show keeps its own id when its performance moves, is cancelled or is pruned.
+
+`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Nothing calls it in production yet: the sources are connected with the venue alerts.
+
+| Field | Notes |
+|-------|-------|
+| `local_date`, `local_time` | By the venue's clock. `local_time` is null when only the date is known, and is never filled in with midnight |
+| `time_zone`, `starts_at`, `ends_at` | `starts_at` only when both the time and the zone are known. `ends_at` only when somebody published it |
+| `status` | `scheduled`, `postponed` (no new date yet; `local_date` is the old one) or `cancelled` |
+| `revision` | Goes up by one when the date, time, end or status changes |
+
+Rows more than a week old go in `prune/nightly`, unless a saved show or an announcement still points at them.
 
 ## User
 

@@ -1,9 +1,10 @@
 import { db } from '@showbook/db';
-import { shows, showPerformers, enrichmentQueue } from '@showbook/db';
+import { shows, showPerformers, enrichmentQueue, performances, venues } from '@showbook/db';
 import { and, eq, sql, inArray } from 'drizzle-orm';
-import { lastShowDaySql } from '@showbook/api';
+import { fillVenueTimeZones, lastShowDaySql } from '@showbook/api';
 import {
   type PerformerSetlistsMap,
+  isShowOver,
   normalizePerformerSetlist,
   setlistTotalSongs,
 } from '@showbook/shared';
@@ -43,22 +44,67 @@ async function lineupPerformersForShows(
 }
 
 /**
- * The show's last day is behind us. Comparing `date` alone would file a
- * festival as past, or delete it from a watchlist, after its first day.
+ * Shows in one state whose night is over where they are played. Worked out
+ * here and not in SQL, so that the server's clock, zone and Postgres's list of
+ * zones have no say in it. A watch without a date is never over.
  */
-const isOver = () => sql`${lastShowDaySql()} < CURRENT_DATE`;
+async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Promise<string[]> {
+  const rows = await db
+    .select({
+      id: shows.id,
+      lastDay: lastShowDaySql(),
+      timeZone: venues.timeZone,
+      performance: performances,
+    })
+    .from(shows)
+    .innerJoin(venues, eq(venues.id, shows.venueId))
+    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .where(and(eq(shows.state, state), mayBeOver(now)));
+  return rows
+    .filter(({ lastDay, timeZone, performance }) => {
+      // Put off with no new date, or moved to a later one: still to come.
+      if (performance?.status === 'postponed') return false;
+      const moved = performance && performance.localDate > lastDay;
+      return isShowOver(
+        {
+          lastDay: moved ? performance.localDate : lastDay,
+          timeZone: performance?.timeZone ?? timeZone,
+          endsAt: performance?.endsAt,
+        },
+        now,
+      );
+    })
+    .map((row) => row.id);
+}
 
-export async function runShowsNightly(): Promise<{
+/**
+ * A day no zone is still on the near side of. It narrows the read, and it is
+ * repeated on each write so a show moved to a later date in between is left
+ * alone.
+ */
+const mayBeOver = (now: Date) => sql`${lastShowDaySql()} <= ${now.toISOString().slice(0, 10)}::date`;
+
+export async function runShowsNightly(now: Date = new Date()): Promise<{
   transitioned: number;
   queued: number;
   catchupQueued: number;
   deleted: number;
+  zonesSet: number;
 }> {
-  // 1. Transition ticketed → past once the last day is behind us
+  // A venue's zone decides when its shows are over, so those come first.
+  const zonesSet = await fillVenueTimeZones();
+
+  // 1. Transition ticketed → past once the night is over at the venue
   const transitioned = await db
     .update(shows)
-    .set({ state: 'past', updatedAt: new Date() })
-    .where(and(eq(shows.state, 'ticketed'), isOver()))
+    .set({ state: 'past', updatedAt: now })
+    .where(
+      and(
+        inArray(shows.id, await showsThatAreOver('ticketed', now)),
+        eq(shows.state, 'ticketed'),
+        mayBeOver(now),
+      ),
+    )
     .returning();
 
   // 2. Queue setlist enrichment for newly-past shows missing setlists.
@@ -165,28 +211,22 @@ export async function runShowsNightly(): Promise<{
   }
 
   // 4. Delete expired watching shows
-  const watchingToDelete = await db
-    .select({ id: shows.id })
-    .from(shows)
-    .where(and(eq(shows.state, 'watching'), isOver()));
-
-  let deleted = 0;
-
-  if (watchingToDelete.length > 0) {
-    const ids = watchingToDelete.map((s) => s.id);
-
-    const deletedRows = await db
-      .delete(shows)
-      .where(inArray(shows.id, ids))
-      .returning({ id: shows.id });
-
-    deleted = deletedRows.length;
-  }
+  const deletedRows = await db
+    .delete(shows)
+    .where(
+      and(
+        inArray(shows.id, await showsThatAreOver('watching', now)),
+        eq(shows.state, 'watching'),
+        mayBeOver(now),
+      ),
+    )
+    .returning({ id: shows.id });
 
   return {
     transitioned: transitioned.length,
     queued,
     catchupQueued,
-    deleted,
+    deleted: deletedRows.length,
+    zonesSet,
   };
 }
