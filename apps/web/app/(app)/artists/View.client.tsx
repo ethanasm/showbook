@@ -90,7 +90,7 @@ const EMPTY_BODY_NO_MUSIC: Partial<Record<Scope, string>> = {
 };
 
 export default function ArtistsView({ serverToday }: { serverToday: string }) {
-  const hydrated = useHydrated();
+  const nowMs = renderClock(useHydrated(), serverToday).getTime();
   const [sort, setSort] = useState<SortConfig<SortField>>({
     field: "lastSeen",
     dir: "desc",
@@ -427,7 +427,7 @@ export default function ArtistsView({ serverToday }: { serverToday: string }) {
                         <span className="cat-hide-wide">Last seen </span>
                         {artist.lastSeen ? formatDateMedium(artist.lastSeen) : "Not yet"}
                         {artist.nextShow && (
-                          <span className="cat-row__next">Next {formatNextShow(artist.nextShow, renderClock(hydrated, serverToday).getTime())}</span>
+                          <span className="cat-row__next">Next {formatNextShow(artist.nextShow, nowMs)}</span>
                         )}
                       </span>
                       <FollowPill
