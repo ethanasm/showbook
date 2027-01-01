@@ -1,8 +1,9 @@
 /**
  * PerformanceSheet: which performance of a run to save. Every one still to
- * come is its own row in the venue's own time, so a matinee and that
- * evening's show can't be mixed up. Closing it saves nothing. Opened again
- * on a saved run it marks the choice, changes it in place, or removes it.
+ * come is a small tile under its month, in the venue's own time, so that a
+ * long run fits on one screen. A matinee and that evening's show are two.
+ * Closing it saves nothing. Opened again on a saved run it marks the choice,
+ * changes it in place, or removes it.
  *
  * `usePerformanceWatch` is what the screens use: it puts the sheet in front
  * of the Watch toggle for productions whose performances we know and leaves
@@ -10,8 +11,8 @@
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
-import { formatClockTime, formatPerformanceDay } from '@showbook/shared';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { formatClockTime, formatPerformanceDay, groupByMonth } from '@showbook/shared';
 import { useCachedQuery } from '@/lib/cache';
 import { localToday } from '@/lib/discover/upcoming';
 import { performancesCacheKey, type WatchToggle } from '@/lib/discover-watch';
@@ -88,6 +89,8 @@ function PerformanceSheet({
   const undecided = chosenId === null && query.data?.savedDate === null;
   const severalRooms = new Set(choices.map((c) => c.room)).size > 1;
   const thisYear = localToday().slice(0, 4);
+  const months = groupByMonth(choices, thisYear);
+  const { fontScale } = useWindowDimensions();
 
   const choose = (id: string | null): void => {
     void hapticSelection();
@@ -97,29 +100,12 @@ function PerformanceSheet({
     onPick(id);
   };
 
-  const row = (key: string, id: string | null, day: string, detail: string, testID: string) => {
-    const selected = id === null ? undecided : id === chosenId;
-    const ink = selected ? colors.accentText : colors.ink;
-    return (
-      <Pressable
-        key={key}
-        onPress={() => choose(id)}
-        accessibilityRole="radio"
-        accessibilityLabel={`${day}, ${detail}`}
-        aria-checked={selected}
-        testID={testID}
-        style={({ pressed }) => [
-          styles.row,
-          { backgroundColor: selected ? colors.accent : colors.surfaceRaised },
-          pressed && { opacity: 0.7 },
-        ]}
-      >
-        <Text style={[styles.day, { color: ink }]}>{day}</Text>
-        <Text style={[styles.detail, { color: ink }]}>{detail}</Text>
-        {selected ? <Check size={20} color={ink} strokeWidth={2} /> : null}
-      </Pressable>
-    );
-  };
+  const look = (selected: boolean) => ({
+    backgroundColor: selected ? colors.accent : colors.surfaceRaised,
+    // In the dark the fill is almost the sheet's own.
+    borderColor: selected ? colors.accent : colors.ruleStrong,
+  });
+  const ink = (selected: boolean): string => (selected ? colors.accentText : colors.ink);
 
   return (
     <Sheet
@@ -127,7 +113,7 @@ function PerformanceSheet({
       onClose={onClose}
       fit
       // First frame only; the sheet measures the real body.
-      estimatedContentHeight={120 + (choices.length + 2) * 56}
+      estimatedContentHeight={180 + months.length * 29 + Math.ceil(choices.length / 3) * 66}
       bodyStyle={styles.body}
       bodyTestID="performance-sheet-body"
     >
@@ -144,30 +130,71 @@ function PerformanceSheet({
             : 'Loading performances…'}
         </Text>
       ) : null}
-      {choices.map((c) =>
-        row(
-          c.id,
-          c.id,
-          formatPerformanceDay(c.localDate, thisYear),
-          [formatClockTime(c.localTime) || 'Time not listed', severalRooms ? c.room : null].filter(Boolean).join(' · '),
-          `performance-${c.localDate}-${c.localTime ?? 'day'}`,
-        ),
-      )}
-      {row('undecided', null, 'Not sure yet', 'Save without a date', 'performance-undecided')}
-      {target.isWatching ? (
+      {months.map((month) => (
+        <View key={month.key} style={styles.month}>
+          <Text style={[styles.monthName, { color: colors.ink }]} accessibilityRole="header">
+            {month.label}
+          </Text>
+          <View style={styles.grid}>
+            {month.performances.map((c) => {
+              const selected = c.id === chosenId;
+              const room = severalRooms ? c.room : null;
+              const time = formatClockTime(c.localTime) || 'No time yet';
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => choose(c.id)}
+                  accessibilityRole="radio"
+                  accessibilityLabel={[formatPerformanceDay(c.localDate, thisYear), time, room].filter(Boolean).join(', ')}
+                  aria-checked={selected}
+                  testID={`performance-${c.localDate}-${c.localTime ?? 'day'}`}
+                  style={({ pressed }) => [
+                    styles.tile,
+                    { width: fontScale > 1.3 ? '48.5%' : '31%' },
+                    look(selected),
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <View style={styles.dayLine}>
+                    <Text style={[styles.day, { color: ink(selected) }]}>{c.day}</Text>
+                    {selected ? <Check size={16} color={ink(selected)} strokeWidth={2.5} /> : null}
+                  </View>
+                  <Text style={[styles.time, { color: ink(selected) }]}>{time}</Text>
+                  {room ? <Text style={[styles.room, { color: ink(selected) }]}>{room}</Text> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+      <View style={styles.foot}>
         <Pressable
-          onPress={() => {
-            void hapticSelection();
-            onClose();
-            onRemove();
-          }}
-          accessibilityRole="button"
-          testID="performance-remove"
-          style={({ pressed }) => [styles.remove, pressed && { opacity: 0.7 }]}
+          onPress={() => choose(null)}
+          accessibilityRole="radio"
+          aria-checked={undecided}
+          testID="performance-undecided"
+          style={({ pressed }) => [styles.pill, look(undecided), pressed && { opacity: 0.7 }]}
         >
-          <Text style={[styles.day, { color: colors.danger }]}>Remove from Saved</Text>
+          {undecided ? <Check size={16} color={ink(undecided)} strokeWidth={2.5} /> : null}
+          <Text style={[styles.day, { color: ink(undecided) }]}>
+            {undecided ? 'Saved without a date' : 'Save without a date'}
+          </Text>
         </Pressable>
-      ) : null}
+        {target.isWatching ? (
+          <Pressable
+            onPress={() => {
+              void hapticSelection();
+              onClose();
+              onRemove();
+            }}
+            accessibilityRole="button"
+            testID="performance-remove"
+            style={({ pressed }) => [styles.pill, look(false), pressed && { opacity: 0.7 }]}
+          >
+            <Text style={[styles.day, { color: colors.danger }]}>Remove from Saved</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </Sheet>
   );
 }
@@ -177,7 +204,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 8,
-    gap: 8,
+    gap: 16,
   },
   title: {
     fontFamily: 'Figtree 700',
@@ -186,36 +213,68 @@ const styles = StyleSheet.create({
   },
   hint: {
     ...TYPE_RAMP.bodySmall,
+    marginTop: -10,
   },
-  row: {
+  month: {
+    gap: 8,
+  },
+  monthName: {
+    fontFamily: 'Figtree 700',
+    fontSize: 16,
+    lineHeight: 21,
+  },
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: 8,
+  },
+  tile: {
+    minHeight: 56,
     alignItems: 'center',
-    alignContent: 'center',
-    columnGap: 12,
-    minHeight: 48,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderWidth: 1,
     borderRadius: RADII.md,
+  },
+  dayLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   day: {
     fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 21,
-    minWidth: 104,
+    flexShrink: 1,
+    textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
-  detail: {
+  time: {
     fontFamily: 'Figtree 400',
     fontSize: 16,
     lineHeight: 21,
-    flexGrow: 1,
-    flexShrink: 1,
+    textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
-  remove: {
-    minHeight: 48,
+  room: {
+    ...TYPE_RAMP.bodySmall,
+    textAlign: 'center',
+  },
+  foot: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  pill: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
+    minHeight: 48,
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    borderWidth: 1,
+    borderRadius: RADII.pill,
   },
 });
