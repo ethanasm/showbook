@@ -13,7 +13,7 @@ a real phone.
 ## Run them
 
 ```bash
-pnpm build            # the journeys run the built app
+pnpm --filter web build   # the journeys run the built app; `pnpm build` can skip it and leave an old one
 pnpm test:journey     # about 20 seconds; needs the dev Postgres on port 5433
 pnpm test:journey -g 00B
 pnpm test:journey:plans   # the same, on a server with Free, Pass and Pro switched on
