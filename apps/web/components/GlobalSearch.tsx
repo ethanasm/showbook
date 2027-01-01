@@ -53,6 +53,14 @@ const FOCUSABLE =
 let openGlobalSearchFn: (() => void) | null = null;
 export function openGlobalSearch() { openGlobalSearchFn?.(); }
 
+let pageSearchFn: (() => void) | null = null;
+/**
+ * While set, the header's search button searches the page it is on instead
+ * (Discover on a phone). ⌘K still opens the palette.
+ */
+export function setPageSearch(open: (() => void) | null) { pageSearchFn = open; }
+export function openHeaderSearch() { (pageSearchFn ?? openGlobalSearch)(); }
+
 /**
  * The ⌘K palette: a full-screen sheet under 600 wide, a centred `.float`
  * panel (560 in medium, 640 from 900) otherwise. The input is a combobox

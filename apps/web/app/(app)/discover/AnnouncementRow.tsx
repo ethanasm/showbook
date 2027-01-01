@@ -1,10 +1,10 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import Link from "next/link";
 import { isNonWatchableKind } from "@showbook/shared";
 import { KIND_LABELS } from "@/lib/kind-icons";
-import { DateTile } from "@/components/design-system/DateTile";
+import { Modal } from "@/components/design-system/Modal";
 import { RowMenu, type RowMenuItem } from "@/components/design-system/RowMenu";
 import { Tag } from "@/components/design-system/Tag";
 import {
@@ -13,7 +13,7 @@ import {
   isRun,
 } from "./types";
 import { formatRunRange } from "@/lib/catalog-format";
-import { FEED_REASON_LABELS, effectiveShowDate, isTicketmasterUrl, performanceCount, type FeedReason } from "@showbook/shared";
+import { FEED_REASON_LABELS, isTicketmasterUrl, performanceCount, type FeedReason } from "@showbook/shared";
 import { WatchButton, type SavedShow } from "./WatchButton";
 
 /** "2027-01-20" or an ISO timestamp → "Jan 20", or "Jan 20, 2027" outside
@@ -30,6 +30,17 @@ function shortDate(raw: string | Date, today: string): string {
     day: "numeric",
     timeZone: "UTC",
     ...(sameYear ? {} : { year: "numeric" }),
+  });
+}
+
+/** "2027-01-01" → "Friday, January 1, 2027". */
+function longDay(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -70,17 +81,19 @@ export function onSaleParts(
   return { status, detail: past ? `since ${when}` : `on sale ${when}` };
 }
 
-/** "Concert", "Concert, with A, B", "Theatre, 90 dates, Jan 1 – Mar 31". */
-function describe(a: Announcement): string {
-  const parts: string[] = [KIND_LABELS[a.kind]];
-  if (isRun(a) && a.runStartDate && a.runEndDate) {
-    const count = a.performanceDates?.length ?? 0;
-    if (a.listing) parts.push(performanceCount(a.listing.performances));
-    else if (count > 0) parts.push(`${count} dates`);
-    parts.push(formatRunRange(a.runStartDate, a.runEndDate));
-  }
-  if (a.support && a.support.length > 0) parts.push(`with ${a.support.join(", ")}`);
-  return parts.join(", ");
+/** "18 dates", or null for a single night. */
+function dateCount(a: Announcement): string | null {
+  if (!isRun(a)) return null;
+  if (a.listing) return performanceCount(a.listing.performances);
+  const count = a.performanceDates?.length ?? 0;
+  return count > 0 ? `${count} dates` : null;
+}
+
+/** "Dec 11 – Feb 5" for a run, never one of its nights. */
+function runRange(a: Announcement): string | null {
+  return isRun(a) && a.runStartDate && a.runEndDate
+    ? formatRunRange(a.runStartDate, a.runEndDate)
+    : null;
 }
 
 function downloadCalendar(announcementId: string) {
@@ -93,21 +106,16 @@ function downloadCalendar(announcementId: string) {
 }
 
 /**
- * One row of the Discover feed. Watch is the only inline button; Add to
- * calendar, Get tickets and the artist / venue pages sit in the row menu
- * (hover popover with a mouse, a More button and sheet on touch).
+ * One row of the Discover feed: the act, the venue, then how it is selling.
+ * The date is the heading above it. Watch is the only inline button.
  *
- * Layout comes from container queries on `.discover-list`: five columns
- * (date, show, venue, on sale, Watch) at 900 and up, two text lines beside
- * the date tile below that. `stretchTitle` (compact and medium windows)
- * turns the headliner's artist link into a whole-row target and drops the
- * inline venue link, so every touch target is 44px; the venue stays in the
- * menu. A row with no artist page keeps its venue link, so the row still
- * has something to focus (focus is what opens its menu from the keyboard).
+ * From 900 of window, a row menu (hover popover with a mouse, a More button
+ * on touch) has the rest: calendar, tickets, the artist and venue pages.
+ * Below that (`tapForDetails`) the whole row opens a sheet with the full
+ * details and those same actions, so no row needs a second button.
  *
- * `reasons` arrive in display order (venue, artist, region). The row shows
- * the first; the full list is in its tooltip when there is more than one.
- * `isNew` marks rows that are in today's digest snapshot.
+ * `reasons` arrive in display order (venue, artist, region). A wide row shows
+ * the first. `isNew` marks rows that are in today's digest snapshot.
  */
 export const AnnouncementRow = memo(function AnnouncementRow({
   announcement,
@@ -117,7 +125,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   savedShow,
   onToggleWatch,
   today,
-  stretchTitle = false,
+  tapForDetails = false,
 }: {
   announcement: Announcement;
   reasons: readonly FeedReason[];
@@ -126,9 +134,10 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   savedShow?: SavedShow;
   onToggleWatch: (id: string, watching: boolean) => void;
   today: string;
-  stretchTitle?: boolean;
+  tapForDetails?: boolean;
 }) {
   const a = announcement;
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const isSoldOut = a.onSaleStatus === "sold_out";
   const isCancelled = a.onSaleStatus === "cancelled";
   const isOnSale = a.onSaleStatus === "on_sale" || a.onSaleStatus === "presale";
@@ -143,7 +152,13 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   const statusTone = isOnSale ? "positive" : isSoldOut || isCancelled ? "danger" : "neutral";
   // The company's row names the room it plays in, when that has its own name.
   const room = a.listing?.room === a.venue.name ? null : a.listing?.room;
-  const place = room ?? a.venue.city;
+  const place = [room, a.venue.city].filter(Boolean).join(", ");
+  const count = dateCount(a);
+  const range = runRange(a);
+  const support = a.support && a.support.length > 0 ? `with ${a.support.join(", ")}` : null;
+  // "since Aug 7" is history, so it waits in the details. A sale still to
+  // come is something to act on.
+  const saleAhead = sale.detail?.startsWith("on sale") ? sale.detail : null;
   const watchable = !isNonWatchableKind(a.kind);
 
   const menuItems: RowMenuItem[] = [];
@@ -163,6 +178,10 @@ export const AnnouncementRow = memo(function AnnouncementRow({
     menuItems.push({ label: "Go to artist", href: `/artists/${a.headlinerPerformerId}` });
   }
   menuItems.push({ label: "Go to venue", hint: a.venue.name, href: `/venues/${a.venue.id}` });
+  const moreItems: RowMenuItem[] = [
+    { label: "Details", onSelect: () => setDetailsOpen(true) },
+    ...menuItems,
+  ];
 
   const classes = [
     "discover-row",
@@ -172,113 +191,181 @@ export const AnnouncementRow = memo(function AnnouncementRow({
     a.listing && "discover-row--listed",
     isSoldOut && "discover-row--sold-out",
     isCancelled && "discover-row--cancelled",
-    stretchTitle && a.headlinerPerformerId && "discover-row--stretch",
+    tapForDetails && "discover-row--tap",
   ]
     .filter(Boolean)
     .join(" ");
 
-  return (
-    <RowMenu label={title} items={menuItems}>
-      <div className={classes} data-testid="discover-row">
-        <div className="discover-row__date">
-          <DateTile date={effectiveShowDate(a.showDate, today)} kind={a.kind} />
-        </div>
-
-        <div className="discover-row__headliner-cell">
-          <div className="discover-row__headliner">
-            {a.headlinerPerformerId ? (
-              <Link
-                href={`/artists/${a.headlinerPerformerId}`}
-                className="discover-row__headliner-link"
-              >
-                {title}
-              </Link>
-            ) : (
-              <span className="discover-row__headliner-text">{title}</span>
-            )}
-            {isNew && (
-              <span
-                className="discover-row__new"
-                title="In today's daily digest"
-                data-testid="discover-row-new"
-              >
-                <Tag tone="positive">New</Tag>
-              </span>
-            )}
-          </div>
-          <div className="discover-row__meta">
-            <span className={`discover-row__meta-status discover-row__tone--${statusTone}`}>
-              {a.onSaleSoon ? "On sale soon" : sale.status}
-              {" · "}
-            </span>
-            {/* The on-sale column only shows from 900 of list width, so the
-                date rides in this line below that. */}
-            {sale.detail && (
-              <span className="discover-row__meta-sale">
-                {sale.detail}
-                {" · "}
-              </span>
-            )}
-            {describe(a)}
-          </div>
-        </div>
-
-        <div className="discover-row__venue-cell">
-          <div className="discover-row__venue-name">
-            {stretchTitle && a.headlinerPerformerId ? (
-              <span>{a.venue.name}</span>
-            ) : (
-              <Link href={`/venues/${a.venue.id}`} className="discover-row__venue-link">
-                {a.venue.name}
-              </Link>
-            )}
-          </div>
-          <div className="discover-row__venue-sub">
-            {place && <span>{place}</span>}
-            {place && primaryReason && <span aria-hidden="true"> · </span>}
-            {primaryReason && (
-              <span
-                className={`discover-row__reason discover-row__reason--${primaryReason}`}
-                title={reasonTitle}
-                data-testid="discover-row-reason"
-              >
-                {FEED_REASON_LABELS[primaryReason]}
-                {reasons.length > 1 && (
-                  <span className="discover-row__reason-more"> +{reasons.length - 1}</span>
-                )}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="discover-row__onsale-cell">
-          <div className={`discover-row__status discover-row__tone--${statusTone}`}>
-            {sale.status}
-          </div>
-          {sale.detail && <div className="discover-row__onsale-detail">{sale.detail}</div>}
-          {a.onSaleSoon && (
-            <span
-              className="discover-row__onsale-soon"
-              title="Tickets go on sale within the next week"
+  const row = (
+    <div className={classes} data-testid="discover-row">
+      <div className="discover-row__headliner-cell">
+        <div className="discover-row__headliner">
+          {tapForDetails ? (
+            <button
+              type="button"
+              className="discover-row__headliner-link discover-row__open"
+              aria-haspopup="dialog"
+              onClick={() => setDetailsOpen(true)}
             >
-              <Tag tone="positive">On sale soon</Tag>
+              {title}
+            </button>
+          ) : a.headlinerPerformerId ? (
+            <Link
+              href={`/artists/${a.headlinerPerformerId}`}
+              className="discover-row__headliner-link"
+            >
+              {title}
+            </Link>
+          ) : (
+            <span className="discover-row__headliner-text">{title}</span>
+          )}
+          {isNew && (
+            <span
+              className="discover-row__new"
+              title="In today's daily digest"
+              data-testid="discover-row-new"
+            >
+              <Tag tone="positive">New</Tag>
             </span>
           )}
         </div>
-
-        <div className="discover-row__actions">
-          {watchable && (
-            <WatchButton
-              announcementId={a.id}
-              title={title}
-              hasPerformances={a.listing !== undefined}
-              isWatching={isWatching}
-              savedShow={savedShow}
-              onToggle={onToggleWatch}
-            />
+        <div className="discover-row__meta">
+          {/* The on-sale column only shows from 900 of list width, so the
+              status leads this line below that. */}
+          <span className={`discover-row__meta-status discover-row__tone--${statusTone}`}>
+            {saleAhead
+              ? a.onSaleStatus === "announced"
+                ? saleAhead.replace("on", "On")
+                : `${sale.status}, ${saleAhead}`
+              : sale.status}
+          </span>
+          <span className="discover-row__meta-dot">{" · "}</span>
+          {[KIND_LABELS[a.kind], count].filter(Boolean).join(" · ")}
+          {(range || support) && (
+            <span className="discover-row__meta-more">
+              {[range, support].filter(Boolean).map((part) => ` · ${part}`)}
+            </span>
           )}
         </div>
       </div>
-    </RowMenu>
+
+      <div className="discover-row__venue-cell">
+        <div className="discover-row__venue-name">
+          {tapForDetails ? (
+            <span>{a.venue.name}</span>
+          ) : (
+            <Link href={`/venues/${a.venue.id}`} className="discover-row__venue-link">
+              {a.venue.name}
+            </Link>
+          )}
+          {/* An artist on tour can play a room of the same name elsewhere. */}
+          {a.venue.city && !reasons.includes("region") && (
+            <span className="discover-row__venue-city">, {a.venue.city}</span>
+          )}
+        </div>
+        <div className="discover-row__venue-sub">
+          {place}
+          {place && primaryReason && <span aria-hidden="true"> · </span>}
+          {primaryReason && (
+            <span
+              className={`discover-row__reason discover-row__reason--${primaryReason}`}
+              title={reasonTitle}
+              data-testid="discover-row-reason"
+            >
+              {FEED_REASON_LABELS[primaryReason]}
+              {reasons.length > 1 && (
+                <span className="discover-row__reason-more"> +{reasons.length - 1}</span>
+              )}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="discover-row__onsale-cell">
+        <div className={`discover-row__status discover-row__tone--${statusTone}`}>
+          {sale.status}
+        </div>
+        {saleAhead && <div className="discover-row__onsale-detail">{saleAhead}</div>}
+      </div>
+
+      <div className="discover-row__actions">
+        {watchable && (
+          <WatchButton
+            announcementId={a.id}
+            title={title}
+            hasPerformances={a.listing !== undefined}
+            isWatching={isWatching}
+            savedShow={savedShow}
+            onToggle={onToggleWatch}
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  const details = detailsOpen && (
+    <Modal title={title} size="sm" onClose={() => setDetailsOpen(false)}>
+      <dl className="discover-details" data-testid="discover-details">
+        <div>
+          <dt>When</dt>
+          <dd>{[range ?? longDay(a.showDate), count].filter(Boolean).join(", ")}</dd>
+        </div>
+        <div>
+          <dt>Where</dt>
+          <dd>{[a.venue.name, place].filter(Boolean).join(", ")}</dd>
+        </div>
+        <div>
+          <dt>What</dt>
+          <dd>{[KIND_LABELS[a.kind], support].filter(Boolean).join(" ")}</dd>
+        </div>
+        <div>
+          <dt>Tickets</dt>
+          <dd>{[sale.status, sale.detail].filter(Boolean).join(", ")}</dd>
+        </div>
+        {primaryReason && (
+          <div>
+            <dt>Why it’s here</dt>
+            <dd>{reasons.map((reason) => FEED_REASON_LABELS[reason]).join(", ")}</dd>
+          </div>
+        )}
+      </dl>
+      <div className="dbk-sheet-list">
+        {menuItems.map((item) =>
+          item.href ? (
+            <Link key={item.label} href={item.href} className="dbk-pop__item">
+              {item.label}
+              {item.hint && <span className="dbk-pop__hint">{item.hint}</span>}
+            </Link>
+          ) : (
+            <button
+              key={item.label}
+              type="button"
+              className="dbk-pop__item"
+              onClick={() => {
+                setDetailsOpen(false);
+                item.onSelect?.();
+              }}
+            >
+              {item.label}
+              {item.hint && <span className="dbk-pop__hint">{item.hint}</span>}
+            </button>
+          ),
+        )}
+      </div>
+    </Modal>
+  );
+
+  return tapForDetails ? (
+    <div className="discover-row-wrap">
+      {row}
+      {details}
+    </div>
+  ) : (
+    <>
+      <RowMenu label={title} items={moreItems}>
+        {row}
+      </RowMenu>
+      {details}
+    </>
   );
 });

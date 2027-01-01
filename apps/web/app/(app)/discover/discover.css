@@ -154,17 +154,17 @@
   }
 }
 
-/* ── Pinned bar: day strip, jump message, filters, search, sort ──
+/* ── Pinned bar: day strip, jump message, search, filters ──
    Sticks to the top of the page scroller (right under the top bar) so
-   another day or filter stays in reach mid-scroll. It bleeds into the
+   another day stays in reach mid-scroll. It bleeds into the
    page padding so rows don't show beside it. View.client.tsx measures how
    far the pinned parts reach into --discover-pinned-h on .discover-main,
    and the feed's headings and controls take that as scroll-margin, so a
    jumped-to day or a row reached by Tab lands just below the bar. (Not
    scroll-padding on the scroller: that would count the bar's own controls
    as hidden and scroll the list each time one takes focus.) Under 500
-   tall nothing sticks (plan 3.1); under 600 wide only the strip and
-   chips do. */
+   tall nothing sticks (plan 3.1); under 600 wide only the strip does.
+   Each day's heading sticks below the bar while its shows scroll by. */
 
 .discover-pinned {
   position: sticky;
@@ -200,7 +200,7 @@
 }
 
 .discover-feed :is(a, button, input, select, [tabindex]) {
-  scroll-margin-top: calc(var(--discover-pinned-h, 0px) + 8px);
+  scroll-margin-top: calc(var(--discover-pinned-h, 0px) + 56px);
 }
 
 /* The jump note: 4px under the strip (the bar's gap replaces the main
@@ -209,15 +209,9 @@
   margin-top: -8px;
 }
 
-/* Compact: the whole bar would take a third of the screen (search and sort
-   stack on their own lines here), so only the day strip and the chips pin,
-   each on its own, and search and sort scroll under them. The chips stick
-   8px under the strip's buttons: its pinned box (8 + buttons + 8) is
-   measured into --discover-days-h, which grows with the picker's typing
-   fallback or larger text. */
+/* Compact: only the day strip pins, so the list keeps the screen. */
 @media (max-width: 599px) {
-  .discover-pinned,
-  .discover-pinned .discover-controls {
+  .discover-pinned {
     display: contents;
   }
   .discover-pinned .discover-days {
@@ -228,22 +222,13 @@
     padding: 8px 16px;
     background: var(--bg);
   }
-  .discover-pinned .discover-filters {
-    position: sticky;
-    top: calc(var(--discover-days-h, 72px) - 8px);
-    z-index: 5;
-    /* -18 cancels .discover-main's gap so search sits 8px under the chips. */
-    margin-top: -8px;
-    margin-bottom: -18px;
-    padding-block: 8px;
-    background: var(--bg);
-  }
 }
 
 @media (max-height: 499px) {
   .discover-pinned,
   .discover-pinned .discover-days,
-  .discover-pinned .discover-filters {
+  .discover-sortline,
+  .discover-day-section__title {
     position: static;
   }
 }
@@ -363,80 +348,64 @@ button.discover-day:hover {
   font-size: var(--fs-body);
 }
 
-/* ── Filters, search, sort ── */
+/* ── Search, filters, sort ── */
 
 .discover-controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.discover-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* ── Venue, Artist and Region menus ── */
+/* ── Filters: one button, with the count of those in use ── */
 
 .discover-menu {
   position: relative;
   flex: none;
-  min-width: 0;
 }
 
-/* One pill, two buttons: open the menu, and clear it once it filters. */
-.discover-menu__chip {
-  gap: 0;
-  padding: 0;
-  cursor: default;
-}
-
-.discover-menu__trigger,
-.discover-menu__clear {
+.discover-filters-btn {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   min-height: 44px;
+  padding: 0 14px;
   border: 0;
-  border-radius: var(--r-pill);
-  background: none;
-  color: inherit;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+  color: var(--ink);
   font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.discover-menu__trigger {
-  gap: 6px;
-  padding: 0 14px 0 18px;
+.discover-filters-btn:hover {
+  background: var(--surface3);
 }
 
-.discover-menu__label {
-  max-width: 14rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.discover-menu__chevron {
-  width: 16px;
-  height: 16px;
+.discover-filters-btn svg {
+  width: 18px;
+  height: 18px;
   flex: none;
-  opacity: 0.7;
 }
 
-.discover-menu__clear {
-  justify-content: center;
-  width: 40px;
-  margin-left: -8px;
+.discover-filters-btn__count {
+  min-width: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: var(--fs-meta);
+  line-height: 20px;
+  text-align: center;
 }
 
-.discover-menu__clear svg {
-  width: 16px;
-  height: 16px;
-}
-
-.discover-menu__trigger:focus-visible,
-.discover-menu__clear:focus-visible {
+.discover-filters-btn:focus-visible,
+.discover-facet__toggle:focus-visible,
+.discover-facet__clear:focus-visible,
+.discover-row__open:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -444,16 +413,97 @@ button.discover-day:hover {
 .discover-menu__pop {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  right: 0;
   z-index: 1;
   box-sizing: border-box;
   display: flex;
-  width: 340px;
+  flex-direction: column;
+  gap: 10px;
+  width: 360px;
   max-width: calc(100vw - 24px);
   padding: 10px;
   border-radius: var(--r-xl);
   background: var(--float);
   box-shadow: var(--shadow-float), 0 0 0 1px var(--rule);
+}
+
+.discover-facets {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.discover-facet {
+  border-top: 1px solid var(--rule);
+}
+
+.discover-facet__head {
+  display: flex;
+}
+
+.discover-facet__toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.discover-facet__toggle:hover {
+  background: var(--surface2);
+}
+
+.discover-facet__name {
+  font-weight: 600;
+}
+
+.discover-facet__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discover-facet__chevron {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--muted);
+}
+
+[aria-expanded="true"] > .discover-facet__chevron {
+  rotate: 180deg;
+}
+
+.discover-facet__clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.discover-facet__clear svg {
+  width: 18px;
+  height: 18px;
 }
 
 .discover-menu__body {
@@ -474,7 +524,7 @@ button.discover-day:hover {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: 400px;
+  max-height: 280px;
   overflow-y: auto;
   outline: 0;
 }
@@ -572,12 +622,12 @@ button.discover-day:hover {
   min-height: 0;
 }
 .discover-menu__sheet .discover-menu__list {
-  flex: 1;
   max-height: none;
 }
 .discover-menu__done {
   display: flex;
   flex: none;
+  gap: 8px;
 }
 .discover-menu__done > * {
   flex: 1;
@@ -607,23 +657,12 @@ button.discover-day:hover {
   cursor: pointer;
 }
 
-.discover-controls__row {
-  display: flex;
-  flex: 1 1 360px;
-  gap: 8px;
-  max-width: 100%;
-}
-
-/* Never narrower than its placeholder: when the chips leave too little
-   room, the search and sort row wraps onto its own line instead. A fixed
-   length, not a percentage: a percentage counts as zero when the row works
-   out its own minimum, which let the sort run past the list's edge. */
 .discover-search {
   display: flex;
   align-items: center;
   gap: 10px;
   flex: 1 1 200px;
-  min-width: 16rem;
+  min-width: 0;
   min-height: 44px;
   padding: 0 0 0 18px;
   border-radius: var(--r-pill);
@@ -653,7 +692,7 @@ button.discover-day:hover {
 }
 
 .discover-search__input::placeholder {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 /* The clear button replaces the browser's own. */
@@ -684,24 +723,35 @@ button.discover-day:hover {
   height: 20px;
 }
 
+/* On the heading's own line, at its trailing edge, for as long as the list
+   scrolls. Only the control itself takes clicks. */
+.discover-sortline {
+  position: sticky;
+  top: var(--discover-pinned-h, 0px);
+  z-index: 4;
+  display: flex;
+  justify-content: flex-end;
+  height: 44px;
+  margin-bottom: -44px;
+  pointer-events: none;
+}
+
 .discover-sort {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  max-width: 50%;
   min-height: 44px;
-  padding: 0 16px 0 18px;
-  border-radius: var(--r-pill);
-  background: var(--surface2);
-  color: var(--ink);
-  font-size: var(--fs-row);
+  color: var(--muted);
+  font-size: var(--fs-body);
   font-weight: 500;
-  flex: none;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .discover-sort:hover {
-  background: var(--surface3);
+  color: var(--ink);
 }
 
 .discover-sort:has(.discover-sort__select:focus-visible) {
@@ -710,6 +760,8 @@ button.discover-day:hover {
 }
 
 .discover-sort__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -731,19 +783,10 @@ button.discover-day:hover {
   cursor: pointer;
 }
 
-.discover-sort__icon {
-  display: none;
-  width: 20px;
-  height: 20px;
-  color: var(--ink);
-  pointer-events: none;
-}
-
 .discover-sort__chevron {
   flex: none;
   width: 16px;
   height: 16px;
-  color: var(--muted);
   pointer-events: none;
 }
 
@@ -763,28 +806,35 @@ button.discover-day:hover {
 .discover-day-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  /* A jump lands the heading right under the pinned bar. */
+  scroll-margin-top: var(--discover-pinned-h, 0px);
 }
 
-.discover-day-section + .discover-day-section {
-  margin-top: 14px;
-}
-
+/* The day, once per group: it stays under the pinned bar until the next
+   day pushes it out. */
 .discover-day-section__title {
-  margin: 0 0 4px;
+  position: sticky;
+  top: var(--discover-pinned-h, 0px);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  /* Room for the sort on the same line. */
+  padding-right: 11rem;
+  background: var(--bg);
   font-size: var(--fs-section);
   font-weight: 800;
   letter-spacing: -0.02em;
+  line-height: 1.2;
   color: var(--ink);
-  /* Lands just below the pinned bar (see "Pinned bar" above). */
-  scroll-margin-top: calc(var(--discover-pinned-h, 0px) + 8px);
 }
 
-/* A row's hover pill stays under the pinned bar (z 5) when the row scrolls
-   beneath it, instead of the global z 80 that would paint it over the
-   chips and catch their clicks. */
+/* A row's hover pill passes under the heading and the pinned bar. */
 .discover-list .dbk-pop--hover {
-  z-index: 3;
+  z-index: 2;
 }
 
 .discover-day-section__title:focus {
@@ -793,70 +843,74 @@ button.discover-day:hover {
 
 .discover-day-section__title:focus-visible {
   outline: 2px solid var(--ink);
-  outline-offset: 4px;
+  outline-offset: -2px;
   border-radius: var(--r-xs);
 }
 
 .discover-day-section__rel {
-  margin-left: 8px;
   font-size: var(--fs-row);
   font-weight: 500;
   letter-spacing: 0;
   color: var(--muted);
 }
 
-.discover-day-section__rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.discover-day-section__rows > * {
+  border-bottom: 1px solid var(--rule);
 }
 
-/* The card is the RowMenu root, so the touch More button sits inside it. */
-.discover-day-section__rows > .dbk-rm {
-  border-radius: 20px;
-  background: var(--surface);
-  transition: background-color 120ms ease;
-}
-
-.discover-day-section__rows > .dbk-rm:hover,
-.discover-day-section__rows > .dbk-rm:focus-within {
-  background: var(--surface2);
-}
-
-/* Watched rows carry an accent bar on the leading edge. */
-.discover-day-section__rows > .dbk-rm:has(> .discover-row--watched) {
-  box-shadow: inset 4px 0 0 var(--accent);
+.discover-row-wrap {
+  position: relative;
 }
 
 /* ── Row: below 900 of list width ──
-   date tile | headliner, meta | Watch
-             | venue, city · why        */
+   act                         | Watch
+   venue                       |
+   availability · kind · dates |       */
 .discover-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    "date title  actions"
-    "date venue  actions";
+    "title actions"
+    "venue actions"
+    "meta  actions";
   align-items: center;
-  column-gap: 16px;
+  column-gap: 12px;
   row-gap: 2px;
-  padding: 10px 12px;
+  padding: 13px 0;
   color: var(--ink);
 }
 
-.discover-row__date {
-  grid-area: date;
-  display: flex;
+/* Its two lines sit either side of the venue. */
+.discover-row__headliner-cell {
+  display: contents;
 }
 
-.discover-row__headliner-cell {
+.discover-row__headliner {
   grid-area: title;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 24px;
+}
+
+.discover-row__meta {
+  grid-area: meta;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 20px;
 }
 
 .discover-row__venue-cell {
   grid-area: venue;
   min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 20px;
 }
 
 .discover-row__onsale-cell {
@@ -865,22 +919,14 @@ button.discover-day:hover {
   min-width: 0;
 }
 
+/* Above the whole-row target. */
 .discover-row__actions {
   grid-area: actions;
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-}
-
-.discover-row__headliner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--fs-row);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
 }
 
 .discover-row__headliner-link,
@@ -889,10 +935,6 @@ button.discover-day:hover {
   color: var(--ink);
   text-decoration: none;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }
 
 .discover-row__headliner-link:hover,
@@ -910,65 +952,68 @@ button.discover-day:hover {
   border-radius: 4px;
 }
 
+/* Opens the details; the whole row is its target. */
+.discover-row__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.discover-row__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.discover-row__open:hover {
+  text-decoration: none;
+}
+
 .discover-row__new {
   flex: none;
   display: inline-flex;
 }
 
-.discover-row__meta,
-.discover-row__venue-sub,
-.discover-row__onsale-detail {
-  font-size: var(--fs-body);
-  color: var(--muted);
-  margin-top: 2px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.discover-row__venue-cell {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 6px;
-  font-size: var(--fs-body);
+.discover-row__new .dbk-tag {
+  padding: 1px 8px;
 }
 
 .discover-row__venue-name {
-  min-width: 0;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .discover-row__venue-link {
-  color: var(--ink);
+  color: inherit;
   text-decoration: none;
 }
 
-.discover-row__venue-sub {
-  margin-top: 0;
-  flex: 1 1 0;
-}
-
-.discover-row__venue-cell .discover-row__venue-sub::before {
-  content: "· ";
+.discover-row__venue-sub,
+.discover-row__meta-more {
+  display: none;
 }
 
 .discover-row__reason-more {
   color: var(--muted);
 }
 
-.discover-row__meta-status {
+.discover-row__meta-status,
+.discover-row__status {
   font-weight: 700;
 }
 
 .discover-row__status {
   font-size: var(--fs-body);
-  font-weight: 700;
+}
+
+.discover-row__onsale-detail {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-body);
 }
 
 .discover-row__tone--positive {
@@ -983,38 +1028,60 @@ button.discover-day:hover {
   color: var(--ink);
 }
 
-.discover-row__onsale-soon {
-  display: inline-flex;
-  margin-top: 4px;
-}
-
 .discover-row--cancelled .discover-row__headliner-link,
 .discover-row--cancelled .discover-row__headliner-text {
   text-decoration: line-through;
   text-decoration-color: var(--muted);
 }
 
-/* Whole-row target on compact and medium windows (stretchTitle). The
-   Watch and More buttons sit above it. */
-.discover-row--stretch .discover-row__headliner-link::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: 20px;
+/* One width for both labels, so nothing moves when it is pressed. Outlined
+   until the show is watched. */
+.discover-watch-btn {
+  min-width: 118px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  gap: 6px;
+  font-size: var(--fs-body);
 }
 
-.discover-row__actions {
-  position: relative;
-  z-index: 2;
+.discover-watch-btn.dbk-btn--soft:not(.discover-watch-btn--yours) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--control-line);
+}
+
+.discover-watch-btn.dbk-btn--soft:not(.discover-watch-btn--yours):hover {
+  background: var(--surface2);
 }
 
 .discover-watch-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 
-/* ── Which performance to save ── */
+/* ── A row's details ── */
+.discover-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.discover-details > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 12px;
+}
+
+.discover-details dt {
+  color: var(--muted);
+}
+
+.discover-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── Which performance to watch ── */
 .discover-performances-root {
   display: contents;
 }
@@ -1094,97 +1161,59 @@ button.discover-day:hover {
   gap: 8px;
 }
 
-/* ── Row: 900 and up of list width — five columns ── */
+/* ── Row: 900 and up of list width: act, venue, on sale, Watch ── */
 @container discover-list (min-width: 900px) {
   .discover-row {
-    grid-template-columns: 60px minmax(0, 1.3fr) minmax(0, 1fr) 148px 148px;
-    grid-template-areas: "date title venue onsale actions";
-    column-gap: 18px;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) 132px 148px;
+    grid-template-areas: "title venue onsale actions";
+    column-gap: 24px;
+    padding: 14px 0;
   }
-  .discover-row__venue-cell {
+  .discover-row__headliner-cell {
     display: block;
+    grid-area: title;
+    min-width: 0;
   }
-  .discover-row__venue-cell .discover-row__venue-sub::before {
-    content: none;
+  .discover-row__headliner {
+    font-size: var(--fs-section);
+    line-height: 26px;
+  }
+  .discover-row__venue-name {
+    color: var(--ink);
+    font-size: var(--fs-row);
+    font-weight: 600;
+    line-height: 26px;
+  }
+  .discover-row__venue-city,
+  .discover-row__meta-status,
+  .discover-row__meta-dot {
+    display: none;
   }
   .discover-row__venue-sub {
-    margin-top: 2px;
+    display: block;
+  }
+  .discover-row__meta-more {
+    display: inline;
   }
   .discover-row__onsale-cell {
     display: block;
   }
-  .discover-row__meta-status,
-  .discover-row__meta-sale {
-    display: none;
-  }
 }
 
-/* ── Row: under 600 of list width — compact ──
-   Smaller tile; Watch keeps its label (no bare icon buttons on rows) but
-   tightens its padding. */
-@container discover-list (max-width: 599px) {
+/* Large text on a small phone: Watch drops under the show. */
+@container discover-list (max-width: 279px) {
   .discover-row {
-    column-gap: 12px;
-    padding: 10px 8px 10px 10px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "venue" "meta" "actions";
   }
-  .discover-row .dbk-tile {
-    width: 48px;
-    height: 48px;
-    border-radius: 15px;
-  }
-  .discover-row .dbk-date__bottom {
-    font-size: var(--fs-row);
-  }
-  .discover-row__venue-name,
-  .discover-row__venue-sub {
-    display: inline;
-  }
-  .discover-row__venue-cell .discover-row__venue-sub::before {
-    content: ", ";
-  }
-  .discover-row__venue-cell {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-size: var(--fs-body);
-  }
-  .discover-row__venue-name {
-    font-weight: 500;
-    color: var(--muted);
-  }
-  /* The room and the last night are what there is to choose by, so they wrap
-     and the reason it is listed gives up its place. */
-  .discover-row--listed .discover-row__venue-sub > span:not(:first-child) {
-    display: none;
-  }
-  .discover-row--listed .discover-row__venue-cell,
-  .discover-row--listed .discover-row__venue-name,
-  .discover-row--listed .discover-row__venue-sub,
-  .discover-row--listed .discover-row__meta {
-    white-space: normal;
-  }
-  .discover-row__venue-link {
-    color: var(--muted);
-  }
-  .discover-row__meta {
-    font-size: var(--fs-meta);
-  }
-  .discover-watch-btn {
-    padding-inline: 14px;
-    gap: 6px;
+  .discover-row__actions {
+    justify-content: flex-start;
+    margin-top: 8px;
   }
 }
 
 [data-compact="true"] .discover-row {
-  padding-block: 6px;
-}
-
-[data-compact="true"] .discover-row .dbk-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--r-sm);
+  padding-block: 8px;
 }
 
 /* ── Loading ── */
@@ -1193,17 +1222,8 @@ button.discover-day:hover {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 10px 12px;
-  border-radius: 20px;
-  background: var(--surface);
-}
-
-.discover-skeleton-row__tile {
-  width: 60px;
-  height: 60px;
-  flex: none;
-  border-radius: var(--r-md);
-  background: var(--surface2);
+  padding: 20px 0;
+  border-bottom: 1px solid var(--rule);
 }
 
 .discover-skeleton-row__lines {
@@ -1497,24 +1517,29 @@ button.discover-day:hover {
 
 /* ── Compact (under 600) ── */
 @media (max-width: 599px) {
-  .discover-header {
-    flex-wrap: nowrap;
-  }
   .discover-main {
-    gap: 18px;
+    gap: 16px;
   }
+  /* Large text leaves room for fewer days: the strip scrolls sideways, and
+     the calendar stays at its edge. */
   .discover-days {
     gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .discover-day {
     flex-basis: 0;
+    min-width: 46px;
     min-height: 56px;
   }
   .discover-day--extra {
     display: none;
   }
   .discover-day--pick {
+    position: sticky;
+    right: 0;
     flex: 0 0 44px;
+    min-width: 0;
   }
   .discover-day__pick-btn {
     min-height: 56px;
@@ -1523,60 +1548,25 @@ button.discover-day:hover {
   .discover-day__pick-label {
     display: none;
   }
-  /* Filter chips scroll sideways. */
-  .discover-filters {
+  /* The strip says which day is today, and the list how many there are. */
+  .discover-header__subtitle,
+  .discover-day-section__rel {
+    display: none;
+  }
+  .discover-header__actions {
     flex-wrap: nowrap;
-    overflow-x: auto;
-    margin: 0 -16px;
-    padding: 0 16px;
-    scrollbar-width: none;
-    width: calc(100% + 32px);
-  }
-  .discover-filters::-webkit-scrollbar {
-    display: none;
-  }
-  .discover-filter {
-    flex: none;
-  }
-  /* All five fit a phone's width until one of them holds a name. */
-  .discover-filters {
-    gap: 5px;
-  }
-  .discover-filter {
-    padding: 0 10px;
-  }
-  .discover-filter .dbk-chip__count {
-    display: none;
-  }
-  .discover-menu__trigger {
     gap: 4px;
-    padding: 0 8px 0 10px;
   }
-  .discover-menu__label {
-    max-width: 10rem;
+  .discover-header__more {
+    background: none;
   }
-  /* Search and sort share a line: the sort shows as an icon over the
-     native select, so its long labels don't squeeze the search. */
-  .discover-controls__row {
-    flex-basis: 100%;
-  }
-  .discover-search {
-    min-width: 0;
+  .discover-day-section__title {
+    padding-right: 8rem;
   }
   .discover-sort {
-    width: 44px;
-    padding: 0;
-    justify-content: center;
-  }
-  .discover-sort__label,
-  .discover-sort__chevron {
-    display: none;
-  }
-  .discover-sort__icon {
-    display: block;
+    max-width: 8rem;
   }
   .discover-footer__right {
     display: none;
   }
 }
-

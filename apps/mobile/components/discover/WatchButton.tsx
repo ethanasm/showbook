@@ -1,7 +1,8 @@
 /**
  * WatchButton — the one inline action on an announcement row (Discover's
- * DiscoverRow, the venue and artist pages' UpcomingRow): a filled pill disc
- * that saves the announcement to the watchlist, or shows it is saved.
+ * DiscoverRow, the venue and artist pages' UpcomingRow): Watch,
+ * outlined with its label on Discover and an icon disc elsewhere, filled once
+ * the show is watched.
  *
  * The row around it is a single accessible element, which hides this
  * button from VoiceOver, so rows also offer the toggle as an accessibility
@@ -9,8 +10,8 @@
  */
 
 import React from 'react';
-import { Pressable, StyleSheet } from 'react-native';
-import { BookmarkCheck, BookmarkPlus, Check, Ticket } from '@/lib/icons';
+import { Pressable, StyleSheet, Text } from 'react-native';
+import { Check, Eye, Ticket } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
@@ -20,12 +21,12 @@ const WATCH_SIZE = 44;
 const WATCH_COMPACT_SIZE = 36;
 
 /**
- * What Save does next. For a run whose performances we know (`listed`) it
+ * What Watch does next. For a run whose performances we know (`listed`) it
  * opens the list of them, where the choice can be changed or removed.
  */
 export function watchActionLabel(isWatching: boolean, listed: boolean): string {
   if (!isWatching) return SHOW_STATE_ACTIONS.watching;
-  return listed ? 'Change saved performance' : 'Remove from Saved';
+  return listed ? 'Change performance' : 'Stop watching';
 }
 
 /** The row accessibility action that mirrors the button. */
@@ -39,21 +40,26 @@ export function WatchButton({
   listed = false,
   onToggle,
   compact = false,
+  labelled = false,
   testID,
 }: {
-  /** The row's title, for the button's label ("Save Wet Leg"). */
+  /** The row's title, for the button's label ("Watch Wet Leg"). */
   title: string;
   isWatching: boolean;
-  /** Save asks which performance first. */
+  /** Watch asks which performance first. */
   listed?: boolean;
   onToggle: () => void;
   /** Density compact: 36pt plus 4pt hit slop instead of 44pt. */
   compact?: boolean;
+  /** Discover: the word beside the icon, outlined until it is watched. */
+  labelled?: boolean;
   testID?: string;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const size = compact ? WATCH_COMPACT_SIZE : WATCH_SIZE;
+  const ink = isWatching ? colors.accentText : labelled ? colors.ink : colors.bg;
+  const Icon = isWatching ? Check : Eye;
   return (
     <Pressable
       onPress={(e) => {
@@ -67,25 +73,34 @@ export function WatchButton({
       accessibilityRole="button"
       accessibilityLabel={
         !isWatching
-          ? `Save ${title}`
+          ? `Watch ${title}`
           : listed
-            ? `Change saved performance of ${title}`
-            : `Remove ${title} from Saved`
+            ? `Change performance of ${title}`
+            : `Stop watching ${title}`
       }
       accessibilityState={{ selected: isWatching }}
       testID={testID}
       style={({ pressed }) => [
         styles.watch,
-        { width: size, height: size },
-        { backgroundColor: isWatching ? colors.accent : colors.ink },
+        labelled
+          ? [
+              styles.labelled,
+              {
+                minHeight: size,
+                backgroundColor: isWatching ? colors.accent : 'transparent',
+                borderColor: isWatching ? colors.accent : colors.faint,
+              },
+            ]
+          : { width: size, height: size, backgroundColor: isWatching ? colors.accent : colors.ink },
         pressed && { opacity: 0.8 },
       ]}
     >
-      {isWatching ? (
-        <BookmarkCheck size={20} color={colors.accentText} strokeWidth={2} />
-      ) : (
-        <BookmarkPlus size={20} color={colors.bg} strokeWidth={2} />
-      )}
+      <Icon size={labelled ? 18 : 20} color={ink} strokeWidth={2} />
+      {labelled ? (
+        <Text style={[styles.label, { color: ink }]} numberOfLines={1}>
+          {isWatching ? SHOW_STATE_LABELS.watching : SHOW_STATE_ACTIONS.watching}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -142,5 +157,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+  },
+  // One width for both words, so nothing moves when it is pressed.
+  labelled: {
+    flexDirection: 'row',
+    gap: 6,
+    minWidth: 112,
+    paddingHorizontal: 11,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+  },
+  label: {
+    fontFamily: 'Figtree 700',
+    fontSize: 14,
   },
 });

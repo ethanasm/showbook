@@ -366,7 +366,7 @@ When an agent takes a screenshot, it should check against these design rules fro
 **State rendering in Shows list:**
 - Past: solid kind-color left bar, no chip
 - Ticketed: reads "Have tickets"
-- Watching: reads "Saved"
+- Watching: reads "Watching"
 
 **Marquee Gold accent:**
 - Light mode: #E5A800

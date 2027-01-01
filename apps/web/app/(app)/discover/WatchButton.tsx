@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
-import { Bookmark, Check, Ticket } from "lucide-react";
+import { useRef, useState, type MouseEvent } from "react";
+import { Check, Eye, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
@@ -15,8 +15,9 @@ export interface SavedShow {
 }
 
 /**
- * Save / Saved toggle for a single announcement row: the one inline
- * button a Discover row keeps. Owns its mutations + nav-count
+ * Watch / Watching toggle for a single announcement row: the one inline
+ * button a Discover row keeps, outlined until the show is watched. A toast
+ * says what changed and offers Undo. Owns its mutations + nav-count
  * invalidation; the parent controls the "is this row currently watched"
  * boolean and is notified on each optimistic toggle so the list stays in
  * sync. The label stays visible at every width: rows have no bare icon
@@ -46,6 +47,31 @@ export function WatchButton({
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   const [choosing, setChoosing] = useState(false);
 
+  // What Undo goes back to, read before each change. Null: nothing to offer.
+  const undoRef = useRef<(() => void) | null>(null);
+  function announce(text: string) {
+    const undo = undoRef.current;
+    undoRef.current = null;
+    toast(text, {
+      id: `watch-${announcementId}`,
+      ...(undo && { action: { label: "Undo", onClick: undo } }),
+    });
+  }
+
+  function watch(input: { performanceId?: string | null } = {}) {
+    watchMutation.mutate({ announcementId, ...input });
+  }
+
+  /** Puts the watched show back as it is now, its chosen performance included. */
+  function restore(): (() => void) | null {
+    if (!hasPerformances) return () => watch();
+    const saved = utils.discover.performances.getData({ announcementId });
+    // Saved for a night the venue no longer lists, which can't be chosen again.
+    if (!saved || (saved.chosenId === null && saved.savedDate !== null)) return null;
+    const { chosenId } = saved;
+    return () => watch({ performanceId: chosenId });
+  }
+
   const watchMutation = trpc.discover.watchlist.useMutation({
     onSuccess: () => {
       onToggle(announcementId, true);
@@ -54,6 +80,7 @@ export function WatchButton({
       utils.discover.watchedAnnouncementIds.invalidate();
       utils.discover.performances.invalidate({ announcementId });
       close();
+      announce(`Watching ${title}`);
     },
     // A change that failed leaves the show they already had.
     onError: () => {
@@ -68,6 +95,7 @@ export function WatchButton({
       // Marked as ticketed since this page loaded: the show stays.
       onToggle(announcementId, !result.success);
       if (!result.success) toast.info("You have tickets for this one, so it stays in your shows.");
+      else announce(`Stopped watching ${title}`);
       utils.discover.savedShows.invalidate();
       invalidateSidebarCounts();
       utils.shows.invalidate();
@@ -101,10 +129,23 @@ export function WatchButton({
     onToggle(announcementId, !isWatching);
 
     if (isWatching) {
-      unwatchMutation.mutate({ announcementId });
+      remove();
     } else {
-      watchMutation.mutate({ announcementId });
+      undoRef.current = () => unwatchMutation.mutate({ announcementId });
+      watch();
     }
+  }
+
+  function choose(performanceId: string | null) {
+    undoRef.current = isWatching
+      ? restore()
+      : () => unwatchMutation.mutate({ announcementId });
+    watch({ performanceId });
+  }
+
+  function remove() {
+    undoRef.current = restore();
+    unwatchMutation.mutate({ announcementId });
   }
 
   if (savedShow) {
@@ -112,7 +153,7 @@ export function WatchButton({
       <Button
         variant="soft"
         href={`/shows/${savedShow.showId}`}
-        className="discover-watch-btn discover-watch-btn--watching"
+        className="discover-watch-btn discover-watch-btn--yours"
         onClick={(e) => e.stopPropagation()}
         icon={
           savedShow.state === "ticketed" ? (
@@ -132,11 +173,11 @@ export function WatchButton({
   return (
     <>
       <Button
-        variant={isWatching ? "soft" : "ink"}
+        variant={isWatching ? "accent" : "soft"}
         className={`discover-watch-btn${isWatching ? " discover-watch-btn--watching" : ""}`}
         onClick={handleClick}
         disabled={isPending}
-        icon={isWatching ? <Check aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
+        icon={isWatching ? <Check aria-hidden="true" /> : <Eye aria-hidden="true" />}
       >
         <span className="discover-watch-btn__label">
           {isWatching ? SHOW_STATE_LABELS.watching : SHOW_STATE_ACTIONS.watching}
@@ -152,8 +193,8 @@ export function WatchButton({
             // A refusal says what to do instead; anything else can be tried again.
             !failure ? null : failure.data?.code === "BAD_REQUEST" ? failure.message : "That didn’t save. Try again."
           }
-          onChoose={(performanceId) => watchMutation.mutate({ announcementId, performanceId })}
-          onRemove={() => unwatchMutation.mutate({ announcementId })}
+          onChoose={choose}
+          onRemove={remove}
           onClose={close}
         />
       )}

@@ -457,7 +457,7 @@ describe('HistoryRow', () => {
 
   it('tags watching shows', () => {
     const { getByText } = render(<HistoryRow show={{ ...show, state: 'watching' }} />);
-    assert.ok(getByText('Saved'));
+    assert.ok(getByText('Watching'));
   });
 });
 

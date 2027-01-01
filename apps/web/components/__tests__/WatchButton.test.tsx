@@ -1,5 +1,5 @@
 /**
- * The Discover row's one button: Save / Saved, or a link to the user's
+ * The Discover row's one button: Watch / Watching, or a link to the user's
  * own show once they have tickets, which nothing here may delete.
  */
 import { beforeEach, before, describe, it, mock } from 'node:test';
@@ -19,6 +19,9 @@ const BOTH = [
 ];
 let listed = BOTH;
 let onUnwatched: ((result: { success: boolean }) => void) | undefined;
+let onWatched: (() => void) | undefined;
+type Undo = { action?: { label: string; onClick: () => void } };
+let undo: Undo['action'];
 
 const noop = { invalidate: () => {} };
 mock.module('@/lib/trpc', {
@@ -26,19 +29,22 @@ mock.module('@/lib/trpc', {
     trpc: {
       useUtils: () => ({
         shows: noop,
-        discover: { watchedAnnouncementIds: noop, savedShows: noop, performances: noop },
+        discover: { watchedAnnouncementIds: noop, savedShows: noop, performances: { ...noop, getData: () => ({ ...chosen, performances: listed }) } },
       }),
       discover: {
         watchlist: {
-          useMutation: () => ({
-            isPending: false,
-            error: watchError,
-            reset: () => {
-              watchError = null;
-            },
-            mutate: (input: { performanceId?: string | null }) =>
-              calls.push(input.performanceId === undefined ? 'watch' : `watch ${input.performanceId}`),
-          }),
+          useMutation: (opts: { onSuccess: typeof onWatched }) => {
+            onWatched = opts.onSuccess;
+            return {
+              isPending: false,
+              error: watchError,
+              reset: () => {
+                watchError = null;
+              },
+              mutate: (input: { performanceId?: string | null }) =>
+                calls.push(input.performanceId === undefined ? 'watch' : `watch ${input.performanceId}`),
+            };
+          },
         },
         performances: {
           useQuery: () => ({
@@ -62,7 +68,15 @@ mock.module('@/lib/sidebar-counts', {
   namedExports: { useInvalidateSidebarCounts: () => () => {} },
 });
 mock.module(pathToFileURL(require.resolve('sonner')).href, {
-  namedExports: { toast: { info: (m: string) => toasts.push(m) } },
+  namedExports: {
+    toast: Object.assign(
+      (m: string, opts?: Undo) => {
+        toasts.push(m);
+        undo = opts?.action;
+      },
+      { info: (m: string) => toasts.push(m) },
+    ),
+  },
 });
 
 let Mod: typeof import('../../app/(app)/discover/WatchButton');
@@ -73,6 +87,7 @@ beforeEach(() => {
   cleanup();
   calls.length = 0;
   toasts.length = 0;
+  undo = undefined;
   watchError = null;
   listed = BOTH;
   chosen = { chosenId: 'matinee', savedDate: '2027-02-20' };
@@ -92,7 +107,7 @@ describe('WatchButton', () => {
       );
       const link = getByText(label).closest('a');
       assert.equal(link?.getAttribute('href'), '/shows/s1');
-      assert.equal(queryByText('Saved'), null);
+      assert.equal(queryByText('Watching'), null);
       unmount();
     }
     assert.deepEqual(calls, []);
@@ -110,6 +125,44 @@ describe('WatchButton', () => {
     assert.match(toasts[0]!, /tickets/);
   });
 
+  it('says what changed, and offers the way back', () => {
+    const view = (isWatching: boolean, hasPerformances = false) =>
+      render(
+        <Mod.WatchButton
+          title="Show"
+          announcementId="a"
+          hasPerformances={hasPerformances}
+          isWatching={isWatching}
+          onToggle={() => {}}
+        />,
+      );
+    const off = view(false);
+    fireEvent.click(off.getByRole('button', { name: 'Watch' }));
+    act(() => onWatched!());
+    assert.deepEqual([toasts, undo?.label], [['Watching Show'], 'Undo']);
+    undo!.onClick();
+    assert.deepEqual(calls.splice(0), ['watch', 'unwatch']);
+    off.unmount();
+
+    // Undo on a run brings its chosen performance back with it.
+    const on = view(true, true);
+    fireEvent.click(on.getByRole('button', { name: 'Watching' }));
+    fireEvent.click(on.getByRole('button', { name: 'Stop watching' }));
+    act(() => onUnwatched!({ success: true }));
+    assert.equal(toasts[1], 'Stopped watching Show');
+    undo!.onClick();
+    assert.deepEqual(calls.splice(0), ['unwatch', 'watch matinee']);
+    on.unmount();
+
+    // A night the venue took down can't be chosen again, so there is no Undo.
+    chosen = { chosenId: null, savedDate: '2027-02-27' };
+    const gone = view(true, true);
+    fireEvent.click(gone.getByRole('button', { name: 'Watching' }));
+    fireEvent.click(gone.getByRole('button', { name: 'Stop watching' }));
+    act(() => onUnwatched!({ success: true }));
+    assert.equal(undo, undefined);
+  });
+
   it('asks which performance of a listed run, and sends only a change', () => {
     const toggles: boolean[] = [];
     const { getByRole, getByTestId, queryByRole } = render(
@@ -121,7 +174,7 @@ describe('WatchButton', () => {
         onToggle={(_id, on) => toggles.push(on)}
       />,
     );
-    const open = () => fireEvent.click(getByRole('button', { name: /Saved/ }));
+    const open = () => fireEvent.click(getByRole('button', { name: /Watching/ }));
     open();
     assert.deepEqual([calls, toggles], [[], []]);
     assert.equal(getByTestId('performance-2027-02-20-13:00').getAttribute('aria-pressed'), 'true');
@@ -132,7 +185,7 @@ describe('WatchButton', () => {
     open();
     fireEvent.click(getByTestId('performance-2027-02-20-19:00'));
     fireEvent.click(getByTestId('performance-undecided'));
-    fireEvent.click(getByRole('button', { name: 'Remove from Saved' }));
+    fireEvent.click(getByRole('button', { name: 'Stop watching' }));
     assert.deepEqual(calls, ['watch evening', 'watch null', 'unwatch']);
   });
 
@@ -141,7 +194,7 @@ describe('WatchButton', () => {
     const view = () =>
       render(<Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching onToggle={() => {}} />);
     const { getByRole, getByTestId, unmount } = view();
-    fireEvent.click(getByRole('button', { name: /Saved/ }));
+    fireEvent.click(getByRole('button', { name: /Watching/ }));
     assert.equal(document.querySelectorAll('[aria-pressed="true"]').length, 0);
     assert.equal(document.activeElement, getByTestId('performance-2027-02-20-13:00'));
     fireEvent.click(getByTestId('performance-undecided'));
@@ -150,14 +203,14 @@ describe('WatchButton', () => {
 
     chosen = { chosenId: null, savedDate: null };
     const again = view();
-    fireEvent.click(again.getByRole('button', { name: /Saved/ }));
+    fireEvent.click(again.getByRole('button', { name: /Watching/ }));
     assert.equal(again.getByTestId('performance-undecided').getAttribute('aria-pressed'), 'true');
   });
 
   it('keeps the keyboard in the list when the row it was on goes', () => {
     const view = () => <Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching={false} onToggle={() => {}} />;
     const { getByRole, getByTestId, rerender } = render(view());
-    fireEvent.click(getByRole('button', { name: /Save/ }));
+    fireEvent.click(getByRole('button', { name: /Watch/ }));
     const evening = getByTestId('performance-2027-02-20-19:00');
     evening.focus();
     rerender(view());
@@ -173,7 +226,7 @@ describe('WatchButton', () => {
       const { getByRole, unmount } = render(
         <Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching={false} onToggle={() => {}} />,
       );
-      fireEvent.click(getByRole('button', { name: /Save/ }));
+      fireEvent.click(getByRole('button', { name: /Watch/ }));
       assert.match(getByRole('alert').textContent!, text);
       unmount();
     }
@@ -184,7 +237,7 @@ describe('WatchButton', () => {
     const { getByRole, queryByRole } = render(
       <Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching onToggle={() => {}} />,
     );
-    const open = () => fireEvent.click(getByRole('button', { name: /Saved/ }));
+    const open = () => fireEvent.click(getByRole('button', { name: /Watching/ }));
     open();
     assert.ok(getByRole('alert'));
     act(() => onUnwatched!({ success: true }));

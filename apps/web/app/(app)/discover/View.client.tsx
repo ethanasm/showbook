@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpDown, ChevronDown, ListChecks, Music, RefreshCw, Search, X } from "lucide-react";
+import { ChevronDown, ListChecks, Music, RefreshCw, Search, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useWidthClass } from "@/lib/useWidthClass";
 import {
@@ -65,7 +65,8 @@ import {
 import { DayStrip, addDays } from "./DayStrip";
 import { DiscoverMenu } from "./DiscoverMenu";
 import { CityPrompt } from "@/components/CityPrompt";
-import { FilterMenu, type FilterOption } from "./FilterMenu";
+import { Filters, type FilterOption } from "./Filters";
+import { openGlobalSearch, setPageSearch } from "@/components/GlobalSearch";
 import "./discover.css";
 
 const DIGEST_COPY = "daily digest · 08:00 ET";
@@ -93,9 +94,9 @@ function formatDayHeading(date: string, today: string): string {
   });
 }
 
-/** The bar and the parts that pin on their own when it doesn't (compact). */
+/** The bar, and the day strip, which pins on its own on compact widths. */
 function pinnedParts(bar: HTMLElement): HTMLElement[] {
-  return [bar, ...bar.querySelectorAll<HTMLElement>(".discover-days, .discover-filters")];
+  return [bar, ...bar.querySelectorAll<HTMLElement>(".discover-days")];
 }
 
 /** How far down the page scroller the pinned parts reach once stuck; 0 when nothing sticks. */
@@ -468,11 +469,6 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
   );
   const countOf = (sel: DiscoverSelection) =>
     applySelection(searchedFeed, sel, regionMemberships, cutoffs, today).length;
-  const allCount = useMemo(
-    () => countOf(EMPTY_SELECTION),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- countOf closes over exactly these
-    [searchedFeed, regionMemberships, cutoffs, today],
-  );
   const newCount = useMemo(
     () => countOf({ ...selection, newOnly: true }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- countOf closes over exactly these
@@ -577,6 +573,63 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     },
     [sort],
   );
+
+  // The strip marks the day being read: the one jumped to, until the list
+  // scrolls on to another.
+  const [dayInView, setDayInView] = useState<string | null>(null);
+  const landedOn = useRef<string | null>(null);
+  const readDayInView = useCallback((): string | null => {
+    const bar = pinnedRef.current;
+    const sections = feedRef.current?.querySelectorAll<HTMLElement>("[data-day]");
+    if (!bar || !sections?.length) return null;
+    const edge = Math.max(
+      ...pinnedParts(bar)
+        .filter((el) => getComputedStyle(el).position === "sticky")
+        .map((el) => el.getBoundingClientRect().bottom),
+      0,
+    );
+    let day = sections[0]!.dataset.day!;
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top > edge + 8) break;
+      day = section.dataset.day!;
+    }
+    return day;
+  }, []);
+  useEffect(() => {
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const day = readDayInView();
+      setDayInView(day);
+      if (day !== landedOn.current) setSelectedDay(null);
+    };
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(read);
+    };
+    setDayInView(readDayInView());
+    // Capture: the page scrolls inside .app-shell__content.
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      cancelAnimationFrame(frame);
+    };
+  }, [readDayInView, daySections]);
+
+  // On a phone the header's search button opens this page's own search.
+  const compact = widthClass === "compact";
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const showSearch = !compact || searchOpen || searchQuery !== "";
+  useEffect(() => {
+    if (!compact) return;
+    setPageSearch(() => {
+      setSearchOpen(true);
+      // Already open: back to it. Otherwise it takes focus as it mounts.
+      searchRef.current?.focus();
+    });
+    return () => setPageSearch(null);
+  }, [compact]);
+
   // Reset the feed scroll position whenever the visible list changes
   // wholesale (a filter or the search query). The page-level scroll
   // container (.app-shell__content) scrolls the feed.
@@ -608,9 +661,6 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     const bar = pinnedRef.current;
     const host = bar?.parentElement;
     if (!bar || !host) return;
-    const days = bar.querySelector<HTMLElement>(".discover-days");
-    // First: the compact chips' sticky top is computed from it.
-    if (days) host.style.setProperty("--discover-days-h", `${days.offsetHeight}px`);
     host.style.setProperty("--discover-pinned-h", `${pinnedHeight(bar)}px`);
   }, []);
   useEffect(() => {
@@ -676,9 +726,11 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     setScrollTarget(null);
     syncPinnedHeight();
     const heading = document.getElementById(`discover-day-${scrollTarget}`);
-    heading?.scrollIntoView({ block: "start" });
+    // The section, because its heading may be stuck to the top already.
+    heading?.parentElement?.scrollIntoView({ block: "start" });
     heading?.focus({ preventScroll: true });
-  }, [scrollTarget, syncPinnedHeight]);
+    landedOn.current = readDayInView();
+  }, [scrollTarget, syncPinnedHeight, readDayInView]);
 
   // A day choice belongs to the list it was made in: a new sort, filter or
   // search clears the pressed day and its message.
@@ -722,7 +774,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     },
   ];
   const panelBeside = panelOpen && presentation === "side";
-  const stretchTitle = widthClass === "compact" || widthClass === "medium";
+  const tapForDetails = compact || widthClass === "medium";
 
   function renderEmpty() {
     const query = searchQuery.trim();
@@ -744,8 +796,12 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
           }
         : {
             title: "No matches",
-            body: `No announcements match “${query}”`,
-            action: null,
+            body: `No upcoming shows here match “${query}”`,
+            action: (
+              <Button variant="soft" onClick={openGlobalSearch}>
+                Search all of Showbook
+              </Button>
+            ),
           };
     }
     const openPanelButton = (label: string, section: FollowingSection = "venues") => (
@@ -860,7 +916,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       savedShow={savedById.get(item.id)}
       onToggleWatch={handleToggleWatch}
       today={today}
-      stretchTitle={stretchTitle}
+      tapForDetails={tapForDetails}
     />
   );
 
@@ -870,7 +926,6 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       <div className="discover-list discover-list--loading" aria-busy="true" aria-label="Loading shows">
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="discover-skeleton-row">
-            <span className="discover-skeleton-row__tile" />
             <span className="discover-skeleton-row__lines">
               <span />
               <span />
@@ -907,11 +962,37 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     const tomorrow = addDays(today, 1);
     body = (
       <>
+        {/* Zero height and pinned, so it stays on the current heading's line. */}
+        <div className="discover-sortline">
+          <label className="discover-sort">
+            <span className="discover-sort__label" aria-hidden="true">
+              {SORT_OPTIONS.find((o) => o.value === sortValue(sort))?.label ?? SORT_OPTIONS[0]?.label}
+            </span>
+            <ChevronDown aria-hidden="true" className="discover-sort__chevron" />
+            <select
+              aria-label="Sort the feed"
+              value={sortValue(sort)}
+              onChange={(e) => {
+                const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
+                if (next) setSort(next.sort);
+              }}
+              className="discover-sort__select"
+              data-testid="discover-sort"
+            >
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div className="discover-list" data-testid="discover-feed-rows">
           {daySections
             ? daySections.map((section) => (
                 <section
                   key={section.date}
+                  data-day={section.date}
                   className="discover-day-section"
                   aria-labelledby={`discover-day-${section.date}`}
                 >
@@ -933,7 +1014,12 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
                 </section>
               ))
             : (
-              <div className="discover-day-section__rows">{visibleItems.map(renderRow)}</div>
+              <section className="discover-day-section" aria-labelledby="discover-all-dates">
+                <h2 id="discover-all-dates" className="discover-day-section__title">
+                  All dates
+                </h2>
+                <div className="discover-day-section__rows">{visibleItems.map(renderRow)}</div>
+              </section>
             )}
         </div>
         <footer className="discover-footer">
@@ -947,6 +1033,26 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     );
   }
 
+  const closeSearch = () => {
+    setSearchQuery("");
+    setSearchOpen(false);
+  };
+  const filters = !nothingFollowed && (
+    <Filters
+      selection={selection}
+      menus={menus}
+      newCount={newCount}
+      showCounts={!isLoading}
+      sheet={compact}
+      resultCount={visibleItems.length}
+      onChange={select}
+      onFollow={(facet) => {
+        setPanelSection(facet);
+        setPanelOpen(true);
+      }}
+    />
+  );
+
   return (
     <div className={`discover-page${panelBeside ? " discover-page--with-panel" : ""}`}>
       {/* Hidden poller — single source of truth for ingest status across
@@ -959,12 +1065,14 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
             <div className="discover-header__text">
               <h1 className="discover-header__title">Discover</h1>
               <p className="discover-header__subtitle">
-                {isLoading ? null : <>{upcomingCount(visibleItems.length, cutoff.date)} &middot; </>}
-                {DIGEST_COPY}
+                {isLoading ? " " : upcomingCount(visibleItems.length, cutoff.date)}
               </p>
             </div>
-            {widthClass === "compact" ? (
-              <DiscoverMenu triggerRef={followingButtonRef} items={menuActions} />
+            {compact ? (
+              <div className="discover-header__actions">
+                {filters}
+                <DiscoverMenu triggerRef={followingButtonRef} items={menuActions} />
+              </div>
             ) : (
             <div className="discover-header__actions">
               <button
@@ -1020,106 +1128,48 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
           )}
 
           {/* Pinned under the top bar while the list scrolls, so another
-              day or filter is always in reach. The title row scrolls away. */}
+              day is always in reach. The title row scrolls away. */}
           {!nothingFollowed && (
           <div className="discover-pinned" ref={pinnedRef} data-testid="discover-pinned">
-            <DayStrip today={today} selected={selectedDay} onJump={jumpToDay} />
+            <DayStrip today={today} selected={selectedDay ?? dayInView} onJump={jumpToDay} />
             {/* Always mounted, so screen readers announce a new message. */}
             <p role="status" className={jumpMessage ? "discover-status" : "sr-only"}>
               {jumpMessage}
             </p>
 
-            <div className="discover-controls">
-              <div className="discover-filters" role="toolbar" aria-label="Filter the feed">
-                <button
-                  type="button"
-                  className={`dbk-chip discover-filter${filtered ? "" : " dbk-chip--on"}`}
-                  aria-pressed={!filtered}
-                  data-testid="discover-filter-all"
-                  onClick={clearFilters}
-                >
-                  All
-                  {!isLoading && <span className="dbk-chip__count">{allCount}</span>}
-                </button>
-                <button
-                  type="button"
-                  className={`dbk-chip discover-filter discover-filter--new${selection.newOnly ? " dbk-chip--on" : ""}`}
-                  aria-pressed={selection.newOnly}
-                  title="Shows from today's daily digest"
-                  data-testid="discover-filter-new"
-                  onClick={() => select({ ...selection, newOnly: !selection.newOnly })}
-                >
-                  New
-                  {!isLoading && <span className="dbk-chip__count">{newCount}</span>}
-                </button>
-                {FACET_KEYS.map((key) => (
-                  <FilterMenu
-                    key={key}
-                    facet={key}
-                    value={selection[key]}
-                    options={menus[key].options}
-                    anyCount={menus[key].any}
-                    showCounts={!isLoading}
-                    sheet={widthClass === "compact"}
-                    resultCount={visibleItems.length}
-                    onChange={(next) => select({ ...selection, [key]: next })}
-                    onFollow={() => {
-                      setPanelSection(key);
-                      setPanelOpen(true);
-                    }}
-                  />
-                ))}
-              </div>
-              <div className="discover-controls__row">
+            {showSearch && (
+              <div className="discover-controls">
                 <label className="discover-search">
                   <Search aria-hidden="true" className="discover-search__icon" />
                   <input
+                    ref={searchRef}
                     type="search"
+                    autoFocus={compact}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search announcements…"
-                    aria-label="Search announcements"
+                    onKeyDown={(e) => {
+                      if (compact && e.key === "Escape") closeSearch();
+                    }}
+                    placeholder="Search Discover"
+                    aria-label="Search Discover"
                     data-testid="discover-search-input"
                     className="discover-search__input"
                   />
-                  {searchQuery.length > 0 && (
+                  {(compact || searchQuery.length > 0) && (
                     <button
                       type="button"
                       className="discover-search__clear"
-                      onClick={() => setSearchQuery("")}
-                      aria-label="Clear search"
+                      onClick={closeSearch}
+                      aria-label={compact ? "Close search" : "Clear search"}
                       data-testid="discover-search-input-clear"
                     >
                       <X aria-hidden="true" />
                     </button>
                   )}
                 </label>
-                <label className="discover-sort">
-                  <ArrowUpDown aria-hidden="true" className="discover-sort__icon" />
-                  <span className="discover-sort__label" aria-hidden="true">
-                    {SORT_OPTIONS.find((o) => o.value === sortValue(sort))?.label ??
-                      SORT_OPTIONS[0]?.label}
-                  </span>
-                  <ChevronDown aria-hidden="true" className="discover-sort__chevron" />
-                  <select
-                    aria-label="Sort the feed"
-                    value={sortValue(sort)}
-                    onChange={(e) => {
-                      const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
-                      if (next) setSort(next.sort);
-                    }}
-                    className="discover-sort__select"
-                    data-testid="discover-sort"
-                  >
-                    {SORT_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {!compact && filters}
               </div>
-            </div>
+            )}
           </div>
           )}
 

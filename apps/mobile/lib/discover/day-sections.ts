@@ -252,6 +252,39 @@ export function rowStatusLine(item: RowTextInput): RowStatusLine {
   return { status, tone, detail };
 }
 
+/**
+ * A Discover row's last line: how it is selling, then the kind and, for a
+ * run, how many dates are left. When it goes on sale shows only while that is
+ * still to come.
+ */
+export function rowFactsLine(
+  item: RowTextInput,
+  today: string,
+): { status: string; tone: StatusTone; facts: string } {
+  const { status, tone } = rowStatusLine(item);
+  const raw = item.onSaleDate;
+  const saleDay = raw instanceof Date ? (Number.isNaN(raw.getTime()) ? '' : localIsoDay(raw)) : (raw ?? '').slice(0, 10);
+  const ahead =
+    saleDay > today && (item.onSaleStatus === 'announced' || item.onSaleStatus === 'presale')
+      ? formatShortDay(saleDay)
+      : '';
+  const count = item.listing ? item.listing.performances : (item.performanceDates?.length ?? 0);
+  return {
+    status: !ahead ? status : item.onSaleStatus === 'announced' ? `On sale ${ahead}` : `${status}, on sale ${ahead}`,
+    tone,
+    facts: [
+      kindNoun(item.kind),
+      !isRunItem(item) || count === 0
+        ? ''
+        : item.listing
+          ? performanceCount(count)
+          : `${count} dates`,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  };
+}
+
 /** "May 28 – Jun 24" for a run (the en-dash is what the web specs look for). */
 export function runRangeLabel(item: DayKeyInput): string {
   return `${formatShortDay(item.runStartDate ?? item.showDate)} – ${formatShortDay(item.runEndDate)}`;

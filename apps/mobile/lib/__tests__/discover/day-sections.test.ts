@@ -17,6 +17,7 @@ import {
   groupByDay,
   isRunItem,
   localIsoDay,
+  rowFactsLine,
   rowStatusLine,
   runRangeLabel,
   sectionKeyOnOrAfter,
@@ -204,6 +205,24 @@ describe('row text', () => {
     });
     assert.equal(rowStatusLine(run).detail, '3 performances to Dec 15');
     assert.match(sheetDateLine(run), /Dec 12 – Dec 15, 3 performances$/);
+  });
+
+  it('a Discover row says how it is selling, its kind and a run\'s dates', () => {
+    const line = (over: Partial<RowTextInput>) => {
+      const { status, facts } = rowFactsLine(row(over), TODAY);
+      return `${status} · ${facts}`;
+    };
+    assert.equal(line({}), 'On sale · Concert');
+    const run = { kind: 'comedy', runStartDate: '2026-12-12', runEndDate: '2026-12-15', performanceDates: ['2026-12-12', '2026-12-15'] };
+    assert.equal(line(run), 'On sale · Comedy · 2 dates');
+    assert.equal(line({ ...run, listing: { performances: 3, room: null } }), 'On sale · Comedy · 3 performances');
+    assert.equal(line({ ...run, performanceDates: null }), 'On sale · Comedy');
+    // A sale date shows only while it is still to come.
+    const announced = { onSaleStatus: 'announced' as const };
+    assert.equal(line({ ...announced, onSaleDate: '2027-01-05T18:00:00Z' }), 'On sale Jan 5 · Concert');
+    assert.equal(line({ ...announced, onSaleDate: '2026-12-01T18:00:00Z' }), 'Announced · Concert');
+    assert.equal(line({ onSaleStatus: 'presale', onSaleDate: new Date(2026, 11, 20, 10) }), 'Presale, on sale Dec 20 · Concert');
+    assert.equal(line({ onSaleDate: '2026-12-20' }), 'On sale · Concert');
   });
 
   it('support acts follow the status word', () => {

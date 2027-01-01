@@ -7,8 +7,8 @@
  * day strip above. A Venue, Artist and Region menu narrow it; the merge and
  * the filter rules are shared with web (`@showbook/shared` discover-feed).
  *
- * The menus are sheets on phone and medium widths (`FilterSheet`). On tablet
- * the Following panel beside the list holds the same lists instead.
+ * Every filter sits in one sheet (`FilterSheet`) behind the Filters button. On
+ * tablet the Following panel beside the list holds the same lists as well.
  *
  * Data: `useCachedQuery` against the procedures the web page calls, plus the
  * followed-list / preferences queries that fill the menus. Focus and
@@ -41,9 +41,10 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   EMPTY_SELECTION,
+  activeFilterCount,
   applySelection,
   buildDiscoverFeed,
   cutoffNote,
@@ -77,14 +78,15 @@ import { useUnfollow } from '../../components/discover/useUnfollow';
 import { UnfollowChipSheet } from '../../components/discover/UnfollowChipSheet';
 import { DiscoverRow } from '../../components/discover/DiscoverRow';
 import { type FacetOption } from '../../components/discover/FacetList';
-import { FilterBar } from '../../components/discover/FilterBar';
-import { FilterSheet } from '../../components/discover/FilterSheet';
+import { DatePickerSheet } from '../../components/DateField';
+import { FiltersButton, FilterSheet } from '../../components/discover/FilterSheet';
 import { DayStrip } from '../../components/discover/DayStrip';
 import { FollowingPanel } from '../../components/discover/FollowingPanel';
 import { RenameVenueSheet } from '../../components/RenameVenueSheet';
 import { ContentColumn } from '../../components/design-system/ContentColumn';
+import { Search, X } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
-import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useContentColumnStyle, useLayout } from '@/lib/responsive';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
@@ -110,7 +112,6 @@ import {
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';
-import { KindFilterControl } from '../../components/KindFilterControl';
 import { type KindFilterValue } from '../../components/KindFilterMenu';
 import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 
@@ -154,14 +155,14 @@ export default function DiscoverScreen(): React.JSX.Element {
   const network = useNetwork();
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const unfollow = useUnfollow();
   // What the filters ask for. Picks the user no longer follows are dropped
   // below, once the follow lists are in.
   const [requested, setRequested] = React.useState<DiscoverSelection>(EMPTY_SELECTION);
-  // The menu being shown: the sheet's kind, or the tablet panel's section.
-  // Kept through the sheet's close animation.
+  // The tablet panel's section.
   const [menu, setMenu] = React.useState<FacetKey>('venues');
-  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   // The follow search, by what it follows. `followKind` outlives the sheet's
   // close animation the same way.
   const [followKind, setFollowKind] = React.useState<FacetKey>('venues');
@@ -184,11 +185,12 @@ export default function DiscoverScreen(): React.JSX.Element {
   } | null>(null);
 
   // Kind filter — `all` shows everything the feed surfaces; the four
-  // watchable kinds narrow the list. Driven by the dropdown opened from the
-  // filter button next to search.
+  // watchable kinds narrow the list. Picked in the filter sheet.
   const [kindFilter, setKindFilter] = React.useState<KindFilterValue>('all');
-  // Pinned search bar query — filters the feed in place.
+  // Filters the feed in place. A phone opens the field from the header; the
+  // tablet has room to keep it open.
   const [searchQuery, setSearchQuery] = React.useState('');
+  const [searchOpen, setSearchOpen] = React.useState(false);
 
   // Render budget. Reset whenever a filter changes so a new list always
   // starts at page 1, and at its top rather than wherever the last one was
@@ -345,18 +347,6 @@ export default function DiscoverScreen(): React.JSX.Element {
 
   const refreshControl = useThemedRefreshControl(isBackgroundRefetching, refetchFeeds);
 
-  const searchAction = (
-    <View style={styles.actions}>
-      <KindFilterControl
-        value={kindFilter}
-        onChange={setKindFilter}
-        testIDPrefix="discover"
-      />
-      <SearchTopBarAction testID="discover-search-button" />
-      <MeTopBarAction />
-    </View>
-  );
-
   // Today as a string: the memos below only recompute when the date rolls.
   const today = localIsoDay(new Date());
 
@@ -485,10 +475,6 @@ export default function DiscoverScreen(): React.JSX.Element {
     () => applySelection(scopedFeed, selection, regionMemberships, cutoffs, today),
     [scopedFeed, selection, regionMemberships, cutoffs, today],
   );
-  const allCount = React.useMemo(
-    () => applySelection(scopedFeed, EMPTY_SELECTION, regionMemberships, cutoffs, today).length,
-    [scopedFeed, regionMemberships, cutoffs, today],
-  );
 
   // Each menu lists everything followed, a just-followed entry included, so
   // it shows up (at 0) before its first ingest lands.
@@ -589,7 +575,7 @@ export default function DiscoverScreen(): React.JSX.Element {
     [daySectionsAll],
   );
   const allDayKeys = React.useMemo(() => daySectionsAll.map((sec) => sec.key), [daySectionsAll]);
-  const stripDays = React.useMemo(() => dayStripDays(today, allDayKeys), [today, allDayKeys]);
+  const stripDays = React.useMemo(() => dayStripDays(today, allDayKeys, isTablet ? 7 : 5), [today, allDayKeys, isTablet]);
 
   const visibleItems = React.useMemo(
     () => orderedItems.slice(0, visibleCount),
@@ -606,10 +592,15 @@ export default function DiscoverScreen(): React.JSX.Element {
   // render budget grows the budget first and scrolls once the header lays
   // out.
   const [jumpDay, setJumpDay] = React.useState<string | null>(null);
+  // The strip marks the day being read: the one jumped to, until the list is
+  // dragged on to another.
+  const [dayInView, setDayInView] = React.useState<string | null>(null);
+  const [calendarOpen, setCalendarOpen] = React.useState(false);
   const sectionOffsets = React.useRef(new Map<string, number>());
   const pendingJump = React.useRef<string | null>(null);
   React.useEffect(() => {
     setJumpDay(null);
+    setDayInView(null);
     pendingJump.current = null;
   }, [requested, kindFilter, searchQuery]);
   const onPickDay = (iso: string): void => {
@@ -625,6 +616,17 @@ export default function DiscoverScreen(): React.JSX.Element {
     const y = sectionOffsets.current.get(key);
     if (y !== undefined) scrollRef.current?.scrollTo({ y, animated: true });
     else pendingJump.current = key;
+  };
+  const onFeedScroll = (y: number): void => {
+    let day: string | null = null;
+    let top = -1;
+    for (const [key, offset] of sectionOffsets.current) {
+      if (offset <= y + 8 && offset > top && allDayKeys.includes(key)) {
+        day = key;
+        top = offset;
+      }
+    }
+    setDayInView(day);
   };
   const onSectionLayout = (key: string, y: number): void => {
     sectionOffsets.current.set(key, y);
@@ -642,6 +644,10 @@ export default function DiscoverScreen(): React.JSX.Element {
   const scope = [selection.newOnly ? 'new' : '', describeSelection(selection, nameOf)]
     .filter(Boolean)
     .join(' ');
+  const clearFilters = (): void => {
+    setRequested(EMPTY_SELECTION);
+    setKindFilter('all');
+  };
   let scrollBody: React.ReactNode = null;
   let stickyHeaderIndices: number[] | undefined;
   if (showContent) {
@@ -657,9 +663,22 @@ export default function DiscoverScreen(): React.JSX.Element {
                   ? `No upcoming shows ${scope}. New ones land here automatically.`
                   : 'No upcoming announcements yet. New ones land here automatically.'}
           </Text>
-          {filtered ? (
+          {searchQuery.trim() !== '' ? (
             <Pressable
-              onPress={() => setRequested(EMPTY_SELECTION)}
+              onPress={() => router.push('/search')}
+              accessibilityRole="button"
+              testID="discover-search-everything"
+              style={({ pressed }) => [
+                styles.inlineEmptyButton,
+                { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+              ]}
+            >
+              <Text style={[styles.loadMoreLabel, { color: colors.ink }]}>Search all of Showbook</Text>
+            </Pressable>
+          ) : null}
+          {filtered || kindFilter !== 'all' ? (
+            <Pressable
+              onPress={clearFilters}
               accessibilityRole="button"
               testID="discover-clear-filters"
               style={({ pressed }) => [
@@ -686,7 +705,6 @@ export default function DiscoverScreen(): React.JSX.Element {
           >
             <Text
               style={[styles.sectionHeading, { color: colors.ink }]}
-              numberOfLines={1}
               accessibilityRole="header"
             >
               {section.heading}
@@ -697,7 +715,7 @@ export default function DiscoverScreen(): React.JSX.Element {
           </View>,
         );
         nodes.push(
-          <View key={`day-rows-${section.key}`} style={[styles.list, compact && styles.listCompact]}>
+          <View key={`day-rows-${section.key}`} style={styles.list}>
             {section.items.map((item) => (
               <DiscoverRow
                 key={item.id}
@@ -706,6 +724,7 @@ export default function DiscoverScreen(): React.JSX.Element {
                 savedShow={savedShows.get(item.id)}
                 onToggleWatch={onToggleWatch}
                 compact={compact}
+                showCity={!item.reasons.includes('region')}
               />
             ))}
           </View>,
@@ -756,78 +775,101 @@ export default function DiscoverScreen(): React.JSX.Element {
   const showChrome = !showOfflineEmpty && !isLoading;
   // Tablet: the menus' lists move into the Following panel beside the feed.
   const showPanel = isTablet && showChrome && !isEmpty;
-  const openActions = (option: FacetOption): void =>
-    setActionsFor({ kind: menu, id: option.id, name: option.label });
+  const openActions = (kind: FacetKey, option: FacetOption): void =>
+    setActionsFor({ kind, id: option.id, name: option.label });
+  const canSearch = showContent && feed.length > 0;
+  const showSearch = canSearch && (isTablet || searchOpen || searchQuery !== '');
+  const busy = ingestPolling.isPolling
+    ? 'discovering more shows…'
+    : failedQuery && !isBackgroundRefetching
+      ? "some shows didn't load, pull to retry"
+      : null;
+  const actions = (
+    <View style={styles.actions}>
+      {isTablet || !canSearch ? (
+        <SearchTopBarAction testID="discover-search-button" />
+      ) : (
+        <Pressable
+          onPress={() => {
+            void hapticSelection();
+            setSearchQuery('');
+            setSearchOpen(!showSearch);
+          }}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={showSearch ? 'Close search' : 'Search Discover'}
+          testID="discover-search-button"
+        >
+          {showSearch ? (
+            <X size={20} color={colors.ink} strokeWidth={2} />
+          ) : (
+            <Search size={20} color={colors.ink} strokeWidth={2} />
+          )}
+        </Pressable>
+      )}
+      {showChrome ? (
+        <FiltersButton
+          count={activeFilterCount(selection) + (kindFilter === 'all' ? 0 : 1)}
+          onPress={() => setFiltersOpen(true)}
+        />
+      ) : null}
+      <MeTopBarAction />
+    </View>
+  );
 
   return (
     <>
     <ScreenWrapper
       title="Discover"
-      eyebrow="WHAT'S COMING UP"
-      rightAction={searchAction}
+      rightAction={actions}
       large
     >
       <View style={styles.body}>
       <View style={styles.main}>
       <ContentColumn kind="list">
-      {showContent && feed.length > 0 ? (
+      {showSearch ? (
         <SearchBar
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Search shows, artists, venues…"
+          placeholder="Search Discover"
           testID="discover-search-input"
-        />
-      ) : null}
-
-      {showChrome ? (
-        <FilterBar
-          selection={selection}
-          allCount={allCount}
-          nameOf={nameOf}
-          activeMenusOnly={showPanel}
-          onChange={setRequested}
-          onOpenMenu={(key) => {
-            setMenu(key);
-            if (!showPanel) setMenuOpen(true);
-          }}
+          tone="filled"
+          autoFocus={!isTablet}
+          style={styles.search}
         />
       ) : null}
 
       {showContent && filterCount > 0 ? (
         <View style={styles.stripWrap}>
-          <DayStrip days={stripDays} selected={jumpDay} onPick={onPickDay} />
+          <DayStrip days={stripDays} selected={jumpDay ?? dayInView ?? allDayKeys[0] ?? null} onPick={onPickDay} onOpenCalendar={() => setCalendarOpen(true)} />
         </View>
       ) : null}
 
-      {/* Fixed summary bar. Lives outside the ScrollView so the "N
-          upcoming" count + refresh status stay pinned in place while the
-          feed scrolls underneath. */}
-      {showContent && (
+      {/* What the filters add up to, or that the list isn't complete yet.
+          Outside the ScrollView, so it stays while the feed scrolls. */}
+      {showContent && (filtered || busy) ? (
         <View style={styles.summaryRow}>
           <Text style={[styles.summaryText, { color: colors.muted }]} testID="discover-summary">
-            {filtered ? selectionSummary(filterCount, selection, nameOf) : upcomingCount(filterCount, cutoffDate)}
-            {' · '}
-            {failedQuery && !isBackgroundRefetching
-              ? "some shows didn't load, pull to retry"
-              : ingestPolling.isPolling
-              ? 'discovering more shows…'
-              : isBackgroundRefetching
-                ? 'updating…'
-                : 'pull to refresh'}
+            {[
+              filtered
+                ? selectionSummary(filterCount, selection, nameOf)
+                : upcomingCount(filterCount, cutoffDate),
+              busy,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
-          {(ingestPolling.isPolling || isBackgroundRefetching) && (
+          {ingestPolling.isPolling ? (
             <ActivityIndicator
               size="small"
               color={colors.muted}
               style={styles.summarySpinner}
               testID="discover-ingest-spinner"
-              accessibilityLabel={
-                ingestPolling.isPolling ? 'Discovering more shows' : 'Updating'
-              }
+              accessibilityLabel="Discovering more shows"
             />
-          )}
+          ) : null}
         </View>
-      )}
+      ) : null}
       </ContentColumn>
 
       <ScrollView
@@ -841,6 +883,9 @@ export default function DiscoverScreen(): React.JSX.Element {
         ]}
         refreshControl={refreshControl}
         stickyHeaderIndices={stickyHeaderIndices}
+        onScroll={(e) => onFeedScroll(e.nativeEvent.contentOffset.y)}
+        onScrollBeginDrag={() => setJumpDay(null)}
+        scrollEventThrottle={100}
       >
         {showOfflineEmpty ? (
           <OfflineEmptyState
@@ -871,7 +916,7 @@ export default function DiscoverScreen(): React.JSX.Element {
             <EmptyStateHero
               kind="discover"
               title="Nothing followed yet"
-              body="Discover lists upcoming shows from the venues, artists and regions you follow. Start with a venue here, or open the Artist or Region filter above."
+              body="Discover lists upcoming shows from the venues, artists and regions you follow. Start with a venue here, or pick an artist or a region under Filters."
               action={{ label: 'Follow a venue', onPress: () => openFollow('venues') }}
             />
           </View>
@@ -888,23 +933,33 @@ export default function DiscoverScreen(): React.JSX.Element {
           options={menus[menu].options}
           anyCount={menus[menu].any}
           onChange={(value) => setFacet(menu, value)}
-          onActions={openActions}
+          onActions={(option) => openActions(menu, option)}
           onFollow={() => openFollow(menu)}
         />
       ) : null}
       </View>
     </ScreenWrapper>
     <FilterSheet
-      open={menuOpen}
-      onClose={() => setMenuOpen(false)}
-      facet={menu}
-      value={selection[menu]}
-      options={menus[menu].options}
-      anyCount={menus[menu].any}
+      open={filtersOpen}
+      onClose={() => setFiltersOpen(false)}
+      selection={selection}
+      onChange={setRequested}
+      kind={kindFilter}
+      onKindChange={setKindFilter}
+      menus={menus}
       resultCount={filterCount}
-      onChange={(value) => setFacet(menu, value)}
       onActions={openActions}
-      onFollow={() => openFollow(menu)}
+      onFollow={openFollow}
+    />
+    <DatePickerSheet
+      open={calendarOpen}
+      title="Jump to a day"
+      value={jumpDay ?? today}
+      onClose={() => setCalendarOpen(false)}
+      onPick={(iso) => {
+        setCalendarOpen(false);
+        onPickDay(iso);
+      }}
     />
     <AddToDiscoverSheet
       tab={followKind}
@@ -984,7 +1039,7 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 14,
   },
   scrollContent: {
     paddingTop: 4,
@@ -1028,6 +1083,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  search: {
+    marginHorizontal: 16,
+  },
   stripWrap: {
     paddingHorizontal: 16,
     paddingBottom: 10,
@@ -1035,7 +1093,6 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: 16,
     paddingBottom: 6,
-    gap: LIST_ROW_GAP,
   },
   // Sticky day subheader. Needs an opaque background (set
   // inline from the theme) so rows scrolling under the pinned header don't
@@ -1099,8 +1156,5 @@ const styles = StyleSheet.create({
   },
   loadMoreMeta: {
     ...TYPE_RAMP.bodySmall,
-  },
-  listCompact: {
-    gap: 0,
   },
 });

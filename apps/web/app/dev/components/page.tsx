@@ -111,7 +111,7 @@ function Gallery() {
             Theatre
           </Chip>
           <SegmentedControl
-            options={["Upcoming", "Past", "Saved"]}
+            options={["Upcoming", "Past", "Watching"]}
             selected={segment}
             onChange={setSegment}
           />
@@ -261,7 +261,7 @@ function Gallery() {
         <EmptyState
           kind="shows"
           title="Nothing on the horizon"
-          body="Save a show in Discover or add one you already have tickets for, and it lands here."
+          body="Watch a show in Discover or add one you already have tickets for, and it lands here."
           action={
             <>
               <DbkButton variant="ink" href="/discover">Find shows in Discover</DbkButton>
