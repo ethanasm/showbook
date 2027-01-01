@@ -21,7 +21,9 @@ name: ios-launch
     text: "Sign in with Google"
 - extendedWaitUntil:
     visible: "Set up showbook|Home"
-    timeout: 30000
+    # Under a second as a rule, once 38 on a Mac that was busy with its own
+    # services. run.sh warns above 30 here too.
+    timeout: 120000
 - runFlow:
     when:
       visible: "Set up showbook"

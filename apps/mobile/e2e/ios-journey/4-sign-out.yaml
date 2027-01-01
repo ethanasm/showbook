@@ -18,7 +18,11 @@ name: ios-journey-sign-out
 - extendedWaitUntil:
     visible: "Are you sure you want to sign out?"
     timeout: 60000
-- tapOn: "Sign out"
+# The row behind the alert and the alert's title say "Sign out" too.
+- tapOn:
+    text: "Sign out"
+    below: "Are you sure you want to sign out?"
+    rightOf: "Cancel"
 - extendedWaitUntil:
     visible: "Sign in with Google"
     timeout: 120000
