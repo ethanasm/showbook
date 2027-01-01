@@ -47,6 +47,7 @@ test('saving a listed run asks which performance and sends that one', async ({ p
   const saved: unknown[] = [];
   let chosenId: string | null = null;
   let watching = false;
+  let refused = false;
   await page.route('**/api/trpc/**', async (route) => {
     const url = new URL(route.request().url());
     const names = (url.pathname.split('/api/trpc/')[1] ?? '').split(',');
@@ -61,7 +62,7 @@ test('saving a listed run asks which performance and sends that one', async ({ p
         case 'discover.nearbyFeed':
           return { items: [], hasRegions: false, nextCursors: {} };
         case 'discover.performances':
-          return { performances: PERFORMANCES, chosenId };
+          return { performances: PERFORMANCES, chosenId, savedDate: PERFORMANCES.find((p) => p.id === chosenId)?.localDate ?? null };
         case 'discover.watchlist': {
           const input = (isBatch ? body?.[String(index)]?.json : (body as { json?: unknown } | null)?.json) as {
             performanceId: string | null;
@@ -85,6 +86,11 @@ test('saving a listed run asks which performance and sends that one', async ({ p
           return null;
       }
     };
+    if (refused && names.includes('discover.watchlist')) {
+      const error = { json: { message: 'gone', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } };
+      await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify(isBatch ? names.map(() => ({ error })) : { error }) });
+      return;
+    }
     const results = names.map((name, index) => ({ result: { data: { json: dataFor(name, index) } } }));
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(isBatch ? results : results[0]) });
   });
@@ -109,9 +115,22 @@ test('saving a listed run asks which performance and sends that one', async ({ p
 
   // Opened again, it marks the evening show and can leave the date open.
   await page.getByRole('button', { name: 'Change saved performance of Come From Away' }).click();
-  await expect(evening).toHaveAttribute('aria-selected', 'true');
+  await expect(evening).toHaveAttribute('aria-checked', 'true');
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(OUT_DIR, 'discover-performances-saved.png'), animations: 'disabled' });
+  // The marked one is sent too: another choice may still be waiting to sync.
+  await evening.click();
+  await expect.poll(() => saved).toHaveLength(2);
+  expect(saved[1]).toEqual(saved[0]);
+
+  const change = page.getByRole('button', { name: 'Change saved performance of Come From Away' });
+  await change.click();
   await sheet.getByTestId('performance-undecided').click();
   await expect.poll(() => saved.at(-1)).toEqual({ announcementId: RUN.id, performanceId: null });
+
+  // Taken down between opening the list and choosing.
+  refused = true;
+  await change.click();
+  await evening.click();
+  await expect(page.getByText('That performance is no longer listed. Choose another one.')).toBeVisible();
 });

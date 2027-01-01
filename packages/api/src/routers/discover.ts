@@ -21,7 +21,7 @@ import {
 import { DISCOVER_FEED_LIMIT, isNonWatchableKind, KIND_LABELS, regionBbox } from '@showbook/shared';
 import { matchOrCreatePerformer } from '../performer-matcher';
 import { applyNestedVenueNameOverrides } from '../venue-names';
-import { listedChoices, withListings } from '../venue-listings';
+import { LISTING_PREFIX, listedChoices, withListings } from '../venue-listings';
 import {
   enqueueIngestVenue,
   enqueueIngestPerformer,
@@ -202,6 +202,7 @@ async function choosePerformance(
   show: typeof shows.$inferSelect,
   chosen: { id: string; localDate: string } | null,
 ): Promise<typeof shows.$inferSelect> {
+  if (show.date === (chosen?.localDate ?? null) && show.performanceId === (chosen?.id ?? null)) return show;
   const [moved] = await q
     .update(shows)
     .set({ date: chosen?.localDate ?? null, performanceId: chosen?.id ?? null, updatedAt: new Date() })
@@ -860,7 +861,8 @@ export const discoverRouter = router({
   /**
    * The performances of a production read from the venue's own website, to
    * choose one to save, and the one the user has chosen. Empty for any other
-   * announcement.
+   * announcement. `savedDate` without `chosenId` is a show saved for a day
+   * that is none of these: a performance that moved since, or only a day.
    */
   performances: protectedProcedure
     .input(z.object({ announcementId: z.string().uuid() }))
@@ -869,7 +871,8 @@ export const discoverRouter = router({
         listedChoices(db, input.announcementId),
         findLinkedShow(db, ctx.session.user.id, input.announcementId),
       ]);
-      return { performances: choices, chosenId: saved?.performanceId ?? null };
+      const chosen = choices.find((c) => c.id === saved?.performanceId && c.localDate === saved.date);
+      return { performances: choices, chosenId: chosen?.id ?? null, savedDate: saved?.date ?? null };
     }),
 
   /**
@@ -948,17 +951,14 @@ export const discoverRouter = router({
 
       // Fast path for a repeat: no performer lookup, no transaction.
       const existing = await findLinkedShow(db, userId, input.announcementId);
-      const unchanged =
-        existing &&
-        (input.performanceId === undefined ||
-          existing.state !== 'watching' ||
-          existing.performanceId === input.performanceId);
-      if (unchanged) return existing;
+      if (existing && (input.performanceId === undefined || existing.state !== 'watching')) return existing;
 
       let chosen: { id: string; localDate: string } | null = null;
       if (input.performanceId) {
         const choices = await listedChoices(db, input.announcementId);
         chosen = choices.find((c) => c.id === input.performanceId) ?? null;
+        // Sent twice, and the performance has started or gone in between.
+        if (!chosen && existing?.performanceId === input.performanceId) return existing;
         if (!chosen) {
           throw new TRPCError({
             code: 'BAD_REQUEST',
@@ -990,7 +990,8 @@ export const discoverRouter = router({
 
       // A play or musical from a venue's own page is a production, not an
       // artist, so it gets no performer.
-      const isProduction = announcement.source === 'scraped' && announcement.kind === 'theatre';
+      const isProduction =
+        announcement.kind === 'theatre' && !!announcement.sourceEventId?.startsWith(LISTING_PREFIX);
       let performerId = announcement.headlinerPerformerId;
       if (!performerId && !isProduction) {
         // matchOrCreatePerformer can hit external APIs and may take its own

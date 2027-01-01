@@ -31,6 +31,7 @@ interface Target {
 interface Performances {
   performances: { id: string; localDate: string; localTime: string | null; room: string | null }[];
   chosenId: string | null;
+  savedDate: string | null;
 }
 
 export function usePerformanceWatch(onToggleWatch: (...args: Parameters<WatchToggle>) => unknown): {
@@ -84,25 +85,28 @@ function PerformanceSheet({
   });
   const choices = query.data?.performances ?? [];
   const chosenId = target.isWatching ? query.data?.chosenId : undefined;
+  const undecided = chosenId === null && query.data?.savedDate === null;
   const severalRooms = new Set(choices.map((c) => c.room)).size > 1;
   const thisYear = localToday().slice(0, 4);
 
   const choose = (id: string | null): void => {
     void hapticSelection();
     onClose();
-    if (id !== chosenId) onPick(id);
+    // Sent even when it is the marked one: another choice may still be waiting
+    // to sync, and the last tap has to win.
+    onPick(id);
   };
 
   const row = (key: string, id: string | null, day: string, detail: string, testID: string) => {
-    const selected = id === chosenId;
+    const selected = id === null ? undecided : id === chosenId;
     const ink = selected ? colors.accentText : colors.ink;
     return (
       <Pressable
         key={key}
         onPress={() => choose(id)}
-        accessibilityRole="button"
+        accessibilityRole="radio"
         accessibilityLabel={`${day}, ${detail}`}
-        aria-selected={selected}
+        aria-checked={selected}
         testID={testID}
         style={({ pressed }) => [
           styles.row,

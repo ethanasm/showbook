@@ -56,7 +56,11 @@ export function WatchButton({
       setChoosing(false);
     },
     // A change that failed leaves the show they already had.
-    onError: () => onToggle(announcementId, hasPerformances && isWatching),
+    onError: () => {
+      onToggle(announcementId, hasPerformances && isWatching);
+      // The list may be what is out of date.
+      if (hasPerformances) utils.discover.performances.invalidate({ announcementId });
+    },
   });
 
   const unwatchMutation = trpc.discover.unwatchlist.useMutation({
@@ -75,6 +79,9 @@ export function WatchButton({
   });
 
   const isPending = watchMutation.isPending || unwatchMutation.isPending;
+
+  const failure = watchMutation.error ?? unwatchMutation.error;
+  const gone = failure?.data?.code === "BAD_REQUEST";
 
   function handleClick(e: MouseEvent) {
     e.stopPropagation();
@@ -135,7 +142,9 @@ export function WatchButton({
           title={title}
           isWatching={isWatching}
           isPending={isPending}
-          failed={watchMutation.isError || unwatchMutation.isError}
+          error={
+            !failure ? null : gone ? "That performance is no longer listed. Choose another one." : "That didn’t save. Try again."
+          }
           onChoose={(performanceId) => watchMutation.mutate({ announcementId, performanceId })}
           onRemove={() => unwatchMutation.mutate({ announcementId })}
           onClose={() => {

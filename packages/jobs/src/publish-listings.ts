@@ -1,5 +1,14 @@
-import { and, asc, eq, like, sql } from 'drizzle-orm';
-import { announcements, db, listedPerformances, listedProductions, venues } from '@showbook/db';
+import { and, asc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm';
+import {
+  announcements,
+  db,
+  listedPerformances,
+  listedProductions,
+  performances,
+  showAnnouncementLinks,
+  shows,
+  venues,
+} from '@showbook/db';
 import { LISTING_PREFIX, recordPerformance } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { todayInTimeZone } from '@showbook/shared';
@@ -63,14 +72,19 @@ async function publishSource(source: ListingSource, now: Date, result: Published
     // Nothing left to choose. One that is already there keeps its last good
     // dates, because a page that lists nothing may be one we misread.
     if (!next && !known) continue;
+    // Every night left is called off, which the page does say.
+    if (!next && listed.some((p) => !p.missingSince && p.localDate >= today)) {
+      result.removed += await takeOut(production.id);
+      continue;
+    }
     venueId ??= await venueFor(source);
 
     const first = dates[0] ?? next;
     const last = dates.at(-1) ?? next;
-    if (first && last && (await listedByTicketmaster(venueId, production.title, first, last))) {
+    const theirs = first && last && (await listedByTicketmaster(venueId, production.title, first, last));
+    if (theirs) {
       result.duplicates++;
-      const gone = await db.delete(announcements).where(eq(announcements.id, production.id)).returning({ id: announcements.id });
-      result.removed += gone.length;
+      result.removed += await takeOut(production.id, theirs);
       continue;
     }
 
@@ -117,10 +131,68 @@ async function publishSource(source: ListingSource, now: Date, result: Published
           status: p.status,
         });
       }
+      await linkSavedShows(tx, production, id, dates);
     });
     result.productions++;
     result.performances += ahead.length;
   }
+}
+
+/** Shows saved from it go with the row that takes its place, if there is one. */
+async function takeOut(id: string, replacement?: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    if (replacement) {
+      const links = await tx
+        .select({ showId: showAnnouncementLinks.showId })
+        .from(showAnnouncementLinks)
+        .where(eq(showAnnouncementLinks.announcementId, id));
+      if (links.length > 0) {
+        await tx
+          .insert(showAnnouncementLinks)
+          .values(links.map(({ showId }) => ({ showId, announcementId: replacement })))
+          .onConflictDoNothing();
+      }
+    }
+    return (await tx.delete(announcements).where(eq(announcements.id, id)).returning({ id: announcements.id })).length;
+  });
+}
+
+/**
+ * Taking a row out of Discover drops its links to the shows people saved.
+ * When it comes back they are theirs again, or saving would make a second
+ * show. "Not sure yet" has no performance to go by, so the title, the place
+ * and the day decide.
+ */
+async function linkSavedShows(
+  tx: Pick<typeof db, 'insert' | 'select'>,
+  production: { id: string; title: string },
+  venueId: string,
+  dates: string[],
+): Promise<void> {
+  const unlinked = await tx
+    .select({ showId: shows.id })
+    .from(shows)
+    .leftJoin(showAnnouncementLinks, eq(showAnnouncementLinks.showId, shows.id))
+    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .where(
+      and(
+        eq(shows.venueId, venueId),
+        isNull(showAnnouncementLinks.showId),
+        or(
+          eq(performances.announcementId, production.id),
+          and(
+            isNull(shows.performanceId),
+            sql`lower(${shows.productionName}) = lower(${production.title})`,
+            or(isNull(shows.date), dates.length > 0 ? inArray(shows.date, dates) : undefined),
+          ),
+        ),
+      ),
+    );
+  if (unlinked.length === 0) return;
+  await tx
+    .insert(showAnnouncementLinks)
+    .values(unlinked.map(({ showId }) => ({ showId, announcementId: production.id })))
+    .onConflictDoNothing();
 }
 
 /** The venue, by name and city. Its place is in the source, so nothing is looked up. */
@@ -139,16 +211,18 @@ async function venueFor({ venue, timeZone }: ListingSource): Promise<string> {
   });
 }
 
-async function listedByTicketmaster(venueId: string, title: string, first: string, last: string): Promise<boolean> {
-  const found = await db.$count(
-    announcements,
-    and(
+async function listedByTicketmaster(venueId: string, title: string, first: string, last: string): Promise<string | undefined> {
+  const [found] = await db
+    .select({ id: announcements.id })
+    .from(announcements)
+    .where(and(
       eq(announcements.venueId, venueId),
       eq(announcements.source, 'ticketmaster'),
       sql`lower(coalesce(${announcements.productionName}, ${announcements.headliner})) = lower(${title})`,
       sql`${announcements.showDate} <= ${last}::date`,
       sql`coalesce(${announcements.runEndDate}, ${announcements.showDate}) >= ${first}::date`,
-    ),
-  );
-  return found > 0;
+    ))
+    .orderBy(asc(announcements.showDate), asc(announcements.id))
+    .limit(1);
+  return found?.id;
 }

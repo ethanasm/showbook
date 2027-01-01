@@ -1059,7 +1059,7 @@ button.discover-day:hover {
   background: var(--accent);
   color: var(--accent-text);
 }
-.discover-performances__row:disabled {
+.discover-performances__row[aria-disabled="true"] {
   opacity: 0.6;
   cursor: default;
 }

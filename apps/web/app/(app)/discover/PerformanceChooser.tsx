@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Check } from "lucide-react";
 import { formatClockTime, formatPerformanceDay } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
@@ -16,7 +17,7 @@ export function PerformanceChooser({
   title,
   isWatching,
   isPending,
-  failed,
+  error,
   onChoose,
   onRemove,
   onClose,
@@ -25,7 +26,8 @@ export function PerformanceChooser({
   title: string;
   isWatching: boolean;
   isPending: boolean;
-  failed: boolean;
+  /** Why the last try didn't save. */
+  error: string | null;
   /** Null saves the run with its date left open. */
   onChoose: (performanceId: string | null) => void;
   onRemove: () => void;
@@ -34,8 +36,18 @@ export function PerformanceChooser({
   const query = trpc.discover.performances.useQuery({ announcementId });
   const choices = query.data?.performances ?? [];
   const chosenId = isWatching ? query.data?.chosenId : undefined;
+  const undecided = chosenId === null && query.data?.savedDate === null;
   const thisYear = String(new Date().getFullYear());
   const rooms = new Set(choices.map((c) => c.room)).size > 1;
+
+  // The dialog takes focus before the list is there.
+  const listRef = useRef<HTMLUListElement>(null);
+  const loaded = !!query.data;
+  useEffect(() => {
+    if (!loaded) return;
+    const list = listRef.current;
+    (list?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? list?.querySelector("button"))?.focus();
+  }, [loaded]);
 
   return (
     // Events reach the row through the portal, and its menu opens on them.
@@ -44,9 +56,9 @@ export function PerformanceChooser({
         <p className="discover-performances__hint">
           {isWatching ? "Change the performance you saved." : "Which performance?"} Times are the venue&rsquo;s.
         </p>
-        {failed && (
+        {error && (
           <p role="alert" className="discover-performances__error">
-            That didn&rsquo;t save. Try again.
+            {error}
           </p>
         )}
         {query.isLoading ? (
@@ -58,16 +70,17 @@ export function PerformanceChooser({
             Couldn&rsquo;t load the performances. Close this and try again, or save without one.
           </p>
         ) : null}
-        <ul className="discover-performances" aria-label="Performances">
+        <ul ref={listRef} className="discover-performances" aria-label="Performances">
           {choices.map((c) => (
             <li key={c.id}>
               <button
                 type="button"
                 className="discover-performances__row"
                 aria-pressed={c.id === chosenId}
-                disabled={isPending}
+                // Not `disabled`, which would drop the focus out of the dialog.
+                aria-disabled={isPending}
                 data-testid={`performance-${c.localDate}-${c.localTime ?? "day"}`}
-                onClick={() => (c.id === chosenId ? onClose() : onChoose(c.id))}
+                onClick={() => !isPending && (c.id === chosenId ? onClose() : onChoose(c.id))}
               >
                 <span className="discover-performances__day">{formatPerformanceDay(c.localDate, thisYear)}</span>
                 <span className="discover-performances__time">
@@ -82,19 +95,19 @@ export function PerformanceChooser({
             <button
               type="button"
               className="discover-performances__row"
-              aria-pressed={chosenId === null}
-              disabled={isPending}
+              aria-pressed={undecided}
+              aria-disabled={isPending}
               data-testid="performance-undecided"
-              onClick={() => (chosenId === null ? onClose() : onChoose(null))}
+              onClick={() => !isPending && (undecided ? onClose() : onChoose(null))}
             >
               <span className="discover-performances__day">Not sure yet</span>
               <span className="discover-performances__time">Save the run without a date</span>
-              {chosenId === null && <Check size={20} aria-hidden="true" />}
+              {undecided && <Check size={20} aria-hidden="true" />}
             </button>
           </li>
         </ul>
         {isWatching && (
-          <Button variant="soft" disabled={isPending} onClick={onRemove}>
+          <Button variant="soft" aria-disabled={isPending} onClick={() => !isPending && onRemove()}>
             Remove from Saved
           </Button>
         )}

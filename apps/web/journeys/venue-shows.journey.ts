@@ -71,6 +71,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   await evening.click();
   await expect(chooser.getByRole('alert')).toContainText('didn’t save');
   expect(await savedPerformances(user, title)).toHaveLength(0);
+  await expect(evening, 'the keyboard is still on it').toBeFocused();
 
   await evening.click();
   await expect(chooser).toHaveCount(0);

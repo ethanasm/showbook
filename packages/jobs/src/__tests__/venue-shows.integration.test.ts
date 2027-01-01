@@ -5,13 +5,15 @@
  */
 import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { and, eq, like } from 'drizzle-orm';
+import { and, eq, inArray, like } from 'drizzle-orm';
 import {
   announcements,
   db,
   listedPerformances,
   listedProductions,
   performances,
+  performers,
+  showAnnouncementLinks,
   showPerformers,
   shows,
   userVenueFollows,
@@ -22,6 +24,7 @@ import { appRouter, createContext } from '@showbook/api';
 import type { ListingSource } from '@showbook/scrapers';
 import { storeRead } from '@showbook/scrapers/src/listings/store';
 import { instantInZone } from '@showbook/shared';
+import { ingestVenue } from '../discover-ingest';
 import { publishListings, showsVenueListings } from '../publish-listings';
 
 const NOW = new Date('2027-01-05T11:35:00Z');
@@ -86,6 +89,7 @@ const cleanup = async () => {
     await db.delete(venues).where(eq(venues.id, id));
   }
   await db.delete(listedProductions).where(eq(listedProductions.source, SOURCE.id));
+  await db.delete(performers).where(inArray(performers.name, ['Test Venue Shows Act', 'Come From Away']));
 };
 const follow = async () => {
   const [venue] = await db.select().from(venues).where(eq(venues.name, SOURCE.venue.name));
@@ -182,6 +186,83 @@ describe('publishListings', () => {
     assert.partialDeepStrictEqual(await row(), [{ showDate: '2027-02-19', runEndDate: '2027-03-21' }]);
   });
 
+  it('takes out a production whose every performance is called off', async () => {
+    const night = [STARTS[0]!];
+    await store(night);
+    await publish();
+    await follow();
+    await store(night, new Date('2027-01-06T11:35:00Z'), { [STARTS[0]!]: 'cancelled' });
+    assert.partialDeepStrictEqual(await publish(), { productions: 0, removed: 1 });
+    assert.deepEqual(await row(), []);
+  });
+
+  it('gives way to a run that Ticketmaster lists later, saved shows included', async () => {
+    await store(STARTS);
+    await publish();
+    const venue = await follow();
+    const [ours] = await row();
+    const show = await as(USER).watchlist({ announcementId: ours!.id, performanceId: null });
+    await db.update(venues).set({ ticketmasterVenueId: 'test-venue-shows-tm' }).where(eq(venues.id, venue.id));
+    const events = ['2027-02-19', '2027-02-20', '2027-02-21'].map((date, i) => ({
+      id: `test-venue-shows-${i}`,
+      name: 'Come From Away',
+      url: 'https://www.ticketmaster.com/test',
+      dates: { start: { localDate: date, localTime: '19:00:00' }, status: { code: 'onsale' } },
+      classifications: [{ primary: true, segment: { id: 'KZFzniwnSyZfZ7v7na', name: 'Arts & Theatre' }, genre: { id: 'g', name: 'Musical' } }],
+      _embedded: {
+        venues: [{ id: 'test-venue-shows-tm', name: SOURCE.venue.name, city: { name: 'Berkeley' }, country: { name: 'US', countryCode: 'US' } }],
+        attractions: [{ id: 'test-venue-shows-act', name: 'Come From Away' }],
+      },
+    }));
+    const [realFetch, realKey] = [globalThis.fetch, process.env.TICKETMASTER_API_KEY];
+    process.env.TICKETMASTER_API_KEY = 'test';
+    globalThis.fetch = (async () =>
+      Response.json({ _embedded: { events }, page: { size: 200, totalElements: 3, totalPages: 1, number: 0 } })) as typeof fetch;
+    try {
+      await ingestVenue(venue.id);
+    } finally {
+      globalThis.fetch = realFetch;
+      if (realKey === undefined) delete process.env.TICKETMASTER_API_KEY;
+      else process.env.TICKETMASTER_API_KEY = realKey;
+    }
+    const [untouched] = await db.select().from(announcements).where(eq(announcements.id, ours!.id));
+    assert.partialDeepStrictEqual(untouched, { ticketUrl: 'https://playhouse.test/event/come-from-away/', runEndDate: '2027-03-21' });
+
+    assert.partialDeepStrictEqual(await publish(), { duplicates: 1, removed: 1 });
+    const [theirs, ...others] = await row();
+    assert.equal(others.length, 0);
+    assert.notEqual(theirs!.id, ours!.id);
+    assert.deepEqual(await as(USER).watchedAnnouncementIds(), [theirs!.id]);
+    assert.partialDeepStrictEqual(await showsOf(USER), [{ id: show.id }]);
+  });
+
+  it('knows the saved shows again when it comes back', async () => {
+    await store(STARTS);
+    await publish();
+    await follow();
+    const [item] = await row();
+    const [first] = (await as(USER).performances({ announcementId: item!.id })).performances;
+    const mine = await as(USER).watchlist({ announcementId: item!.id, performanceId: first!.id });
+    const theirs = await as(OTHER).watchlist({ announcementId: item!.id, performanceId: null });
+    // The same title at another date is another show.
+    const [older] = await db
+      .insert(shows)
+      .values({ userId: OTHER, kind: 'theatre', state: 'past', venueId: item!.venueId, date: '2019-03-01', productionName: 'Come From Away' })
+      .returning();
+    await publish(NOW, false);
+    await publish();
+    assert.deepEqual(await as(USER).watchedAnnouncementIds(), [item!.id]);
+    assert.deepEqual(await as(OTHER).watchedAnnouncementIds(), [item!.id]);
+    assert.equal(await db.$count(showAnnouncementLinks, eq(showAnnouncementLinks.showId, older!.id)), 0);
+    await as(USER).watchlist({ announcementId: item!.id, performanceId: first!.id });
+    await as(OTHER).watchlist({ announcementId: item!.id, performanceId: first!.id });
+    assert.partialDeepStrictEqual(await showsOf(USER), [{ id: mine.id }]);
+    assert.partialDeepStrictEqual((await showsOf(OTHER)).filter((s) => s.id !== older!.id), [
+      { id: theirs.id, performanceId: first!.id },
+    ]);
+    assert.equal((await showsOf(OTHER)).length, 2);
+  });
+
   it('leaves it to Ticketmaster when that has the same production', async () => {
     await store(STARTS);
     await publish();
@@ -255,6 +336,39 @@ describe('saving a performance', () => {
     await as(USER).pickDate({ showId: show.id, performanceDate: '2027-02-26' });
     assert.partialDeepStrictEqual(await showsOf(USER), [{ date: '2027-02-26', performanceId: null }]);
     assert.equal((await detail(show.id)).showTime, null);
+  });
+
+  it('follows a performance the venue moved only when it is chosen again', async () => {
+    const { id, evening } = await saved();
+    await as(USER).watchlist({ announcementId: id, performanceId: evening });
+    await db.update(performances).set({ localDate: '2027-02-22' }).where(eq(performances.id, evening));
+    assert.partialDeepStrictEqual(await as(USER).performances({ announcementId: id }), { chosenId: null, savedDate: '2027-02-20' });
+    await as(USER).watchlist({ announcementId: id, performanceId: evening });
+    assert.partialDeepStrictEqual(await showsOf(USER), [{ date: '2027-02-22', performanceId: evening }]);
+    assert.partialDeepStrictEqual(await as(USER).performances({ announcementId: id }), { chosenId: evening });
+  });
+
+  it('can leave the date open for a show saved for a day alone', async () => {
+    const { id } = await saved();
+    const show = await as(USER).watchlist({ announcementId: id, performanceId: null });
+    await as(USER).pickDate({ showId: show.id, performanceDate: '2027-02-26' });
+    assert.partialDeepStrictEqual(await as(USER).performances({ announcementId: id }), { chosenId: null, savedDate: '2027-02-26' });
+    await as(USER).watchlist({ announcementId: id, performanceId: null });
+    assert.partialDeepStrictEqual(await showsOf(USER), [{ id: show.id, date: null }]);
+  });
+
+  it('still saves the artist of a show the older calendar reader found', async () => {
+    const { id } = await saved();
+    const [ours] = await db.select().from(announcements).where(eq(announcements.id, id));
+    const [other] = await db
+      .insert(announcements)
+      .values({
+        venueId: ours!.venueId, kind: 'theatre', headliner: 'Test Venue Shows Act', showDate: '2027-03-25',
+        onSaleStatus: 'announced', source: 'scraped', sourceEventId: 'test-venue-shows-old',
+      })
+      .returning();
+    const show = await as(USER).watchlist({ announcementId: other!.id });
+    assert.equal(await db.$count(showPerformers, eq(showPerformers.showId, show.id)), 1);
   });
 
   it('refuses a performance of something else', async () => {

@@ -21,6 +21,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { runOptimisticMutation } from './mutations';
 import { cacheSession, getCacheOutbox, invalidateShowsList, useCachedQuery } from './cache';
 import { useFeedback } from './feedback';
+import { isTerminal } from './write-errors';
 import { trpc } from './trpc';
 
 export const WATCHED_IDS_CACHE_KEY = ['mobile', 'discover', 'watchedAnnouncementIds'] as const;
@@ -145,7 +146,20 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
             onReconcile?.();
           },
         });
-      } catch {
+      } catch (err) {
+        // The server said no, so it isn't waiting to be sent.
+        if (pick && isTerminal(err)) {
+          void queryClient.invalidateQueries({ queryKey: performancesCacheKey(announcementId) });
+          const code = (err as { data?: { code?: string } }).data?.code;
+          showToast({
+            kind: 'error',
+            text:
+              code === 'BAD_REQUEST'
+                ? 'That performance is no longer listed. Choose another one.'
+                : "That didn't save.",
+          });
+          return;
+        }
         showToast({
           kind: 'info',
           text: currentlyWatching

@@ -11,6 +11,8 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 const require = createRequire(import.meta.url);
 const calls: string[] = [];
 const toasts: string[] = [];
+let watchError: { data: { code: string } } | null = null;
+let chosen: { chosenId: string | null; savedDate: string | null };
 let onUnwatched: ((result: { success: boolean }) => void) | undefined;
 
 const noop = { invalidate: () => {} };
@@ -25,6 +27,7 @@ mock.module('@/lib/trpc', {
         watchlist: {
           useMutation: () => ({
             isPending: false,
+            error: watchError,
             reset: () => {},
             mutate: (input: { performanceId?: string | null }) =>
               calls.push(input.performanceId === undefined ? 'watch' : `watch ${input.performanceId}`),
@@ -33,7 +36,7 @@ mock.module('@/lib/trpc', {
         performances: {
           useQuery: () => ({
             data: {
-              chosenId: 'matinee',
+              ...chosen,
               performances: [
                 { id: 'matinee', localDate: '2027-02-20', localTime: '13:00', room: 'Main' },
                 { id: 'evening', localDate: '2027-02-20', localTime: '19:00', room: 'Main' },
@@ -66,6 +69,8 @@ beforeEach(() => {
   cleanup();
   calls.length = 0;
   toasts.length = 0;
+  watchError = null;
+  chosen = { chosenId: 'matinee', savedDate: '2027-02-20' };
 });
 
 describe('WatchButton', () => {
@@ -124,5 +129,35 @@ describe('WatchButton', () => {
     fireEvent.click(getByTestId('performance-undecided'));
     fireEvent.click(getByRole('button', { name: 'Remove from Saved' }));
     assert.deepEqual(calls, ['watch evening', 'watch null', 'unwatch']);
+  });
+
+  it('marks nothing for a show saved for another day, and starts at the first performance', () => {
+    chosen = { chosenId: null, savedDate: '2027-02-27' };
+    const view = () =>
+      render(<Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching onToggle={() => {}} />);
+    const { getByRole, getByTestId, unmount } = view();
+    fireEvent.click(getByRole('button', { name: /Saved/ }));
+    assert.equal(document.querySelectorAll('[aria-pressed="true"]').length, 0);
+    assert.equal(document.activeElement, getByTestId('performance-2027-02-20-13:00'));
+    fireEvent.click(getByTestId('performance-undecided'));
+    assert.deepEqual(calls, ['watch null']);
+    unmount();
+
+    chosen = { chosenId: null, savedDate: null };
+    const again = view();
+    fireEvent.click(again.getByRole('button', { name: /Saved/ }));
+    assert.equal(again.getByTestId('performance-undecided').getAttribute('aria-pressed'), 'true');
+  });
+
+  it('says when a performance is gone rather than asking to try again', () => {
+    for (const [code, text] of [['BAD_REQUEST', /no longer listed/], ['INTERNAL_SERVER_ERROR', /Try again/]] as const) {
+      watchError = { data: { code } };
+      const { getByRole, unmount } = render(
+        <Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching={false} onToggle={() => {}} />,
+      );
+      fireEvent.click(getByRole('button', { name: /Save/ }));
+      assert.match(getByRole('alert').textContent!, text);
+      unmount();
+    }
   });
 });
