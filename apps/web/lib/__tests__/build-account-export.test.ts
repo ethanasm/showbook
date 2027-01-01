@@ -59,6 +59,7 @@ const COLUMNS_NOT_EXPORTED: Record<string, Record<string, string>> = {
     performanceId: 'about the event, not the user',
     performanceRevision: 'about the event, not the user',
   },
+  saleReminders: { saleId: 'exported as the sale itself' },
   showPassUses: { submissionKey: 'a one-way fingerprint' },
   mcpOauthGrants: { clientId: 'exported as the name of the assistant' },
   userDigestEntries: {

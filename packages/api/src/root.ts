@@ -21,6 +21,7 @@ import { mcpConnectionsRouter } from './routers/mcp-connections';
 import { emailForwardingRouter } from './routers/email-forwarding';
 import { pushRouter } from './routers/push';
 import { passRouter } from './routers/pass';
+import { salesRouter } from './routers/sales';
 import { subscriptionRouter } from './routers/subscription';
 export const appRouter = router({
   shows: showsRouter,
@@ -46,6 +47,7 @@ export const appRouter = router({
   subscription: subscriptionRouter,
   pass: passRouter,
   push: pushRouter,
+  sales: salesRouter,
 });
 
 export type AppRouter = typeof appRouter;
