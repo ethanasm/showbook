@@ -67,6 +67,19 @@ export async function resetDatabase() {
   step('pnpm', ['--filter', '@showbook/jobs', 'bootstrap-pgboss']);
 }
 
+/** The database goes away for a while, as in a restart, and comes back. */
+export async function loseDatabase(ms) {
+  const admin = postgres(adminUrl, { max: 1 });
+  try {
+    await admin.unsafe(`ALTER DATABASE ${DATABASE} ALLOW_CONNECTIONS false`);
+    await admin`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ${DATABASE}`;
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  } finally {
+    await admin.unsafe(`ALTER DATABASE ${DATABASE} ALLOW_CONNECTIONS true`);
+    await admin.end();
+  }
+}
+
 /** Only the starting world. Every later change goes through the app. */
 export async function seedPersonas() {
   const sql = postgres(databaseUrl, { max: 1 });

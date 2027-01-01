@@ -22,6 +22,9 @@ name: ios-journey-widget
     visible: "updated: 1 running, widget now"
     timeout: 20000
 - pressKey: Home
+# The Live Activity takes a moment to shrink into the island.
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: 10-live-activity
 - launchApp:
     stopApp: false

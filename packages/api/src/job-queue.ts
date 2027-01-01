@@ -53,10 +53,17 @@ async function getSender(): Promise<PgBoss> {
       schedule: false,
       supervise: false,
     });
+    // Unheard, an error event would throw where pg-boss emits it. The caller's
+    // own send reports what failed.
+    instance.on('error', () => {});
     await instance.start();
     globalForBoss.__showbookSender = instance;
     return instance;
-  })();
+  })().catch((err: unknown) => {
+    // Let the next call try again, instead of failing until a restart.
+    globalForBoss.__showbookSenderStarting = undefined;
+    throw err;
+  });
   return globalForBoss.__showbookSenderStarting;
 }
 
