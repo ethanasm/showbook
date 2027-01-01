@@ -489,6 +489,23 @@ describe('replayOutbox', () => {
 });
 
 describe('saveTogether', () => {
+  it('sends in order even when the phone is slow to write the first', async () => {
+    const sent: string[] = [];
+    const held = holdNext(/^INSERT INTO pending_writes/, 'before');
+    const saving = saveTogether(['a', 'b'], (performerId) =>
+      saveOrQueue({
+        mutation: 'shows.setSetlist',
+        input: { showId: SHOW, performerId, setlist: { sections: [] } },
+        outbox: getCacheOutbox(),
+        call: async () => sent.push(performerId),
+      }),
+    );
+    await held.stopped;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    held.go();
+    assert.deepEqual([(await saving).queued, sent], [null, ['a', 'b']]);
+  });
+
   it('sends in order, and says which were turned down', async () => {
     const sent: string[] = [];
     const { done, queued, failed } = await saveTogether(['a', 'b', 'c'], (performerId) =>
