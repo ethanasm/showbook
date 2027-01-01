@@ -75,6 +75,9 @@ let searchCalls = 0;
 
 mock.module('@showbook/api', {
   namedExports: {
+    readTmListing: () => null,
+    recordPerformance: async () => ({}),
+    recordSales: async () => ({}),
     isTmRateLimited: (err: unknown) => err instanceof FakeTmError && err.status === 429,
     TmDailyShareError: FakeTmDailyShareError,
     searchEvents: async () => {

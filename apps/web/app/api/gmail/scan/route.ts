@@ -16,6 +16,8 @@ import {
   UnknownCostActorError,
   getUserAccess,
   hasAiConsent,
+  markSaved,
+  mergeTickets,
   type DailyLimitInfo,
   type GmailAttachmentRef,
   type ExtractedTicketInfo,
@@ -96,6 +98,7 @@ interface ExtractedTicket {
   venue_city: string | null;
   venue_state: string | null;
   date: string | null;
+  time?: string | null;
   seat: string | null;
   price: string | null;
   ticket_count: number | null;
@@ -203,44 +206,6 @@ async function processMessage(
     skippedByHeuristic: false,
     usedPdfFallback,
   };
-}
-
-function mergeTickets(allExtracted: ExtractedTicket[]): ExtractedTicket[] {
-  const mergeMap = new Map<string, ExtractedTicket>();
-  const hKey = (t: ExtractedTicket) => t.headliner.toLowerCase().trim();
-  const monthDay = (d: string) => d.slice(5);
-
-  function mergeInto(target: ExtractedTicket, source: ExtractedTicket) {
-    if (!target.production_name && source.production_name) target.production_name = source.production_name;
-    if (!target.venue_name && source.venue_name) target.venue_name = source.venue_name;
-    if (!target.venue_city && source.venue_city) target.venue_city = source.venue_city;
-    if (!target.venue_state && source.venue_state) target.venue_state = source.venue_state;
-    if (!target.date && source.date) target.date = source.date;
-    if (!target.seat && source.seat) target.seat = source.seat;
-    if (!target.price && source.price) target.price = source.price;
-    if (target.ticket_count == null && source.ticket_count != null) target.ticket_count = source.ticket_count;
-    if (!target.kind_hint && source.kind_hint) target.kind_hint = source.kind_hint;
-  }
-
-  for (const ticket of allExtracted) {
-    const key = hKey(ticket);
-    const existing = mergeMap.get(key);
-    if (!existing) {
-      mergeMap.set(key, { ...ticket });
-    } else if (existing.date && ticket.date && monthDay(existing.date) !== monthDay(ticket.date)) {
-      const datedKey = `${key}|${monthDay(ticket.date)}`;
-      const existingDated = mergeMap.get(datedKey);
-      if (!existingDated) {
-        mergeMap.set(datedKey, { ...ticket });
-      } else {
-        mergeInto(existingDated, ticket);
-      }
-    } else {
-      mergeInto(existing, ticket);
-    }
-  }
-
-  return Array.from(mergeMap.values());
 }
 
 function dailyLimitResponse(info: DailyLimitInfo): Response {
@@ -471,7 +436,7 @@ async function handlePost(request: Request) {
         }
 
         // Step 3: merge
-        const merged = mergeTickets(allExtracted);
+        const merged = await markSaved(db, userId, mergeTickets(allExtracted));
         send('done', {
           tickets: merged,
           truncated: truncated || limitHit.info !== null,

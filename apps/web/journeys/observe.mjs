@@ -12,7 +12,7 @@ const sql = postgres(databaseUrl, { max: 2, idle_timeout: 2 });
 /** Every show an account has, as stored. */
 export function storedShows(persona) {
   return sql`
-    SELECT s.id, s.state, s.date::text AS date, s.notes, s.seat, s.updated_at,
+    SELECT s.id, s.state, s.date::text AS date, s.notes, s.seat, s.price_paid, s.ticket_count, s.updated_at,
       v.name AS venue, v.city,
       (SELECT p.name FROM show_performers sp JOIN performers p ON p.id = sp.performer_id
         WHERE sp.show_id = s.id AND sp.role = 'headliner' LIMIT 1) AS headliner
@@ -53,4 +53,38 @@ export async function queuedPush(id) {
 
 export function registeredPhones(persona) {
   return sql`SELECT installation_id, token FROM push_devices WHERE user_id = ${persona.id}`;
+}
+
+/**
+ * What a night's read of Berkeley Playhouse's website leaves behind. `starts`
+ * are 'YYYY-MM-DD HH:MM' there. The site itself can't be asked from here.
+ */
+export async function listProduction(title, starts) {
+  const url = `https://berkeleyplayhouse.org/event/${crypto.randomUUID()}/`;
+  const [{ id }] = await sql`
+    INSERT INTO listed_productions (source, url, title, first_seen_at, last_seen_at)
+    VALUES ('berkeley-playhouse', ${url}, ${title}, now(), now()) RETURNING id`;
+  for (const start of starts) {
+    const [day, time] = start.split(' ');
+    await sql`
+      INSERT INTO listed_performances (production_id, source_id, local_date, local_time, time_zone, starts_at,
+        status, room, tickets_seen_at, first_seen_at, last_seen_at)
+      VALUES (${id}, ${`start:${start}`}, ${day}, ${time}, 'America/Los_Angeles',
+        (${start}::timestamp AT TIME ZONE 'America/Los_Angeles'), 'scheduled', 'Julia Morgan Theater', now(), now(), now())`;
+  }
+  return id;
+}
+
+export async function venueIdOf(name) {
+  const [row] = await sql`SELECT id FROM venues WHERE name = ${name}`;
+  return row.id;
+}
+
+/** The saved shows of one production, with the performance each one points at. */
+export function savedPerformances(persona, title) {
+  return sql`
+    SELECT s.id, s.state, s.date::text AS date, p.local_date::text AS day, to_char(p.local_time, 'HH24:MI') AS time
+    FROM shows s LEFT JOIN performances p ON p.id = s.performance_id
+    WHERE s.user_id = ${persona.id} AND s.production_name = ${title}
+    ORDER BY s.created_at`;
 }

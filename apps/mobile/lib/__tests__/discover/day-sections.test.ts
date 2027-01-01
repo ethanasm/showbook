@@ -195,6 +195,17 @@ describe('row text', () => {
     assert.equal(runRangeLabel({ showDate: '2026-12-12', runEndDate: '2026-12-15' }), 'Dec 12 – Dec 15');
   });
 
+  it('a run read from the venue counts performances, not days', () => {
+    const run = row({
+      runStartDate: '2026-12-12',
+      runEndDate: '2026-12-15',
+      performanceDates: ['2026-12-12', '2026-12-15'],
+      listing: { performances: 3, room: 'Main Stage' },
+    });
+    assert.equal(rowStatusLine(run).detail, '3 performances to Dec 15');
+    assert.match(sheetDateLine(run), /Dec 12 – Dec 15, 3 performances$/);
+  });
+
   it('support acts follow the status word', () => {
     assert.equal(
       rowStatusLine(row({ support: ['Eliana Glass', 'Hand Habits'] })).detail,

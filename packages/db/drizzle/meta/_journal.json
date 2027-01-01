@@ -617,6 +617,27 @@
       "when": 1798801200000,
       "tag": "0087_push",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798804800000,
+      "tag": "0088_venue_listings",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1798808400000,
+      "tag": "0089_performance_sales",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1798812000000,
+      "tag": "0090_sale_reminders",
+      "breakpoints": true
     }
   ]
 }

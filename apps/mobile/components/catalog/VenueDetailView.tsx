@@ -54,7 +54,7 @@ import { useCachedQuery } from '@/lib/cache';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
-import { WATCHED_IDS_CACHE_KEY, useToggleWatch, type WatchToggle } from '@/lib/discover-watch';
+import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
 import { venueImageSource } from '@/lib/images';
 import {
   DETAIL_SIDE_COLUMN_WIDTH,
@@ -280,7 +280,7 @@ export function VenueDetailView({
                 loading={upcomingQuery.isLoading}
                 onOpenSheet={upcomingSheet.openSheet}
                 canWatch={upcomingSheet.canWatch}
-                onToggleWatch={onToggleWatch}
+                onToggleWatch={upcomingSheet.toggleWatch}
                 watchedIds={watchedIds}
                 venue={{ name: venue.name, city: venue.city }}
               />
@@ -714,7 +714,7 @@ function Upcoming({
   onOpenSheet: (item: UpcomingAnnouncement) => void;
   /** The sheet's Watch rule (from `useUpcomingSheet`), so both agree. */
   canWatch: (item: UpcomingAnnouncement) => boolean;
-  onToggleWatch: WatchToggle;
+  onToggleWatch: (item: UpcomingAnnouncement) => void;
   /** Announcement ids the user watches (optimistic, so offline taps show). */
   watchedIds: ReadonlySet<string>;
   /** This page's venue, for the rows' screen-reader labels. */
@@ -771,7 +771,8 @@ function Upcoming({
                     ? undefined
                     : {
                         isWatching: watchedIds.has(a.id),
-                        onToggle: () => void onToggleWatch(a.id, watchedIds.has(a.id)),
+                        listed: Boolean(a.listing),
+                        onToggle: () => onToggleWatch(a),
                       }
                 }
               />

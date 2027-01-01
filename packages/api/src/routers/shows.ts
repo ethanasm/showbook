@@ -5,6 +5,7 @@ import { router, protectedProcedure } from '../trpc';
 import {
   shows,
   showPerformers,
+  performances,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -32,10 +33,12 @@ import {
 import { runForTarget } from '../cost-actor';
 import { extendPass } from '../show-pass';
 import { backfillVenuePlace } from '../venue-places';
+import { addToSavedShow, savedShows, type LineupAct } from '../saved-show-tickets';
 import { assertUnderShowCap } from '../show-cap';
 import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
+import { matchTicket } from '../ticket-match';
 import { child } from '@showbook/observability';
 import {
   type PerformerSetlist,
@@ -632,7 +635,15 @@ export const showsRouter = router({
             : sp;
         });
       }
-      return resolved;
+      // The performance it is, unless the show was given another day since.
+      const [performance] = show.performanceId
+        ? await ctx.db
+            .select({ localDate: performances.localDate, localTime: performances.localTime })
+            .from(performances)
+            .where(eq(performances.id, show.performanceId))
+        : [];
+      const showTime = performance?.localDate === show.date ? performance?.localTime?.slice(0, 5) : null;
+      return { ...resolved, showTime: showTime ?? null };
     }),
 
   create: protectedProcedure
@@ -674,6 +685,33 @@ export const showsRouter = router({
       if (input.id) {
         const already = await loadCreatedShow(ctx.db, userId, input.id);
         if (already) return already;
+      }
+
+      // A ticket from Gmail or Apple Wallet goes on the show it is for, when
+      // that is certain. Done here so the phone apps already out there do it too.
+      if (input.sourceRefs?.gmail || input.sourceRefs?.wallet) {
+        const ticket = {
+          headliner: input.headliner.name,
+          production_name: input.productionName ?? null,
+          venue_name: input.venue.name,
+          venue_city: input.venue.city,
+          date: input.date,
+          time: typeof input.sourceRefs.startTime === 'string' ? input.sourceRefs.startTime : null,
+          seat: input.seat ?? null,
+        };
+        const match = matchTicket(ticket, await savedShows(ctx.db, userId, [input.date]));
+        const lineup: LineupAct[] = [];
+        for (const p of (match.kind === 'match' && input.performers) || []) {
+          const { performer } = await matchOrCreatePerformer(p);
+          lineup.push({ performerId: performer.id, role: p.role, characterName: p.characterName });
+        }
+        if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, input, lineup))) {
+          const show = await loadCreatedShow(ctx.db, userId, match.show.id);
+          if (show) {
+            log.info({ event: 'shows.create.ticket_matched', userId, showId: show.id }, 'Ticket put on a saved show');
+            return show;
+          }
+        }
       }
 
       // Date decides past vs upcoming; for upcoming, an explicit
@@ -1220,7 +1258,12 @@ export const showsRouter = router({
       });
       // The edit forms don't send this back, and it says where the show came
       // from, which the Wallet import reads to avoid adding it twice.
-      const sourceRefs = input.sourceRefs ?? existing.sourceRefs;
+      let sourceRefs = input.sourceRefs ?? existing.sourceRefs;
+      // The start a ticket gave was for the old day.
+      if (input.date !== existing.date && typeof sourceRefs === 'object' && sourceRefs && 'startTime' in sourceRefs) {
+        const { startTime: _old, ...rest } = sourceRefs;
+        sourceRefs = rest;
+      }
 
       // Resolve venue + performer rows BEFORE the transaction. These touch
       // external APIs (TM, geocoding) and we don't want to hold a tx open
@@ -1340,6 +1383,11 @@ export const showsRouter = router({
             venueId: venueResult.venue.id,
             date: input.date,
             endDate,
+            // Another day or place is another performance.
+            performanceId:
+              input.date === existing.date && venueResult.venue.id === existing.venueId
+                ? existing.performanceId
+                : null,
             seat: input.seat ?? null,
             pricePaid: input.pricePaid ?? null,
             ticketCount: input.ticketCount,

@@ -650,6 +650,9 @@ importers:
       '@showbook/observability':
         specifier: workspace:*
         version: link:../observability
+      '@showbook/shared':
+        specifier: workspace:*
+        version: link:../shared
       drizzle-orm:
         specifier: ^0.45.3
         version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)

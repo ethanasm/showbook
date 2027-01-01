@@ -30,6 +30,7 @@ import { enforceRateLimit } from '../rate-limit';
 import { assertUnderFollowCap } from '../follow-caps';
 import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { loadVenueNameOverrides } from '../venue-names';
+import { withListings } from '../venue-listings';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'api.venues' });
@@ -643,7 +644,7 @@ export const venuesRouter = router({
         input.venueId,
         today,
       );
-      return deduped.slice(0, input.limit);
+      return withListings(ctx.db, deduped.slice(0, input.limit));
     }),
 
   userShows: protectedProcedure

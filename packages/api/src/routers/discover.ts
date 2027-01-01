@@ -21,6 +21,7 @@ import {
 import { DISCOVER_FEED_LIMIT, isNonWatchableKind, KIND_LABELS, regionBbox } from '@showbook/shared';
 import { matchOrCreatePerformer } from '../performer-matcher';
 import { applyNestedVenueNameOverrides } from '../venue-names';
+import { LISTING_PREFIX, listedChoices, withListings } from '../venue-listings';
 import {
   enqueueIngestVenue,
   enqueueIngestPerformer,
@@ -195,6 +196,22 @@ async function findLinkedShow(
   return row?.show ?? null;
 }
 
+/** Moves a show the user is still only watching to a performance, or leaves its date open. */
+async function choosePerformance(
+  q: Pick<typeof db, 'update'>,
+  show: typeof shows.$inferSelect,
+  chosen: { id: string; localDate: string } | null,
+): Promise<typeof shows.$inferSelect> {
+  if (show.date === (chosen?.localDate ?? null) && show.performanceId === (chosen?.id ?? null)) return show;
+  const [moved] = await q
+    .update(shows)
+    .set({ date: chosen?.localDate ?? null, performanceId: chosen?.id ?? null, updatedAt: new Date() })
+    .where(and(eq(shows.id, show.id), eq(shows.state, 'watching')))
+    .returning();
+  // They got tickets in the meantime, so it is no longer ours to move.
+  return moved ?? show;
+}
+
 export const discoverRouter = router({
   /**
    * Feed of announcements at venues the user follows.
@@ -262,7 +279,7 @@ export const discoverRouter = router({
       return {
         // Resolve the user's per-venue name aliases so a renamed venue
         // reads consistently across the feed rows and the Discover pills.
-        items: await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue),
+        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursor,
       };
     }),
@@ -324,11 +341,9 @@ export const discoverRouter = router({
     }));
 
     return {
-      items: await applyNestedVenueNameOverrides(
+      items: await withListings(
         db,
-        userId,
-        items,
-        (it) => it.venue,
+        await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue),
       ),
       // Structural parity with the cursor-paginated feeds so the mobile
       // `FollowedFeed`-derived types accept this shape.
@@ -410,7 +425,7 @@ export const discoverRouter = router({
       }));
 
       return {
-        items: await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue),
+        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursor,
       };
     }),
@@ -601,7 +616,7 @@ export const discoverRouter = router({
       }
 
       return {
-        items: await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue),
+        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursors,
         hasRegions: true,
       };
@@ -707,7 +722,7 @@ export const discoverRouter = router({
       )
       .orderBy(asc(announcements.showDate), asc(announcements.id));
 
-    return rows.map((r) => {
+    const pins = rows.map((r) => {
       const a = r.announcement;
       // Theatre / festival announcements render the production as the
       // headliner — mirrors the `shows.listForMap` headliner resolution.
@@ -744,6 +759,7 @@ export const discoverRouter = router({
         performanceDates: a.performanceDates,
       };
     });
+    return withListings(db, pins);
   }),
 
   /**
@@ -843,6 +859,23 @@ export const discoverRouter = router({
   }),
 
   /**
+   * The performances of a production read from the venue's own website, to
+   * choose one to save, and the one the user has chosen. Empty for any other
+   * announcement. `savedDate` without `chosenId` is a show saved for a day
+   * that is none of these: a performance that moved since, or only a day.
+   */
+  performances: protectedProcedure
+    .input(z.object({ announcementId: z.string().uuid() }))
+    .query(async ({ input, ctx }) => {
+      const [choices, saved] = await Promise.all([
+        listedChoices(db, input.announcementId),
+        findLinkedShow(db, ctx.session.user.id, input.announcementId),
+      ]);
+      const chosen = choices.find((c) => c.id === saved?.performanceId && c.localDate === saved.date);
+      return { performances: choices, chosenId: chosen?.id ?? null, savedDate: saved?.date ?? null };
+    }),
+
+  /**
    * Search Ticketmaster for attractions to follow as artists.
    */
   searchArtists: protectedProcedure
@@ -878,6 +911,10 @@ export const discoverRouter = router({
    * is created with date=NULL — the user picks a specific performance later
    * from the Shows list. Festivals are a single experience, so they keep
    * date=endpoints: date=start, endDate=end.
+   *
+   * With `performanceId` the show is that exact performance, and a show the
+   * user is already watching moves to it. Null is "not sure yet": the date
+   * stays open. Leaving it out keeps whatever was chosen before.
    */
   watchlist: protectedProcedure
     .input(
@@ -886,6 +923,7 @@ export const discoverRouter = router({
         // Optional: if the user explicitly picked a date when watching a
         // run, set it now instead of going through the dateless flow.
         performanceDate: z.string().optional(),
+        performanceId: z.string().uuid().nullable().optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -913,7 +951,22 @@ export const discoverRouter = router({
 
       // Fast path for a repeat: no performer lookup, no transaction.
       const existing = await findLinkedShow(db, userId, input.announcementId);
-      if (existing) return existing;
+      if (existing && (input.performanceId === undefined || existing.state !== 'watching')) return existing;
+
+      let chosen: { id: string; localDate: string } | null = null;
+      if (input.performanceId) {
+        const choices = await listedChoices(db, input.announcementId);
+        chosen = choices.find((c) => c.id === input.performanceId) ?? null;
+        // Sent twice, and the performance has started or gone in between.
+        if (!chosen && existing?.performanceId === input.performanceId) return existing;
+        if (!chosen) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'That performance is no longer listed. Choose another one.',
+          });
+        }
+      }
+      if (existing) return choosePerformance(db, existing, chosen);
       await assertUnderShowCap(db, userId);
 
       const isRun =
@@ -922,9 +975,11 @@ export const discoverRouter = router({
         announcement.runStartDate !== announcement.runEndDate;
       const isDatePickingRun = isRun && announcement.kind !== 'festival';
 
-      const showDate: string | null = input.performanceDate
+      const showDate: string | null = chosen
+        ? chosen.localDate
+        : input.performanceDate
         ? input.performanceDate
-        : isDatePickingRun
+        : isDatePickingRun || input.performanceId === null
           ? null
           : announcement.runStartDate ?? announcement.showDate;
 
@@ -933,8 +988,12 @@ export const discoverRouter = router({
           ? announcement.runEndDate ?? announcement.runStartDate ?? announcement.showDate
           : null;
 
+      // A play or musical from a venue's own page is a production, not an
+      // artist, so it gets no performer.
+      const isProduction =
+        announcement.kind === 'theatre' && !!announcement.sourceEventId?.startsWith(LISTING_PREFIX);
       let performerId = announcement.headlinerPerformerId;
-      if (!performerId) {
+      if (!performerId && !isProduction) {
         // matchOrCreatePerformer can hit external APIs and may take its own
         // db connection. Run it before opening the transaction to avoid
         // holding a tx open while waiting on Ticketmaster.
@@ -953,7 +1012,9 @@ export const discoverRouter = router({
         const lockKey = `discover.watchlist:${userId}:${input.announcementId}`;
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`);
         const linked = await findLinkedShow(tx, userId, input.announcementId);
-        if (linked) return linked;
+        if (linked) {
+          return input.performanceId === undefined ? linked : choosePerformance(tx, linked, chosen);
+        }
 
         const [created] = await tx
           .insert(shows)
@@ -963,21 +1024,24 @@ export const discoverRouter = router({
             state: 'watching',
             venueId: announcement.venueId,
             date: showDate,
+            performanceId: chosen?.id ?? null,
             endDate: showEndDate,
             productionName:
-              isRun || announcement.kind === 'festival'
+              isRun || isProduction || announcement.kind === 'festival'
                 ? announcement.productionName ?? announcement.headliner
                 : null,
             ticketUrl: announcement.ticketUrl,
           })
           .returning();
 
-        await tx.insert(showPerformers).values({
-          showId: created.id,
-          performerId,
-          role: 'headliner',
-          sortOrder: 0,
-        });
+        if (performerId) {
+          await tx.insert(showPerformers).values({
+            showId: created.id,
+            performerId,
+            role: 'headliner',
+            sortOrder: 0,
+          });
+        }
 
         await tx.insert(showAnnouncementLinks).values({
           showId: created.id,
@@ -1013,7 +1077,12 @@ export const discoverRouter = router({
       }
       await db
         .update(shows)
-        .set({ date: input.performanceDate })
+        .set({
+          date: input.performanceDate,
+          // A day alone doesn't say which performance, so one chosen for
+          // another day no longer applies.
+          performanceId: sql`case when ${shows.date} is not distinct from ${input.performanceDate}::date then ${shows.performanceId} end`,
+        })
         .where(eq(shows.id, input.showId));
       return { success: true };
     }),

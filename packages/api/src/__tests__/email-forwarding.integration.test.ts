@@ -14,9 +14,11 @@ import assert from 'node:assert/strict';
 import { TRPCError } from '@trpc/server';
 import { and, eq, like } from 'drizzle-orm';
 import {
+  announcements,
   db,
   emailForwardingAddresses,
   emailImports,
+  performances,
   shows,
   users,
   type EmailImportTicket,
@@ -919,6 +921,168 @@ describe('email forwarding', () => {
       await db.delete(shows).where(eq(shows.id, row!.showId!));
       const [unlinked] = await db.select().from(emailImports).where(eq(emailImports.id, newBandId));
       assert.equal(unlinked!.showId, null);
+    });
+
+    describe('a ticket for a show that is already saved', () => {
+      const PLAY = `${PREFIX} Come From Away`;
+      const receipt: EmailImportTicket = {
+        ...TICKET,
+        headliner: PLAY,
+        production_name: PLAY,
+        kind_hint: 'theatre',
+        date: '2035-02-20',
+        time: '19:00',
+        seat: 'Row C 4',
+        price: '$48.00',
+        ticket_count: 2,
+      };
+
+      /** A watched evening show with a note, and its matinee, from a listing. */
+      async function watching(name: string) {
+        const userId = user(name);
+        const address = await enable(userId);
+        const caller = callerFor(userId);
+        const show = await caller.shows.create({
+          kind: 'theatre',
+          headliner: { name: PLAY },
+          venue: { name: VENUE_NAME, city: 'NYC', country: 'US' },
+          date: '2035-02-20',
+          notes: 'Bring the binoculars',
+          sourceRefs: { wallet: { serialNumber: 'w-1' } },
+          ticketCount: 1,
+        });
+        const announcementId = fakeUuid(PREFIX, `listing-${name}`);
+        await db.insert(announcements).values({
+          id: announcementId,
+          venueId: VENUE,
+          kind: 'theatre',
+          headliner: PLAY,
+          showDate: '2035-02-20',
+          onSaleStatus: 'on_sale',
+          source: 'manual',
+        });
+        const [evening] = await db
+          .insert(performances)
+          .values(
+            ['19:00', '13:00'].map((localTime) => ({
+              announcementId,
+              venueId: VENUE,
+              localDate: '2035-02-20',
+              localTime,
+              source: PREFIX,
+              sourceId: `${name}-${localTime}`,
+            })),
+          )
+          .returning({ id: performances.id });
+        await db.update(shows).set({ performanceId: evening!.id }).where(eq(shows.id, show!.id));
+        const send = async (ticket: Partial<EmailImportTicket>) =>
+          (await processInboundEmail(
+            { recipient: address, raw: message({ date: null }) },
+            fakeDeps({ email: { ...receipt, ...ticket } }).deps,
+          )).outcome;
+        const mine = () => db.select().from(shows).where(eq(shows.userId, userId));
+        return { userId, caller, showId: show!.id, send, mine };
+      }
+
+      it('makes the watched show ticketed, once, and keeps its id and note', async () => {
+        const { caller, showId, send, mine } = await watching('promote');
+        assert.equal(await send({}), 'pending');
+        const [waiting] = (await caller.emailForwarding.pending()).tickets;
+        assert.equal(waiting!.duplicate, false);
+        assert.equal(waiting!.match?.id, showId);
+        // Nothing changes before the person says so.
+        assert.equal((await mine())[0]!.state, 'watching');
+        await caller.emailForwarding.importTickets({ ids: [waiting!.id] });
+
+        // The same receipt again, then one that disagrees about the price.
+        for (const again of [{}, { price: '$60.00', ticket_count: 4 }]) {
+          assert.equal(await send(again), 'pending');
+          const [repeat] = (await caller.emailForwarding.pending()).tickets;
+          assert.equal(repeat!.duplicate, true);
+          await caller.emailForwarding.importTickets({ ids: [repeat!.id] });
+        }
+
+        const rows = await mine();
+        assert.equal(rows.length, 1);
+        const { id, state, seat, pricePaid, ticketCount, notes, sourceRefs, date } = rows[0]!;
+        assert.deepEqual(
+          { id, state, seat, pricePaid, ticketCount, notes, date },
+          {
+            id: showId,
+            state: 'ticketed',
+            seat: 'Row C 4',
+            pricePaid: '48.00',
+            ticketCount: 2,
+            notes: 'Bring the binoculars',
+            date: '2035-02-20',
+          },
+        );
+        const refs = sourceRefs as { wallet: unknown; emailImportId: string };
+        assert.deepEqual(refs.wallet, { serialNumber: 'w-1' });
+        assert.equal(refs.emailImportId, waiting!.id);
+      });
+
+      it('keeps the matinee and next year’s show apart', async () => {
+        const { caller, showId, send, mine } = await watching('apart');
+        assert.equal(await send({ time: '13:00', seat: 'Row M 1' }), 'pending');
+        assert.equal(await send({ date: '2036-02-20' }), 'pending');
+        const { tickets } = await caller.emailForwarding.pending();
+        assert.deepEqual(tickets.map((t) => [t.match, t.possible, t.duplicate]), [[null, [], false], [null, [], false]]);
+        await caller.emailForwarding.importTickets({ ids: tickets.map((t) => t.id) });
+        const rows = await mine();
+        assert.equal(rows.length, 3);
+        assert.equal(rows.find((r) => r.id === showId)!.state, 'watching');
+
+        // Now both showings are saved, the matinee's own receipt finds it.
+        await send({ time: '13:00', seat: 'Row M 1' });
+        const [repeat] = (await caller.emailForwarding.pending()).tickets;
+        assert.equal(repeat!.duplicate, true);
+        assert.equal(rows.find((r) => r.id === repeat!.match?.id)?.seat, 'Row M 1');
+      });
+
+      it('asks when the receipt does not say which showing, and follows the answer', async () => {
+        const { userId, caller, showId, send, mine } = await watching('ask');
+        await send({ time: null });
+        const [waiting] = (await caller.emailForwarding.pending()).tickets;
+        assert.equal(waiting!.match, null);
+        assert.deepEqual(waiting!.possible.map((s) => [s.id, s.time]), [[showId, '19:00']]);
+        assert.equal((await mine())[0]!.state, 'watching');
+
+        // Someone else's show is never an answer, and the ticket stays.
+        const other = await watching('ask-other');
+        assert.deepEqual(
+          await caller.emailForwarding.importTickets({ ids: [waiting!.id], choices: { [waiting!.id]: other.showId } }),
+          { imported: 0, failed: 1, missing: 0 },
+        );
+        assert.equal((await other.mine())[0]!.state, 'watching');
+
+        // The complete receipt arrives before the answer: still one row.
+        assert.equal(await send({}), 'merged');
+        await caller.emailForwarding.importTickets({ ids: [waiting!.id], choices: { [waiting!.id]: showId } });
+        const rows = await mine();
+        assert.deepEqual(rows.map((r) => [r.id, r.state, r.seat]), [[showId, 'ticketed', 'Row C 4']]);
+        assert.ok((await importsOf(userId)).every((r) => r.ticket === null));
+      });
+
+      it('gives a watch with no date its day only when told to', async () => {
+        const { caller, showId, send, mine } = await watching('undated');
+        await db.update(shows).set({ date: null, performanceId: null }).where(eq(shows.id, showId));
+        await send({});
+        const [waiting] = (await caller.emailForwarding.pending()).tickets;
+        assert.equal(waiting!.duplicate, false);
+        assert.deepEqual(waiting!.possible.map((s) => s.id), [showId]);
+        await caller.emailForwarding.importTickets({ ids: [waiting!.id], choices: { [waiting!.id]: showId } });
+        assert.deepEqual((await mine()).map((r) => [r.id, r.date, r.state]), [[showId, '2035-02-20', 'ticketed']]);
+      });
+
+      it('never takes a show back from past, or over a seat typed by hand', async () => {
+        const { caller, showId, send, mine } = await watching('past');
+        await db.update(shows).set({ state: 'past', seat: 'Row C 4', pricePaid: null }).where(eq(shows.id, showId));
+        await send({});
+        const [waiting] = (await caller.emailForwarding.pending()).tickets;
+        await caller.emailForwarding.importTickets({ ids: [waiting!.id] });
+        assert.deepEqual((await mine()).map((r) => [r.state, r.seat, r.pricePaid]), [['past', 'Row C 4', '48.00']]);
+      });
     });
 
     it('adds a ticket once when two devices import it at the same moment', async () => {

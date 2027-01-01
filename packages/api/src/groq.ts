@@ -54,6 +54,7 @@ const extractedTicketInfoSchema = z.object({
   venue_city: z.string().nullable(),
   venue_state: z.string().nullable(),
   date: z.string().nullable(),
+  time: z.string().nullable().optional(),
   seat: z.string().nullable(),
   price: z.string().nullable(),
   ticket_count: z.number().nullable(),
@@ -164,6 +165,7 @@ export interface ExtractedTicketInfo {
   venue_city: string | null;
   venue_state: string | null;
   date: string | null;
+  time?: string | null;
   seat: string | null;
   price: string | null;
   ticket_count: number | null;

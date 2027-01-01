@@ -1,7 +1,7 @@
 import { assertPublicHttpUrl } from '@showbook/api';
 
 const POLITE_USER_AGENT =
-  'Mozilla/5.0 (compatible; ShowbookBot/1.0; +https://showbook.local/about)';
+  'Mozilla/5.0 (compatible; ShowbookBot/1.0; +https://showbook.ethanasm.me)';
 
 const lastFetchByHost = new Map<string, number>();
 const MIN_INTERVAL_MS = 2000;

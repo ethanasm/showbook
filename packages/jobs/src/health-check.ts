@@ -14,6 +14,7 @@ import {
 } from '@showbook/api';
 import { renderHealthSummary, type HealthSpendSummary } from '@showbook/emails';
 import { child } from '@showbook/observability';
+import { LISTING_SOURCES, readsListings } from '@showbook/scrapers';
 import {
   checkFailedJobs,
   checkMissedSchedules,
@@ -26,6 +27,7 @@ import {
   checkPgBossQueue,
   checkDataFreshness,
   checkStalledScrapes,
+  checkVenueListings,
   checkTestPurchases,
   checkExternalApis,
   checkCiHealth,
@@ -252,6 +254,7 @@ export async function runHealthCheck(
     checkBackup(),
     checkExternalApis(pings),
     checkCiHealth(),
+    ...(readsListings() ? [checkVenueListings(LISTING_SOURCES, now)] : []),
     // Elsewhere every purchase is a test one, or there are none.
     ...(webBilling() && !stripeIsSandbox() ? [checkTestPurchases()] : []),
   ]);

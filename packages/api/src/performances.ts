@@ -15,6 +15,11 @@ export interface PerformanceInput {
   timeZone?: string | null;
   endsAt?: Date | null;
   status?: 'scheduled' | 'postponed' | 'cancelled';
+  /** The source's own word for it. */
+  sourceStatus?: string | null;
+  ticketUrl?: string | null;
+  /** When the source was asked, if that wasn't just now. */
+  seenAt?: Date;
 }
 
 /**
@@ -42,6 +47,10 @@ export async function recordPerformance(db: Pick<Database, 'select' | 'insert' |
       sourceId: input.sourceId,
       venueId: input.venueId,
       announcementId: input.announcementId ?? null,
+      sourceStatus: input.sourceStatus ?? null,
+      ticketUrl: input.ticketUrl ?? null,
+      firstSeenAt: input.seenAt,
+      lastSeenAt: input.seenAt,
     })
     .onConflictDoUpdate({
       target: [performances.source, performances.sourceId],
@@ -49,7 +58,9 @@ export async function recordPerformance(db: Pick<Database, 'select' | 'insert' |
         ...schedule,
         venueId: input.venueId,
         announcementId: sql`coalesce(excluded.announcement_id, ${performances.announcementId})`,
-        lastSeenAt: sql`now()`,
+        sourceStatus: sql`excluded.source_status`,
+        ticketUrl: sql`coalesce(excluded.ticket_url, ${performances.ticketUrl})`,
+        lastSeenAt: sql`excluded.last_seen_at`,
         revision: sql`${performances.revision} + case when
           (${performances.localDate}, ${performances.localTime}, ${performances.startsAt}, ${performances.endsAt}, ${performances.status})
           is distinct from

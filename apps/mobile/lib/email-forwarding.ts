@@ -12,8 +12,12 @@ import type { GmailTicket } from './gmail-import/types';
 /** One forwarded ticket waiting for review, as `emailForwarding.pending` returns it. */
 export interface ForwardedTicket extends Omit<GmailTicket, 'gmailMessageId'> {
   id: string;
+  /** Adding it changes nothing, or `unsure`. */
   duplicate: boolean;
 }
+
+/** Shown as already added, and can't be ticked. An unsure one is the person's call. */
+const isAdded = (ticket: ForwardedTicket): boolean => ticket.duplicate && !ticket.unsure;
 
 export interface ForwardingConfirmation {
   id: string;
@@ -123,13 +127,13 @@ export function toPickerTicket(ticket: ForwardedTicket): GmailTicket {
  * Ticked state is stored as differences from the default (every ticket the
  * user does not already have, and that came with a date), so a ticket that arrives while the list is
  * open starts ticked. Tickets already added cannot be ticked, matching the
- * Gmail picker.
+ * Gmail picker. One that may be for a show already saved is ticked only by hand.
  */
 export type SelectionOverrides = Readonly<Record<string, boolean>>;
 
 export function isSelected(ticket: ForwardedTicket, overrides: SelectionOverrides): boolean {
-  if (ticket.duplicate) return false;
-  return overrides[ticket.id] ?? Boolean(ticket.date);
+  if (isAdded(ticket)) return false;
+  return overrides[ticket.id] ?? (!ticket.unsure && Boolean(ticket.date));
 }
 
 export function selectedIds(
@@ -153,7 +157,7 @@ export function toggleSelection(
   id: string,
 ): SelectionOverrides {
   const ticket = tickets.find((t) => t.id === id);
-  if (!ticket || ticket.duplicate) return overrides;
+  if (!ticket || isAdded(ticket)) return overrides;
   return { ...overrides, [id]: !isSelected(ticket, overrides) };
 }
 
@@ -161,18 +165,21 @@ export function setAllSelected(
   tickets: readonly ForwardedTicket[],
   selected: boolean,
 ): SelectionOverrides {
-  return Object.fromEntries(tickets.filter((t) => !t.duplicate).map((t) => [t.id, selected]));
+  return Object.fromEntries(
+    tickets.filter((t) => !isAdded(t)).map((t) => [t.id, selected && !t.unsure]),
+  );
 }
 
 export function selectionCounts(
   tickets: readonly ForwardedTicket[],
   overrides: SelectionOverrides,
 ): { total: number; duplicates: number; selectable: number; selected: number } {
-  const duplicates = tickets.filter((t) => t.duplicate).length;
+  const duplicates = tickets.filter(isAdded).length;
   return {
     total: tickets.length,
     duplicates,
-    selectable: tickets.length - duplicates,
+    // What "Select all" ticks.
+    selectable: tickets.filter((t) => !isAdded(t) && !t.unsure).length,
     selected: selectedIds(tickets, overrides).length,
   };
 }
@@ -208,7 +215,7 @@ export function buildPickerFlow(
   overrides: SelectionOverrides,
   onChange: (next: SelectionOverrides) => void,
 ) {
-  const duplicates = new Set(tickets.filter((t) => t.duplicate).map((t) => t.id));
+  const duplicates = new Set(tickets.filter(isAdded).map((t) => t.id));
   return {
     tickets: tickets.map(toPickerTicket),
     selected: new Set(selectedIds(tickets, overrides)),

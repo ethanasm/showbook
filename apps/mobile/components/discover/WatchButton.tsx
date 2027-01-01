@@ -19,14 +19,24 @@ import { SHOW_STATE_ACTIONS, SHOW_STATE_LABELS } from '@showbook/shared';
 const WATCH_SIZE = 44;
 const WATCH_COMPACT_SIZE = 36;
 
+/**
+ * What Save does next. For a run whose performances we know (`listed`) it
+ * opens the list of them, where the choice can be changed or removed.
+ */
+export function watchActionLabel(isWatching: boolean, listed: boolean): string {
+  if (!isWatching) return SHOW_STATE_ACTIONS.watching;
+  return listed ? 'Change saved performance' : 'Remove from Saved';
+}
+
 /** The row accessibility action that mirrors the button. */
-export function watchAccessibilityAction(isWatching: boolean): { name: string; label: string } {
-  return { name: 'watch', label: isWatching ? 'Remove from Saved' : SHOW_STATE_ACTIONS.watching };
+export function watchAccessibilityAction(isWatching: boolean, listed: boolean): { name: string; label: string } {
+  return { name: 'watch', label: watchActionLabel(isWatching, listed) };
 }
 
 export function WatchButton({
   title,
   isWatching,
+  listed = false,
   onToggle,
   compact = false,
   testID,
@@ -34,6 +44,8 @@ export function WatchButton({
   /** The row's title, for the button's label ("Save Wet Leg"). */
   title: string;
   isWatching: boolean;
+  /** Save asks which performance first. */
+  listed?: boolean;
   onToggle: () => void;
   /** Density compact: 36pt plus 4pt hit slop instead of 44pt. */
   compact?: boolean;
@@ -53,7 +65,13 @@ export function WatchButton({
       }}
       hitSlop={compact ? 4 : undefined}
       accessibilityRole="button"
-      accessibilityLabel={isWatching ? `Remove ${title} from Saved` : `Save ${title}`}
+      accessibilityLabel={
+        !isWatching
+          ? `Save ${title}`
+          : listed
+            ? `Change saved performance of ${title}`
+            : `Remove ${title} from Saved`
+      }
       accessibilityState={{ selected: isWatching }}
       testID={testID}
       style={({ pressed }) => [

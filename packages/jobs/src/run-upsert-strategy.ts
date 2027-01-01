@@ -1,6 +1,7 @@
 import { db } from '@showbook/db';
 import { announcements } from '@showbook/db';
-import { and, eq, sql } from 'drizzle-orm';
+import { LISTING_PREFIX } from '@showbook/api';
+import { and, eq, isNull, notLike, or, sql } from 'drizzle-orm';
 import type { EventRun } from './run-grouping';
 
 type AnnouncementRow = typeof announcements.$inferSelect;
@@ -11,7 +12,8 @@ type AnnouncementRow = typeof announcements.$inferSelect;
  * existing concert row for the same production/venue — the row was
  * created before festival inference was strong enough to label it
  * correctly, and merging into it is preferable to creating a parallel
- * duplicate.
+ * duplicate. A row read from the venue's own website is left alone: it gives
+ * way to this run at the next `publishListings`.
  */
 export async function findExistingRunRow(
   run: Pick<EventRun, 'venueId' | 'productionName' | 'kind'>,
@@ -26,6 +28,7 @@ export async function findExistingRunRow(
           ? sql`${announcements.kind} in ('festival', 'concert')`
           : eq(announcements.kind, run.kind),
         eq(announcements.productionName, run.productionName),
+        or(isNull(announcements.sourceEventId), notLike(announcements.sourceEventId, `${LISTING_PREFIX}%`)),
       ),
     )
     .limit(1);

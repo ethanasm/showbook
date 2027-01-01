@@ -18,6 +18,8 @@ import {
   showSpotifyPlaylists,
   pushDevices,
   pushNotifications,
+  performanceSales,
+  saleReminders,
   showPasses,
   showPassUses,
   shows,
@@ -313,6 +315,19 @@ export async function buildAccountExport(userId: string) {
     .from(pushNotifications)
     .where(eq(pushNotifications.userId, userId))
     .orderBy(pushNotifications.sendAt);
+  const ticketSaleReminders = await db
+    .select({
+      showId: saleReminders.showId,
+      sale: performanceSales.kind,
+      name: performanceSales.name,
+      opensAt: performanceSales.startsAt,
+      setAt: saleReminders.createdAt,
+    })
+    .from(saleReminders)
+    .innerJoin(shows, eq(shows.id, saleReminders.showId))
+    .innerJoin(performanceSales, eq(performanceSales.id, saleReminders.saleId))
+    .where(eq(shows.userId, userId))
+    .orderBy(saleReminders.createdAt);
 
   // Everything above names venues and artists by id, so include those rows:
   // the file has to make sense on its own.
@@ -379,6 +394,7 @@ export async function buildAccountExport(userId: string) {
     ...(subscriptions.length > 0 ? { subscriptions } : {}),
     ...(pass ? { showPass: { ...pass, reads: passReads } } : {}),
     ...(phones.length + notifications.length > 0 ? { phones, notifications } : {}),
+    ...(ticketSaleReminders.length > 0 ? { ticketSaleReminders } : {}),
     emailForwarding: forwarding
       ? {
           address: inbound ? forwardingAddress(forwarding.token, inbound) : null,

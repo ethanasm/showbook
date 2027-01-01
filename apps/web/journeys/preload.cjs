@@ -16,6 +16,8 @@ function record(entry) {
   if (ledgerPath) fs.appendFileSync(ledgerPath, `${JSON.stringify(entry)}\n`);
 }
 
+const modelPath = process.env.JOURNEY_MODEL ?? '';
+
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
 const json = (body, status = 200) =>
@@ -27,7 +29,17 @@ const ANSWERS = {
   'places.googleapis.com': (url) => json(url.pathname.includes('autocomplete') ? { suggestions: [] } : { places: [] }),
   'nominatim.openstreetmap.org': () => json([]),
   'api.setlist.fm': () => json({ code: 404, status: 'Not Found' }, 404),
-  'api.groq.com': () => json({ error: { message: 'No model in the journey stack' } }, 400),
+  // What the test says the model found (`modelAnswers` in stack.mjs).
+  'api.groq.com': () => {
+    const content = fs.existsSync(modelPath) && fs.readFileSync(modelPath, 'utf8');
+    if (content === 'down') return json({ error: { message: 'Down' } }, 503);
+    if (!content) return json({ error: { message: 'No model in the journey stack' } }, 400);
+    return json({
+      id: 'journey',
+      choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    });
+  },
   'api.resend.com': () => json({ id: 'journey-email' }),
   'itunes.apple.com': () => json({ resultCount: 0, results: [] }),
   'accounts.spotify.com': () => json({ error: 'invalid_client' }, 400),

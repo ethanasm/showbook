@@ -35,6 +35,7 @@ import {
   runAsSystem,
   runAsUserId,
   deliverDuePushes,
+  queueDueSaleReminders,
   forgetOldPushes,
   openApns,
   pushConfigured,
@@ -56,13 +57,15 @@ import { runSetlistTourWatch } from './setlist-tour-watch';
 import { runSpotifyPurgeRevokedTokens } from './spotify-purge-revoked-tokens';
 import { sendRenewalEmail } from './renewal-email';
 import { sendWithdrawalEmail } from './withdrawal-email';
-import { runScrapers } from '@showbook/scrapers';
+import { publishListings } from './publish-listings';
+import { readsListings, runListings, runScrapers } from '@showbook/scrapers';
 
 export const JOBS = {
   PUSH_DELIVER: 'push/deliver',
   SHOWS_NIGHTLY: 'shows/nightly',
   SETLIST_RETRY: 'enrichment/setlist-retry',
   DISCOVER_INGEST: 'discover/ingest',
+  VENUE_LISTINGS: 'venues/read-listings',
   DISCOVER_INGEST_VENUE: 'discover/ingest-venue',
   DISCOVER_INGEST_PERFORMER: 'discover/ingest-performer',
   DISCOVER_INGEST_REGION: 'discover/ingest-region',
@@ -310,6 +313,10 @@ const JOBS_TABLE: JobEntry[] = [
         const apns = openApns();
         try {
           await forgetOldPushes(db);
+          // Everything else waiting still goes out when this fails.
+          await queueDueSaleReminders(db).catch((err: unknown) =>
+            log.error({ err, event: 'sale_reminders.failed', alert: 'action' }, 'Sale reminders could not be queued'),
+          );
           return await deliverDuePushes(db, apns.send);
         } finally {
           apns.close();
@@ -1129,6 +1136,24 @@ const JOBS_TABLE: JobEntry[] = [
     handler: defineJobHandler({
       name: JOBS.SPOTIFY_PURGE_REVOKED_TOKENS,
       run: () => runSpotifyPurgeRevokedTokens(),
+    }),
+  },
+  // The venues in packages/scrapers/src/listings. Discover shows them only
+  // with VENUE_SHOWS=on. No retry: one that fails is read again the next night.
+  {
+    name: JOBS.VENUE_LISTINGS,
+    queueOptions: { ...LONG_BATCH_CRON, retryLimit: 0 },
+    schedule: readsListings() ? '35 6 * * *' : undefined,
+    handler: defineJobHandler({
+      name: JOBS.VENUE_LISTINGS,
+      run: async () => {
+        try {
+          return await runListings();
+        } finally {
+          // From what is stored, so also after a night the site was down.
+          await publishListings();
+        }
+      },
     }),
   },
   // Queued when an admin saves a venue's calendar page. No schedule: the

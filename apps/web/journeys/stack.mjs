@@ -10,7 +10,7 @@
  *   node journeys/stack.mjs signin-as <persona>   who the iPhone app signs in as next
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -45,6 +45,8 @@ export const databaseUrl = (() => {
 const stateDir = path.join(webDir, 'test-results', 'journey-stack');
 export const ledgerPath = path.join(stateDir, 'outside-calls.jsonl');
 const clockPath = path.join(stateDir, 'clock-offset');
+const modelPath = path.join(stateDir, 'model-answer.json');
+const MAIL_SECRET = 'journey-mail-secret-0123456789abcdef';
 
 function step(command, args, extra = {}) {
   const result = spawnSync(command, args, {
@@ -114,6 +116,7 @@ export async function startStack() {
   mkdirSync(stateDir, { recursive: true });
   writeFileSync(ledgerPath, '');
   writeFileSync(clockPath, '0');
+  writeFileSync(modelPath, '');
   await resetDatabase();
   await seedPersonas();
 
@@ -150,9 +153,14 @@ export async function startStack() {
       APNS_PRIVATE_KEY: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
       APNS_ORIGIN: `http://localhost:${apnsPort}`,
       WIKIDATA_ENRICHMENT_DISABLED: '1',
+      // Off on the live site until it is switched on there.
+      VENUE_SHOWS: 'on',
       NODE_OPTIONS: `--require ${path.join(here, 'preload.cjs')}`,
       JOURNEY_LEDGER: ledgerPath,
       JOURNEY_CLOCK: clockPath,
+      JOURNEY_MODEL: modelPath,
+      INBOUND_EMAIL_DOMAIN: 'in.journey.test',
+      INBOUND_EMAIL_SECRET: MAIL_SECRET,
       ...(process.env.JOURNEY_PLANS === '1' && {
         BILLING_MODE: 'test',
         ACCESS_POLICY: 'enforce',
@@ -209,6 +217,33 @@ export async function setClock(offset) {
 /** Outside calls the server tried, oldest first. */
 export function outsideCalls() {
   return readFileSync(ledgerPath, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+}
+
+/** What the AI model answers from now on, or `down`. Null: it refuses, as it does at the start. */
+export function modelAnswers(answer) {
+  writeFileSync(modelPath, answer === 'down' ? answer : answer ? JSON.stringify(answer) : '');
+}
+
+/** An email arriving at the server, signed the way the mail Worker signs it. */
+export async function deliverEmail(recipient, { subject, body, id = randomUUID() }) {
+  const raw = [
+    'From: Box Office <orders@tickets.test>', 'To: fan@journey.test', `Subject: ${subject}`,
+    `Message-ID: <${id}@tickets.test>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', '', body,
+  ].join('\r\n');
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const hash = createHash('sha256').update(raw).digest('hex');
+  const signature = createHmac('sha256', MAIL_SECRET).update(`${timestamp}.${recipient}.${hash}`).digest('hex');
+  const res = await fetch(`${baseUrl}/api/inbound-email`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'message/rfc822',
+      'x-showbook-recipient': recipient,
+      'x-showbook-timestamp': timestamp,
+      'x-showbook-signature': signature,
+    },
+    body: raw,
+  });
+  return { status: res.status, ...(await res.json()) };
 }
 
 export async function setFault(mode, procedure, times = 1) {

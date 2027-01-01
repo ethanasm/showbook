@@ -35,6 +35,8 @@ export {
   extractFestivalName,
   determineOnSaleStatus,
   parseOnSaleDate,
+  readTmListing,
+  type TmListing,
   type OnSaleStatus,
   type TMEvent,
   type TMVenue,
@@ -59,6 +61,9 @@ export { accessPolicyOn } from './billing/mode';
 export { lastShowDaySql } from './last-show-day';
 export { fillVenueTimeZones } from './venue-time-zone';
 export { recordPerformance, type PerformanceInput } from './performances';
+export { LISTING_PREFIX, type ListedChoice, type ListingSummary } from './venue-listings';
+export { queueDueSaleReminders } from './sale-reminders';
+export { recordSales, type RecordedSales, type SaleInput } from './performance-sales';
 export { matchOrCreateVenue, isUniqueViolation } from './venue-matcher';
 export {
   loadVenueNameOverrides,
@@ -71,6 +76,8 @@ export {
 } from './performer-names';
 export { geocodeVenue } from './geocode';
 export type { GeocodeResult } from './geocode';
+export { mergeTickets } from './ticket-match';
+export { markSaved } from './saved-show-tickets';
 export { matchOrCreatePerformer } from './performer-matcher';
 export { resolvePerformerSpotifyId } from './resolve-performer-spotify-id';
 export { resolvePerformerWikidataId } from './resolve-performer-wikidata-id';

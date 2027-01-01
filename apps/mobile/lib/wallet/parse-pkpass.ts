@@ -22,6 +22,8 @@ export interface ParsedPass {
   venueName: string | null;
   /** ISO `YYYY-MM-DD` date in the venue's local TZ when available. */
   showDate: string | null;
+  /** The start on the venue's clock (HH:MM), which tells a matinee from an evening. */
+  startTime: string | null;
   /** Composed seat string ("SEC X · ROW Y · SEAT Z") or whatever the issuer provided. */
   seat: string | null;
   /** Kind hint from the pass's bundle identifier; `null` if unrecognised. */
@@ -118,16 +120,24 @@ function asString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function isoDateInTimeZone(iso: string): string | null {
-  // `relevantDate` is ISO 8601 with a timezone offset, e.g.
-  // `2026-10-28T20:00:00-07:00`. We want the calendar date in the
-  // venue's local TZ — which is the offset embedded in the string
-  // itself, not the device's TZ. The fastest way to read the
-  // calendar date in the original TZ is to compute the local-clock
-  // time before normalising to UTC, which is just the leading
-  // `YYYY-MM-DD` of the string.
-  const match = iso.match(/^(\d{4}-\d{2}-\d{2})/);
-  return match ? match[1] : null;
+/**
+ * The day and the start on the venue's clock, which is what the date's own
+ * offset gives (`2026-10-28T20:00:00-07:00` is the 28th at 20:00). A pass
+ * written in UTC doesn't say where the venue is, so the phone's zone stands in.
+ * No show starts at midnight: a pass that says so only knows the day.
+ */
+function startOf(iso: string | null): { date: string | null; time: string | null } {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::[\d.]+)?(Z|[+-]00:?00)?)?/i.exec(iso ?? '');
+  if (!match) return { date: null, time: null };
+  const [, date, given = null, utc] = match;
+  const time = given === '00:00' && !utc ? null : given;
+  const at = utc ? new Date(`${date}T${given}:00Z`) : null;
+  if (!at || Number.isNaN(at.getTime())) return { date, time };
+  const two = (n: number) => String(n).padStart(2, '0');
+  return {
+    date: `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`,
+    time: `${two(at.getHours())}:${two(at.getMinutes())}`,
+  };
 }
 
 function composeSeat(ticket: NonNullable<PassJsonShape['eventTicket']>): string | null {
@@ -185,12 +195,13 @@ export function parsePkpassBytes(zipBytes: Uint8Array): ParsedPass | null {
   }
 
   const ticket = pass.eventTicket ?? {};
-  const relevantDate = asString(pass.relevantDate);
+  const start = startOf(asString(pass.relevantDate));
 
   return {
     headliner: findEvent(ticket),
     venueName: findVenue(ticket),
-    showDate: relevantDate ? isoDateInTimeZone(relevantDate) : null,
+    showDate: start.date,
+    startTime: start.time,
     seat: composeSeat(ticket),
     kindHint: KIND_BY_PASS_TYPE.get(passTypeIdentifier) ?? null,
     serialNumber,

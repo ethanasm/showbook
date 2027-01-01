@@ -91,6 +91,30 @@ export function hasTicketsForCreate(
   return dateStatus(date, now, endDate).timing === 'upcoming' ? hasTickets : undefined;
 }
 
+/** What the add form keeps of the Wallet pass it was opened with. */
+export interface WalletPass {
+  serialNumber: string;
+  passTypeIdentifier: string;
+  /** The day and start the pass gave, each empty when it gave none. */
+  date: string;
+  startTime: string;
+}
+
+/**
+ * Where a Wallet show came from, for `shows.create`. The server uses the start
+ * to find the show the pass is for, so it goes only with the pass's own day.
+ */
+export function walletSourceRefs(pass: WalletPass, date: string, now: Date = new Date()) {
+  return {
+    wallet: {
+      passTypeIdentifier: pass.passTypeIdentifier || null,
+      serialNumber: pass.serialNumber,
+      importedAt: now.toISOString(),
+    },
+    ...(pass.startTime && pass.date === date && { startTime: pass.startTime }),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Validation
 // ---------------------------------------------------------------------------

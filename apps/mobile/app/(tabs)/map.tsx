@@ -53,6 +53,7 @@ import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { MapInspector } from '../../components/map/MapInspector';
 import { UpcomingAnnouncementActionSheet } from '../../components/UpcomingAnnouncementActionSheet';
 import { PickPerformanceDateSheet } from '../../components/PickPerformanceDateSheet';
+import { usePerformanceWatch } from '../../components/discover/PerformanceSheet';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useLayout } from '@/lib/responsive';
@@ -105,6 +106,7 @@ type MapShow = {
   runStartDate?: string | null;
   runEndDate?: string | null;
   performanceDates?: string[] | null;
+  listing?: { performances: number; room: string | null };
 };
 
 interface VenueGroup {
@@ -499,7 +501,7 @@ export default function MapScreen(): React.JSX.Element {
     [watchedQuery.data],
   );
   const savedShows = useSavedShows(Boolean(token));
-  const onToggleWatch = useToggleWatch();
+  const performanceWatch = usePerformanceWatch(useToggleWatch());
 
   const onAnnouncementPress = React.useCallback((show: MapShow) => {
     setAnnouncementTarget(show);
@@ -976,6 +978,7 @@ export default function MapScreen(): React.JSX.Element {
         canWatch={
           announcementTarget ? !isNonWatchableKind(announcementTarget.kind) : false
         }
+        listed={Boolean(announcementTarget?.listing)}
         isWatching={
           announcementTarget ? watchedSet.has(announcementTarget.id) : false
         }
@@ -992,13 +995,18 @@ export default function MapScreen(): React.JSX.Element {
                 runStartDate: announcementTarget.runStartDate,
                 runEndDate: announcementTarget.runEndDate,
                 performanceDates: announcementTarget.performanceDates,
+                listing: announcementTarget.listing,
               })
             : null
         }
         onToggleWatch={() => {
           if (!announcementTarget) return;
-          void onToggleWatch(
-            announcementTarget.id,
+          performanceWatch.toggle(
+            {
+              id: announcementTarget.id,
+              title: announcementTarget.headlinerName ?? 'Untitled show',
+              listing: announcementTarget.listing,
+            },
             watchedSet.has(announcementTarget.id),
           );
         }}
@@ -1011,6 +1019,7 @@ export default function MapScreen(): React.JSX.Element {
           navigateToAddForm(announcementTarget, toDateHint(announcementTarget.date));
         }}
       />
+      {performanceWatch.sheet}
       {targetIsDatePickingRun && announcementTarget && (
         <PickPerformanceDateSheet
           open={pickDateOpen}

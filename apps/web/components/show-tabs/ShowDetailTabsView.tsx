@@ -13,6 +13,7 @@ import { stateTransition } from "@/lib/show-state";
 import { useMarkWent } from "@/lib/useMarkWent";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
+  formatClockTime,
   formatDateRangeLong,
   formatDateMedium,
   effectiveShowState,
@@ -70,6 +71,8 @@ interface ShowDetailTabsViewProps {
     ticketStatus?: "sold_out" | "cancelled" | null;
     date: string | null;
     endDate: string | null;
+    /** HH:MM at the venue, once a listed performance was chosen. */
+    showTime?: string | null;
     ticketUrl: string | null;
     seat: string | null;
     pricePaid: string | null;
@@ -748,7 +751,9 @@ function ShowTicketHeader({
         <h1 className="sd-ticket__title display-title">{headlinerName}</h1>
         <div className="sd-ticket__meta">
           <div>
-            <div className="sd-ticket__strong">{dateLabel}</div>
+            <div className="sd-ticket__strong">
+              {[dateLabel, formatClockTime(show.showTime)].filter(Boolean).join(" · ")}
+            </div>
           </div>
           <div>
             <Link

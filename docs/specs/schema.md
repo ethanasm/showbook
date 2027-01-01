@@ -280,7 +280,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 
 One performance on one night, in `performances`. A matinee and that evening's show are two rows. An Announcement is the run they belong to, and a Show is one person's ticket to or watch on one of them, linked by `shows.performance_id` when it is known. The three ids never stand in for each other: a show keeps its own id when its performance moves, is cancelled or is pruned.
 
-`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Nothing calls it in production yet: the sources are connected with the venue alerts.
+`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Ticketmaster's come in with `discover/ingest`, one for each event that becomes an announcement. With `VENUE_SHOWS=on`, `publishListings` adds those of a venue's own site, which Discover offers to choose from. A show's page reads its start time from its performance.
 
 | Field | Notes |
 |-------|-------|
@@ -288,8 +288,23 @@ One performance on one night, in `performances`. A matinee and that evening's sh
 | `time_zone`, `starts_at`, `ends_at` | `starts_at` only when both the time and the zone are known. `ends_at` only when somebody published it |
 | `status` | `scheduled`, `postponed` (no new date yet; `local_date` is the old one) or `cancelled` |
 | `revision` | Goes up by one when the date, time, end or status changes |
+| `source_status` | The source's own word. Ticketmaster's `offsale` can mean not yet on sale, sold out or over, so it is never read as sold out |
+| `ticket_url` | The official page for this one performance |
 
 Rows more than a week old go in `prune/nightly`, unless a saved show or an announcement still points at them.
+
+### Performance sale
+
+`performance_sales` has a row for the public sale and for each presale of a performance, as the source announced them. `recordSales` (`packages/api/src/performance-sales.ts`) writes them. `sales.forShow` reads them, which no screen calls yet.
+
+| Field | Notes |
+|-------|-------|
+| `kind`, `name` | `public`, or `presale` with the source's name for it |
+| `starts_at`, `ends_at` | `starts_at` is null while the source lists the sale without a usable time, such as one still to be announced. Neither is ever worked out |
+| `revision` | Goes up by one when the start changes. Anything written about a sale has to remember its id and this: a later presale of the same name can take over the row |
+| `missing_since` | The first look that no longer listed it. Most have ended by then, so it isn't a cancelled sale |
+
+`sale_reminders` has a row for each sale somebody wants to hear about: the show and the sale. It goes when either does. It has no `revision` on purpose: it follows the sale to a new time, and to a later presale of the same name. See [push notifications](push-notifications.md#sale-reminders).
 
 ## User
 
@@ -342,6 +357,10 @@ Migration 0087 added `push_devices` (one row per installed app, with the account
 it is signed in to and Apple's address for it), `push_notifications` (one row per
 piece of news for one account) and `push_deliveries` (one per notification and
 phone): [push-notifications.md](push-notifications.md). Empty while push is off.
+
+## Listed production and performance
+
+`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. With `VENUE_SHOWS=on` the same job copies them into `announcements` (with the production's id) and `performances` (`source_id` is the listed performance's id), which is what Discover reads. They point at no venue, artist or person. `listing_reads` holds when each website was last read with no page failing, which the morning check looks at. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
 
 ---
 

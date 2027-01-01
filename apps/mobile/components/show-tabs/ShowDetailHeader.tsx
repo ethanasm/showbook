@@ -34,6 +34,8 @@ export interface ShowHeaderShow {
   ticketStatus?: 'sold_out' | 'cancelled' | null;
   date: string | null;
   endDate: string | null;
+  /** HH:MM at the venue, once a listed performance was chosen. */
+  showTime?: string | null;
   tourName: string | null;
   productionName: string | null;
   venue: { id: string; name: string; city: string | null };
@@ -171,7 +173,7 @@ export function ShowTicketHeader({
             {title}
           </Text>
           <View style={styles.facts}>
-            <Text style={[styles.dateLine, { color: c.ink }]}>{ticketDateLine(show.date, show.endDate)}</Text>
+            <Text style={[styles.dateLine, { color: c.ink }]}>{ticketDateLine(show.date, show.endDate, show.showTime)}</Text>
             {venueKnown || city ? (
               <Text style={[styles.venueLine, { color: c.ink }]} numberOfLines={2}>
                 {venueKnown ? (
@@ -222,7 +224,7 @@ export function ShowCollapsedHeader({
 }: ShowCollapsedHeaderProps): React.JSX.Element {
   const c = useTicketColors();
   const venue = isVenuePlaceholder(show.venue.name) ? null : show.venue.name;
-  const sub = [show.date ? ticketDateLine(show.date, show.endDate) : null, venue]
+  const sub = [show.date ? ticketDateLine(show.date, show.endDate, show.showTime) : null, venue]
     .filter(Boolean)
     .join(', ');
   return (

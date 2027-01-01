@@ -49,6 +49,7 @@ import { MoreButton } from '../design-system/MoreButton';
 import { SavedShowButton, WatchButton, watchAccessibilityAction } from './WatchButton';
 import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
 import { PickPerformanceDateSheet } from '../PickPerformanceDateSheet';
+import { usePerformanceWatch } from './PerformanceSheet';
 
 export interface DiscoverRowItem {
   id: string;
@@ -56,6 +57,8 @@ export interface DiscoverRowItem {
   runStartDate?: string | null;
   runEndDate?: string | null;
   performanceDates?: string[] | null;
+  /** Only for a production read from the venue's own website. */
+  listing?: { performances: number; room: string | null };
   kind: string;
   headliner: string;
   productionName?: string | null;
@@ -143,9 +146,11 @@ export const DiscoverRow = React.memo(function DiscoverRow({
     if (savedShow) router.push(`/show/${savedShow.showId}`);
   };
   const status = rowStatusLine(item);
-  const venueLabel = [item.venue.name, item.venue.city]
+  // The company and the room it plays in, when the room has its own name.
+  const room = item.listing?.room && item.listing.room !== item.venue.name ? item.listing.room : null;
+  const venueLabel = [item.venue.name, room ?? item.venue.city]
     .filter((s) => s && s.trim() !== '')
-    .join(', ');
+    .join(room ? ' · ' : ', ');
   // Theatre productions use productionName as the title and have no
   // meaningful performer to open.
   const headlinerLinkId =
@@ -157,6 +162,9 @@ export const DiscoverRow = React.memo(function DiscoverRow({
     danger: colors.danger,
     muted: colors.muted,
   };
+
+  const performanceWatch = usePerformanceWatch(onToggleWatch);
+  const toggleWatch = (): void => performanceWatch.toggle({ id: item.id, title, listing: item.listing }, isWatching);
 
   const openSheet = React.useCallback(() => setSheetOpen(true), []);
   const onRowPress = (): void => {
@@ -212,6 +220,10 @@ export const DiscoverRow = React.memo(function DiscoverRow({
     </Text>
   );
 
+  // A listed run's room and last night are what there is to choose by, so
+  // they wrap on a phone instead of being cut off.
+  const lines = item.listing && !compact ? 2 : 1;
+
   const venueText = venueLabel ? (
     <Text
       {...rowLinkHandlers(
@@ -221,7 +233,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
       accessibilityRole={item.venue.id ? 'link' : undefined}
       accessibilityLabel={item.venue.id ? `Open ${item.venue.name}` : undefined}
       style={[compact ? styles.venueCompact : styles.venue, { color: colors.muted }, plate]}
-      numberOfLines={1}
+      numberOfLines={lines}
       ellipsizeMode="tail"
     >
       {venueLabel}
@@ -236,7 +248,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
       {titleText}
       {venueText}
       {!compact ? (
-        <Text style={[styles.status, { color: colors.muted }, plate]} numberOfLines={1}>
+        <Text style={[styles.status, { color: colors.muted }, plate]} numberOfLines={lines}>
           <Text style={[styles.statusWord, { color: toneColor[status.tone] }]}>
             {status.status}
           </Text>
@@ -272,7 +284,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         // The row hides Watch and More from VoiceOver; offer both as actions.
         accessibilityActions={
           canWatch
-            ? [MORE_ACTION, watchAccessibilityAction(isWatching)]
+            ? [MORE_ACTION, watchAccessibilityAction(isWatching, Boolean(item.listing))]
             : savedShow
               ? [MORE_ACTION, { name: 'open-show', label: 'Open your show' }]
               : [MORE_ACTION]
@@ -281,7 +293,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
           if (e.nativeEvent.actionName === 'longpress') openSheet();
           if (e.nativeEvent.actionName === 'open-show') openSavedShow();
           if (e.nativeEvent.actionName === 'watch' && canWatch) {
-            void onToggleWatch(item.id, isWatching);
+            toggleWatch();
           }
         }}
         testID={`discover-row-${item.id}`}
@@ -309,7 +321,8 @@ export const DiscoverRow = React.memo(function DiscoverRow({
           <WatchButton
             title={title}
             isWatching={isWatching}
-            onToggle={() => void onToggleWatch(item.id, isWatching)}
+            listed={Boolean(item.listing)}
+            onToggle={toggleWatch}
             compact={compact}
             testID={`discover-row-watch-${item.id}`}
           />
@@ -334,6 +347,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         canWatch={canWatch}
+        listed={Boolean(item.listing)}
         isWatching={isWatching}
         onOpenSavedShow={savedShow ? openSavedShow : undefined}
         ticketUrl={item.ticketUrl}
@@ -344,9 +358,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
           venueName: item.venue.name,
           city: item.venue.city,
         })}
-        onToggleWatch={() => {
-          void onToggleWatch(item.id, isWatching);
-        }}
+        onToggleWatch={toggleWatch}
         onMarkTicketed={() => {
           if (isDatePickingRun && performanceDates.length > 1) {
             setPickDateOpen(true);
@@ -355,6 +367,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
           navigateToAddForm(announcementDayKey(item, localToday()));
         }}
       />
+      {performanceWatch.sheet}
       {isDatePickingRun ? (
         <PickPerformanceDateSheet
           open={pickDateOpen}

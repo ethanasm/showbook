@@ -21,6 +21,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { runOptimisticMutation } from './mutations';
 import { cacheSession, getCacheOutbox, invalidateShowsList, useCachedQuery } from './cache';
 import { useFeedback } from './feedback';
+import { isTerminal } from './write-errors';
 import { trpc } from './trpc';
 
 export const WATCHED_IDS_CACHE_KEY = ['mobile', 'discover', 'watchedAnnouncementIds'] as const;
@@ -55,7 +56,15 @@ export function useSavedShows(enabled: boolean): ReadonlyMap<string, SavedShow> 
 export type WatchToggle = (
   announcementId: string,
   currentlyWatching: boolean,
+  /**
+   * A choice from the performance sheet: save this one, or null for "not
+   * sure yet". It saves or moves the show even when it is already watched.
+   */
+  pick?: { performanceId: string | null },
 ) => Promise<void>;
+
+export const performancesCacheKey = (announcementId: string) =>
+  ['mobile', 'discover', 'performances', announcementId] as const;
 
 export interface UseToggleWatchOptions {
   /** Screen-specific cache invalidations to run after a successful mutation. */
@@ -69,7 +78,8 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
   const { onReconcile } = opts;
 
   return React.useCallback(
-    async (announcementId, currentlyWatching) => {
+    async (announcementId, watching, pick) => {
+      const currentlyWatching = watching && !pick;
       try {
         // Stop a refetch already in flight from landing on top of the
         // optimistic write. Awaited because cancelling also restores the
@@ -78,12 +88,12 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
         await queryClient.cancelQueries({ queryKey: WATCHED_IDS_CACHE_KEY });
         if (cacheSession() !== session) return;
         await runOptimisticMutation<
-          { announcementId: string },
+          { announcementId: string; performanceId?: string | null },
           readonly string[] | null,
           unknown
         >({
           mutation: currentlyWatching ? 'discover.unwatchlist' : 'discover.watchlist',
-          input: { announcementId },
+          input: { announcementId, ...pick },
           outbox: getCacheOutbox(),
           call: async (input) => {
             if (!currentlyWatching) return utils.client.discover.watchlist.mutate(input);
@@ -129,12 +139,21 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
           reconcile: () => {
             void queryClient.invalidateQueries({ queryKey: WATCHED_IDS_CACHE_KEY });
             void queryClient.invalidateQueries({ queryKey: SAVED_SHOWS_CACHE_KEY });
+            void queryClient.invalidateQueries({ queryKey: performancesCacheKey(announcementId) });
+            void utils.shows.detail.invalidate();
             void utils.shows.list.invalidate();
             invalidateShowsList(queryClient);
             onReconcile?.();
           },
         });
-      } catch {
+      } catch (err) {
+        // The server said no, so it isn't waiting to be sent.
+        if (pick && isTerminal(err)) {
+          void queryClient.invalidateQueries({ queryKey: performancesCacheKey(announcementId) });
+          const { message, data } = err as { message: string; data?: { code?: string } };
+          showToast({ kind: 'error', text: data?.code === 'BAD_REQUEST' ? message : "That didn't save." });
+          return;
+        }
         showToast({
           kind: 'info',
           text: currentlyWatching

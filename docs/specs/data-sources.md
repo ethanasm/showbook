@@ -194,6 +194,18 @@ Note: `externalLinks.musicbrainz[0].id` gives us `a74b1b7f-71a5-4011-9441-d0b5e4
 
 All images have `fallback: true` — do NOT store these. Note the URL path `/dam/c/` (category placeholder) vs `/dam/a/` (actual artist).
 
+### Ticket sale times
+
+Every event carries its public sale and its presales under `sales`, in the same answer the ingest already asks for. `readTmListing` (`packages/api/src/ticketmaster.ts`) reads them and `packages/jobs/src/collect-ticket-sales.ts` stores them after each ingest, in [`performances` and `performance_sales`](schema.md#performance-sale). That makes no call of its own. Nothing shows them yet; `TICKET_SALES=off` stops it.
+
+- `startTBD` means the time is still to be announced. The time beside it is a placeholder (1900) and is dropped, and so is one more than three years before the show. The sale is kept without a time.
+- A postponed show can carry a placeholder date. The performance keeps the date it had until Ticketmaster names a new one.
+- Only events that become an announcement are stored. A run's announcement doesn't name its nights' events, so the ingest remembers which run each belongs to.
+- The nightly ingest stores at its end. An answer older than what is stored is left out.
+- An answer without `sales` says nothing, so what was stored stays.
+- Sales have no id. The same name and start is the same sale; after those, the same name is that sale at another time.
+- Each VIP package or ticket tier is an event of its own, so one night can have several performances with the same announcement, date and time. Group by those three before telling anyone about a sale.
+
 ### Kind inference from TM classification
 
 TM returns `classifications[].segment.name` and `classifications[].genre.name`:
@@ -522,6 +534,33 @@ For venues not on Ticketmaster, the `scrape_config` field on Venue stores a refe
 `packages/scrapers` fetches the page (plain HTTP, robots.txt respected, no browser), reduces it to text with links and image descriptions kept, and has Groq list the events. Each event must quote the page, and its link must be on the page. Results become `announcements` with `source: 'scraped'`. A run keeps its first and last night with `performance_dates` null, because these pages give a range and not the nights in it. A long page is sent to the model in parts of about 10,000 characters, up to 100,000 in all.
 
 Any address can be entered. Not every site can be read: some block automated readers (HTTP 403 or 429, or a visitor check), some disallow them in robots.txt, and some fetch their shows with JavaScript after the page loads, which needs a browser. The venue page says which it was. Showbook doesn't try to get around a block.
+
+### Venue listings
+
+A second reader, for venues whose own website says exactly when each performance is. It uses no AI: `packages/scrapers/src/listings` follows the links from a venue's list of productions (15 at most) and reads the schema.org events on each page, which carry every start time, the room and the status.
+
+Where the page has a "Venture Event Manager" calendar, it also asks for that calendar, as the page's own script does. Only the calendar has the site's id for each performance and its ticket link.
+
+Results go to `listed_productions` and `listed_performances`. With `VENUE_SHOWS=on` (off unless set), `publishListings` in `packages/jobs` then makes one announcement of each production, from what is stored:
+
+- The announcement has the production's id and is filed under its next performance day, never an opening night that has passed.
+- A production that Ticketmaster lists at the venue for the same dates is left out, or taken out at the next nightly run if Ticketmaster lists it later. Shows saved from it then belong to Ticketmaster's row.
+- One whose remaining performances are all called off is taken out.
+- When a row that was taken out comes back, it finds the shows people saved from it again, by performance, or by title and place for one without a date.
+- Once a performance has been in Discover its changes are still copied after its row is taken out, so a saved show learns that its night was put off or cancelled.
+- A production that disappears from the site keeps its last known dates, because we may have misread the page.
+- Saving one asks which performance. The saved show points at that performance, so a 7 PM on a day that also has a 1 PM stays a 7 PM. "Not sure yet" saves the run with no date.
+- Someone who already has tickets is not moved to another performance. "I have tickets" still asks for the day only.
+- A performance the site moves does not yet change the date of a show someone saved.
+
+**When tickets open:**
+
+- `sale_starts_at` is a date the site published (`availabilityStarts` or `validFrom` of an offer). It stays empty when there is none, and is never worked out.
+- `tickets_seen_at` is the first nightly read that found tickets for sale, or sold out.
+- `not_on_sale_at` is the last read before that which found them not for sale yet. Tickets opened between the two. When it is empty, no read ever said so: they may have been on sale all along, so an alert must not call it news.
+- Berkeley Playhouse publishes no sale dates, so there only the second one is ever filled.
+
+A performance that disappears from the site keeps its row and its status, and gets `missing_since`. When more than half of them go at once, the run logs a warning, because the site has probably changed and we misread it.
 
 ---
 

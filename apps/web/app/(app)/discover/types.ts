@@ -38,6 +38,9 @@ export type Announcement = {
   onSaleDate: string | null;
   onSaleStatus: "announced" | "presale" | "on_sale" | "sold_out" | "cancelled";
   ticketUrl: string | null;
+  // Only for a production read from the venue's own website: how many
+  // performances are still to come, and the room when they share one.
+  listing?: { performances: number; room: string | null };
   venue: {
     id: string;
     name: string;

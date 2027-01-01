@@ -1,4 +1,4 @@
-import { SHOW_STATE_LABELS, showDaysAway, showDayWord } from '@showbook/shared';
+import { formatClockTime, SHOW_STATE_LABELS, showDaysAway, showDayWord } from '@showbook/shared';
 /**
  * Pure helpers for the Datebook show detail (Task 4.3): which layout the
  * screen takes for the width it is given, and the strings the ticket
@@ -86,15 +86,15 @@ export function ticketStub(
   return { value: String(days), label: 'days to go' };
 }
 
-/** "Sun, Feb 7, 2027", or "Fri, Aug 9 – Sun, Aug 11, 2024" for a run. */
-export function ticketDateLine(date: string | null, endDate: string | null): string {
+/** "Sun, Feb 7, 2027", "Sat, Feb 20, 2027 · 7 PM" when the time is known, or "Fri, Aug 9 – Sun, Aug 11, 2024" for a run. */
+export function ticketDateLine(date: string | null, endDate: string | null, time?: string | null): string {
   if (!date) return 'Date to be announced';
   const start = parseYmd(date);
   if (!start) return 'Date to be announced';
   const full = (d: Date) =>
     d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const end = endDate && endDate !== date ? parseYmd(endDate) : null;
-  if (!end || end.getTime() <= start.getTime()) return full(start);
+  if (!end || end.getTime() <= start.getTime()) return [full(start), formatClockTime(time)].filter(Boolean).join(' · ');
   const short = start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   return `${short} – ${full(end)}`;
 }
