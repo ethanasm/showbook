@@ -5,11 +5,10 @@
 import assert from 'node:assert/strict';
 import { after, before, mock, test } from 'node:test';
 import { db, eq, showPasses, shows, type Database } from '@showbook/db';
-import { getLogger } from '@showbook/observability';
 import { appRouter } from '../root';
 import { createContext } from '../trpc';
 import { claimPass } from '../show-pass';
-import { cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
+import { cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid, logged } from './_test-helpers';
 
 const PREFIX = 'facade57';
 const userId = `${PREFIX}-user`;
@@ -27,19 +26,6 @@ const blind = (column: 'id' | 'showId'): Database =>
       };
     },
   });
-
-function logged(): string[] {
-  const logger = getLogger() as unknown as Record<symbol, { write: (line: string) => void }>;
-  let proto: object | null = logger;
-  let stream: symbol | undefined;
-  while (proto && !stream) {
-    stream = Object.getOwnPropertySymbols(proto).find((s) => s.description === 'pino.stream');
-    proto = Object.getPrototypeOf(proto) as object | null;
-  }
-  const lines: string[] = [];
-  mock.method(logger[stream!]!, 'write', (line: string) => void lines.push(line));
-  return lines;
-}
 
 before(async () => {
   await cleanupByPrefix(PREFIX);
@@ -65,9 +51,8 @@ test('the person is told, and the log says it is urgent', async () => {
   await createTestShow({ ...show, state: 'watching' });
   await assert.rejects(claimPass(blind('showId'), userId, show.id), /pass was not used/);
 
-  const events = lines.map((line) => JSON.parse(line) as { event?: string; alert?: string });
   for (const event of ['save.lost', 'show_pass.lost']) {
-    assert.equal(events.find((line) => line.event === event)?.alert, 'urgent', event);
+    assert.equal(lines.find((line) => line.event === event)?.alert, 'urgent', event);
   }
   await db.delete(showPasses).where(eq(showPasses.userId, userId));
   await db.delete(shows).where(eq(shows.userId, userId));

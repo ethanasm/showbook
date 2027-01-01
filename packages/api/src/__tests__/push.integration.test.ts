@@ -8,7 +8,7 @@
  *     src/__tests__/push.integration.test.ts
  */
 
-import { after, afterEach, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { createServer, type Http2Server } from 'node:http2';
@@ -18,7 +18,7 @@ import { db, performances, pushDeliveries, pushDevices, pushNotifications, shows
 import { recordPerformance } from '../performances';
 import { openApns, pushConfigured, readAnswer, type PushMessage, type PushResult } from '../push/apns';
 import { deliverDuePushes, forgetOldPushes, queuePush, type QueueInput } from '../push/deliver';
-import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
+import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid, logged } from './_test-helpers';
 
 const PREFIX = 'b05b0001';
 const VENUE = fakeUuid(PREFIX, 'venue');
@@ -83,6 +83,7 @@ before(async () => {
 });
 after(cleanup);
 afterEach(() => {
+  mock.restoreAll();
   process.env = { ...saved };
 });
 
@@ -124,6 +125,16 @@ describe('00G who is told', () => {
     answers.push(...Array.from({ length: 20 }, () => ({ kind: 'retry' as const, reason: 'NoAnswer' })));
     for (let minute = 0; minute < 60; minute++) await deliver(later(minute));
     assert.equal(sent.length, 3 + 2 * 5);
+  });
+
+  it('asks for somebody to look when Apple refuses our key', async () => {
+    const { queue, deliver, answers } = await setUp('bad-key', [16]);
+    await queue();
+    answers.push({ kind: 'retry', reason: 'InvalidProviderToken' });
+    const lines = logged();
+    assert.equal((await deliver()).retry, 1);
+    const line = lines.find((l) => l.event === 'push.delivery');
+    assert.deepEqual([line?.alert, line?.level], ['action', 50]);
   });
 
   it('picks up after a run that died half-way', async () => {
@@ -298,7 +309,9 @@ describe('00G talking to Apple', () => {
     assert.deepEqual(await apns.send(message), { kind: 'retry', reason: 'NoAnswer' });
     apns.close();
     process.env.APNS_PRIVATE_KEY = 'not a key';
+    const lines = logged();
     assert.equal(pushConfigured(), false);
+    assert.equal(lines.find((l) => l.event === 'push.config_error')?.alert, 'action');
     delete process.env.APNS_PRIVATE_KEY;
     assert.equal(pushConfigured(), false);
     await createTestUser(user('no-key'));

@@ -6,6 +6,7 @@ import { auth } from '@/auth';
 import { visitorCountry } from '@/lib/client-ip';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
+import { isSave } from '@/lib/is-save';
 import { bodyRejectedResponse, readCappedRequest, TRPC_MAX_BATCH_SIZE } from '@/lib/trpc-request-limits';
 import { resolveTrpcSession } from './resolve-session';
 
@@ -113,9 +114,7 @@ const handler = async (req: Request) => {
       };
       if (isClientError) log.warn(payload, 'tRPC client error');
       else {
-        // Someone tried to save something and couldn't.
-        const failedSave = type === 'mutation' && /^(shows|pass)\./.test(path ?? '');
-        log.error(failedSave ? { ...payload, alert: 'action' } : payload, 'tRPC procedure error');
+        log.error(isSave(type, path) ? { ...payload, alert: 'action' } : payload, 'tRPC procedure error');
       }
     },
   });

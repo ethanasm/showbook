@@ -133,6 +133,11 @@ test('00C another account sees none of it', async ({ browser, baseURL }) => {
   expect(await answer.text()).not.toContain(show.headliner);
 });
 
+test('the health answer says which version is running', async ({ request }) => {
+  const health = (await (await request.get('/api/health/ready')).json()) as { revision?: string };
+  expect(health.revision).toBe('journey');
+});
+
 test('nothing unexpected was called outside', () => {
   expect(outsideCalls().filter((call) => !call.known)).toEqual([]);
 });
