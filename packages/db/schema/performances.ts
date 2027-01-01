@@ -49,7 +49,7 @@ export const performances = pgTable(
 /**
  * When tickets to a performance are sold, as its source announced it: the
  * public sale and each presale are a row each. Written by `recordSales`. No
- * screen, API or email reads it yet.
+ * screen shows it yet.
  */
 export const performanceSales = pgTable(
   'performance_sales',

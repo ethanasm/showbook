@@ -24,6 +24,7 @@ import {
 import { child } from '@showbook/observability';
 import { covers, getAccess } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
+import { reminderStands } from '../show-sales';
 import type { PushMessage, PushResult } from './apns';
 
 const log = child({ component: 'api.push' });
@@ -49,6 +50,7 @@ export interface QueueInput {
   /** What the news is about, such as a sale's id. The schedule's revision is added to it. */
   about: string;
   sendAt: Date;
+  /** For `sale_soon`, when the sale opens. */
   expiresAt: Date;
 }
 
@@ -96,6 +98,8 @@ async function staleBecause(
   if (cancelled !== (due.kind === 'show_cancelled')) return 'superseded';
   // A ticket in hand makes its sale old news.
   if (due.kind === 'sale_soon' && current.state !== 'watching') return 'has_ticket';
+  // Moved, taken down or turned off since, such as between two tries.
+  if (due.kind === 'sale_soon' && !(await reminderStands(db, due.showId, due.expiresAt))) return 'superseded';
   if (accessPolicyOn()) {
     const access = await getAccess(db, due.userId, now);
     // The cancellation itself gives a pass back, and its owner has to hear why.

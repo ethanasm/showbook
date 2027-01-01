@@ -2,8 +2,9 @@
 
 **State:** the server side is complete and switched off. It starts when
 `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` are set
-([self-hosting](../self-hosting.md)). Nothing in the app queues a notification
-yet, and no store build can receive one.
+([self-hosting](../self-hosting.md)). [Sale reminders](#sale-reminders) are the
+only thing that queues a notification, no screen offers them yet, and no store
+build can receive one.
 
 ## From news to phone
 
@@ -25,6 +26,34 @@ payload holds the show's path; the app asks the server for the show as whoever
 is signed in, and someone else gets "not found".
 
 Rows are deleted after 30 days.
+
+## Sale reminders
+
+`sales.forShow` lists the public sale and presales of a show somebody saved,
+and `sales.setReminder` turns the reminder for one of them on or off. Both
+answer "not found" while push is off. The sale times come from
+[Ticketmaster](data-sources.md#ticket-sale-times).
+
+- A show's sales are those of the performance it is tied to, or of every
+  performance on its date in the listing it was saved from. A show without a
+  date has none.
+- A night the ingest joined into a run is found through the run.
+- Each minute, before sending, `queueDueSaleReminders`
+  (`packages/api/src/sale-reminders.ts`) queues the sales that open within the
+  hour, 200 at most. It reads the sale as it is then, so a sale that moved is
+  announced at its new time and one that Ticketmaster took off the event isn't
+  announced at all. Two sales that open together are one notification. A
+  second try checks the sale again too.
+- Somebody without a phone, or with notifications off, isn't queued for, so a
+  phone that registers during the hour still gets it.
+- It is only for shows still being watched, and only in the plan that covers
+  the show.
+
+Before this is switched on: sale times are read once a night, so a sale moved
+on its last day is announced at the old time. They need another look on that
+day. An event that Ticketmaster stops listing altogether keeps its last known
+sales and would still be announced; that second look has to catch it. There are
+also no quiet hours.
 
 ## Phones
 
@@ -55,6 +84,7 @@ entitlement and App Group with Apple, and raise the version.
 ## Checks
 
 - Rules, retries and two workers at once: `packages/api/src/__tests__/push.integration.test.ts`
+- Sale reminders: `packages/api/src/__tests__/sale-reminders.integration.test.ts`
 - Through the real worker, over HTTP/2 to a stand-in for Apple: `apps/web/journeys/push.journey.ts`
 - Registration, sign-out and links in the app: `apps/mobile/lib/__tests__/push.test.ts`
 - On a simulator: [journey tests](journey-tests.md#on-an-iphone)
