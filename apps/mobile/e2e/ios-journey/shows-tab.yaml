@@ -12,4 +12,10 @@ appId: me.ethanasm.showbook
           visible: "Timeline"
           timeout: 30000
           optional: true
+      # run.mjs warns about this one.
+      - runFlow:
+          when:
+            notVisible: "Timeline"
+          commands:
+            - takeScreenshot: wrong-tab-shows
 - assertVisible: "Timeline"

@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http2';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -204,5 +204,9 @@ try {
 } finally {
   await stopStack();
   apple.close();
+  // The flows tap a tab again when another one opened. Nobody knows why it does.
+  for (const file of readdirSync(shots, { recursive: true }).filter((name) => /wrong-tab-.*\.png$/.test(name))) {
+    console.log(`::warning::A tap on a tab opened another one: ${file}`);
+  }
 }
 process.exit(0);

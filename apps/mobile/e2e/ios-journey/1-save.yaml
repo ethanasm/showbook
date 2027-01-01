@@ -24,6 +24,13 @@ name: ios-journey-save
             id: "title-input"
           timeout: 30000
           optional: true
+      # run.mjs warns about this one.
+      - runFlow:
+          when:
+            notVisible:
+              id: "title-input"
+          commands:
+            - takeScreenshot: wrong-tab-add
 - assertVisible:
     id: "title-input"
 - tapOn:

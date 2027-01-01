@@ -90,6 +90,9 @@ is through.
   did the saving. Then open it again in a new browser context.
 - Setup may create accounts. Everything after that goes through the app.
 - No retries. A save that works the second time is the bug.
+  The one exception is opening a tab on the iPhone: about one run in four, the
+  system tab bar opened another tab than the one tapped, right after launch.
+  The flow taps again, keeps a `wrong-tab-*` screenshot and prints a warning.
 - Every new kind of journey gets a control that breaks it on purpose.
 - Test accounts have `.test` addresses. A live server refuses those
   (`apps/web/lib/test-identity.ts`) unless its sign-in list names them.
