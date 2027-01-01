@@ -668,9 +668,9 @@ export const enrichmentRouter = router({
       const results = await Promise.all(
         input.names.map(async (name) => {
           try {
-            const attractions = await searchAttractions(name);
-            // The name is saved with the id, so someone else's id would rename
-            // that artist for everyone.
+            const attractions = (await searchAttractions(name)).filter((a) => a.name);
+            // Ticketmaster answers a name it doesn't have with one it does, and
+            // that other artist would be saved on the show.
             const top =
               attractions.find((a) => a.name.trim().toLowerCase() === name.trim().toLowerCase()) ??
               attractions.find((a) => isSameArtistName(a.name, name));
