@@ -295,7 +295,9 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 
 ### Performance sale
 
-`performance_sales` has a row for the public sale and for each presale of a performance, as the source announced them. `recordSales` (`packages/api/src/performance-sales.ts`) writes them. No screen, API or email reads them yet.
+`performance_sales` has a row for the public sale and for each presale of a performance, as the source announced them. `recordSales` (`packages/api/src/performance-sales.ts`) writes them. `sales.forShow` reads them, which no screen calls yet.
+
+`sale_reminders` has a row for each sale somebody wants to hear about: the show and the sale. It goes when either does. See [push notifications](push-notifications.md#sale-reminders).
 
 | Field | Notes |
 |-------|-------|
