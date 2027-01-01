@@ -25,11 +25,11 @@ export const emailUpdatesOn = (env: NodeJS.ProcessEnv = process.env): boolean =>
 // Anyone can send this mail: every pattern here stays linear.
 const SALE = /\bpre-?sales?\b|\b(?:on|go(?:es)?|general|public) (?:on )?sale\b|\b(?:access|unlock|promo) code\b/i;
 const CHANGED =
-  /\b(?:has|have|had|was|were|is|are) (?:now |\w{1,12}ly )?(?:being |been )?(?:\w{1,12}ly )?(?:cancell?ed|postponed|rescheduled|moved|moving|relocated|changed)\b|\brescheduled (?:to|for|from)\b|\bis now (?:on|at)\b|\bwill now (?:take place|be held|be at|start|begin|play)\b|\b(?:had|have|need|forced) to (?:cancel|postpone|reschedule|move)\b|\bnew (?:date|venue|show ?time|start time)\b/i;
+  /\b(?:has|have|had|was|were|is|are) (?:now |\w{1,12}ly )?(?:being |been )?(?:\w{1,12}ly )?(?:cancell?ed|postponed|rescheduled|moved|moving|relocated)\b(?! to your\b)|\b(?:date|day|time|venue|location|schedule|show|event) (?:has|was|is) (?:now |been )?changed\b|\brescheduled (?:to|for|from)\b|\bis now (?:on|at)\b|\bwill now (?:take place|be held|be at|start|begin|play)\b|\b(?:had|have|need|forced) to (?:cancel|postpone|reschedule|move)\b|\bnew (?:date|venue|show ?time|start time)\b/gi;
 const CHANGE_WORD =
   /\b(?:cancell?ed|cancell?ation|postponed|rescheduled|relocated|venue change|date change|event update|new (?:date|venue|show ?time|start time))\b/i;
-/** A receipt's small print: "if the event is cancelled". */
-const SMALL_PRINT = /\b(?:if|unless|should|in the event|in case|when|whether)\b/i;
+/** A receipt's small print, just before the change: "if the event is cancelled". */
+const SMALL_PRINT = /\b(?:if|unless|should|in the event|in case|when|whether)\b[^;:]{0,40}$/i;
 const INFO =
   /\b(?:know before you go|bag policy|clear bags?|before you arrive|plan your visit|doors? open|entry requirements|important information)\b/i;
 
@@ -39,12 +39,13 @@ const INFO =
  * `info` only when there was no ticket.
  */
 export function looksLikeUpdate({ subject, body }: Pick<UnwrappedEmail, 'subject' | 'body'>): 'no' | 'info' | 'first' | 'change' {
-  const says = (sentence: string) => CHANGED.test(sentence) && !SMALL_PRINT.test(sentence);
+  const says = (sentence: string) =>
+    [...sentence.matchAll(CHANGED)].some((m) => !SMALL_PRINT.test(sentence.slice(Math.max(0, m.index - 60), m.index)));
   // Whole sentences, so that a wrapped line can't lose its "if".
   const sentences = body.replace(/\s+/g, ' ').split(/(?<=[.!?]) /);
   if (CHANGE_WORD.test(subject) || says(subject) || sentences.some(says)) return 'change';
   // A call too many is cheaper than a show on the wrong day.
-  if (SALE.test(subject) || CHANGE_WORD.test(body) || CHANGED.test(body)) return 'first';
+  if (SALE.test(subject) || CHANGE_WORD.test(body) || body.search(CHANGED) >= 0) return 'first';
   return INFO.test(subject) || INFO.test(body) || SALE.test(body) ? 'info' : 'no';
 }
 

@@ -66,6 +66,9 @@ describe('looksLikeUpdate', () => {
   it("does not take a receipt's small print for a change", () => {
     assert.equal(of('Your order confirmation', 'Section 1. If the event is cancelled,\nor has been moved, you get a refund.'), 'first');
     assert.equal(of('Your order confirmation', 'Section 1. Two tickets.'), 'no');
+    // An "if" about something else doesn't make the change small print.
+    assert.equal(of('News', 'Wilco has been rescheduled to May 2, and you can get a refund if the day does not suit you.'), 'change');
+    for (const body of ['Your tickets have been moved to your account.', 'Our terms have changed.']) assert.equal(of('Hello', body), 'no');
   });
 });
 
