@@ -1,5 +1,6 @@
 # run.mjs delivers the notification while this waits on the home screen with
-# the app closed, so the tap starts it from cold.
+# the app closed, so the tap starts it from cold. A banner can be gone again
+# before a slow Mac gets to tap it, so it tries the next one.
 appId: me.ethanasm.showbook
 name: ios-journey-notification
 ---
@@ -9,8 +10,18 @@ name: ios-journey-notification
     visible: ".*${WORDS}.*"
     timeout: 90000
 - takeScreenshot: 4-notification
-- tapOn: ".*${WORDS}.*"
-- extendedWaitUntil:
-    visible: ${LANDS_ON}
-    timeout: 180000
+- repeat:
+    times: 8
+    while:
+      notVisible: ${LANDS_ON}
+    commands:
+      - tapOn:
+          text: ".*${WORDS}.*"
+          retryTapIfNoChange: false
+          optional: true
+      - extendedWaitUntil:
+          visible: ${LANDS_ON}
+          timeout: 30000
+          optional: true
+- assertVisible: ${LANDS_ON}
 - takeScreenshot: ${SHOT}

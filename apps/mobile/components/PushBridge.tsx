@@ -42,14 +42,19 @@ function ActivePushBridge({ native }: { native: PushNative }): null {
   const ready = userId !== null && !isFirstRun;
   React.useEffect(() => {
     if (!ready) return;
+    let signedIn = true;
     const register = async () => {
       const id = await phoneId();
-      await registerPhone(native, { register: (input) => client.push.register.mutate(input) }, id);
+      await registerPhone(native, { register: (input) => client.push.register.mutate(input) }, id, () => signedIn);
     };
     const failed = (err: unknown) =>
       reportClientEvent({ event: 'push.register_failed', level: 'warn', message: err instanceof Error ? err.name : 'unknown' });
     register().catch(failed);
-    return native.onAddress(() => void register().catch(failed));
+    const stop = native.onAddress(() => void register().catch(failed));
+    return () => {
+      signedIn = false;
+      stop();
+    };
   }, [client, native, ready, userId]);
 
   React.useEffect(() => native.onOpened((payload) => setLink(showPathFrom(payload))), [native]);

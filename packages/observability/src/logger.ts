@@ -86,8 +86,14 @@ export function serializeErr(err: unknown): unknown {
   for (const key of ALLOWED_ERROR_FIELDS) {
     const value = anyErr[key];
     if (value !== undefined && out[key] === undefined) {
-      // Postgres names the clashing value, which can be a phone's push address.
-      out[key] = key === 'detail' ? String(value).replace(/[0-9a-f]{64,}/gi, '[hidden]') : value;
+      // Postgres names the clashing value, which can be a phone's push address,
+      // or lists the whole row.
+      out[key] =
+        key === 'detail'
+          ? String(value)
+              .replace(/(Failing row contains )[\s\S]*/, '$1[hidden]')
+              .replace(/[0-9a-f]{64,}/gi, '[hidden]')
+          : value;
     }
   }
   const cause = (err as Error & { cause?: unknown }).cause;

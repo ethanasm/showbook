@@ -33,7 +33,9 @@ Apple's address to an account; registering as somebody else drops the last
 account's row and what was waiting for it. `push.revoke` ends it at sign-out.
 Signing out offline can't reach the server, so the app also gives up its
 address with Apple, which then answers that the address is dead and the server
-deletes it. A phone whose owner said no is registered without an address.
+deletes it. A phone whose owner said no is registered without an address. So
+is one Apple hasn't answered within 15 seconds, and it registers again when the
+address comes.
 
 The app's side is `apps/mobile/lib/push/` and `components/PushBridge.tsx`.
 

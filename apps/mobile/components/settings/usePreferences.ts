@@ -6,7 +6,6 @@
  * made without a connection is kept and sent on reconnect.
  */
 
-import React from 'react';
 import { useAuth } from '@/lib/auth';
 import { getCacheOutbox } from '@/lib/cache';
 import { useFeedback } from '@/lib/feedback';
@@ -31,10 +30,6 @@ export function usePreferences(): {
   const { showToast } = useFeedback();
   const query = trpc.preferences.get.useQuery(undefined, { enabled: Boolean(token) });
   const saved = query.data?.preferences;
-  // Writes go out one at a time, in the order they were tapped, so two quick
-  // changes both land and the last one wins.
-  const queue = React.useRef<Promise<void>>(Promise.resolve());
-
   const patchCache = (patch: PreferencePatch): void => {
     utils.preferences.get.setData(undefined, (prev) =>
       prev ? { ...prev, preferences: { ...prev.preferences, ...patch } } : prev,
@@ -61,8 +56,9 @@ export function usePreferences(): {
 
   const update = (patch: PreferencePatch): Promise<void> => {
     patchCache(patch);
-    queue.current = queue.current.then(() => save(patch));
-    return queue.current;
+    // Started at the tap, so it belongs to whoever tapped. The runner sends
+    // two quick changes one at a time, in order.
+    return save(patch);
   };
 
   return {

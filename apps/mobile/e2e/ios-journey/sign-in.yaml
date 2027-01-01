@@ -13,7 +13,7 @@ appId: me.ethanasm.showbook
 # asks only if the server says notifications are on, so it can come late.
 - extendedWaitUntil:
     visible: "Allow|Home|Couldn't load show"
-    timeout: 60000
+    timeout: 120000
 - tapOn:
     text: "Allow"
     optional: true

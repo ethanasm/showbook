@@ -88,7 +88,13 @@ export function SortButton<T extends string>({
   );
 }
 
-/** The sort chips shown under 1200 wide, where there is no table head. */
+/** Space kept between the active chip and the strip's edge (its padding). */
+const SORTBAR_EDGE = 16;
+
+/**
+ * The sort chips shown under 1200 wide, where there is no table head. On a
+ * phone they scroll sideways, and the strip keeps the active one in view.
+ */
 export function SortBar<T extends string>({
   fields,
   sort,
@@ -98,8 +104,31 @@ export function SortBar<T extends string>({
   sort: SortConfig<T>;
   onToggle: (field: T) => void;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Scrolls no further than it has to, so a chip that is already in view stays
+  // under the finger for a second tap. Only the strip moves, never the page
+  // (scrollIntoView would move both). Sizes also change with the font, the text
+  // size and the window, hence the observer, which fires once to begin with.
+  useEffect(() => {
+    const bar = ref.current;
+    const active = bar?.querySelector<HTMLElement>("[data-sort-active]");
+    if (!bar || !active) return;
+    const observer = new ResizeObserver(() => {
+      const strip = bar.getBoundingClientRect();
+      const chip = active.getBoundingClientRect();
+      const right = chip.right - (strip.right - SORTBAR_EDGE);
+      const left = chip.left - (strip.left + SORTBAR_EDGE);
+      if (left < 0) bar.scrollLeft += left;
+      else if (right > 0) bar.scrollLeft += Math.min(right, left);
+    });
+    observer.observe(bar);
+    observer.observe(active);
+    return () => observer.disconnect();
+  }, [sort.field, sort.dir]);
+
   return (
-    <div className="cat-sortbar" role="group" aria-label="Sort by">
+    <div ref={ref} className="cat-sortbar" role="group" aria-label="Sort by">
       <span className="cat-sortbar__label" aria-hidden="true">
         Sort
       </span>

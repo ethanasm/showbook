@@ -9,12 +9,30 @@ name: ios-journey-save
     visible:
       id: "add-tab"
     timeout: 30000
-- tapOn:
-    id: "add-tab"
-- extendedWaitUntil:
-    visible:
-      id: "title-input"
-    timeout: 30000
+# Right after launch on a slow Mac, one run in four opened Discover instead,
+# though the tap was in the middle of Add. The cause isn't known. Tap again.
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: "title-input"
+    commands:
+      - tapOn:
+          id: "add-tab"
+      - extendedWaitUntil:
+          visible:
+            id: "title-input"
+          timeout: 30000
+          optional: true
+      # run.mjs warns about this one.
+      - runFlow:
+          when:
+            notVisible:
+              id: "title-input"
+          commands:
+            - takeScreenshot: wrong-tab-add
+- assertVisible:
+    id: "title-input"
 - tapOn:
     id: "title-input"
 - inputText: ${HEADLINER}

@@ -51,7 +51,7 @@ import { hapticSelection } from '@/lib/haptics';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
-import { queuedMessage, saveOrQueue } from '@/lib/mutations';
+import { queuedMessage, saveOrQueue, saveTogether } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache';
 
 interface ShowDetailLike {
@@ -240,12 +240,15 @@ export default function SetlistComposerScreen(): React.JSX.Element {
   const save = React.useCallback(async () => {
     setSaving(true);
     try {
-      let queued: { signedOut: boolean } | null = null;
-      for (const performerId of edited) {
-        const outcome = await saveOne(performerId, tracksToSetlist(drafts[performerId] ?? []));
-        if (outcome.status === 'queued') queued = outcome;
-        // So a retry after a refusal sends only what is left.
-        setEdited((prev) => new Set([...prev].filter((id) => id !== performerId)));
+      const { done, queued, failed } = await saveTogether([...edited], (performerId) =>
+        saveOne(performerId, tracksToSetlist(drafts[performerId] ?? [])),
+      );
+      // So a retry after a refusal sends only what is left.
+      setEdited((prev) => new Set([...prev].filter((id) => !done.includes(id))));
+      if (failed) {
+        // Two refusals put back each other's change on screen.
+        void utils.shows.detail.invalidate({ showId });
+        throw failed.err;
       }
       showToast({ kind: 'success', text: queued ? queuedMessage(queued) : 'Setlist saved' });
       router.back();
@@ -254,7 +257,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
     } finally {
       setSaving(false);
     }
-  }, [edited, drafts, saveOne, showToast, router]);
+  }, [edited, drafts, saveOne, showToast, router, utils, showId]);
 
   // Track ordering: main set rows come first, then the encore divider, then
   // encore rows. Re-derive the sections from the resulting `isEncore` order
