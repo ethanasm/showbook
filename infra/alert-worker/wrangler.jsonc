@@ -1,8 +1,8 @@
 // Turns alert emails into Claude runs. Deploy and secrets:
 // docs/specs/operations/axiom-alerts.md
 //
-// The task's fire URL and token, CLOUDFLARE_ACCOUNT, GOOGLE_PROJECT, HEALTH_TO
-// and AXIOM_QUERY_TOKEN are Worker secrets (`wrangler secret put`). The
+// The task's fire URL and token, CLOUDFLARE_ACCOUNT, GOOGLE_PROJECT, HEALTH_TO,
+// AXIOM_TOKEN and AXIOM_QUERY_TOKEN are Worker secrets (`wrangler secret put`). The
 // receiving address exists only in the Cloudflare dashboard, Axiom's notifier,
 // Gmail and the servers' HEALTH_EMAIL_CC. None of them belongs in this public
 // repo.

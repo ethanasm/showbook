@@ -105,6 +105,7 @@ const PRIORITY = [
   'database',
   'cost_meter',
   'critical_events',
+  'backup',
   'pgboss_queue',
   'missed_schedules',
   'failed_jobs',
@@ -116,7 +117,7 @@ const PRIORITY = [
   'error_volume',
 ];
 
-const AXIOM_CHECKS = new Set(['failed_jobs', 'error_volume', 'critical_events']);
+const AXIOM_CHECKS = new Set(['failed_jobs', 'error_volume', 'critical_events', 'backup']);
 
 const API_NAMES: Record<string, string> = {
   ticketmaster: 'Ticketmaster',
@@ -146,6 +147,11 @@ const COPY: Record<string, CheckCopy> = {
     label: 'Cost meter',
     down: 'the cost meter is down',
     fix: 'Look up budget.schema_init_failed and spend.meter_unavailable in Axiom.',
+  },
+  backup: {
+    label: 'Database backup',
+    down: "the database wasn't backed up",
+    fix: "Read the backup script's log on the server and run it again by hand.",
   },
   critical_events: {
     label: 'Critical events',

@@ -468,7 +468,7 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
   const logTable = (row: Record<string, number>) =>
     Response.json({ tables: [{ fields: Object.keys(row).map((name) => ({ name })), columns: Object.values(row).map((n) => [n]) }] });
   const quiet = { lines: 900, errors: 0, feed_ok: 150, feed_errors: 2, requests: 740, failed: 0 };
-  const healthy: Record<string, () => Response> = {
+  const healthy: Record<string, (init?: RequestInit) => Response> = {
     'https://tiny-transit.ethanasm.me/': () => new Response('page'),
     'https://tiny-transit.ethanasm.me/api/health': () => Response.json({ status: 'ok', feeds: feeds('ok') }),
     'https://tiny-transit.ethanasm.me/api/static': () => new Response('{}'),
@@ -480,7 +480,7 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
     'https://api.example.test/fire': ok,
   };
 
-  async function check(changes: Record<string, () => Response> = {}, overrides: Partial<Env> = {}) {
+  async function check(changes: Record<string, (init?: RequestInit) => Response> = {}, overrides: Partial<Env> = {}) {
     logs = [];
     mock.restoreAll();
     mock.timers.reset();
@@ -492,7 +492,7 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
     mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
       if (url === 'https://api.example.test/fire') runs.push((JSON.parse(String(init.body)) as { text: string }).text);
       const answer = answers.find(([key]) => (key.startsWith('https://') ? url === key : url.includes(key)));
-      return answer![1]();
+      return answer![1](init);
     });
     const mails: Array<{ from: { name: string; email: string }; to: string; subject: string; text: string }> = [];
     await handleSchedule(
@@ -520,6 +520,37 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
     assert.equal(pinpoints.subject, '[Pinpoints health] OK');
     assert.match(pinpoints.text, /Flight data. From 2026-12-22, 10 days old/);
     assert.equal(runs.length, 0);
+  });
+
+  it('logs both results to Axiom, and tries a refused one again', async () => {
+    const sent: Array<{ app: string; env: string; event: string; status: string; fields: Record<string, number> }> = [];
+    let refused = 0;
+    const answer = (init?: RequestInit) => {
+      if (!refused++) return new Response('', { status: 503 });
+      sent.push(...(JSON.parse(String(init!.body)) as typeof sent));
+      return Response.json({ ingested: 1 });
+    };
+    const { runs, transit } = await check({ 'https://api.axiom.co/v1/datasets/apps-prod/ingest': answer }, { AXIOM_TOKEN: 'add-only' });
+    assert.deepEqual(sent.map(({ app }) => app).sort(), ['pinpoints', 'tiny-transit']);
+    for (const row of sent) {
+      assert.equal(row.event, 'health.check.summary');
+      assert.equal(row.env, 'production');
+      assert.equal(row.status, 'ok');
+      assert.equal(row.fields.fail, 0);
+    }
+    assert.equal(refused, 3);
+    assert.equal(transit.subject, '[Tiny Transit health] OK');
+    assert.equal(runs.length, 0);
+    assert.doesNotMatch(logs.join('\n'), /health.log_failed/);
+  });
+
+  it('still emails when Axiom takes nothing, and says so in its own log', async () => {
+    const { mails } = await check(
+      { 'https://api.axiom.co/v1/datasets/apps-prod/ingest': () => new Response('', { status: 401 }) },
+      { AXIOM_TOKEN: 'add-only' },
+    );
+    assert.equal(mails.length, 2);
+    assert.equal(logs.filter((line) => line.includes('health.log_failed')).length, 2);
   });
 
   it('starts one run for the app that has a problem, worst first in the email', async () => {
