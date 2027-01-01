@@ -8,6 +8,10 @@ import Link from "next/link";
  * Mobile inside the authed shell relies on the bottom nav for chrome;
  * the footer is `display: none` under the breakpoint so it doesn't
  * stack on top of the bottom nav.
+ *
+ * Render it from a server component, never import it into a client one: the
+ * server and the browser can be in different years around New Year, and React
+ * throws the page away when their text differs.
  */
 export function SiteFooter() {
   const year = new Date().getFullYear();

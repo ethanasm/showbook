@@ -3,6 +3,7 @@ import { canUseApp } from "@showbook/api";
 import { db } from "@showbook/db";
 import { auth } from "@/auth";
 import { AppShell } from "@/components/AppShell";
+import { SiteFooter } from "@/components/SiteFooter";
 
 export default async function AppLayout({
   children,
@@ -18,5 +19,9 @@ export default async function AppLayout({
     redirect("/subscribe");
   }
 
-  return <AppShell user={session.user}>{children}</AppShell>;
+  return (
+    <AppShell user={session.user} footer={<SiteFooter />}>
+      {children}
+    </AppShell>
+  );
 }
