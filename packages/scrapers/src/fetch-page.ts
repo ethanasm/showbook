@@ -39,6 +39,18 @@ export interface FetchedPage extends PageText {
  * robots.txt. `fetch` would follow a public page to a private address.
  */
 export async function fetchPage(startUrl: string): Promise<FetchedPage> {
+  const { url, html } = await fetchHtml(startUrl);
+  return { ...htmlToText(html, url), url };
+}
+
+/**
+ * The same, with the page's source. `form` sends a form the page itself would
+ * send, which must be answered without a redirect.
+ */
+export async function fetchHtml(
+  startUrl: string,
+  form?: Record<string, string>,
+): Promise<{ url: string; html: string }> {
   let url = startUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     await assertPublicHttpUrl(url);
@@ -48,6 +60,7 @@ export async function fetchPage(startUrl: string): Promise<FetchedPage> {
     let res: Response;
     try {
       res = await fetch(url, {
+        ...(form && { method: 'POST', body: new URLSearchParams(form) }),
         headers: { 'User-Agent': POLITE_USER_AGENT, Accept: 'text/html' },
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -58,6 +71,7 @@ export async function fetchPage(startUrl: string): Promise<FetchedPage> {
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel();
+      if (form) throw new UnreadablePageError('This site redirects its own form.');
       if (!URL.canParse(location, url)) {
         throw new UnreadablePageError('This site redirects to an address that is not valid.');
       }
@@ -75,13 +89,11 @@ export async function fetchPage(startUrl: string): Promise<FetchedPage> {
         `That address is a file (${type.split(';')[0] || 'unknown type'}), not a web page. Showbook can only read web pages.`,
       );
     }
-    let html: string;
     try {
-      html = await readCapped(res, MAX_HTML_BYTES);
+      return { url, html: await readCapped(res, MAX_HTML_BYTES) };
     } catch (err) {
       throw noAnswer(err);
     }
-    return { ...htmlToText(html, url), url };
   }
   // A visitor check that wants a cookie back sends us round in circles.
   throw new UnreadablePageError(

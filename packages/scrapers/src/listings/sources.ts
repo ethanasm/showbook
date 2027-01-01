@@ -1,0 +1,31 @@
+/**
+ * The venues whose own websites are read every night for shows, exact
+ * performances and when tickets open. Only sites whose robots.txt allows it
+ * and that publish schema.org events belong here.
+ */
+export interface ListingSource {
+  /** Stored on every row, so never change it. */
+  id: string;
+  /** The page that links to every production. */
+  indexUrl: string;
+  /** What a production's own address starts with. */
+  productionPrefix: string;
+  /** Where it plays. Dates and times are stored as that clock shows them. */
+  timeZone: string;
+}
+
+export const LISTING_SOURCES: readonly ListingSource[] = [
+  {
+    id: 'berkeley-playhouse',
+    indexUrl: 'https://berkeleyplayhouse.org/shows/',
+    productionPrefix: 'https://berkeleyplayhouse.org/event/',
+    timeZone: 'America/Los_Angeles',
+  },
+];
+
+/**
+ * Only the live site reads venues, so a test copy doesn't ask them too.
+ * `VENUE_LISTINGS=off` stops it there.
+ */
+export const readsListings = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.NODE_ENV === 'production' && !env.APP_STAGE && env.VENUE_LISTINGS !== 'off';

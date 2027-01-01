@@ -645,6 +645,42 @@ export async function checkStalledScrapes(): Promise<CheckResult> {
   }
 }
 
+interface ListingAgeRow {
+  source: string;
+  at: Date | string;
+}
+
+/** Two missed nights, and some room for a late run. */
+const LISTINGS_MAX_AGE_HOURS = 50;
+
+/** That each venue's own website was lately read with no page failing. */
+export async function checkVenueListings(
+  sources: readonly { id: string }[],
+  now: Date = new Date(),
+): Promise<CheckResult> {
+  const name = 'venue_listings';
+  try {
+    const result = await db.execute(sql`select source, last_read_at as at from listing_reads`);
+    const rows = (result as unknown as { rows?: ListingAgeRow[] }).rows ?? (result as unknown as ListingAgeRow[]);
+    const ages = sources.map(({ id }) => {
+      const at = rows.find((row) => row.source === id)?.at;
+      return { source: id, hours: at ? Math.round((now.getTime() - new Date(at).getTime()) / 3_600_000) : null };
+    });
+    const stale = ages.filter((age) => age.hours === null || age.hours > LISTINGS_MAX_AGE_HOURS);
+    return {
+      name,
+      status: stale.length === 0 ? 'ok' : 'warn',
+      summary:
+        stale.length === 0
+          ? 'Every venue website was read in the last two days'
+          : `Not fully read: ${stale.map((age) => `${age.source} (${age.hours === null ? 'never' : `${age.hours}h ago`})`).join(', ')}`,
+      detail: { ages, ...(stale.length > 0 && { alert: 'action' }) },
+    };
+  } catch (err) {
+    return { name, status: 'warn', summary: `Could not query listing_reads: ${formatErrSummary(err)}` };
+  }
+}
+
 /** Ethan testing, and one of Apple's reviewers. More than that is worth a look. */
 export const EXPECTED_TEST_ACCOUNTS = 2;
 
