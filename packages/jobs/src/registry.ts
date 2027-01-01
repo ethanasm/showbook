@@ -34,6 +34,10 @@ import {
   pruneCarriedLimits,
   runAsSystem,
   runAsUserId,
+  deliverDuePushes,
+  forgetOldPushes,
+  openApns,
+  pushConfigured,
   runForTarget,
   UnknownCostActorError,
   runSongIndexRebuild,
@@ -55,6 +59,7 @@ import { sendWithdrawalEmail } from './withdrawal-email';
 import { runScrapers } from '@showbook/scrapers';
 
 export const JOBS = {
+  PUSH_DELIVER: 'push/deliver',
   SHOWS_NIGHTLY: 'shows/nightly',
   SETLIST_RETRY: 'enrichment/setlist-retry',
   DISCOVER_INGEST: 'discover/ingest',
@@ -292,6 +297,26 @@ type JobEntry = {
 };
 
 const JOBS_TABLE: JobEntry[] = [
+  // Only scheduled once Apple's push key is set. One run at a time: a slow one
+  // makes the next wait.
+  {
+    name: JOBS.PUSH_DELIVER,
+    queueOptions: { ...LONG_BATCH_CRON, expireInSeconds: 300, retryLimit: 0 },
+    schedule: pushConfigured() ? '* * * * *' : undefined,
+    handler: defineJobHandler({
+      name: JOBS.PUSH_DELIVER,
+      run: async () => {
+        if (!pushConfigured()) return null;
+        const apns = openApns();
+        try {
+          await forgetOldPushes(db);
+          return await deliverDuePushes(db, apns.send);
+        } finally {
+          apns.close();
+        }
+      },
+    }),
+  },
   // Looks again at subscriptions whose webhook may never have come. Not
   // scheduled where nothing can be paid for.
   {

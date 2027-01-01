@@ -36,3 +36,17 @@ export async function assertSavedOnce(persona, expected) {
   }
   return show;
 }
+
+/** A notification as the product will queue it. Its id. */
+export async function queuePushFor(persona, showId) {
+  const [row] = await sql`
+    INSERT INTO push_notifications (user_id, show_id, kind, dedupe_key, send_at, expires_at)
+    VALUES (${persona.id}, ${showId}, 'show_changed', ${crypto.randomUUID()}, now() - interval '1 second', now() + interval '1 hour')
+    RETURNING id`;
+  return row.id;
+}
+
+export async function queuedPush(id) {
+  const [row] = await sql`SELECT status, reason FROM push_notifications WHERE id = ${id}`;
+  return { ...row };
+}

@@ -9,6 +9,7 @@
  *   node journeys/stack.mjs fault <mode> <procedure> [times]
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -25,6 +26,8 @@ const DATABASE = 'showbook_journey';
 const adminUrl = process.env.JOURNEY_POSTGRES_URL ?? 'postgresql://showbook:showbook_dev@localhost:5433/showbook';
 export const proxyPort = Number(process.env.JOURNEY_PORT ?? 3014);
 const appPort = proxyPort + 100;
+/** Where a test can stand in for Apple's push service. */
+export const apnsPort = proxyPort + 200;
 export const baseUrl = `http://localhost:${proxyPort}`;
 
 export const databaseUrl = (() => {
@@ -126,6 +129,10 @@ export async function startStack() {
       GOOGLE_PLACES_API_KEY: 'journey',
       SETLISTFM_API_KEY: 'journey',
       GROQ_API_KEY: 'journey',
+      APNS_KEY_ID: 'JOURNEY',
+      APNS_TEAM_ID: 'JOURNEY',
+      APNS_PRIVATE_KEY: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
+      APNS_ORIGIN: `http://localhost:${apnsPort}`,
       WIKIDATA_ENRICHMENT_DISABLED: '1',
       NODE_OPTIONS: `--require ${path.join(here, 'preload.cjs')}`,
       JOURNEY_LEDGER: ledgerPath,

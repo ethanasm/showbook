@@ -1,0 +1,263 @@
+/**
+ * Notifications about a show: queued when there is news, checked again and
+ * sent when they are due.
+ *
+ * The queue is a table and not a job each, because the same news queued twice
+ * has to be one notification, and because a show that moves has to be able to
+ * make the old one stale. `push/deliver` runs every minute while push is set
+ * up. Two runs at once, or one that dies half-way, send at most one: each phone
+ * is claimed first, and Apple shows two with the same collapse id as one.
+ *
+ * What a locked phone shows never names the show, the venue or a seat.
+ */
+
+import { and, asc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import {
+  performances,
+  pushDeliveries,
+  pushDevices,
+  pushNotifications,
+  shows,
+  userPreferences,
+  type Database,
+} from '@showbook/db';
+import { child } from '@showbook/observability';
+import { covers, getAccess } from '../access-policy';
+import { accessPolicyOn } from '../billing/mode';
+import type { PushMessage, PushResult } from './apns';
+
+const log = child({ component: 'api.push' });
+
+export type PushKind = (typeof pushNotifications.$inferSelect)['kind'];
+
+const WORDS: Record<PushKind, { title: string; body: string }> = {
+  sale_soon: { title: 'Tickets go on sale soon', body: 'For a show you’re watching. Open Showbook for the details.' },
+  show_changed: { title: 'A show changed', body: 'One of your shows has a new date or time. Open Showbook to see it.' },
+  show_cancelled: { title: 'A show was cancelled', body: 'Open Showbook to see which one.' },
+};
+
+const MAX_ATTEMPTS = 5;
+const CLAIM_MS = 2 * 60_000;
+const BATCH = 200;
+
+export interface QueueInput {
+  userId: string;
+  showId: string;
+  kind: PushKind;
+  /** What the news is about, such as a sale's id. The schedule's revision is added to it. */
+  about: string;
+  sendAt: Date;
+  expiresAt: Date;
+}
+
+/** Queues one. The same news again changes nothing and returns false. */
+export async function queuePush(db: Database, input: QueueInput): Promise<boolean> {
+  const { about, ...row } = input;
+  const [show] = await db
+    .select({ performanceId: performances.id, revision: performances.revision })
+    .from(shows)
+    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .where(and(eq(shows.id, input.showId), eq(shows.userId, input.userId)));
+  if (!show) return false;
+  const queued = await db
+    .insert(pushNotifications)
+    .values({
+      ...row,
+      performanceId: show.performanceId,
+      performanceRevision: show.revision,
+      dedupeKey: [input.kind, input.showId, about, show.revision ?? 0].join(':'),
+    })
+    .onConflictDoNothing()
+    .returning({ id: pushNotifications.id });
+  return queued.length > 0;
+}
+
+/** Why a queued notification shouldn't go out after all, or null to send it. */
+async function staleBecause(
+  db: Database,
+  due: typeof pushNotifications.$inferSelect,
+  now: Date,
+): Promise<string | null> {
+  if (due.expiresAt <= now) return 'expired';
+  const [current] = await db
+    .select({ state: shows.state, wants: userPreferences.pushNotifications, performance: performances })
+    .from(shows)
+    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(userPreferences, eq(userPreferences.userId, shows.userId))
+    .where(and(eq(shows.id, due.showId), eq(shows.userId, due.userId)));
+  if (!current || current.state === 'past') return 'show_over';
+  if (current.wants === false) return 'opted_out';
+  // Another performance was picked, or its schedule moved since.
+  if ((current.performance?.id ?? null) !== due.performanceId) return 'superseded';
+  if (due.performanceRevision !== (current.performance?.revision ?? null)) return 'superseded';
+  const cancelled = current.performance?.status === 'cancelled';
+  if (cancelled !== (due.kind === 'show_cancelled')) return 'superseded';
+  // A ticket in hand makes its sale old news.
+  if (due.kind === 'sale_soon' && current.state !== 'watching') return 'has_ticket';
+  if (accessPolicyOn()) {
+    const access = await getAccess(db, due.userId, now);
+    // The cancellation itself gives a pass back, and its owner has to hear why.
+    if (due.kind !== 'show_cancelled' && !covers(access, { showId: due.showId })) return 'not_in_plan';
+  }
+  return null;
+}
+
+const KEEP_MS = 30 * 86_400_000;
+
+/** What was sent a month ago is of no use to anybody. */
+export async function forgetOldPushes(db: Database, now: Date = new Date()): Promise<void> {
+  await db.delete(pushNotifications).where(lt(pushNotifications.finishedAt, new Date(now.getTime() - KEEP_MS)));
+}
+
+export interface DeliverySummary {
+  due: number;
+  accepted: number;
+  retry: number;
+  failed: number;
+  skipped: number;
+  /** How many of each reason, Apple's or ours. */
+  reasons: Record<string, number>;
+}
+
+export async function deliverDuePushes(
+  db: Database,
+  send: (message: PushMessage) => Promise<PushResult>,
+  now: Date = new Date(),
+  /** For tests, which share a database. */
+  only?: { userIds: string[] },
+): Promise<DeliverySummary> {
+  const summary: DeliverySummary = { due: 0, accepted: 0, retry: 0, failed: 0, skipped: 0, reasons: {} };
+  const because = (reason: string) => (summary.reasons[reason] = (summary.reasons[reason] ?? 0) + 1);
+  const due = await db
+    .select()
+    .from(pushNotifications)
+    .where(
+      and(
+        eq(pushNotifications.status, 'pending'),
+        lte(pushNotifications.sendAt, now),
+        only && inArray(pushNotifications.userId, only.userIds),
+      ),
+    )
+    .orderBy(asc(pushNotifications.sendAt))
+    .limit(BATCH);
+
+  for (const notification of due) {
+    summary.due++;
+    const finish = (status: 'done' | 'skipped', reason: string | null) =>
+      db
+        .update(pushNotifications)
+        .set({ status, reason, finishedAt: now })
+        .where(and(eq(pushNotifications.id, notification.id), eq(pushNotifications.status, 'pending')));
+    const stale = await staleBecause(db, notification, now);
+    if (stale) {
+      await finish('skipped', stale);
+      summary.skipped++;
+      because(stale);
+      continue;
+    }
+
+    const devices = await db
+      .select({ id: pushDevices.id })
+      .from(pushDevices)
+      .where(and(eq(pushDevices.userId, notification.userId), isNotNull(pushDevices.token)));
+    if (devices.length === 0) {
+      await finish('skipped', 'no_device');
+      summary.skipped++;
+      because('no_device');
+      continue;
+    }
+
+    for (const { id: deviceId } of devices) {
+      const mine = and(eq(pushDeliveries.notificationId, notification.id), eq(pushDeliveries.deviceId, deviceId));
+      const [claim] = await db
+        .insert(pushDeliveries)
+        .values({
+          notificationId: notification.id, deviceId, status: 'sending', nextAttemptAt: new Date(now.getTime() + CLAIM_MS),
+        })
+        .onConflictDoUpdate({
+          target: [pushDeliveries.notificationId, pushDeliveries.deviceId],
+          set: {
+            status: 'sending',
+            attempts: sql`${pushDeliveries.attempts} + 1`,
+            nextAttemptAt: new Date(now.getTime() + CLAIM_MS),
+            updatedAt: now,
+          },
+          setWhere: and(
+            inArray(pushDeliveries.status, ['sending', 'retry']),
+            lte(pushDeliveries.nextAttemptAt, now),
+          ),
+        })
+        .returning({ attempts: pushDeliveries.attempts });
+      if (!claim) continue;
+
+      // Read after the claim: the address can have changed, or the phone can
+      // have gone to somebody else, since the list above.
+      const [device] = await db
+        .select({ token: pushDevices.token, sandbox: pushDevices.sandbox })
+        .from(pushDevices)
+        .where(and(eq(pushDevices.id, deviceId), eq(pushDevices.userId, notification.userId)));
+      const settle = (status: 'accepted' | 'failed' | 'retry', reason: string | null, nextAttemptAt = now) =>
+        db.update(pushDeliveries).set({ status, reason, nextAttemptAt, updatedAt: now }).where(mine);
+      if (!device?.token) {
+        await settle('failed', 'revoked');
+        summary.failed++;
+        because('revoked');
+        continue;
+      }
+
+      const result = await send({
+        token: device.token,
+        sandbox: device.sandbox,
+        // The newest news about a show takes the place of the last.
+        collapseId: notification.showId,
+        expiresAt: notification.expiresAt,
+        payload: {
+          aps: { alert: WORDS[notification.kind], sound: 'default' },
+          // Not shown. The app asks the server for the show as whoever is signed in.
+          url: `/show/${notification.showId}`,
+        },
+      });
+      if (result.kind === 'accepted') {
+        await settle('accepted', null);
+        summary.accepted++;
+        continue;
+      }
+      because(result.reason);
+      if (result.kind === 'gone') {
+        // Unless the app registered a new one while we were asking.
+        await db
+          .update(pushDevices)
+          .set({ token: null, updatedAt: now })
+          .where(and(eq(pushDevices.id, deviceId), eq(pushDevices.token, device.token)));
+      }
+      if (result.kind === 'retry' && claim.attempts < MAX_ATTEMPTS) {
+        await settle('retry', result.reason, new Date(now.getTime() + 60_000 * 2 ** (claim.attempts - 1)));
+        summary.retry++;
+      } else {
+        await settle('failed', result.reason);
+        summary.failed++;
+      }
+    }
+
+    const [open] = await db
+      .select({ id: pushDeliveries.deviceId })
+      .from(pushDeliveries)
+      .where(
+        and(
+          eq(pushDeliveries.notificationId, notification.id),
+          or(eq(pushDeliveries.status, 'sending'), eq(pushDeliveries.status, 'retry')),
+        ),
+      )
+      .limit(1);
+    if (!open) await finish('done', null);
+  }
+
+  if (summary.due > 0) {
+    const ourFault = ['InvalidProviderToken', 'ExpiredProviderToken', 'MissingProviderToken'].some((r) => summary.reasons[r]);
+    log[ourFault ? 'error' : 'info'](
+      { event: 'push.delivery', ...summary, reasons: JSON.stringify(summary.reasons), ...(ourFault && { alert: 'action' }) },
+      ourFault ? 'Apple refuses our push key' : 'Push notifications handled',
+    );
+  }
+  return summary;
+}

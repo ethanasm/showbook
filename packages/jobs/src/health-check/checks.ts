@@ -91,6 +91,8 @@ interface ScheduledExpectation {
   expectedOnDay?: (dow: number) => boolean;
   /** Only scheduled where the website takes payments. */
   needsBilling?: true;
+  /** Only scheduled where Apple's push key is set. */
+  needsPush?: true;
 }
 
 const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
@@ -111,6 +113,8 @@ const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
     queueName: 'billing/renewal-reminders',
     needsBilling: true,
   },
+  // Every minute, so an hour without one is an outage.
+  { label: 'push', queueName: 'push/deliver', windowHours: 1, needsPush: true },
 ];
 
 interface ScheduleLatestRow {
@@ -135,10 +139,11 @@ interface ScheduleLatestRow {
 export async function checkMissedSchedules(
   now: Date = new Date(),
   billing = false,
+  push = false,
 ): Promise<CheckResult> {
   const etDow = etDayOfWeek(now);
   const expected = SCHEDULED_EXPECTATIONS.filter(
-    (e) => (e.expectedOnDay?.(etDow) ?? true) && (billing || !e.needsBilling),
+    (e) => (e.expectedOnDay?.(etDow) ?? true) && (billing || !e.needsBilling) && (push || !e.needsPush),
   );
 
   if (expected.length === 0) {

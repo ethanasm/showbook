@@ -326,6 +326,7 @@ const OPEN_PROCEDURES: ReadonlySet<string> = new Set([
   'account.access',
   'account.delete',
   'shows.deleteAll',
+  'push.revoke',
 ]);
 
 /**

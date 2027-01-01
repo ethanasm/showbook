@@ -52,6 +52,8 @@ export {
   type VenueForShaping,
 } from './performer-upcoming';
 export { covers, getAccess, paidWork, type Access, type PaidWork } from './access-policy';
+export { openApns, pushConfigured } from './push/apns';
+export { deliverDuePushes, forgetOldPushes, queuePush } from './push/deliver';
 export { runForTarget } from './cost-actor';
 export { accessPolicyOn } from './billing/mode';
 export { lastShowDaySql } from './last-show-day';
