@@ -199,7 +199,7 @@ describe('spotifyFetch 429 handling', () => {
 });
 
 describe('searchSpotifyArtist', () => {
-  it('returns the top hit when no exact-name match is in the top 5', async () => {
+  it('returns null when no result has the name', async () => {
     let capturedUrl: string | null = null;
     globalThis.fetch = (async (input: string | URL | Request) => {
       capturedUrl = String(input);
@@ -228,10 +228,30 @@ describe('searchSpotifyArtist', () => {
       url.includes('q=Mystery%20Band'),
       'URL-encodes the name into q',
     );
-    assert.equal(result?.id, 'top-hit');
-    assert.equal(result?.name, 'Some Other Band');
-    assert.equal(result?.imageUrl, 'https://img/top.jpg');
-    assert.deepEqual(result?.genres, ['indie']);
+    assert.equal(result, null);
+  });
+
+  it('accepts another spelling of the name', async () => {
+    globalThis.fetch = (async () =>
+      jsonResponse({
+        artists: {
+          items: [
+            { id: 'other', name: 'Some Other Band', images: [] },
+            {
+              id: 'rufus',
+              name: 'RÜFÜS DU SOL',
+              images: [{ url: 'https://img/top.jpg', width: 320 }],
+              genres: ['indie'],
+            },
+          ],
+        },
+      })) as typeof globalThis.fetch;
+    assert.deepEqual(await searchSpotifyArtist('token', 'Rufus du Sol'), {
+      id: 'rufus',
+      name: 'RÜFÜS DU SOL',
+      imageUrl: 'https://img/top.jpg',
+      genres: ['indie'],
+    });
   });
 
   it('prefers an exact case-insensitive name match over Spotify ranking', async () => {
