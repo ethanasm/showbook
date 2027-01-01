@@ -537,6 +537,41 @@ describe('checkJobBudgets', () => {
   });
 });
 
+describe('checkBackup', () => {
+  const good = { event: 'backup.ok', last: '2027-01-01T10:30:20Z' };
+  const bad = { event: 'backup.failed', last: '2027-01-01T10:30:20Z' };
+
+  it('goes by the newest result of the day', async () => {
+    assert.equal((await checks.checkBackup(fakeAxiom(ok([good])))).status, 'ok');
+    assert.equal((await checks.checkBackup(fakeAxiom(ok([good, bad])))).status, 'ok');
+    const failed = await checks.checkBackup(fakeAxiom(ok([bad, good])));
+    assert.equal(failed.status, 'fail');
+    assert.match(failed.summary, /backup failed/);
+  });
+
+  it('fails when none was logged', async () => {
+    const missing = await checks.checkBackup(fakeAxiom(ok([])));
+    assert.equal(missing.status, 'fail');
+    assert.match(missing.summary, /No database backup/);
+  });
+
+  it("counts only this app's production backups", async () => {
+    let apl = '';
+    const spy = (async (q: string) => {
+      apl = q;
+      return ok([]);
+    }) as unknown as QueryAxiomFn;
+    await checks.checkBackup(spy);
+    assert.match(apl, /ago\(24h\) and app == "showbook" and env == "production"/);
+    assert.match(apl, /order by last desc/);
+  });
+
+  it('is unknown without a token and warns when Axiom errors', async () => {
+    assert.equal((await checks.checkBackup(fakeAxiom(unknown()))).status, 'unknown');
+    assert.equal((await checks.checkBackup(fakeAxiom(httpError()))).status, 'warn');
+  });
+});
+
 describe('checkCriticalEvents', () => {
   it('is ok when none were logged', async () => {
     const r = await checks.checkCriticalEvents(fakeAxiom(ok([])));

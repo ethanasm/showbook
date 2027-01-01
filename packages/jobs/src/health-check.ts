@@ -20,6 +20,7 @@ import {
   checkErrorVolume,
   checkCriticalEvents,
   checkJobBudgets,
+  checkBackup,
   checkDatabaseConnectivity,
   checkCostMeter,
   checkPgBossQueue,
@@ -240,6 +241,7 @@ export async function runHealthCheck(
     checkErrorVolume(),
     checkCriticalEvents(),
     checkJobBudgets(),
+    checkBackup(),
     checkExternalApis(pings),
     checkCiHealth(),
     // Elsewhere every purchase is a test one, or there are none.

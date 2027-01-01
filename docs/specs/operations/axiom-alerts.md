@@ -16,13 +16,17 @@ Showbook, Vacation Price Tracker -> daily health email, copied with HEALTH_EMAIL
 ```
 
 Axiom's own Claude Code notifier needs its paid plan; the free plan has email
-and Discord only. The Axiom monitors cover Showbook and Vacation Price Tracker;
-the other sources add Tiny Transit, Pinpoints and the server. The plain emails
+and Discord only. The Axiom monitors cover all four apps; the other sources add
+the sites as seen from outside, Cloudflare and the server. The plain emails
 to the operator carry on and do not depend on any of this.
 
 Tiny Transit and Pinpoints have no server to send a health email from, so the
 Worker checks them itself once a day (`infra/alert-worker/src/health.ts`,
-12:15 UTC), emails the operator and starts a run if something is wrong.
+12:15 UTC), emails the operator and starts a run if something is wrong. It also
+logs `health.check.summary` to Axiom for each, as the other two apps do. The
+Axiom monitor "Nightly health check missing" alerts when an app it covers has
+logged none in 26 hours. Add an app to it only after its first line has
+arrived, or it alerts at once; the monitor's own query says which it covers.
 
 ## What starts a run
 
@@ -63,8 +67,8 @@ This repo is public. Keep these out of it, and never paste the token in a chat:
 - the task's fire URL and token (Worker secrets `FIRE_URL` and `FIRE_TOKEN`)
 - the receiving address (in the Cloudflare rule, the Axiom notifier, Gmail and
   `HEALTH_EMAIL_CC` on the servers only)
-- the operator's address and the Axiom query token (Worker secrets `HEALTH_TO`
-  and `AXIOM_QUERY_TOKEN`)
+- the operator's address and the Axiom tokens (Worker secrets `HEALTH_TO`,
+  `AXIOM_TOKEN` and `AXIOM_QUERY_TOKEN`)
 - the Cloudflare account and Google Cloud project ids (Worker secrets)
 
 ## Setup
@@ -128,7 +132,9 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
    app's Resend key must be allowed to send from it, or no health email is sent.
 3. **Tiny Transit and Pinpoints.** Set `HEALTH_TO` with
    `npx wrangler secret put HEALTH_TO` (same `--config` as above). It must be a
-   verified destination address in Cloudflare Email Routing. Optionally set
+   verified destination address in Cloudflare Email Routing. Set `AXIOM_TOKEN`
+   the same way, to an Axiom token that can only add to `apps-prod`: without it
+   the "missing" monitor can't cover these two. Optionally set
    `AXIOM_QUERY_TOKEN` to an Axiom token that can only query
    `apps-prod`; without it the email says the logs were not
    checked.
@@ -151,6 +157,7 @@ the mail never reached the Worker: check the routing rule and the notifier.
 | `alert.ignored`, `healthy` / `not_health` | A health email that found nothing, or another email from the same sender |
 | `health.checked` | The daily check of Tiny Transit or Pinpoints, with each result |
 | `health.email_failed` with `code` | Its email wasn't sent. `not_set_up`: `HEALTH_TO` is not set. `E_RECIPIENT_NOT_ALLOWED`: it is not a verified address. `E_SENDER_…`: a problem with `HEALTH_SENDER` or its domain. A run still starts if something is wrong |
+| `health.log_failed` | Its result didn't reach Axiom: `AXIOM_TOKEN` is missing or refused, or Axiom was down. The "missing" monitor will alert |
 | `health.run_failed` | Its run didn't start; the line before says why. The email still went out |
 | `alert.fire_failed` with `status` | 401: token replaced or deleted, make a new one. 403: the account can't use the endpoint. 404: wrong URL. 400: the task is paused. 429: hourly limit. 500 or 503: a problem at Anthropic. The mail server tries again later |
 | `alert.pending` | The same alert arrived twice within two minutes. The mail server tries again later |
