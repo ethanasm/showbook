@@ -513,6 +513,39 @@ describe('CheckResult shape', () => {
   });
 });
 
+describe('checkBackup', () => {
+  it('is ok when a backup worked in the last day, even after a failed try', async () => {
+    const r = await checks.checkBackup(
+      fakeAxiom(ok([{ event: 'backup.failed', cnt: 1 }, { event: 'backup.ok', cnt: 1 }])),
+    );
+    assert.equal(r.status, 'ok');
+  });
+
+  it('fails when the backup failed or never ran', async () => {
+    const failed = await checks.checkBackup(fakeAxiom(ok([{ event: 'backup.failed', cnt: 1 }])));
+    assert.equal(failed.status, 'fail');
+    assert.match(failed.summary, /backup failed/);
+    const missing = await checks.checkBackup(fakeAxiom(ok([])));
+    assert.equal(missing.status, 'fail');
+    assert.match(missing.summary, /No database backup/);
+  });
+
+  it("counts only this app's production backups", async () => {
+    let apl = '';
+    const spy = (async (q: string) => {
+      apl = q;
+      return ok([]);
+    }) as unknown as QueryAxiomFn;
+    await checks.checkBackup(spy);
+    assert.match(apl, /ago\(24h\) and app == "showbook" and env == "production"/);
+  });
+
+  it('is unknown without a token and warns when Axiom errors', async () => {
+    assert.equal((await checks.checkBackup(fakeAxiom(unknown()))).status, 'unknown');
+    assert.equal((await checks.checkBackup(fakeAxiom(httpError()))).status, 'warn');
+  });
+});
+
 describe('checkCriticalEvents', () => {
   it('is ok when none were logged', async () => {
     const r = await checks.checkCriticalEvents(fakeAxiom(ok([])));

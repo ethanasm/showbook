@@ -347,6 +347,53 @@ export async function checkCriticalEvents(
   };
 }
 
+/**
+ * The host's nightly backup script logs `backup.ok` or `backup.failed` itself,
+ * because a job in this app couldn't say that the app's own server is broken.
+ * 24 hours, not more: the backup runs at 10:30 UTC and this check at 11:00 or
+ * 12:00 UTC, so yesterday's backup has to fall outside the window for a
+ * missing one to show the same morning.
+ */
+export async function checkBackup(
+  queryAxiom: QueryAxiomFn = defaultQueryAxiom,
+): Promise<CheckResult> {
+  const apl = `["${axiomDataset()}"]
+    | where _time > ago(24h) and app == "showbook" and env == "production" and event in ("backup.ok", "backup.failed")
+    | summarize cnt = count() by event`;
+
+  const res = await queryAxiom<CriticalEventRow>(apl);
+  if (res.skipped) {
+    return {
+      name: 'backup',
+      status: 'unknown',
+      summary: 'Axiom query token unset — skipped',
+    };
+  }
+  if (!res.ok || res.rows === null) {
+    return {
+      name: 'backup',
+      status: 'warn',
+      summary: `Axiom query failed: ${res.error ?? 'unknown error'}`,
+    };
+  }
+
+  const count = (event: string) =>
+    Number(res.rows?.find((r) => r.event === event)?.cnt ?? 0);
+  const good = count('backup.ok');
+  const failed = count('backup.failed');
+  return {
+    name: 'backup',
+    status: good > 0 ? 'ok' : 'fail',
+    summary:
+      good > 0
+        ? 'The database was backed up in the last day'
+        : failed > 0
+          ? 'The nightly database backup failed'
+          : 'No database backup was logged in the last day',
+    detail: { good, failed },
+  };
+}
+
 // ── DB-backed checks (work without Axiom) ──────────────────────────────
 
 export async function checkDatabaseConnectivity(): Promise<CheckResult> {

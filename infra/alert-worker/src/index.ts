@@ -32,12 +32,13 @@
  * so in rare cases one alert starts two runs, which beats starting none.
  *
  * Once a day the Worker also checks Tiny Transit and Pinpoints itself, emails
- * the result to HEALTH_TO and starts a run if something is wrong (health.ts).
+ * the result to HEALTH_TO, logs it to Axiom and starts a run if something is
+ * wrong (health.ts).
  *
  * Setup: docs/specs/operations/axiom-alerts.md
  */
 
-import { checkPinpoints, checkTinyTransit, render, rollup, type HealthEnv, type Report } from './health';
+import { checkPinpoints, checkTinyTransit, logSummary, render, rollup, type HealthEnv, type Report } from './health';
 
 /** What makes an alert ours, per source. */
 export interface Ours {
@@ -551,10 +552,11 @@ async function startRun(alert: { key: string; text: string }, env: Env): Promise
   await confirm(env, alert.key);
 }
 
-async function reportHealth(report: Report, env: Env): Promise<void> {
+async function reportHealth(report: Report, env: Env, waitMs?: number): Promise<void> {
   const status = rollup(report.checks);
   const { subject, text } = render(report);
   log('health.checked', { app: report.id, status, checks: report.checks });
+  if (!(await logSummary(report, env, waitMs))) log('health.log_failed', { app: report.id });
   try {
     if (!env.EMAIL || !env.HEALTH_TO || !env.HEALTH_SENDER) throw { code: 'not_set_up' };
     await env.EMAIL.send({ from: { name: report.app, email: env.HEALTH_SENDER }, to: env.HEALTH_TO, subject, text });
@@ -574,8 +576,8 @@ async function reportHealth(report: Report, env: Env): Promise<void> {
 export async function handleSchedule(env: Env, waitMs?: number): Promise<void> {
   const now = Date.now();
   await Promise.all([
-    checkTinyTransit(env, now, waitMs).then((report) => reportHealth(report, env)),
-    checkPinpoints(now, waitMs).then((report) => reportHealth(report, env)),
+    checkTinyTransit(env, now, waitMs).then((report) => reportHealth(report, env, waitMs)),
+    checkPinpoints(now, waitMs).then((report) => reportHealth(report, env, waitMs)),
   ]);
 }
 

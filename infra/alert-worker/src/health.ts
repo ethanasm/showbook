@@ -17,6 +17,8 @@ export interface HealthEnv {
   /** Lets the check read the last day of logs. Secret, optional. */
   AXIOM_QUERY_TOKEN?: string;
   AXIOM_ORG: string;
+  /** Lets the Worker log each result to Axiom. Can only add lines. Secret, optional. */
+  AXIOM_TOKEN?: string;
 }
 export interface Report {
   app: string;
@@ -28,6 +30,7 @@ export interface Report {
 const TIMEOUT_MS = 15_000;
 const RETRY_AFTER_MS = 5_000;
 const DAY_MS = 86_400_000;
+const INGEST_URL = 'https://api.axiom.co/v1/datasets/apps-prod/ingest';
 const AXIOM_URL = 'https://us-east-1.aws.edge.axiom.co/v1/query/_apl?format=tabular';
 
 const get = (url: string) =>
@@ -97,12 +100,49 @@ async function leaveLogLine(url: string): Promise<void> {
   await get(url).then((response) => response.body?.cancel()).catch(() => {});
 }
 
+/** The same event Showbook and Vacation Price Tracker log, so one Axiom monitor notices when any of the four is missing. */
+const SUMMARY_EVENT = 'health.check.summary';
+
+/** Two tries, because one lost line sets off that monitor. True when Axiom took it. */
+export async function logSummary(report: Report, env: HealthEnv, waitMs = RETRY_AFTER_MS): Promise<boolean> {
+  if (!env.AXIOM_TOKEN) return false;
+  const counts = { ok: 0, warn: 0, fail: 0, unknown: 0 };
+  for (const { status } of report.checks) counts[status]++;
+  const row = {
+    _time: new Date().toISOString(),
+    app: report.id,
+    service: 'alert-worker',
+    env: 'production',
+    level: 'info',
+    event: SUMMARY_EVENT,
+    msg: SUMMARY_EVENT,
+    status: rollup(report.checks),
+    fields: counts,
+  };
+  for (const last of [false, true]) {
+    try {
+      const response = await fetch(INGEST_URL, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${env.AXIOM_TOKEN}`, 'content-type': 'application/json' },
+        body: JSON.stringify([row]),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      await response.body?.cancel();
+      if (response.ok) return true;
+    } catch {
+      // Tried again below.
+    }
+    if (!last) await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  return false;
+}
+
 /**
  * One row of numbers for the last day of Tiny Transit's logs. BART is left
  * out of the feeds: the app logs its failed reads but not its good ones.
  */
 const TRANSIT_APL = `['apps-prod']
-| where app == "tiny-transit"
+| where app == "tiny-transit" and event != "${SUMMARY_EVENT}"
 | summarize lines = count(), errors = countif(level == "error"), feed_ok = countif(event == "feed_ok"),
   feed_errors = countif(event == "feed_error" and tostring(['fields']['feed']) != "bart"), requests = countif(event == "http.request"),
   failed = countif(event == "http.request" and toint(status) >= 500)`;
