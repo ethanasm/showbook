@@ -3,7 +3,7 @@ import { isSiteProblem, readSource } from './read';
 import { LISTING_SOURCES, type ListingSource } from './sources';
 import { storeRead } from './store';
 
-const log = child({ component: 'scrapers.listings' });
+const ownLog = child({ component: 'scrapers.listings' });
 
 export interface ListingsSummary {
   sources: number;
@@ -22,7 +22,9 @@ export interface ListingsSummary {
 export async function runListings(
   now: Date = new Date(),
   sources: readonly ListingSource[] = LISTING_SOURCES,
+  log: Pick<typeof ownLog, 'info' | 'warn' | 'error'> = ownLog,
 ): Promise<ListingsSummary> {
+  const errors: unknown[] = [];
   const summary: ListingsSummary = { sources: sources.length, failed: 0, dropped: 0, newPerformances: 0, ticketsOpened: 0 };
   for (const source of sources) {
     const startedAt = Date.now();
@@ -39,20 +41,24 @@ export async function runListings(
         performances,
         ...stored,
         failedPages: read.failed.length,
-        skippedPages: read.skipped,
+        skippedPages: read.skipped.length,
         durationMs: Date.now() - startedAt,
       };
       // Most likely the site changed and we misread it, so look at the page
       // before believing it. What was stored before is untouched.
-      const dropped = stored.expected > 0 && stored.missing * 2 > stored.expected;
-      if (dropped) {
+      if (stored.dropped) {
         summary.dropped++;
         log.warn({ ...line, status: 'dropped', alert: 'action' }, 'A venue lists far fewer shows than last time');
-      } else if (read.failed.length > 0) log.warn({ ...line, status: 'partial' }, 'Some of a venue\'s pages could not be read');
+      } else if (read.failed.length + read.skipped.length > 0) log.warn({ ...line, status: 'partial' }, 'Some of a venue\'s pages could not be read');
       else log.info({ ...line, status: 'ok' }, 'Venue listings read');
     } catch (err) {
-      if (!isSiteProblem(err)) throw err;
       summary.failed++;
+      if (!isSiteProblem(err)) {
+        // Ours to fix. The other venues are still read, then the job fails.
+        log.error({ err, event: 'listings.read', source: source.id, status: 'error' }, 'Venue listings crashed');
+        errors.push(err);
+        continue;
+      }
       // The morning check speaks up when this lasts two days.
       log.warn(
         { err, event: 'listings.read', source: source.id, status: 'failed', durationMs: Date.now() - startedAt },
@@ -60,5 +66,6 @@ export async function runListings(
       );
     }
   }
+  if (errors.length > 0) throw errors[0];
   return summary;
 }

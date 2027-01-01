@@ -23,7 +23,12 @@ CREATE TABLE "listed_performances" (
   "tickets_seen_at" timestamp with time zone,
   "first_seen_at" timestamp with time zone NOT NULL,
   "last_seen_at" timestamp with time zone NOT NULL,
+  "missing_since" timestamp with time zone,
   CONSTRAINT "listed_performances_status_check" CHECK ("status" IN ('scheduled', 'postponed', 'cancelled'))
 );--> statement-breakpoint
 CREATE UNIQUE INDEX "listed_performances_source_uq" ON "listed_performances" ("production_id", "source_id");--> statement-breakpoint
-CREATE INDEX "listed_performances_starts_idx" ON "listed_performances" ("starts_at");
+CREATE INDEX "listed_performances_starts_idx" ON "listed_performances" ("starts_at");--> statement-breakpoint
+CREATE TABLE "listing_reads" (
+  "source" text PRIMARY KEY NOT NULL,
+  "last_read_at" timestamp with time zone NOT NULL
+);

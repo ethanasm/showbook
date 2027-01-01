@@ -45,8 +45,7 @@ export async function fetchPage(startUrl: string): Promise<FetchedPage> {
 
 /**
  * The same, with the page's source. `form` sends a form the page itself would
- * send; an answer that redirects is then followed with a plain request, as a
- * browser does.
+ * send, which must be answered without a redirect.
  */
 export async function fetchHtml(
   startUrl: string,
@@ -61,7 +60,7 @@ export async function fetchHtml(
     let res: Response;
     try {
       res = await fetch(url, {
-        ...(form && hop === 0 && { method: 'POST', body: new URLSearchParams(form) }),
+        ...(form && { method: 'POST', body: new URLSearchParams(form) }),
         headers: { 'User-Agent': POLITE_USER_AGENT, Accept: 'text/html' },
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -72,6 +71,7 @@ export async function fetchHtml(
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel();
+      if (form) throw new UnreadablePageError('This site redirects its own form.');
       if (!URL.canParse(location, url)) {
         throw new UnreadablePageError('This site redirects to an address that is not valid.');
       }

@@ -18,7 +18,7 @@ export interface SourceRead {
   /** Production pages that couldn't be read, by address. */
   failed: string[];
   /** Production pages past the limit, which were left out. */
-  skipped: number;
+  skipped: string[];
 }
 
 /** True for what is wrong with the site, false for what is wrong with us. */
@@ -35,7 +35,7 @@ export async function readSource(source: ListingSource, now: Date): Promise<Sour
     if (url.href.startsWith(source.productionPrefix) && url.href !== source.productionPrefix) urls.add(url.href);
   }
 
-  const read: SourceRead = { productions: [], failed: [], skipped: Math.max(0, urls.size - MAX_PRODUCTIONS) };
+  const read: SourceRead = { productions: [], failed: [], skipped: [...urls].slice(MAX_PRODUCTIONS) };
   for (const url of [...urls].slice(0, MAX_PRODUCTIONS)) {
     try {
       read.productions.push(await readProduction(url, source, now));
@@ -49,6 +49,8 @@ export async function readSource(source: ListingSource, now: Date): Promise<Sour
 
 async function readProduction(url: string, source: ListingSource, now: Date): Promise<ListedProduction> {
   const page = await fetchHtml(url);
+  // Sites send a page they removed to their home page.
+  if (!page.url.startsWith(source.productionPrefix)) throw new UnreadablePageError('The page leads somewhere else.');
   const { title, calendar, ...parsed } = parseProductionPage(page.html, page.url, source.timeZone);
   let performances = parsed.performances;
   if (calendar) {

@@ -7,7 +7,7 @@
  */
 import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcements, asc, db, eq, listedPerformances, listedProductions, performances, sql, venues } from '@showbook/db';
+import { announcements, asc, db, eq, listedPerformances, listedProductions, listingReads, performances, sql, venues } from '@showbook/db';
 import { runListings, type ListingSource } from '@showbook/scrapers';
 import { checkVenueListings } from '../health-check/checks';
 
@@ -28,6 +28,8 @@ interface Night {
   start: string;
   tickets: boolean;
   status?: string;
+  room?: string;
+  label?: string;
 }
 const EXPECTED = [
   ...['02-19', '02-26', '02-27', '03-05', '03-06', '03-12'].map((d) => `2027-${d}T19:00:00-08:00`),
@@ -45,9 +47,13 @@ let site: Map<string, Night[]>;
 let broken: Set<string>;
 let asked: string[];
 let calendarWorks: boolean;
+let calendarEmpty: boolean;
+let redirects: Map<string, string>;
 
 function respond(url: string, init: RequestInit): Response {
   const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
+  const to = redirects.get(url);
+  if (to) return new Response(null, { status: 301, headers: { location: to } });
   if (broken.has(url)) return new Response('', { status: 503 });
   if (url === SOURCE.indexUrl) {
     return html(
@@ -56,6 +62,7 @@ function respond(url: string, init: RequestInit): Response {
   }
   if (url === `${SITE}/ajax` && init.method === 'POST') {
     if (!calendarWorks) return html('0');
+    if (calendarEmpty) return html('{"events":[]}');
     const form = init.body as URLSearchParams;
     const nights = [...site.values()][Number(form.get('event'))]!;
     return html(
@@ -64,7 +71,7 @@ function respond(url: string, init: RequestInit): Response {
           id: n.id,
           start: String(Date.parse(n.start) / 1000),
           tickets: n.tickets ? `https://tickets.test/?a::b=${n.id}` : '',
-          buytext: 'Buy Tickets',
+          buytext: n.label ?? 'Buy Tickets',
         })),
       }),
     );
@@ -76,7 +83,7 @@ function respond(url: string, init: RequestInit): Response {
     name: 'Play',
     startDate: n.start,
     eventStatus: `https://schema.org/${n.status ?? 'EventScheduled'}`,
-    location: { '@type': 'Place', name: 'Main Room' },
+    location: { '@type': 'Place', name: n.room ?? 'Main Room' },
   });
   return html(
     `<meta property="og:title" content="Play">${[...nights, ...nights].reverse().map((n) => `<script type="application/ld+json">${JSON.stringify(event(n))}</script>`).join('')}
@@ -84,7 +91,10 @@ function respond(url: string, init: RequestInit): Response {
   );
 }
 
-const cleanup = () => db.delete(listedProductions).where(eq(listedProductions.source, SOURCE.id));
+const cleanup = async () => {
+  await db.delete(listedProductions).where(eq(listedProductions.source, SOURCE.id));
+  await db.delete(listingReads).where(eq(listingReads.source, SOURCE.id));
+};
 const rows = () =>
   db
     .select({ url: listedProductions.url, p: listedPerformances })
@@ -110,6 +120,8 @@ beforeEach(async () => {
   broken = new Set();
   asked = [];
   calendarWorks = true;
+  calendarEmpty = false;
+  redirects = new Map();
   // The reader waits two seconds between requests to one site.
   mock.method(globalThis, 'setTimeout', (run: () => void) => (queueMicrotask(run), 0));
   mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -195,8 +207,10 @@ describe('runListings', () => {
     site.clear();
     assert.equal((await read(NIGHT_2)).dropped, 1);
 
-    assert.deepEqual(await rows(), before);
-    assert.ok((await rows()).every((r) => r.status === 'scheduled'));
+    assert.deepEqual(await rows(), before.map((r) => ({ ...r, missingSince: NIGHT_2 })));
+    site.set(PLAY, schedule());
+    await read(NIGHT_3);
+    assert.ok((await rows()).every((r) => r.status === 'scheduled' && r.missingSince === null));
   });
 
   it('stores a cancellation only when the site says so', async () => {
@@ -218,6 +232,71 @@ describe('runListings', () => {
   });
 });
 
+describe('runListings, when a page is half right', () => {
+  const OTHER = `${SITE}/event/other/`;
+  const small: Night = { id: '300', start: '2027-05-21T19:00:00-07:00', tickets: true };
+
+  it('does not take a returned ticket for a sale opening', async () => {
+    site.get(PLAY)![0]!.label = 'Sold Out';
+    await read(NIGHT_1);
+    site.get(PLAY)![0]!.label = 'Buy Tickets';
+    assert.equal((await read(NIGHT_2)).ticketsOpened, 0);
+  });
+
+  it('notices shows that went after a night their page failed', async () => {
+    site.set(OTHER, [small]);
+    await read(NIGHT_1);
+    broken.add(PLAY);
+    assert.equal((await read(NIGHT_2)).dropped, 0);
+    broken.clear();
+    site.set(PLAY, []);
+    const lines: object[] = [];
+    const note = (line: object) => void lines.push(line);
+    assert.equal((await runListings(NIGHT_3, [SOURCE], { info: note, warn: note, error: note })).dropped, 1);
+    assert.partialDeepStrictEqual(lines, [
+      { event: 'listings.read', status: 'dropped', alert: 'action', source: SOURCE.id, missing: 17, expected: 18 },
+    ]);
+    // Said once: the other production is still being read.
+    assert.equal((await read(NIGHT_3)).dropped, 0);
+  });
+
+  it('keeps a cancellation, room and link the site stops mentioning', async () => {
+    site.get(PLAY)![0]!.status = 'EventCancelled';
+    await read(NIGHT_1);
+    const before = await rows();
+    for (const night of site.get(PLAY)!) Object.assign(night, { status: 'Unheard', room: ' ', tickets: false });
+    calendarEmpty = true;
+    await read(NIGHT_2);
+    const kept = (r: (typeof before)[number]) => [r.status, r.room, r.ticketUrl];
+    assert.deepEqual((await rows()).map(kept), before.map(kept));
+  });
+
+  it('does not take the page a removed one leads to for the production', async () => {
+    await read(NIGHT_1);
+    site.set(OTHER, [small]);
+    redirects.set(PLAY, `${SITE}/`);
+    await read(NIGHT_2);
+    assert.equal((await rows()).filter((r) => r.url === PLAY && r.missingSince === null).length, 17);
+  });
+
+  it('reads 15 productions and does not count the rest as gone', async () => {
+    for (let i = 0; i < 15; i++) site.set(`${SITE}/event/${i}/`, [{ ...small, id: String(400 + i) }]);
+    assert.equal((await read(NIGHT_1)).newPerformances, 17 + 14);
+    // The same productions, with the big one now past the limit.
+    const big = site.get(PLAY)!;
+    site.delete(PLAY);
+    site.set(PLAY, big);
+    assert.equal((await read(NIGHT_2)).dropped, 0);
+    assert.ok((await rows()).every((r) => r.missingSince === null));
+  });
+
+  it('reads the other venues when one breaks us, and then fails', async () => {
+    const bad = { ...SOURCE, id: 'x\u0000' };
+    await assert.rejects(() => runListings(NIGHT_1, [bad, SOURCE]));
+    assert.equal((await rows()).length, 17);
+  });
+});
+
 describe('checkVenueListings', () => {
   const check = (at: Date) => checkVenueListings([SOURCE], at);
 
@@ -225,6 +304,18 @@ describe('checkVenueListings', () => {
     assert.match((await check(NIGHT_1)).summary, /never/);
     await read(NIGHT_1);
     assert.equal((await check(NIGHT_2)).status, 'ok');
-    assert.equal((await check(new Date('2027-01-08T11:35:00Z'))).status, 'warn');
+    const stale = await check(new Date('2027-01-08T11:35:00Z'));
+    assert.deepEqual([stale.status, stale.detail?.alert], ['warn', 'action']);
+  });
+
+  it('is content with a venue that has nothing on, and not with a page that keeps failing', async () => {
+    await read(NIGHT_1);
+    broken.add(PLAY);
+    await read(new Date('2027-01-08T11:35:00Z'));
+    assert.equal((await check(new Date('2027-01-08T12:00:00Z'))).status, 'warn');
+    await cleanup();
+    site.clear();
+    await read(NIGHT_1);
+    assert.equal((await check(NIGHT_2)).status, 'ok');
   });
 });

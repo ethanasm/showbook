@@ -12,13 +12,14 @@ export interface ListedPerformance {
   localTime: string | null;
   startsAt: Date | null;
   endsAt: Date | null;
-  status: 'scheduled' | 'postponed' | 'cancelled';
+  /** Null, like the fields after it, when the page doesn't say. */
+  status: 'scheduled' | 'postponed' | 'cancelled' | null;
   room: string | null;
   ticketUrl: string | null;
   /** When tickets go on sale, if the site says. */
   saleStartsAt: Date | null;
-  /** The site offers tickets, whatever the sale date says. */
-  offersTickets: boolean;
+  /** Tickets are or were for sale, whatever the sale date says. Sold out counts. */
+  salesOpened: boolean;
 }
 
 /** The calendar of the "Venture Event Manager" WordPress plugin, which the page fills in by asking for it. */
@@ -35,8 +36,10 @@ export interface ProductionPage {
 }
 
 const MAX_TEXT = 300;
+/** Far more than any run has. Past it, the page isn't what we think it is. */
+const MAX_PERFORMANCES = 500;
 const clean = (value: unknown): string | null =>
-  (typeof value === 'string' && value.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT)) || null;
+  (typeof value === 'string' && value.replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, MAX_TEXT)) || null;
 
 function httpUrl(value: unknown, base: string): string | null {
   if (typeof value !== 'string' || !value.trim() || !URL.canParse(value, base)) return null;
@@ -56,7 +59,7 @@ type Moment = Pick<ListedPerformance, 'localDate' | 'localTime'> & { at: Date | 
 export function parseMoment(value: unknown, timeZone: string): Moment | null {
   const match =
     typeof value === 'string' &&
-    /^(\d{4}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/.exec(value.trim());
+    /^(20\d{2}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/.exec(value.trim());
   if (!match) return null;
   const [, day, time, offset] = match;
   // Date.parse moves February 30 to March on its own.
@@ -87,9 +90,10 @@ function eventsIn(node: unknown, depth = 0): Json[] {
 }
 
 function statusOf(value: unknown): ListedPerformance['status'] {
-  if (typeof value !== 'string') return 'scheduled';
+  if (typeof value !== 'string') return null;
   if (/EventCancell?ed$/.test(value)) return 'cancelled';
-  return /EventPostponed$/.test(value) ? 'postponed' : 'scheduled';
+  if (/EventPostponed$/.test(value)) return 'postponed';
+  return /Event(Scheduled|Rescheduled|MovedOnline)$/.test(value) ? 'scheduled' : null;
 }
 
 function fromEvent(event: Json, pageUrl: string, timeZone: string): ListedPerformance | null {
@@ -97,6 +101,7 @@ function fromEvent(event: Json, pageUrl: string, timeZone: string): ListedPerfor
   if (!start) return null;
   const offer = listOf(event.offers).find(isObject);
   const ticketUrl = httpUrl(offer?.url, pageUrl);
+  const availability = String(offer?.availability ?? '');
   const sale = parseMoment(offer?.availabilityStarts ?? offer?.validFrom, timeZone);
   return {
     sourceId: startId(start),
@@ -109,7 +114,7 @@ function fromEvent(event: Json, pageUrl: string, timeZone: string): ListedPerfor
     ticketUrl,
     // A sale published as a day counts from the start of it.
     saleStartsAt: sale && (sale.at ?? instantInZone(sale.localDate, '00:00', timeZone)),
-    offersTickets: ticketUrl !== null && !/(PreOrder|PreSale|OutOfStock|SoldOut|Discontinued)$/.test(String(offer?.availability ?? '')),
+    salesOpened: /(SoldOut|OutOfStock)$/.test(availability) || (ticketUrl !== null && !/(PreOrder|PreSale|Discontinued)$/.test(availability)),
   };
 }
 
@@ -147,9 +152,11 @@ export function parseProductionPage(html: string, pageUrl: string, timeZone: str
     try {
       return eventsIn(JSON.parse(block));
     } catch {
-      return [];
+      // Without it we would take a cancelled show for one the page says nothing about.
+      throw new UnreadablePageError("The page's event data is broken.");
     }
   });
+  if (events.length > MAX_PERFORMANCES) throw tooMany();
   const name = clean(title) ?? clean(events[0]?.name);
   if (!name) throw new UnreadablePageError('The page loaded, but without a title.');
   const performances = new Map<string, ListedPerformance>();
@@ -160,11 +167,22 @@ export function parseProductionPage(html: string, pageUrl: string, timeZone: str
   return { title: name, performances: [...performances.values()], calendar };
 }
 
+const tooMany = () => new UnreadablePageError('The page lists more performances than any run has.');
+
+/** What the calendar's ticket button says about sales, or null when it says nothing. */
+function buttonSays(label: string | null | undefined, hasLink: boolean): boolean | null {
+  const text = clean(label);
+  if (!text) return null;
+  if (/^sold[ -]?out\b/i.test(text)) return true;
+  // The whole label: "Buy tickets from March 1" is not an open sale.
+  return hasLink && /^(buy|book|get|purchase)( your)?( tickets?)?( now| here| online)?!?$/i.test(text);
+}
+
 const epoch = z.coerce.number().int().positive().max(4_102_444_800);
 const calendarSchema = z.object({
   events: z.array(
     z.object({
-      id: z.coerce.string().min(1).max(40),
+      id: z.coerce.string().regex(/^[\w-]{1,40}$/),
       start: epoch,
       end: epoch.nullish().catch(null),
       tickets: z.string().nullish(),
@@ -190,7 +208,8 @@ export function withCalendar(
     parsed = null;
   }
   if (!parsed?.success) throw new UnreadablePageError("The page's calendar answered with something else.");
-  const byStart = new Map(performances.map((p) => [p.startsAt?.getTime(), p]));
+  if (parsed.data.events.length > MAX_PERFORMANCES) throw tooMany();
+  const byStart = new Map(performances.filter((p) => p.startsAt).map((p) => [p.startsAt!.getTime(), p]));
   const merged = new Map<string, ListedPerformance>();
   for (const event of parsed.data.events) {
     const startsAt = new Date(event.start * 1000);
@@ -202,13 +221,13 @@ export function withCalendar(
       sourceId: event.id,
       startsAt,
       endsAt: known?.endsAt ?? (event.end ? new Date(event.end * 1000) : null),
-      status: known?.status ?? 'scheduled',
+      status: known?.status ?? null,
       room: known?.room ?? null,
       ticketUrl,
       saleStartsAt: known?.saleStartsAt ?? null,
       // The link can be up early, under "On sale March 1".
-      offersTickets: known?.offersTickets || (ticketUrl !== null && /^\s*(buy|book|get|purchase)\b/i.test(event.buytext ?? '')),
+      salesOpened: buttonSays(event.buytext, ticketUrl !== null) ?? known?.salesOpened ?? false,
     });
   }
-  return [...merged.values(), ...byStart.values()];
+  return [...merged.values(), ...byStart.values(), ...performances.filter((p) => !p.startsAt)];
 }

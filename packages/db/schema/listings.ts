@@ -2,9 +2,9 @@ import { date, index, pgTable, text, time, timestamp, uniqueIndex, uuid } from '
 
 /**
  * What a venue's own website says is on, as read: one row per production. No
- * screen, API or email reads these two tables yet. They hold the record until
+ * screen, API or email reads these tables yet. They hold the record until
  * the venue alerts copy from them into `announcements` and `performances`,
- * which is why neither points at a venue, an artist or a person.
+ * which is why none points at a venue, an artist or a person.
  */
 export const listedProductions = pgTable(
   'listed_productions',
@@ -53,9 +53,17 @@ export const listedPerformances = pgTable(
     ticketsSeenAt: timestamp('tickets_seen_at', { withTimezone: true }),
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+    /** The first read that no longer listed it. Null while it is listed. */
+    missingSince: timestamp('missing_since', { withTimezone: true }),
   },
   (table) => [
     uniqueIndex('listed_performances_source_uq').on(table.productionId, table.sourceId),
     index('listed_performances_starts_idx').on(table.startsAt),
   ],
 );
+
+/** When each venue's website was last read with no page failing. */
+export const listingReads = pgTable('listing_reads', {
+  source: text('source').primaryKey(),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull(),
+});

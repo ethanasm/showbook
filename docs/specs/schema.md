@@ -289,10 +289,6 @@ One performance on one night, in `performances`. A matinee and that evening's sh
 | `status` | `scheduled`, `postponed` (no new date yet; `local_date` is the old one) or `cancelled` |
 | `revision` | Goes up by one when the date, time, end or status changes |
 
-## Listed production and performance
-
-`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. No screen, API or email uses them yet. They point at no venue, artist or person. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings).
-
 Rows more than a week old go in `prune/nightly`, unless a saved show or an announcement still points at them.
 
 ## User
@@ -346,6 +342,10 @@ Migration 0086 added `push_devices` (one row per installed app, with the account
 it is signed in to and Apple's address for it), `push_notifications` (one row per
 piece of news for one account) and `push_deliveries` (one per notification and
 phone): [push-notifications.md](push-notifications.md). Empty while push is off.
+
+## Listed production and performance
+
+`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. No screen, API or email uses them yet. They point at no venue, artist or person. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
 
 ---
 

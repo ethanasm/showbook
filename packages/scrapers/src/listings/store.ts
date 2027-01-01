@@ -1,5 +1,5 @@
-import { and, eq, gt, isNull, max, or, sql } from 'drizzle-orm';
-import { db, listedPerformances, listedProductions } from '@showbook/db';
+import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { db, listedPerformances, listedProductions, listingReads } from '@showbook/db';
 import type { ListedPerformance } from './parse';
 import type { SourceRead } from './read';
 import type { ListingSource } from './sources';
@@ -11,10 +11,12 @@ export interface StoredRead {
   ticketsOpened: number;
   /** Date, time or status changed. */
   changed: number;
-  /** Still ahead, in the last good read, and not in this one. */
+  /** Still ahead, listed until now, and not in this read. */
   missing: number;
-  /** How many of the last good read's performances this one could have confirmed. */
+  /** How many listed performances this read could have confirmed. */
   expected: number;
+  /** So many are gone that the site probably changed and we misread it. */
+  dropped: boolean;
 }
 
 const keyOf = (p: Pick<ListedPerformance, 'localDate' | 'localTime'>) => `${p.localDate} ${p.localTime?.slice(0, 5) ?? ''}`;
@@ -31,29 +33,21 @@ export async function storeRead(
   readAt: Date,
 ): Promise<StoredRead> {
   return db.transaction(async (tx) => {
-    const stored: StoredRead = { newProductions: 0, newPerformances: 0, ticketsOpened: 0, changed: 0, missing: 0, expected: 0 };
+    const stored: StoredRead = { newProductions: 0, newPerformances: 0, ticketsOpened: 0, changed: 0, missing: 0, expected: 0, dropped: false };
 
-    const [last] = await tx
-      .select({ at: max(listedPerformances.lastSeenAt) })
+    const before = await tx
+      .select({ id: listedPerformances.id, url: listedProductions.url, missingSince: listedPerformances.missingSince })
       .from(listedPerformances)
       .innerJoin(listedProductions, eq(listedProductions.id, listedPerformances.productionId))
-      .where(eq(listedProductions.source, source));
-    const before = last?.at
-      ? await tx
-          .select({ id: listedPerformances.id, url: listedProductions.url })
-          .from(listedPerformances)
-          .innerJoin(listedProductions, eq(listedProductions.id, listedPerformances.productionId))
-          .where(
-            and(
-              eq(listedProductions.source, source),
-              eq(listedPerformances.lastSeenAt, last.at),
-              or(
-                gt(listedPerformances.startsAt, readAt),
-                and(isNull(listedPerformances.startsAt), gt(listedPerformances.localDate, sql`${readAt.toISOString()}::timestamptz::date`)),
-              ),
-            ),
-          )
-      : [];
+      .where(
+        and(
+          eq(listedProductions.source, source),
+          or(
+            gt(listedPerformances.startsAt, readAt),
+            and(isNull(listedPerformances.startsAt), gt(listedPerformances.localDate, readAt.toISOString().slice(0, 10))),
+          ),
+        ),
+      );
 
     const seen = new Set<string>();
     for (const production of read.productions) {
@@ -68,18 +62,28 @@ export async function storeRead(
       if (same(row!.firstSeenAt, readAt)) stored.newProductions++;
 
       const known = await tx.select().from(listedPerformances).where(eq(listedPerformances.productionId, row!.id));
+      const byId = new Map(known.map((k) => [k.sourceId, k]));
+      const byTime = new Map(known.map((k) => [keyOf(k), k]));
       const ids = new Set(production.performances.map((p) => p.sourceId));
-      for (const { offersTickets, ...performance } of production.performances) {
+      for (const { salesOpened, ...performance } of production.performances) {
         // A site that gives a performance a new id hasn't added a second one
         // at the same time.
+        const atThatTime = byTime.get(keyOf(performance));
         const existing =
-          known.find((k) => k.sourceId === performance.sourceId) ??
-          known.find((k) => !ids.has(k.sourceId) && !seen.has(k.id) && keyOf(k) === keyOf(performance));
-        const onSale =
-          offersTickets && performance.status !== 'cancelled' && !(performance.saleStartsAt && performance.saleStartsAt > readAt);
+          byId.get(performance.sourceId) ??
+          (atThatTime && !ids.has(atThatTime.sourceId) && !seen.has(atThatTime.id) ? atThatTime : undefined);
+        const status = performance.status ?? existing?.status ?? 'scheduled';
+        const onSale = salesOpened && status !== 'cancelled' && !(performance.saleStartsAt && performance.saleStartsAt > readAt);
         const values = {
           ...performance,
           timeZone,
+          // What a page stops saying is kept, not blanked.
+          status,
+          endsAt: performance.endsAt ?? (existing && keyOf(existing) === keyOf(performance) ? existing.endsAt : null),
+          room: performance.room ?? existing?.room ?? null,
+          ticketUrl: performance.ticketUrl ?? existing?.ticketUrl ?? null,
+          saleStartsAt: performance.saleStartsAt ?? existing?.saleStartsAt ?? null,
+          missingSince: null,
           ticketsSeenAt: existing?.ticketsSeenAt ?? (onSale ? readAt : null),
           lastSeenAt: readAt,
         };
@@ -90,14 +94,32 @@ export async function storeRead(
         }
         seen.add(existing.id);
         if (onSale && !existing.ticketsSeenAt) stored.ticketsOpened++;
-        if (keyOf(existing) !== keyOf(performance) || existing.status !== performance.status) stored.changed++;
+        if (keyOf(existing) !== keyOf(performance) || existing.status !== status) stored.changed++;
         await tx.update(listedPerformances).set(values).where(eq(listedPerformances.id, existing.id));
       }
     }
 
-    const checked = before.filter((b) => !read.failed.includes(b.url));
+    const notRead = new Set([...read.failed, ...read.skipped]);
+    const checked = before.filter((b) => !b.missingSince && !notRead.has(b.url));
+    const gone = checked.filter((b) => !seen.has(b.id)).map((b) => b.id);
+    if (gone.length > 0) {
+      await tx.update(listedPerformances).set({ missingSince: readAt }).where(inArray(listedPerformances.id, gone));
+    }
     stored.expected = checked.length;
-    stored.missing = checked.filter((b) => !seen.has(b.id)).length;
+    stored.missing = gone.length;
+    // Said every night while nothing at all is left of what was ahead, and
+    // once when most of it goes, which may be true.
+    const nothingLeft = before.length > 0 && notRead.size === 0 && read.productions.every((p) => p.performances.length === 0);
+    stored.dropped = nothingLeft || gone.length * 2 > checked.length;
+
+    // A page that fails every night keeps this from moving, and the morning
+    // check says so.
+    if (read.failed.length === 0) {
+      await tx
+        .insert(listingReads)
+        .values({ source, lastReadAt: readAt })
+        .onConflictDoUpdate({ target: listingReads.source, set: { lastReadAt: readAt } });
+    }
     return stored;
   });
 }

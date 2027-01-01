@@ -527,15 +527,15 @@ A second reader, for venues whose own website says exactly when each performance
 
 Where the page has a "Venture Event Manager" calendar, it also asks for that calendar, as the page's own script does. Only the calendar has the site's id for each performance and its ticket link.
 
-Results go to `listed_productions` and `listed_performances`. Nothing in the app reads those two tables yet, so no one sees them. The venue alerts will copy from them into `announcements` and `performances`.
+Results go to `listed_productions` and `listed_performances`. Nothing in the app reads those tables yet, so no one sees them. The venue alerts will copy from them into `announcements` and `performances`.
 
 **When tickets open:**
 
 - `sale_starts_at` is a date the site published (`availabilityStarts` or `validFrom` of an offer). It stays empty when there is none, and is never worked out.
-- `tickets_seen_at` is the first nightly read that found tickets for sale. If it is later than `first_seen_at`, they opened since the read before.
+- `tickets_seen_at` is the first nightly read that found tickets for sale, or sold out. If it is later than `first_seen_at`, they opened since the read before.
 - Berkeley Playhouse publishes no sale dates, so there only the second one is ever filled.
 
-A performance that disappears from the site keeps its row and its status. When more than half of them go at once, the run logs a warning, because the site has probably changed and we misread it.
+A performance that disappears from the site keeps its row and its status, and gets `missing_since`. When more than half of them go at once, the run logs a warning, because the site has probably changed and we misread it.
 
 Any address can be entered. Not every site can be read: some block automated readers (HTTP 403 or 429, or a visitor check), some disallow them in robots.txt, and some fetch their shows with JavaScript after the page loads, which needs a browser. The venue page says which it was. Showbook doesn't try to get around a block.
 
