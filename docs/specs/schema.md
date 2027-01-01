@@ -297,14 +297,14 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 
 `performance_sales` has a row for the public sale and for each presale of a performance, as the source announced them. `recordSales` (`packages/api/src/performance-sales.ts`) writes them. `sales.forShow` reads them, which no screen calls yet.
 
-`sale_reminders` has a row for each sale somebody wants to hear about: the show and the sale. It goes when either does. See [push notifications](push-notifications.md#sale-reminders).
-
 | Field | Notes |
 |-------|-------|
 | `kind`, `name` | `public`, or `presale` with the source's name for it |
 | `starts_at`, `ends_at` | `starts_at` is null while the source lists the sale without a usable time, such as one still to be announced. Neither is ever worked out |
 | `revision` | Goes up by one when the start changes. Anything written about a sale has to remember its id and this: a later presale of the same name can take over the row |
 | `missing_since` | The first look that no longer listed it. Most have ended by then, so it isn't a cancelled sale |
+
+`sale_reminders` has a row for each sale somebody wants to hear about: the show and the sale. It goes when either does. See [push notifications](push-notifications.md#sale-reminders).
 
 ## User
 
