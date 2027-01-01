@@ -1,20 +1,17 @@
 # Opens LINK and waits for the text LANDS_ON. On a busy Mac iOS can take a minute
-# to ask "Open in Showbook?" and another to hand the link over.
+# to ask "Open in Showbook?" and another to hand the link over. Maestro counts a
+# wait from the last tap, so each action gets one long wait, not several short ones.
 appId: me.ethanasm.showbook
 ---
 - openLink: ${LINK}
-- repeat:
-    times: 6
-    while:
-      notVisible: ${LANDS_ON}
+- extendedWaitUntil:
+    visible: "Open|${LANDS_ON}"
+    timeout: 180000
+- runFlow:
+    when:
+      visible: "Open"
     commands:
-      - runFlow:
-          when:
-            visible: "Open"
-          commands:
-            - tapOn: "Open"
-      - extendedWaitUntil:
-          visible: ${LANDS_ON}
-          timeout: 30000
-          optional: true
-- assertVisible: ${LANDS_ON}
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: ${LANDS_ON}
+    timeout: 180000
