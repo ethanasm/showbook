@@ -8,7 +8,7 @@ name: ios-journey-reopen
     visible:
       id: "add-tab"
     timeout: 120000
-- tapOn: "Shows"
+- runFlow: shows-tab.yaml
 - tapOn:
     text: "Upcoming.*"
     optional: true
