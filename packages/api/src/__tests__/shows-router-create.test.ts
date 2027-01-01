@@ -70,7 +70,7 @@ function caller(db: ReturnType<typeof makeFakeDb>, userId = 'test-user') {
 describe('showsRouter.create (unit)', () => {
   it('creates a concert show in past state with a single performer', async () => {
     const db = makeFakeDb({
-      selectResults: [[{ count: 0 }]], // the show-cap check
+      selectResults: [[{ count: 0 }], [{ id: 'show-1' }]], // the show-cap check, the read-back after saving
       insertResults: [[{ id: 'show-1' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
@@ -88,7 +88,7 @@ describe('showsRouter.create (unit)', () => {
 
   it('handles theatre with productionName on the show row', async () => {
     const db = makeFakeDb({
-      selectResults: [[{ count: 0 }]], // the show-cap check
+      selectResults: [[{ count: 0 }], [{ id: 'show-2' }]], // the show-cap check, the read-back after saving
       insertResults: [[{ id: 'show-2' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
@@ -109,7 +109,7 @@ describe('showsRouter.create (unit)', () => {
       .toISOString()
       .slice(0, 10);
     const db = makeFakeDb({
-      selectResults: [[{ count: 0 }]], // the show-cap check
+      selectResults: [[{ count: 0 }], [{ id: 'show-3' }]], // the show-cap check, the read-back after saving
       insertResults: [[{ id: 'show-3' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
@@ -131,7 +131,7 @@ describe('showsRouter.create (unit)', () => {
       .toISOString()
       .slice(0, 10);
     const db = makeFakeDb({
-      selectResults: [[{ count: 0 }]], // the show-cap check
+      selectResults: [[{ count: 0 }], [{ id: 'show-4' }]], // the show-cap check, the read-back after saving
       insertResults: [[{ id: 'show-4' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
@@ -159,6 +159,11 @@ describe('showsRouter.create (unit)', () => {
     await assert.rejects(() => caller(db).create(minimal), /at most 5000 shows/);
   });
 
+  it('says so when a committed show is not there to read back', async () => {
+    const db = makeFakeDb({ selectResults: [[{ count: 0 }], []], insertResults: [[{ id: 'show-6' }]] });
+    await assert.rejects(() => caller(db).create(minimal), /was not saved/);
+  });
+
   it('refuses an oversized lineup and oversized sourceRefs', async () => {
     const performer = { name: 'X', role: 'support' as const, sortOrder: 1 };
     for (const bad of [
@@ -175,7 +180,7 @@ describe('showsRouter.create (unit)', () => {
 
   it('accepts performers list and a setlist, persists cleaned shape', async () => {
     const db = makeFakeDb({
-      selectResults: [[{ count: 0 }]], // the show-cap check
+      selectResults: [[{ count: 0 }], [{ id: 'show-5' }]], // the show-cap check, the read-back after saving
       insertResults: [[{ id: 'show-5' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
