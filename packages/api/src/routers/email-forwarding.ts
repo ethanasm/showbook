@@ -16,6 +16,7 @@ import {
   inboundEmailConfig,
   inboundEmailsPerDay,
 } from '../inbound-email/config';
+import { applyEdits, reviewTicket, ticketEditsSchema } from '../import-review';
 import { isIsoDate } from '../inbound-email/process';
 import { addToSavedShow, savedShows, ticketValues } from '../saved-show-tickets';
 import { cleanTime, matchTicket, ticketStatus, type SavedShow } from '../ticket-match';
@@ -253,6 +254,11 @@ export const emailForwardingRouter = router({
     };
   }),
 
+  /** One ticket, and what adding it would do. `edits` are the person's, not saved until it is added. */
+  review: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), edits: ticketEditsSchema.optional() }))
+    .query(({ ctx, input }) => reviewTicket(ctx.db, ctx.session.user.id, input.id, input.edits)),
+
   /**
    * Add the chosen pending tickets. One that fits a saved show goes on that
    * show, so a watched show becomes ticketed in place. Anything that could be
@@ -269,6 +275,8 @@ export const emailForwardingRouter = router({
         clientToday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         /** Dates the user typed for tickets whose email had none, by import id. */
         dates: z.record(z.string().uuid(), z.string().max(10)).optional(),
+        /** What the person changed in the review, by import id. */
+        edits: z.record(z.string().uuid(), ticketEditsSchema).optional(),
         /** The saved show a ticket is for, or `new`, by import id. */
         choices: z.record(z.string().uuid(), z.union([z.string().uuid(), z.literal('new')])).optional(),
       }),
@@ -291,12 +299,14 @@ export const emailForwardingRouter = router({
       let failed = 0;
       let claimedElsewhere = 0;
       let matched = 0;
+      const showIds: Record<string, string> = {};
       for (const row of rows) {
         if (!row.ticket) continue;
         // No date in the email and none typed: it stays in the review list.
         // Guessing one would file the show on the wrong day.
+        const edits = input.edits?.[row.id];
         const typed = input.dates?.[row.id] ?? null;
-        const date = isIsoDate(row.ticket.date) ? row.ticket.date : typed;
+        const date = edits?.date ?? (isIsoDate(row.ticket.date) ? row.ticket.date : typed);
         if (!date || !isIsoDate(date)) {
           failed += 1;
           continue;
@@ -320,9 +330,11 @@ export const emailForwardingRouter = router({
           continue;
         }
         try {
-          const showInput = { ...ticketToShowInput(claimed.ticket, row.id, date), clientToday: input.clientToday };
+          // The row can have gained details from a second email since it was read.
+          const ticket = edits ? applyEdits(claimed.ticket, edits) : claimed.ticket;
+          const showInput = { ...ticketToShowInput(ticket, row.id, date), clientToday: input.clientToday };
           // Read again for each ticket: the one before may have made the show.
-          const match = matchTicket({ ...claimed.ticket, date }, await savedShows(ctx.db, userId, [date]));
+          const match = matchTicket({ ...ticket, date }, await savedShows(ctx.db, userId, [date]));
           const fits = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
           const choice = input.choices?.[row.id];
           const target = choice ? fits.find((s) => s.id === choice) : match.kind === 'match' ? match.show : undefined;
@@ -337,6 +349,7 @@ export const emailForwardingRouter = router({
             .set({ showId, ticket: null })
             .where(eq(emailImports.id, row.id));
           imported += 1;
+          if (showId) showIds[row.id] = showId;
         } catch (err) {
           failed += 1;
           // Hand it back so it is still there to try again or dismiss.
@@ -356,7 +369,7 @@ export const emailForwardingRouter = router({
         { event: 'email_forwarding.imported', userId, imported, matched, failed, missing },
         'Forwarded tickets imported',
       );
-      return { imported, failed, missing };
+      return { imported, failed, missing, showIds };
     }),
 
   /** Discard pending tickets. The stored extraction is cleared. */
