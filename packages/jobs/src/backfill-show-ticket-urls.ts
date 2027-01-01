@@ -6,6 +6,7 @@ import { db, shows, venues, showPerformers, performers } from '@showbook/db';
 import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import { searchEvents, pickPrimaryEventUrl, isTmRateLimited } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
+import { eventSearchWindow, eventsOnDay } from '@showbook/shared';
 
 const log = child({ component: 'jobs.backfill-show-ticket-urls' });
 const WAIT_MS = 250; // TM allows ~5 req/sec on the discovery API
@@ -131,11 +132,10 @@ export async function runBackfillShowTicketUrls(): Promise<BackfillShowTicketUrl
       const { events } = await searchEvents({
         keyword,
         venueId: row.tmVenueId ?? undefined,
-        startDateTime: `${row.date}T00:00:00Z`,
-        endDateTime: `${row.date}T23:59:59Z`,
-        size: 5,
+        ...eventSearchWindow(row.date),
+        size: 20,
       });
-      const tmUrl = pickPrimaryEventUrl(events);
+      const tmUrl = pickPrimaryEventUrl(eventsOnDay(events, row.date));
       if (!tmUrl) {
         missing++;
         log.info(

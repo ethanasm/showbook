@@ -38,6 +38,8 @@ import { child } from '@showbook/observability';
 import {
   type PerformerSetlist,
   type PerformerSetlistsMap,
+  eventSearchWindow,
+  eventsOnDay,
   hasShowDayArrivedAnywhere,
   isRealCalendarDate,
   isSetlistEmpty,
@@ -951,13 +953,13 @@ export const showsRouter = router({
           // alongside the primary box-office event for the same physical
           // show, and either can come first. Filtering by URL shape (see
           // pickPrimaryEventUrl) needs both candidates visible.
-          const { events } = await searchEvents({
+          const found = await searchEvents({
             keyword: tmKeyword,
             venueId: tmVenueId ?? undefined,
-            startDateTime: `${input.date}T00:00:00Z`,
-            endDateTime: `${input.date}T23:59:59Z`,
-            size: 5,
+            ...eventSearchWindow(input.date),
+            size: 20,
           });
+          const events = eventsOnDay(found.events, input.date);
           const enrichment: Record<string, unknown> = {};
           const primaryUrl = pickPrimaryEventUrl(events);
           if (primaryUrl) enrichment.ticketUrl = primaryUrl;
