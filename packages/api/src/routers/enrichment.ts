@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isDemoUserId, resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
+import { isDemoUserId, isSameArtistName, resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
 import { TRPCError } from '@trpc/server';
 import { withTrace, child } from '@showbook/observability';
 import { router, protectedProcedure, aiProcedure, gmailScanProcedure } from '../trpc';
@@ -669,7 +669,11 @@ export const enrichmentRouter = router({
         input.names.map(async (name) => {
           try {
             const attractions = await searchAttractions(name);
-            const top = attractions[0];
+            // The name is saved with the id, so someone else's id would rename
+            // that artist for everyone.
+            const top =
+              attractions.find((a) => a.name.trim().toLowerCase() === name.trim().toLowerCase()) ??
+              attractions.find((a) => isSameArtistName(a.name, name));
             if (!top) {
               log.info(
                 { event: 'festival.lineup.tm_match.miss', name },

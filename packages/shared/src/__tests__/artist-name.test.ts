@@ -9,6 +9,8 @@ describe('isSameArtistName', () => {
       ['Jason Isbell & the 400 Unit', 'Jason Isbell and The 400 Unit'],
       ['Fontaines D.C.', 'fontaines dc'],
       ['The National', 'National'],
+      ['Florence + the Machine', 'Florence and The Machine'],
+      ['Mø', 'MO'],
       ['!!!', ' !!! '],
       ['きのこ帝国', 'きのこ帝国'],
     ] as const) {

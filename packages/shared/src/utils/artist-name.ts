@@ -1,9 +1,13 @@
+/** Letters that Unicode doesn't split into a plain letter and an accent. */
+const PLAIN: Record<string, string> = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', æ: 'ae', œ: 'oe', ß: 'ss', ı: 'i' };
+
 function key(name: string): string {
   const plain = name
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
-    .replace(/&/g, ' and ')
+    .replace(/[øłđðþæœßı]/g, (c) => PLAIN[c]!)
+    .replace(/[&+]/g, ' and ')
     .replace(/^\s*the\s+/, '');
   // A name made only of symbols ("!!!") has nothing else to compare.
   return plain.replace(/[^\p{L}\p{N}]/gu, '') || plain.trim();
