@@ -10,25 +10,38 @@ Notifications.setNotificationHandler({
 /** Apple can leave this unanswered without a connection. A late answer still arrives through `onAddress`. */
 const ADDRESS_MS = 15_000;
 
+/** What the app was last told, and how many times it is asking right now. */
+let known: string | null = null;
+let asking = 0;
+
 export const pushNative: PushNative | null = {
   async permission() {
     const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
     return granted ? 'granted' : canAskAgain ? 'undetermined' : 'denied';
   },
   ask: async () => (await Notifications.requestPermissionsAsync()).granted,
-  address: () =>
-    Promise.race([
-      Notifications.getDevicePushTokenAsync().then((t) => String(t.data), () => null),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), ADDRESS_MS)),
-    ]),
+  async address() {
+    asking += 1;
+    known = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return (known = await Promise.race([
+        Notifications.getDevicePushTokenAsync().then((t) => String(t.data), () => null),
+        new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ADDRESS_MS))),
+      ]));
+    } finally {
+      clearTimeout(timer);
+      asking -= 1;
+    }
+  },
   sandbox: async () => (await Application.getIosPushNotificationServiceEnvironmentAsync()) !== 'production',
   onAddress(listener) {
-    let last: string | null = null;
     const subscription = Notifications.addPushTokenListener(({ data }) => {
-      // Asking for the address fires this too.
-      const changed = last !== null && last !== String(data);
-      last = String(data);
-      if (changed) listener(last);
+      // Asking for the address fires this too, and hands it over itself unless
+      // it came too late.
+      if (asking > 0 || known === String(data)) return;
+      known = String(data);
+      listener(known);
     });
     return () => subscription.remove();
   },

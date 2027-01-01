@@ -64,6 +64,14 @@ test('nobody is asked while the server has notifications off', async () => {
   await assert.rejects(registerPhone(native, broken, 'id'), /offline/);
 });
 
+test('nothing is registered for someone who signed out while Apple was answering', async () => {
+  const { native, api, sent } = phone('granted');
+  let here = true;
+  const slow = { ...native, address: async () => ((here = false), 'aa'.repeat(32)) };
+  assert.equal(await registerPhone(slow, api, 'id', () => here), 'left');
+  assert.deepEqual(sent, []);
+});
+
 test('signing out tells the server with the old session, and works offline too', async () => {
   const { native, did } = phone('granted');
   const requests: [string, RequestInit][] = [];

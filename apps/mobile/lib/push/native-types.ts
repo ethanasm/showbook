@@ -7,7 +7,7 @@ export interface PushNative {
   address(): Promise<string | null>;
   /** True for a build Apple serves from its test system. */
   sandbox(): Promise<boolean>;
-  /** Apple gave the phone a new address. Returns how to stop listening. */
+  /** Apple gave the phone an address `address` didn't return: a new one, or a late first one. Returns how to stop listening. */
   onAddress(listener: (token: string) => void): () => void;
   /** Someone tapped a notification, the one that started the app included. */
   onOpened(listener: (payload: unknown) => void): () => void;
