@@ -15,6 +15,7 @@ import { invalidateAllShowsLists } from '@/lib/cache';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
+import { useSubscription } from '@/lib/useSubscription';
 import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 
@@ -62,9 +63,9 @@ export function DeleteDataSheet({
     setTarget(null);
     setTyped('');
   }, [open]);
-  const status = trpc.subscription.status.useQuery(undefined, { enabled: open });
-  const pays = status.data?.stores.includes('stripe') === true;
-  const paysApple = status.data?.stores.includes('app_store') === true && !status.data.pretend;
+  const { status } = useSubscription({ enabled: open });
+  const pays = status?.stores.includes('stripe') === true;
+  const paysApple = status?.stores.includes('app_store') === true && !status.pretend;
   const withdrawal = trpc.subscription.withdrawal.useQuery(undefined, { enabled: open && pays });
   const pending = deleteAccount.isPending || deleteShows.isPending;
   const ready = target !== null && typed.trim().toUpperCase() === 'DELETE' && !pending;

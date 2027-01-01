@@ -26,6 +26,7 @@ import {
 import { DeleteDataSheet } from '../components/DeleteDataSheet';
 import { Button } from '../components/design-system';
 import { LegalLink } from '../components/LegalLink';
+import { ProPaywall } from '../components/ProPaywall';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { SettingsRow, SettingsScreen, SettingsSection } from '../components/settings/SettingsList';
 import { useApplePurchase } from '../components/useApplePurchase';
@@ -38,24 +39,24 @@ import { TYPE_RAMP } from '@/lib/theme-utils';
 import { appleOffer } from '@/lib/apple-purchases';
 import { toUserMessage } from '@/lib/errors';
 import { trpc } from '@/lib/trpc';
+import { useRefreshSubscription, useSubscription } from '@/lib/useSubscription';
 
 export default function SubscribeScreen(): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const router = useRouter();
   const network = useNetwork();
   const { showToast } = useFeedback();
-  const utils = trpc.useUtils();
+  const refresh = useRefreshSubscription();
   const account = useAccountActions();
   const [period, setPeriod] = React.useState<SubscriptionPeriod>('monthly');
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const query = trpc.subscription.status.useQuery(undefined, {
+  const { status, plan, isLoading } = useSubscription({
     enabled: network.online,
     // It may have been bought or cancelled on the website since.
     refetchOnMount: 'always',
   });
-  const status = query.data;
   const handlers = {
-    onSuccess: () => void utils.subscription.status.invalidate(),
+    onSuccess: () => void refresh(),
     onError: (err: unknown) =>
       showToast({ kind: 'error', text: toUserMessage(err, "Couldn't change that") }),
   };
@@ -72,7 +73,7 @@ export default function SubscribeScreen(): React.JSX.Element {
       <SettingsScreen
         title="Subscription"
         subtitle={
-          !network.online ? 'Available when online' : query.isLoading ? 'Checking…' : 'Nothing to see here'
+          !network.online ? 'Available when online' : isLoading ? 'Checking…' : 'Nothing to see here'
         }
         onBack={onBack}
       >
@@ -81,8 +82,14 @@ export default function SubscribeScreen(): React.JSX.Element {
     );
   }
 
+  // Someone with a payment to fix doesn't buy another.
+  if (plan && plan.tier !== 'pro' && canSubscribe(status)) {
+    return <ProPaywall plan={plan} apple={apple} onClose={onBack} />;
+  }
+
   const { offer } = status;
-  const locked = needsSubscription(status);
+  // With plans the rest of the app stays open.
+  const locked = !plan && needsSubscription(status);
   const unpaid = status.state === 'unpaid';
   const storeNote = subscriptionStoreNote(status);
   const notice = subscriptionNotice(status);

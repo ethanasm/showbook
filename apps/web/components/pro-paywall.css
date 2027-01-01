@@ -1,0 +1,176 @@
+/* Showbook Pro (ProPaywall.tsx). On top of settings.css. */
+.pro-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.pro-bar__name {
+  font-size: var(--fs-section);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.pro-pill {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: #14151a;
+  color: #ffffff;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+[data-theme="dark"] .pro-pill {
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.pro-bar .pro-pill {
+  color: #ffd166;
+}
+.pro-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.pro-close:hover {
+  background: var(--surface3);
+}
+.pro-pass,
+.pro-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+}
+.pro-pass {
+  background: var(--accent-faded);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.pro-pass p,
+.pro-card p {
+  margin: 0;
+}
+.pro-pass__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pro-pass__title,
+.pro-card__title {
+  margin: 0;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pro-pass__label {
+  font-weight: 600;
+}
+.pro-pass .dbk-in {
+  width: 100%;
+  min-width: 0;
+  border-right: 14px solid transparent;
+  text-overflow: ellipsis;
+}
+.pro-pass__open {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pro-card {
+  background: var(--surface);
+}
+.pro-card .set-note {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.pro-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pro-list li {
+  display: flex;
+  gap: 10px;
+}
+.pro-list svg {
+  flex: none;
+  color: var(--positive);
+}
+.pro-buy,
+.pro-plans {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pro-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: 14px 18px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: var(--fs-row);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pro-plan:has(:checked) {
+  background: var(--accent-faded);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.pro-plan:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.pro-plan input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.pro-plan__price {
+  margin-left: auto;
+  font-weight: 700;
+}
+.pro-wide {
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
+}
+.pro-stay {
+  align-self: center;
+}
+.pro .set-note a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

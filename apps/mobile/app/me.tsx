@@ -20,7 +20,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
-import { AI_SETTING, isDemoUserId, subscriptionSummary } from '@showbook/shared';
+import { AI_SETTING, canSubscribe, isDemoUserId, planSummary, subscriptionSummary } from '@showbook/shared';
 import {
   Download,
   EyeOff,
@@ -75,6 +75,7 @@ import { useSpotifyConnection } from '@/lib/spotify-connection';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
+import { useSubscription } from '@/lib/useSubscription';
 
 const APP_VERSION = `v${Constants.expoConfig?.version ?? '0.1.0'}`;
 
@@ -105,7 +106,8 @@ export default function MeScreen(): React.JSX.Element {
   const forwardingQuery = trpc.emailForwarding.status.useQuery(undefined, live);
   const forwardedPendingQuery = trpc.emailForwarding.pendingCount.useQuery(undefined, live);
   // Null while the subscription is off, which hides the row.
-  const subscriptionQuery = trpc.subscription.status.useQuery(undefined, live);
+  const { status: subscription, plan } = useSubscription(live);
+  const withoutPro = plan !== null && plan.tier !== 'pro';
   const assistantsQuery = trpc.mcpConnections.list.useQuery(undefined, live);
   const ticketEmails = ticketEmailsRow(
     network.online,
@@ -318,11 +320,11 @@ export default function MeScreen(): React.JSX.Element {
       </SettingsSection>
 
       <SettingsSection title="Your stuff">
-        {subscriptionQuery.data ? (
+        {subscription ? (
           <SettingsRow
             icon={Star}
-            label="Manage subscription"
-            detail={subscriptionSummary(subscriptionQuery.data)}
+            label={withoutPro ? 'Showbook Pro' : 'Manage subscription'}
+            detail={withoutPro && canSubscribe(subscription) ? planSummary(plan) : subscriptionSummary(subscription)}
             accessory="chevron"
             onPress={() => router.push('/subscribe')}
             testID="me-subscription-row"

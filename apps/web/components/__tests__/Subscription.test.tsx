@@ -1,7 +1,7 @@
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import type { SubscriptionStatus } from '@showbook/shared';
+import type { PassShow, PlanStatus, SubscriptionStatus } from '@showbook/shared';
 
 const fresh: SubscriptionStatus = {
   state: 'none',
@@ -27,8 +27,24 @@ const active: SubscriptionStatus = {
   endsAt: '2027-01-30T12:00:00.000Z',
 };
 
+const plan: PlanStatus = { tier: 'free', passAvailable: true, pass: null, emailImport: true, subscription: fresh };
+const wilco: PassShow = {
+  id: 'wilco',
+  title: 'Wilco',
+  day: 'Sat, Feb 20',
+  venue: 'Fox Theater',
+  kind: 'concert',
+  until: '7 PM PST on Sat, Feb 20',
+  untilWithTicket: 'noon PST on Sun, Feb 21',
+};
+const play: PassShow = { ...wilco, id: 'play', title: 'The Play', kind: 'theatre', untilWithTicket: null };
+
 const state: {
   status: SubscriptionStatus | null;
+  plan: PlanStatus | null;
+  /** How often the plan was asked for. */
+  planAsked: number;
+  shows: PassShow[];
   calls: unknown[];
   went: string[];
   error?: { message: string; data?: { code: string } };
@@ -37,6 +53,9 @@ const state: {
 } = {
   withdrawal: null,
   status: fresh,
+  plan: null,
+  planAsked: 0,
+  shows: [wilco, play],
   calls: [],
   went: [],
 };
@@ -54,7 +73,27 @@ const mutation = (name: string) => ({
 mock.module('@/lib/trpc', {
   namedExports: {
     trpc: {
-      useUtils: () => ({ subscription: { status: { invalidate: async () => {} } } }),
+      useUtils: () => ({
+        subscription: { status: { invalidate: async () => {} } },
+        pass: { status: { invalidate: async () => {} } },
+      }),
+      pass: {
+        status: {
+          useQuery: (_: undefined, { enabled }: { enabled: boolean }) => {
+            if (enabled) state.planAsked += 1;
+            return { data: enabled ? state.plan : undefined };
+          },
+        },
+        shows: {
+          useQuery: (_: undefined, { enabled }: { enabled: boolean }) => ({
+            data: enabled ? state.shows : undefined,
+            isLoading: false,
+            error: null,
+            refetch: async () => {},
+          }),
+        },
+        claim: mutation('claim'),
+      },
       subscription: {
         status: { useQuery: () => ({ data: state.status }) },
         testSubscribe: mutation('subscribe'),
@@ -106,6 +145,9 @@ beforeEach(() => {
   cleanup();
   window.localStorage.clear();
   state.status = fresh;
+  state.plan = null;
+  state.planAsked = 0;
+  state.shows = [wilco, play];
   state.calls = [];
   state.went = [];
   state.error = undefined;
@@ -368,5 +410,77 @@ describe('the thank-you after subscribing', () => {
     state.status = { ...active, email: 'other@test.local' };
     render(<ThanksForSubscribing />);
     assert.equal(thanksIn(), false);
+  });
+});
+
+describe('the Pro screen', () => {
+  /** With plans on, the app's lock is out of the way. */
+  const withPlan = (over: Partial<PlanStatus> = {}) => {
+    state.status = null;
+    state.plan = { ...plan, ...over };
+  };
+
+  it('is not asked for while the whole app is what is sold', () => {
+    const page = render(<SubscriptionView paywall />);
+    assert.equal(page.queryByTestId('pro-paywall'), null);
+    assert.equal(state.planAsked, 0);
+  });
+
+  it('sells the yearly or the monthly price, and can be left', () => {
+    withPlan();
+    const page = render(<SubscriptionView />);
+    const terms = () => page.getByTestId('subscription-terms').textContent!;
+    assert.match(terms(), /\$24\.99 a year/);
+    fireEvent.click(page.getByLabelText(/Monthly/));
+    assert.match(terms(), /\$2\.99 a month/);
+    fireEvent.click(page.getByText('Start free trial, then $2.99 a month'));
+    assert.deepEqual(state.calls, [['subscribe', { period: 'monthly', store: 'stripe' }]]);
+    assert.equal(page.getByLabelText('Close').getAttribute('href'), '/preferences');
+    assert.equal(page.getByText('Continue with Free Logbook').getAttribute('href'), '/preferences');
+  });
+
+  it('says what the pass does and when it ends before it is used', () => {
+    withPlan();
+    const page = render(<SubscriptionView />);
+    fireEvent.click(page.getByText('Preview free pass'));
+    assert.match(
+      page.getByTestId('pro-pass-cutoff').textContent!,
+      /until 7 PM PST on Sat, Feb 20\. Add your ticket before then and it lasts until noon PST on Sun, Feb 21/,
+    );
+    assert.ok(page.getByText('Tickets read from up to 5 emails you forward about it'));
+    assert.deepEqual(state.calls, []);
+    fireEvent.change(page.getByLabelText('Show'), { target: { value: 'play' } });
+    assert.equal(page.queryByText(/A predicted setlist/), null);
+    fireEvent.click(page.getByText('Use my free pass on this show'));
+    assert.deepEqual(state.calls, [['claim', { showId: 'play' }]]);
+  });
+
+  it('keeps a pass from being used where it does nothing, or on no show', () => {
+    withPlan({ emailImport: false });
+    state.shows = [play];
+    const page = render(<SubscriptionView />);
+    fireEvent.click(page.getByText('Preview free pass'));
+    assert.ok(page.getByText(/Keep your pass for another one/));
+    assert.equal(page.queryByText('Use my free pass on this show'), null);
+    state.shows = [];
+    page.rerender(<SubscriptionView />);
+    assert.ok(page.getByText(/Save a show with a date first/));
+  });
+
+  it('shows a running pass, and no offer once it is used', () => {
+    withPlan({ tier: 'pass', passAvailable: false, pass: wilco });
+    const page = render(<SubscriptionView />);
+    assert.match(page.getByTestId('pro-pass-running').textContent!, /on Wilco.*until 7 PM PST/);
+    assert.equal(page.queryByText('Preview free pass'), null);
+  });
+
+  it('sells nothing where the website does not, and nothing to Pro', () => {
+    withPlan({ subscription: { ...fresh, soldOnWeb: false } });
+    const page = render(<SubscriptionView />);
+    assert.ok(page.getByTestId('subscription-not-sold'));
+    assert.equal(page.queryByText(/a month/), null);
+    page.unmount();
+    withPlan({ tier: 'pro', subscription: active });
+    assert.equal(render(<SubscriptionView />).queryByTestId('pro-paywall'), null);
   });
 });

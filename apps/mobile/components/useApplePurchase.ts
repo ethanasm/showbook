@@ -24,6 +24,7 @@ import { useAuth } from '@/lib/auth';
 import { useFeedback } from '@/lib/feedback';
 import { reportClientEvent } from '@/lib/telemetry';
 import { trpc } from '@/lib/trpc';
+import { useRefreshSubscription } from '@/lib/useSubscription';
 
 export interface ApplePurchase {
   /** Null until the App Store has answered. */
@@ -93,7 +94,7 @@ function report(stage: string, err: unknown, elapsedMs?: number): void {
 export function useApplePurchase(apiKey: string | null): ApplePurchase {
   const { user } = useAuth();
   const { showToast } = useFeedback();
-  const utils = trpc.useUtils();
+  const refreshStatus = useRefreshSubscription();
   const { mutateAsync } = trpc.subscription.refresh.useMutation();
   const [plans, setPlans] = React.useState<ApplePlans | null>(null);
   const [problem, setProblem] = React.useState<ApplePurchase['problem']>(null);
@@ -107,9 +108,9 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
 
   React.useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => void utils.subscription.status.invalidate(), LOOK_MS);
+    const timer = setInterval(() => void refreshStatus(), LOOK_MS);
     return () => clearInterval(timer);
-  }, [waiting, utils]);
+  }, [waiting, refreshStatus]);
 
   React.useEffect(() => {
     if (!apiKey || !userId) return;
@@ -138,7 +139,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
 
   const say = (text: string) => showToast({ kind: 'error', text });
   // The gate then takes the account back into the app.
-  const opened = () => utils.subscription.status.invalidate();
+  const opened = () => refreshStatus();
   const refresh = () => mutateAsync();
 
   const run = (stage: string, failed: string, work: () => Promise<unknown>) => {
@@ -167,7 +168,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       const before = await mutateAsync({ buying: true }).catch((err: unknown) => {
         // Another one is unpaid or already there: nothing to buy, and why.
         if (!(err instanceof TRPCClientError) || err.data?.code !== 'CONFLICT') return null;
-        void utils.subscription.status.invalidate();
+        void refreshStatus();
         return { open: false, refused: err.message };
       });
       if (!before) return say("Couldn't check your account. Nothing was charged. Try again in a few minutes.");

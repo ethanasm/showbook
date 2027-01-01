@@ -21,9 +21,11 @@ import {
   type SubscriptionPeriod,
 } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
+import { ProPaywall } from "@/components/ProPaywall";
 import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preferences/DeleteModals";
 import { rememberSubscribing } from "@/lib/new-subscriber";
 import { trpc } from "@/lib/trpc";
+import { useRefreshSubscription, useSubscription } from "@/lib/useSubscription";
 import "@/components/preferences/settings.css";
 
 const STATEMENT_NOTE =
@@ -50,18 +52,15 @@ export function SubscriptionView({
   const utils = trpc.useUtils();
   const [period, setPeriod] = useState<SubscriptionPeriod>("monthly");
   const [deleting, setDeleting] = useState<"shows" | "account" | null>(null);
-  const { data: status } = trpc.subscription.status.useQuery(undefined, {
-    // It may have been bought or cancelled on the phone since.
-    refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
-  });
+  const { status, plan } = useSubscription({ fresh: true });
+  const refresh = useRefreshSubscription();
   const subscribe = trpc.subscription.testSubscribe.useMutation({
     // Also after a refusal: it may have been bought on the phone meanwhile.
-    onSettled: () => utils.subscription.status.invalidate(),
+    onSettled: refresh,
   });
   const testEvent = trpc.subscription.testEvent.useMutation({
     onSuccess: async () => {
-      await utils.subscription.status.invalidate();
+      await refresh();
       // The app's layout decides again whether this account may be here.
       router.refresh();
     },
@@ -69,7 +68,7 @@ export function SubscriptionView({
   const leave = { onSuccess: ({ url }: { url: string }) => window.location.assign(url) };
   const checkout = trpc.subscription.checkout.useMutation({
     ...leave,
-    onError: () => utils.subscription.status.invalidate(),
+    onError: refresh,
   });
   const manage = trpc.subscription.manage.useMutation(leave);
   const paysStripe = status?.stores.includes("stripe") === true && !status.pretend;
@@ -78,7 +77,7 @@ export function SubscriptionView({
   const withdrawal = trpc.subscription.withdrawal.useQuery(undefined, { enabled: paysStripe });
   const [withdrawing, setWithdrawing] = useState(false);
   const withdraw = trpc.subscription.withdraw.useMutation({
-    onSuccess: () => utils.subscription.status.invalidate(),
+    onSuccess: refresh,
     // It may have gone through all the same, here or in another tab.
     onError: () => utils.subscription.invalidate(),
   });
@@ -99,6 +98,8 @@ export function SubscriptionView({
     if (open) router.replace("/home");
   }, [open, router]);
   if (!status || open) return null;
+  // Someone with a payment to fix, or one still coming in, buys nothing here.
+  if (plan && plan.tier !== "pro" && canSubscribe(status) && !confirming) return <ProPaywall plan={plan} />;
 
   const { offer } = status;
   const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);

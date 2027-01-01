@@ -74,13 +74,25 @@ async function fakeAppStore(page: Page, { buy = 'ok', prices = true } = {}): Pro
 const WITH_APPLE = { ...FRESH, webCheckout: true, appStoreKey: 'appl_test' };
 const PAYS_APPLE = { ...WITH_APPLE, ...TRIAL, pretend: false, appStoreKey: 'appl_test' };
 
+const WILCO = {
+  id: 'wilco',
+  title: 'Wilco',
+  day: 'Sat, Feb 20',
+  venue: 'Fox Theater',
+  kind: 'concert',
+  until: '7 PM PST on Sat, Feb 20',
+  untilWithTicket: 'noon PST on Sun, Feb 21',
+};
+const PLAY = { ...WILCO, id: 'play', title: 'The Play', kind: 'theatre' };
+
 async function start(
   page: Page,
   first: typeof FRESH | null,
-  { listed = true } = {},
+  { listed = true, plan = null }: { listed?: boolean; plan?: object | null } = {},
 ): Promise<void> {
   let status = first;
   let paid = false;
+  let pass: object | null = null;
   await page.addInitScript((user) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'sub-token');
     localStorage.setItem('secureStore::showbook.auth.user', user);
@@ -96,6 +108,7 @@ async function start(
     if (names.includes('subscription.testEvent')) {
       status = { ...FRESH, state: 'ended', offer: { ...FRESH.offer, trialDays: 0 } };
     }
+    if (names.includes('pass.claim')) pass = WILCO;
     const locked = status !== null && ['none', 'unpaid', 'ended'].includes(status.state);
     const results = names.map((name) => {
       if (locked && !OPEN.some((prefix) => name.startsWith(prefix))) {
@@ -103,8 +116,13 @@ async function start(
         return { error: { json: { message: 'Needs a subscription', code: -32003, data } } };
       }
       const open = { open: !locked };
-      const json =
-        name === 'subscription.status' ? status : name === 'subscription.refresh' ? open : null;
+      const answers: Record<string, unknown> = {
+        'subscription.status': status,
+        'subscription.refresh': open,
+        'pass.status': plan && { ...plan, tier: pass ? 'pass' : 'free', passAvailable: !pass, pass },
+        'pass.shows': [WILCO, PLAY],
+      };
+      const json = answers[name] ?? null;
       return { result: { data: { json } } };
     });
     await route.fulfill({
@@ -341,4 +359,41 @@ test('nothing mentions it while it is off', async ({ page }) => {
   await page.goto('/me');
   await expect(page.getByTestId('me-following-row')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('me-subscription-row')).toHaveCount(0);
+});
+
+test('with plans, the app stays open and the Pro screen previews and uses the free pass', async ({ page }) => {
+  await start(page, null, { plan: { emailImport: true, subscription: FRESH } });
+  await page.goto('/me');
+  const row = page.getByTestId('me-subscription-row');
+  await expect(row).toContainText('Free Logbook', { timeout: 20_000 });
+  await row.click();
+  await expect(page.getByTestId('pro-paywall')).toBeVisible();
+  const terms = page.getByTestId('subscription-terms');
+  await expect(terms).toContainText('$24.99 a year');
+  await page.getByTestId('pro-monthly').click();
+  await expect(terms).toContainText('$2.99 a month');
+
+  await page.getByTestId('pro-pass-preview').click();
+  await expect(page.getByTestId('pro-pass-cutoff')).toContainText('until 7 PM PST on Sat, Feb 20');
+  await page.getByTestId('pro-pass-pick').click();
+  await page.getByTestId('pro-pass-show-play').click();
+  await expect(page.getByTestId('pro-pass')).not.toContainText('A predicted setlist');
+  await page.getByTestId('pro-pass-pick').click();
+  await page.getByTestId('pro-pass-show-wilco').click();
+  await page.getByTestId('pro-pass-use').click();
+  await expect(page.getByTestId('pro-pass-running')).toContainText('Your free pass is on Wilco');
+  await expect(page.getByTestId('pro-pass')).toHaveCount(0);
+  await page.getByTestId('pro-stay').click();
+  await expect(row).toContainText('Free pass on Wilco');
+});
+
+test("the Pro screen shows Apple's prices and can restore a purchase", async ({ page }) => {
+  await fakeAppStore(page);
+  await start(page, null, { plan: { emailImport: false, subscription: WITH_APPLE } });
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('subscribe-button')).toContainText('then CA$34.99 a year', { timeout: 20_000 });
+  await expect(page.getByTestId('subscription-restore')).toBeEnabled();
+  await expect(page.getByTestId('pro-paywall')).not.toContainText('emails you forward');
+  await page.getByTestId('pro-close').click();
+  await expect(page).not.toHaveURL(/\/subscribe$/);
 });

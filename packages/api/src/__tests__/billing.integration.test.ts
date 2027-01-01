@@ -340,6 +340,17 @@ afterEach(() => {
 });
 
 describe('subscribing on the website', () => {
+  it('works the same while Free, Pass and Pro apply', async () => {
+    const id = user('plans');
+    await createTestUser(id);
+    process.env.ACCESS_POLICY = 'enforce';
+    const caller = callerFor(id);
+    assert.equal(await caller.subscription.status(), null);
+    assert.equal((await caller.pass.status())?.subscription.webCheckout, true);
+    const { url } = await caller.subscription.checkout({ period: 'yearly' });
+    assert.match(url, /^https:\/\/pay\.test\//);
+  });
+
   it('opens the account once Stripe says the checkout is paid', async () => {
     const id = user('buy');
     await createTestUser(id);

@@ -9,17 +9,19 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, count, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { performances, showPasses, showPassUses, shows, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { addDays, formatPerformanceDay, getHeadliner, PASS_EMAILS, type PassShow } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
 import { lastShowDaySql } from './last-show-day';
-import { passEndsAt } from './show-pass-time';
+import { passEndLabel, passEndsAt, type PassClock } from './show-pass-time';
+import { loadVenueNameOverrides } from './venue-names';
 
 const log = child({ component: 'api.show_pass' });
 
 /** What one pass may have read by AI. */
-export const PASS_LIMITS = { email: 5, flyer: 1 } as const;
+export const PASS_LIMITS = { email: PASS_EMAILS, flyer: 1 } as const;
 export type PassUse = keyof typeof PASS_LIMITS;
 
 type Tx = Pick<Database, 'select' | 'insert' | 'update' | 'delete'>;
@@ -39,6 +41,83 @@ async function loadClock(db: Pick<Database, 'select'>, userId: string, showId: s
     .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
     .where(and(eq(shows.id, showId), eq(shows.userId, userId)));
   return row ?? null;
+}
+
+/** Enough to choose from. The ones soonest come first. */
+const MOST_SHOWS = 50;
+
+/**
+ * The saved shows a pass could go on now, with when it would stop on each.
+ * With `showId`, only that one, wherever its pass has got to. Changes nothing.
+ */
+export async function passShows(
+  db: Database,
+  userId: string,
+  { showId, now = new Date() }: { showId?: string; now?: Date } = {},
+): Promise<PassShow[]> {
+  const lastDay = sql<string | null>`coalesce(${showPasses.lastDay}, ${lastShowDaySql()})`;
+  const rows = await db
+    .select({
+      id: shows.id,
+      date: shows.date,
+      venueId: venues.id,
+      venue: venues.name,
+      ticketedAt: showPasses.ticketedAt,
+      lastDay,
+      state: shows.state,
+      venueZone: venues.timeZone,
+      performance: performances,
+    })
+    .from(shows)
+    .innerJoin(venues, eq(venues.id, shows.venueId))
+    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
+    .where(
+      and(
+        eq(shows.userId, userId),
+        showId
+          ? eq(shows.id, showId)
+          : and(
+              inArray(shows.state, ['watching', 'ticketed']),
+              // Yesterday's may still be on somewhere. `claimPass` decides by the venue's clock.
+              gte(lastShowDaySql(), addDays(now.toISOString().slice(0, 10), -2)),
+            ),
+      ),
+    )
+    .orderBy(asc(shows.date), asc(shows.id))
+    .limit(MOST_SHOWS);
+
+  const open = rows.flatMap((row) => {
+    const clock: PassClock = { ...row, ticketedAt: row.ticketedAt ?? (row.state === 'watching' ? null : now) };
+    const endsAt = passEndsAt(clock);
+    if (!showId && (!endsAt || endsAt <= now || row.performance?.status === 'cancelled')) return [];
+    return [{ row, clock }];
+  });
+  if (open.length === 0) return [];
+
+  const ids = open.map(({ row }) => row.id);
+  const [titled, names] = await Promise.all([
+    db.query.shows.findMany({
+      where: inArray(shows.id, ids),
+      columns: { id: true, kind: true, productionName: true },
+      with: { showPerformers: { with: { performer: true } } },
+    }),
+    loadVenueNameOverrides(db, userId, open.map(({ row }) => row.venueId)),
+  ]);
+  const thisYear = now.toISOString().slice(0, 4);
+  return open.map(({ row, clock }) => {
+    const show = titled.find(({ id }) => id === row.id)!;
+    const ticketed = { ...clock, ticketedAt: now, state: 'ticketed' as const };
+    return {
+      id: row.id,
+      title: getHeadliner(show),
+      kind: show.kind,
+      day: row.date ? formatPerformanceDay(row.date, thisYear) : '',
+      venue: names.get(row.venueId) ?? row.venue,
+      until: passEndLabel(clock, now),
+      untilWithTicket: clock.ticketedAt ? null : passEndLabel(ticketed, now),
+    };
+  });
 }
 
 /**
