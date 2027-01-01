@@ -59,6 +59,11 @@ mock.module('../ticketmaster.js', {
     },
     inferKind: () => 'concert',
     selectBestImage: () => null,
+    extractMusicbrainzId: () => undefined,
+    searchAttractions: async (name: string) =>
+      name === 'Syd'
+        ? [{ id: 'tm-nameless' }, { id: 'tm-wilco', name: 'Wilco' }]
+        : [{ id: 'tm-tribute', name: 'Rufus Du Sol Tribute' }, { id: 'tm-rufus', name: 'RÜFÜS DU SOL' }],
   },
 });
 
@@ -158,6 +163,14 @@ function caller(userId = USER_ID, selectResults: unknown[][] = []) {
 }
 
 describe('enrichmentRouter procedures (mocked)', () => {
+  it('matchFestivalArtists only takes an attraction with the name', async () => {
+    const { matches } = await caller().matchFestivalArtists({ names: ['Syd', 'Rufus du Sol'] });
+    assert.deepEqual(
+      matches.map((m) => [m.name, m.tmAttractionId]),
+      [['Syd', null], ['Rufus du Sol', 'tm-rufus']],
+    );
+  });
+
   it('searchTM maps events through mapEventToResult', async () => {
     const result = await caller().searchTM({ headliner: 'Phoebe' });
     assert.equal(result.length, 1);

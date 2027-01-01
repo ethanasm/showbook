@@ -85,8 +85,9 @@ test('searchArtist: returns mapped results and includes API key + Accept header'
           disambiguation: 'UK rock',
         },
         { mbid: 'mb-2', name: 'Radiohead?', sortName: 'Radiohead?' },
+        { mbid: 'mb-3', name: 'Wilco', sortName: 'Wilco' },
       ],
-      total: 2,
+      total: 3,
       page: 1,
       itemsPerPage: 30,
     });
@@ -105,6 +106,12 @@ test('searchArtist: returns mapped results and includes API key + Accept header'
   assert.ok(urlSeen.includes('sort=relevance'));
   assert.equal(headersSeen['x-api-key'], 'test-key');
   assert.equal(headersSeen['Accept'], 'application/json');
+});
+
+test('searchArtist: puts the exact spelling first', async () => {
+  const artist = ['Band', 'The Band'].map((name) => ({ mbid: name, name, sortName: name }));
+  stubFetch(async () => jsonResponse({ artist, total: 2, page: 1, itemsPerPage: 30 }));
+  assert.deepEqual((await searchArtist('the band')).map((a) => a.mbid), ['The Band', 'Band']);
 });
 
 test('searchArtist: encodes special characters in the query', async () => {
@@ -153,9 +160,9 @@ test('searchArtist: filters out artists with missing or empty MBID', async () =>
   stubFetch(async () =>
     jsonResponse({
       artist: [
-        { mbid: '', name: 'Unlinked Artist', sortName: 'Unlinked Artist' },
-        { name: 'Mbid-less Artist', sortName: 'Mbid-less Artist' },
-        { mbid: 'mb-real', name: 'Real Artist', sortName: 'Real Artist' },
+        { mbid: '', name: 'Test', sortName: 'Test' },
+        { name: 'Test', sortName: 'Test' },
+        { mbid: 'mb-real', name: 'Test', sortName: 'Test' },
       ],
       total: 3,
       page: 1,

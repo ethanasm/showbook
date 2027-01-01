@@ -32,8 +32,8 @@ export interface BackfillPerformerMbidsSummary {
  *
  * Strategy: for every performer with `musicbrainz_id IS NULL`, call
  * setlist.fm's `/search/artists` and pick the first match it has linked
- * to MusicBrainz. setlist.fm filters out entries with no mbid in
- * `searchArtist`, so any result is safe to write.
+ * to MusicBrainz. `searchArtist` leaves out entries with no mbid or with
+ * another name, so any result is safe to write.
  *
  * Rate-limited by `setlistfm.ts`'s built-in 500ms `MIN_REQUEST_INTERVAL_MS`.
  * The free setlist.fm tier is ~1440 calls/day; corpus-fill refresh at

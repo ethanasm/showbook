@@ -373,26 +373,30 @@ export async function ensureDemoUser(
         .insert(shows)
         .values({ id: listing.id, ...row })
         .onConflictDoUpdate({ target: shows.id, set: row });
-      const supportIds = (listing.supportIds ?? []).filter((id) => id !== listing.performerId);
-      const support =
+      // Replaced, not added to: the bill can change when a show is moved.
+      const supportIds = [...new Set(listing.supportIds ?? [])].filter(
+        (id) => id !== listing.performerId,
+      );
+      const known =
         supportIds.length > 0
           ? await tx
               .select({ id: performers.id })
               .from(performers)
               .where(inArray(performers.id, supportIds))
           : [];
-      await tx
-        .insert(showPerformers)
-        .values([
-          { showId: listing.id, performerId: listing.performerId, role: 'headliner', sortOrder: 0 },
-          ...support.map((s, i) => ({
-            showId: listing.id,
-            performerId: s.id,
-            role: 'support' as const,
-            sortOrder: i + 1,
-          })),
-        ])
-        .onConflictDoNothing();
+      const billed = [
+        listing.performerId,
+        ...supportIds.filter((id) => known.some((p) => p.id === id)),
+      ];
+      await tx.delete(showPerformers).where(eq(showPerformers.showId, listing.id));
+      await tx.insert(showPerformers).values(
+        billed.map((performerId, i) => ({
+          showId: listing.id,
+          performerId,
+          role: i === 0 ? ('headliner' as const) : ('support' as const),
+          sortOrder: i,
+        })),
+      );
       // Discover then shows it as saved.
       await tx
         .insert(showAnnouncementLinks)
