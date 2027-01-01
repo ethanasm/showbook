@@ -114,20 +114,20 @@ export function GmailImportPicker({ flow }: GmailImportPickerProps): React.JSX.E
         {flow.counts.selectable > 0 ? (
           <Pressable
             onPress={
-              flow.counts.selected === flow.counts.selectable
+              flow.counts.selected >= flow.counts.selectable
                 ? flow.deselectAll
                 : flow.selectAll
             }
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={
-              flow.counts.selected === flow.counts.selectable
+              flow.counts.selected >= flow.counts.selectable
                 ? 'Deselect all'
                 : 'Select all'
             }
           >
             <Text style={[styles.selectAll, { color: colors.muted, fontFamily: 'Figtree 400' }]}>
-              {flow.counts.selected === flow.counts.selectable
+              {flow.counts.selected >= flow.counts.selectable
                 ? 'Deselect all'
                 : 'Select all'}
             </Text>

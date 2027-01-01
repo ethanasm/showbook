@@ -217,7 +217,8 @@ export function useGmailImport(
     let selectable = 0;
     tickets.forEach((t) => {
       if (isDuplicateTicket(t, existingShows)) duplicates += 1;
-      else if (t.date) selectable += 1;
+      // What "Select all" ticks.
+      else if (t.date && !t.unsure) selectable += 1;
     });
     return {
       total: tickets.length,

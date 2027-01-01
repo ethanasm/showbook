@@ -91,6 +91,24 @@ test('02A a forwarded receipt turns the watched show into the ticket, once', asy
   const all = (await storedShows(fan)).filter((s) => s.date === show.date);
   expect(all.map((s) => [s.id === showId, s.seat, s.price_paid]).sort()).toEqual([[false, 'Row M 1', '48.00'], [true, 'Row C 4', '48.00']]);
 
+  // A venue by another name may be another place, so that one is the person's
+  // call: no tick, no "Already added", and it can be ticked.
+  const second = `Second ${tag}`;
+  await call('shows.create', {
+    id: randomUUID(), kind: 'concert', headliner: { name: second },
+    venue: { name: show.venue, city: show.city, country: 'US' }, date: '2035-03-01', hasTickets: false,
+  });
+  modelAnswers({ ...receipt, headliner: second, venue_name: `Annex ${tag}`, date: '2035-03-01' });
+  await deliverEmail(address, { ...mail, id: randomUUID() });
+  await page.reload();
+  await openTickets(page);
+  const unsure = page.getByTestId('forwarding-pending').locator('label', { hasText: second });
+  await expect(unsure.getByRole('checkbox')).not.toBeChecked();
+  await expect(unsure.getByText('Already added')).toHaveCount(0);
+  await unsure.click();
+  await expect(unsure.getByRole('checkbox')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Add selected (1)' })).toBeVisible();
+
   const fresh = await session();
   await fresh.goto(`/shows/${showId}`);
   await expect(fresh.getByText('Row C 4').first()).toBeVisible();

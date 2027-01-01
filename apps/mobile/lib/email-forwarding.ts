@@ -178,7 +178,8 @@ export function selectionCounts(
   return {
     total: tickets.length,
     duplicates,
-    selectable: tickets.length - duplicates,
+    // What "Select all" ticks.
+    selectable: tickets.filter((t) => !isAdded(t) && !t.unsure).length,
     selected: selectedIds(tickets, overrides).length,
   };
 }

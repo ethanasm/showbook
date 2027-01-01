@@ -150,7 +150,8 @@ describe('email forwarding selection', () => {
     assert.deepEqual(selectedIds(unsure, {}), ['a']);
     assert.deepEqual(selectedIds(unsure, setAllSelected(unsure, true)), ['a']);
     assert.deepEqual(selectedIds(unsure, toggleSelection(unsure, {}, 'u')), ['a', 'u']);
-    assert.equal(selectionCounts(unsure, {}).duplicates, 0);
+    const counts = selectionCounts(unsure, {});
+    assert.deepEqual([counts.duplicates, counts.selectable, counts.selected], [0, 1, 1]);
     assert.equal(buildPickerFlow(unsure, {}, () => {}).isDuplicate(toPickerTicket(unsure[1]!)), false);
   });
 

@@ -1246,7 +1246,7 @@ export const showsRouter = router({
       // from, which the Wallet import reads to avoid adding it twice.
       let sourceRefs = input.sourceRefs ?? existing.sourceRefs;
       // The start a ticket gave was for the old day.
-      if (input.date !== existing.date && sourceRefs && 'startTime' in sourceRefs) {
+      if (input.date !== existing.date && typeof sourceRefs === 'object' && sourceRefs && 'startTime' in sourceRefs) {
         const { startTime: _old, ...rest } = sourceRefs;
         sourceRefs = rest;
       }

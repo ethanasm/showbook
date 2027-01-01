@@ -96,8 +96,7 @@ export function fitVenue(
   const [cityA, cityB] = [cityKey(a.city), cityKey(b.city)];
   const citiesDiffer = !unknown(cityA) && !unknown(cityB) && cityA !== cityB;
   if (unknown(nameA) || unknown(nameB)) return citiesDiffer ? 'no' : 'maybe';
-  // Two cities can each have an Orpheum, and one place can be in two of them
-  // ("Brooklyn", "New York").
+  // Two cities can each have an Orpheum, or call one place theirs.
   if (nameA === nameB) return citiesDiffer ? 'maybe' : 'yes';
   return citiesDiffer ? 'no' : 'maybe';
 }
@@ -108,16 +107,23 @@ function fitTitle(ticket: TicketFacts, show: SavedShow): Fit {
   if (!named([...show.headliners, show.production])) return 'no';
   // A play or a festival goes by its own name, whoever is in it. Two acts can
   // share a tour's or a comedy festival's name, so there the act decides.
-  const byAct = (show.kind === 'concert' || show.kind === 'comedy') && show.headliners.length > 0;
-  if (!byAct) return 'yes';
-  return show.headliners.some((name) => nameKey(name) === nameKey(ticket.headliner)) ? 'yes' : 'maybe';
+  return !byAct(show) || actIn(ticket, show) ? 'yes' : 'maybe';
 }
+
+const byAct = (show: SavedShow): boolean =>
+  (show.kind === 'concert' || show.kind === 'comedy') && show.headliners.length > 0;
+
+const actIn = (ticket: TicketFacts, show: SavedShow): boolean =>
+  show.headliners.some((name) => nameKey(name) === nameKey(ticket.headliner));
 
 function fit(ticket: TicketFacts, show: SavedShow): Fit {
   const title = fitTitle(ticket, show);
+  // An act plays one city a night, so a venue by the same name is the same one
+  // even if the two call the city something else ("Brooklyn", "New York").
+  const cities = !(byAct(show) && actIn(ticket, show) && nameKey(ticket.venue_name) === nameKey(show.venueName));
   const venue = fitVenue(
-    { name: ticket.venue_name, city: ticket.venue_city },
-    { name: show.venueName, city: show.venueCity },
+    { name: ticket.venue_name, city: cities ? ticket.venue_city : null },
+    { name: show.venueName, city: cities ? show.venueCity : null },
   );
   if (!ticket.date || title === 'no' || venue === 'no') return 'no';
   const place = title === 'yes' ? venue : 'maybe';
@@ -139,7 +145,10 @@ function fit(ticket: TicketFacts, show: SavedShow): Fit {
 }
 
 export function matchTicket(ticket: TicketFacts, saved: SavedShow[]): TicketMatch {
-  const fits = saved.map((show) => ({ show, fit: fit(ticket, show) })).filter((f) => f.fit !== 'no');
+  const all = saved.map((show) => ({ show, fit: fit(ticket, show) })).filter((f) => f.fit !== 'no');
+  // Another act that only shares the tour's or festival's name is no rival.
+  const named = all.filter((f) => fitTitle(ticket, f.show) === 'yes');
+  const fits = named.length > 0 ? named : all;
   if (fits.length === 0) return { kind: 'none' };
   // With two showings saved, only a start that agrees exactly settles it.
   const time = cleanTime(ticket.time);
