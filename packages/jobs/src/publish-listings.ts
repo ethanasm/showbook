@@ -171,8 +171,8 @@ async function takeOut(tx: Tx, id: string, replacement?: string): Promise<number
 /**
  * Taking a row out of Discover drops its links to the shows people saved.
  * When it comes back they are theirs again, or saving would make a second
- * show. "Not sure yet" has no performance to go by, so the title and the
- * place decide. One with a day but no performance may have been added by
+ * show. One saved without a date has no performance to go by, so the title
+ * and the place decide. One with a day but no performance may have been added by
  * hand, and "Remove from Saved" deletes what is linked, so it is left alone.
  * One show each, for the same reason.
  */
