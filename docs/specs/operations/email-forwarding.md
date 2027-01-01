@@ -263,6 +263,12 @@ ignore the marks, and still can't tick a ticket for a concert they are watching.
 
 An Apple Wallet pass shared to the phone app follows them too. It opens the add
 form first, and the phone sends the start the pass gives. What the person types
-under Notes is added below the saved show's notes. Here an unclear match is
-saved as a show of its own, as it was before. An order for two seats is often
-two passes: the second one changes nothing, so the show keeps the first seat.
+there goes on the saved show: notes below the notes it has, new acts after its
+lineup, a tour or a festival's last day if it has none. If the notes wouldn't
+fit together, nothing is changed and the pass becomes a show of its own, and so
+does one whose match is unclear, as before.
+
+An order for two seats is often two passes. When they give a start, the second
+one goes on the same show, which keeps the first seat. When they don't, another
+seat could mean the day's other showing, so the second becomes its own show.
+Phone apps from before this never send the start.

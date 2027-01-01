@@ -328,6 +328,8 @@ export function AddShowScreen({
         call: (i) => utils.client.shows.create.mutate(i),
         reconcile: () => {
           void utils.shows.list.invalidate();
+          // A Wallet pass can land on a show that is already open behind this.
+          void utils.shows.detail.invalidate();
           invalidateShowsList(queryClient);
         },
       });

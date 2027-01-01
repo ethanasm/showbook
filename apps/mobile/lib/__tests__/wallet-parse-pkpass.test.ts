@@ -217,6 +217,8 @@ describe('parsePkpassBytes', () => {
   test('a day without a start, and no day at all', () => {
     assert.deepEqual(start('2026-10-28'), ['2026-10-28', null]);
     assert.deepEqual(start('2026-10-28T20:00:00'), ['2026-10-28', '20:00']);
+    // Midnight on the venue's clock is a pass that only knows the day; in UTC it is an evening.
+    assert.deepEqual(start('2026-10-28T00:00:00-07:00'), ['2026-10-28', null]);
     assert.deepEqual(start('soon'), [null, null]);
     assert.deepEqual(start(), [null, null]);
   });

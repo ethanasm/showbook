@@ -124,12 +124,14 @@ function asString(value: unknown): string | null {
  * The day and the start on the venue's clock, which is what the date's own
  * offset gives (`2026-10-28T20:00:00-07:00` is the 28th at 20:00). A pass
  * written in UTC doesn't say where the venue is, so the phone's zone stands in.
+ * No show starts at midnight: a pass that says so only knows the day.
  */
 function startOf(iso: string | null): { date: string | null; time: string | null } {
   const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::[\d.]+)?(Z|[+-]00:?00)?)?/i.exec(iso ?? '');
   if (!match) return { date: null, time: null };
-  const [, date, time = null, utc] = match;
-  const at = utc ? new Date(`${date}T${time}:00Z`) : null;
+  const [, date, given = null, utc] = match;
+  const time = given === '00:00' && !utc ? null : given;
+  const at = utc ? new Date(`${date}T${given}:00Z`) : null;
   if (!at || Number.isNaN(at.getTime())) return { date, time };
   const two = (n: number) => String(n).padStart(2, '0');
   return {
