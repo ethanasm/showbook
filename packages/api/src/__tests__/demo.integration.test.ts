@@ -171,8 +171,17 @@ describe('demo account', () => {
       .set({ onSaleStatus: 'cancelled' })
       .where(eq(announcements.id, LISTING_IDS[0]!));
 
-    await ensureDemoUser({ now: on('2031-01-19') });
-    assert.equal((await demoShows()).some((s) => s.id === LISTING_IDS[0]), false);
+    const isShown = async (day: string) => {
+      await ensureDemoUser({ now: on(day) });
+      return (await demoShows()).some((s) => s.id === LISTING_IDS[0]);
+    };
+    assert.equal(await isShown('2031-01-19'), false);
+    await db
+      .update(announcements)
+      .set({ onSaleStatus: 'on_sale' })
+      .where(eq(announcements.id, LISTING_IDS[0]!));
+    assert.equal(await isShown('2031-02-04'), true);
+    assert.equal(await isShown('2031-02-05'), false);
   });
 
   it('stores the cast and follows exactly as listed', async () => {
