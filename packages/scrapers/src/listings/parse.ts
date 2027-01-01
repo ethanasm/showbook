@@ -18,8 +18,11 @@ export interface ListedPerformance {
   ticketUrl: string | null;
   /** When tickets go on sale, if the site says. */
   saleStartsAt: Date | null;
-  /** Tickets are or were for sale, whatever the sale date says. Sold out counts. */
-  salesOpened: boolean;
+  /**
+   * Tickets are or were for sale, whatever the sale date says. Sold out
+   * counts. Null when the page doesn't say, which is not a no.
+   */
+  salesOpened: boolean | null;
 }
 
 /** The calendar of the "Venture Event Manager" WordPress plugin, which the page fills in by asking for it. */
@@ -114,7 +117,13 @@ function fromEvent(event: Json, pageUrl: string, timeZone: string): ListedPerfor
     ticketUrl,
     // A sale published as a day counts from the start of it.
     saleStartsAt: sale && (sale.at ?? instantInZone(sale.localDate, '00:00', timeZone)),
-    salesOpened: /(SoldOut|OutOfStock)$/.test(availability) || (ticketUrl !== null && !/(PreOrder|PreSale|Discontinued)$/.test(availability)),
+    salesOpened: /(SoldOut|OutOfStock)$/.test(availability)
+      ? true
+      : /(PreOrder|PreSale)$/.test(availability)
+        ? false
+        : ticketUrl !== null && !/Discontinued$/.test(availability)
+          ? true
+          : null,
   };
 }
 
@@ -149,6 +158,7 @@ export function parseProductionPage(html: string, pageUrl: string, timeZone: str
   parser.end(html);
 
   const events = blocks.flatMap((block) => {
+    if (!block.trim()) return [];
     try {
       return eventsIn(JSON.parse(block));
     } catch {
@@ -174,8 +184,11 @@ function buttonSays(label: string | null | undefined, hasLink: boolean): boolean
   const text = clean(label);
   if (!text) return null;
   if (/^sold[ -]?out\b/i.test(text)) return true;
+  if (!hasLink) return false;
   // The whole label: "Buy tickets from March 1" is not an open sale.
-  return hasLink && /^(buy|book|get|purchase)( your)?( tickets?)?( now| here| online)?!?$/i.test(text);
+  if (/^(buy|book|get|purchase)( your)?( tickets?)?( now| here| online)?!?$/i.test(text)) return true;
+  // "Limited availability" is neither.
+  return /\b(soon|on[ -]sale|from|notif\w*|pre-?sale|not yet|opens?)\b/i.test(text) ? false : null;
 }
 
 const epoch = z.coerce.number().int().positive().max(4_102_444_800);
@@ -226,7 +239,7 @@ export function withCalendar(
       ticketUrl,
       saleStartsAt: known?.saleStartsAt ?? null,
       // The link can be up early, under "On sale March 1".
-      salesOpened: buttonSays(event.buytext, ticketUrl !== null) ?? known?.salesOpened ?? false,
+      salesOpened: buttonSays(event.buytext, ticketUrl !== null) ?? known?.salesOpened ?? (ticketUrl || clean(event.buytext) ? null : false),
     });
   }
   return [...merged.values(), ...byStart.values(), ...performances.filter((p) => !p.startsAt)];

@@ -23,7 +23,7 @@ export const listedProductions = pgTable(
 
 /**
  * One start time of a production. Never deleted or marked cancelled because a
- * page stopped listing it: `last_seen_at` just stops moving.
+ * page stopped listing it: it gets `missing_since`.
  */
 export const listedPerformances = pgTable(
   'listed_performances',
@@ -46,11 +46,14 @@ export const listedPerformances = pgTable(
     ticketUrl: text('ticket_url'),
     /** When tickets go on sale, if the site says. Never worked out. */
     saleStartsAt: timestamp('sale_starts_at', { withTimezone: true }),
-    /**
-     * The first read that found tickets for sale. Later than `first_seen_at`:
-     * they opened between two reads. The same: they were already on sale.
-     */
+    /** The first read that found tickets for sale. */
     ticketsSeenAt: timestamp('tickets_seen_at', { withTimezone: true }),
+    /**
+     * The last read before that which found them not for sale yet. Tickets
+     * opened between the two. Null: no read ever said so, and they may have
+     * been on sale all along, so it is not news.
+     */
+    notOnSaleAt: timestamp('not_on_sale_at', { withTimezone: true }),
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
     /** The first read that no longer listed it. Null while it is listed. */
