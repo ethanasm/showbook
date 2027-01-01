@@ -56,13 +56,14 @@ import { runSetlistTourWatch } from './setlist-tour-watch';
 import { runSpotifyPurgeRevokedTokens } from './spotify-purge-revoked-tokens';
 import { sendRenewalEmail } from './renewal-email';
 import { sendWithdrawalEmail } from './withdrawal-email';
-import { runScrapers } from '@showbook/scrapers';
+import { readsListings, runListings, runScrapers } from '@showbook/scrapers';
 
 export const JOBS = {
   PUSH_DELIVER: 'push/deliver',
   SHOWS_NIGHTLY: 'shows/nightly',
   SETLIST_RETRY: 'enrichment/setlist-retry',
   DISCOVER_INGEST: 'discover/ingest',
+  VENUE_LISTINGS: 'venues/read-listings',
   DISCOVER_INGEST_VENUE: 'discover/ingest-venue',
   DISCOVER_INGEST_PERFORMER: 'discover/ingest-performer',
   DISCOVER_INGEST_REGION: 'discover/ingest-region',
@@ -1129,6 +1130,17 @@ const JOBS_TABLE: JobEntry[] = [
     handler: defineJobHandler({
       name: JOBS.SPOTIFY_PURGE_REVOKED_TOKENS,
       run: () => runSpotifyPurgeRevokedTokens(),
+    }),
+  },
+  // The venues in packages/scrapers/src/listings. No screen reads what it
+  // stores. No retry: one that fails is read again the next night.
+  {
+    name: JOBS.VENUE_LISTINGS,
+    queueOptions: { ...LONG_BATCH_CRON, retryLimit: 0 },
+    schedule: readsListings() ? '35 6 * * *' : undefined,
+    handler: defineJobHandler({
+      name: JOBS.VENUE_LISTINGS,
+      run: () => runListings(),
     }),
   },
   // Queued when an admin saves a venue's calendar page. No schedule: the

@@ -1,7 +1,7 @@
 import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { BlockedUrlError } from '@showbook/api';
-import { fetchPage, RobotsDisallowedError, UnreadablePageError } from '../fetch-page';
+import { fetchHtml, fetchPage, RobotsDisallowedError, UnreadablePageError } from '../fetch-page';
 
 // Public IP literals, so the SSRF guard needs no DNS. A new address per test
 // keeps the per-host throttle from slowing the suite down.
@@ -26,6 +26,16 @@ describe('fetchPage', () => {
     const page = await fetchPage('http://8.8.1.1/cal');
     assert.equal(page.title, 'Cal');
     assert.equal(page.text, 'Rent');
+  });
+
+  it('sends a form, and refuses to follow where it redirects', async () => {
+    const sent: unknown[] = [];
+    mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('/form')) sent.push([init.method, String(init.body)]);
+      return url.endsWith('/form') ? redirect('http://8.8.1.40/') : new Response('', { status: 404 });
+    });
+    await assert.rejects(() => fetchHtml('http://8.8.1.40/form', { a: '1 2' }), /redirects its own form/);
+    assert.deepEqual(sent, [['POST', 'a=1+2']]);
   });
 
   it('follows a redirect and reports where it ended', async () => {
