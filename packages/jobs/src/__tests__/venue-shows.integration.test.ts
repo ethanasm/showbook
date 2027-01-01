@@ -21,6 +21,7 @@ import {
   venues,
 } from '@showbook/db';
 import { appRouter, createContext } from '@showbook/api';
+import { savedShows } from '@showbook/api/src/saved-show-tickets';
 import type { ListingSource } from '@showbook/scrapers';
 import { storeRead } from '@showbook/scrapers/src/listings/store';
 import { instantInZone } from '@showbook/shared';
@@ -46,36 +47,39 @@ const STARTS = [
 ].map((s) => `2027-${s}`);
 
 type Status = 'scheduled' | 'postponed' | 'cancelled';
-const store = (starts: string[], at = NOW, status: Record<string, Status> = {}) =>
+const storeAll = (
+  listed: { title: string; starts: string[]; status: Status | Record<string, Status> }[],
+  at = NOW,
+) =>
   storeRead(
     SOURCE,
     {
-      productions: [
-        {
-          url: 'https://playhouse.test/event/come-from-away/',
-          title: 'Come From Away',
-          performances: starts.map((start) => {
-            const [localDate, localTime] = start.split(' ') as [string, string];
-            return {
-              sourceId: `start:${localDate}T${localTime}`,
-              localDate,
-              localTime,
-              startsAt: instantInZone(localDate, localTime, SOURCE.timeZone),
-              endsAt: null,
-              status: status[start] ?? ('scheduled' as const),
-              room: 'Julia Morgan Theater',
-              ticketUrl: 'https://tickets.test/1',
-              saleStartsAt: null,
-              salesOpened: true,
-            };
-          }),
-        },
-      ],
+      productions: listed.map(({ title, starts, status }) => ({
+        url: `https://playhouse.test/event/${title.toLowerCase().replaceAll(' ', '-')}/`,
+        title,
+        performances: starts.map((start) => {
+          const [localDate, localTime] = start.split(' ') as [string, string];
+          return {
+            sourceId: `start:${localDate}T${localTime}`,
+            localDate,
+            localTime,
+            startsAt: instantInZone(localDate, localTime, SOURCE.timeZone),
+            endsAt: null,
+            status: typeof status === 'string' ? status : (status[start] ?? 'scheduled'),
+            room: 'Julia Morgan Theater',
+            ticketUrl: 'https://tickets.test/1',
+            saleStartsAt: null,
+            salesOpened: true,
+          };
+        }),
+      })),
       failed: [],
       skipped: [],
     },
     at,
   );
+const store = (starts: string[], at = NOW, status: Record<string, Status> = {}) =>
+  storeAll([{ title: 'Come From Away', starts, status }], at);
 const publish = (at = NOW, on = true) => publishListings(at, [SOURCE], on);
 const as = (id: string) =>
   appRouter.createCaller(createContext({ session: { user: { id } }, timeZone: 'America/Los_Angeles' })).discover;
@@ -195,6 +199,41 @@ describe('publishListings', () => {
     await store(night, new Date('2027-01-06T11:35:00Z'), { [STARTS[0]!]: 'cancelled' });
     assert.partialDeepStrictEqual(await publish(), { productions: 0, removed: 1 });
     assert.deepEqual(await row(), []);
+  });
+
+  it('carries on when the last row takes a venue nobody follows with it', async () => {
+    const night = STARTS[0]!;
+    const two = (status: Status) => [
+      { title: 'Come From Away', starts: [night], status },
+      { title: 'Ragtime', starts: [STARTS[3]!], status: 'scheduled' as const },
+    ];
+    await storeAll(two('scheduled').slice(0, 1));
+    await publish();
+    const called = new Date('2027-01-06T11:35:00Z');
+    await storeAll(two('cancelled').slice(0, 1), called);
+    assert.partialDeepStrictEqual(await publish(called), { productions: 0, removed: 1 });
+    assert.equal(await db.$count(venues, eq(venues.name, SOURCE.venue.name)), 0);
+
+    // The same with another production to add in that very run.
+    await storeAll(two('scheduled').slice(0, 1));
+    await publish();
+    await storeAll(two('cancelled'), called);
+    assert.partialDeepStrictEqual(await publish(called), { productions: 1, removed: 1 });
+    await follow();
+    assert.deepEqual((await row()).map((r) => r.productionName), ['Ragtime']);
+  });
+
+  it('asks which showing a ticket is for, in Discover or not', async () => {
+    await store(STARTS);
+    await publish();
+    await follow();
+    const [item] = await row();
+    const matinee = (await as(USER).performances({ announcementId: item!.id })).performances[1]!;
+    await as(USER).watchlist({ announcementId: item!.id, performanceId: matinee.id });
+    const twoThatDay = async () => (await savedShows(db, USER, ['2027-02-20'])).map((s) => s.twoThatDay);
+    assert.deepEqual(await twoThatDay(), [true]);
+    await publish(NOW, false);
+    assert.deepEqual(await twoThatDay(), [true]);
   });
 
   it('gives way to a run that Ticketmaster lists later, saved shows included', async () => {

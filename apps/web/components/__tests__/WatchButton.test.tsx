@@ -6,7 +6,7 @@ import { beforeEach, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 const require = createRequire(import.meta.url);
 const calls: string[] = [];
@@ -33,7 +33,9 @@ mock.module('@/lib/trpc', {
           useMutation: () => ({
             isPending: false,
             error: watchError,
-            reset: () => {},
+            reset: () => {
+              watchError = null;
+            },
             mutate: (input: { performanceId?: string | null }) =>
               calls.push(input.performanceId === undefined ? 'watch' : `watch ${input.performanceId}`),
           }),
@@ -175,5 +177,19 @@ describe('WatchButton', () => {
       assert.match(getByRole('alert').textContent!, text);
       unmount();
     }
+  });
+
+  it('forgets a failed change once the show is removed', () => {
+    watchError = { message: 'Down', data: { code: 'INTERNAL_SERVER_ERROR' } };
+    const { getByRole, queryByRole } = render(
+      <Mod.WatchButton title="Come From Away" announcementId="a" hasPerformances isWatching onToggle={() => {}} />,
+    );
+    const open = () => fireEvent.click(getByRole('button', { name: /Saved/ }));
+    open();
+    assert.ok(getByRole('alert'));
+    act(() => onUnwatched!({ success: true }));
+    assert.equal(queryByRole('dialog'), null);
+    open();
+    assert.equal(queryByRole('alert'), null);
   });
 });

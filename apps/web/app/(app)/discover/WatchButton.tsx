@@ -53,7 +53,7 @@ export function WatchButton({
       utils.shows.invalidate();
       utils.discover.watchedAnnouncementIds.invalidate();
       utils.discover.performances.invalidate({ announcementId });
-      setChoosing(false);
+      close();
     },
     // A change that failed leaves the show they already had.
     onError: () => {
@@ -73,7 +73,7 @@ export function WatchButton({
       utils.shows.invalidate();
       utils.discover.watchedAnnouncementIds.invalidate();
       utils.discover.performances.invalidate({ announcementId });
-      setChoosing(false);
+      close();
     },
     onError: () => onToggle(announcementId, true),
   });
@@ -81,6 +81,13 @@ export function WatchButton({
   const isPending = watchMutation.isPending || unwatchMutation.isPending;
 
   const failure = watchMutation.error ?? unwatchMutation.error;
+
+  /** An earlier failure isn't shown again the next time it opens. */
+  function close() {
+    setChoosing(false);
+    watchMutation.reset();
+    unwatchMutation.reset();
+  }
 
   function handleClick(e: MouseEvent) {
     e.stopPropagation();
@@ -147,11 +154,7 @@ export function WatchButton({
           }
           onChoose={(performanceId) => watchMutation.mutate({ announcementId, performanceId })}
           onRemove={() => unwatchMutation.mutate({ announcementId })}
-          onClose={() => {
-            setChoosing(false);
-            watchMutation.reset();
-            unwatchMutation.reset();
-          }}
+          onClose={close}
         />
       )}
     </>

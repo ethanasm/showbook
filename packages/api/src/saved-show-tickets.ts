@@ -65,7 +65,17 @@ export async function savedShows(db: Database, userId: string, dates: string[]):
           .from(other)
           .where(
             and(
-              eq(other.announcementId, performances.announcementId),
+              or(
+                eq(other.announcementId, performances.announcementId),
+                // Once a listing is out of Discover nothing says which
+                // production it was, so any other one there that day counts.
+                and(
+                  isNull(performances.announcementId),
+                  isNull(other.announcementId),
+                  eq(other.source, performances.source),
+                  eq(other.venueId, performances.venueId),
+                ),
+              ),
               eq(other.localDate, performances.localDate),
               ne(other.id, performances.id),
             ),

@@ -65,8 +65,11 @@ type Tx = Pick<typeof db, 'select' | 'selectDistinctOn' | 'insert' | 'update' | 
  */
 async function publishSource(source: ListingSource, now: Date, result: PublishedListings, on: boolean): Promise<void> {
   const today = todayInTimeZone(source.timeZone, now);
-  const productions = await db.select().from(listedProductions).where(eq(listedProductions.source, source.id));
-  let venueId: string | null = null;
+  const productions = await db
+    .select()
+    .from(listedProductions)
+    .where(eq(listedProductions.source, source.id))
+    .orderBy(asc(listedProductions.firstSeenAt), asc(listedProductions.id));
   for (const production of productions) {
     const listed = await db
       .select()
@@ -89,7 +92,8 @@ async function publishSource(source: ListingSource, now: Date, result: Published
     // dates, because a page that lists nothing may be one we misread.
     const wanted = on && !calledOff && (!!next || known > 0);
     if (!wanted && !stored) continue;
-    venueId ??= stored?.venueId ?? (await venueFor(source));
+    // Asked each time: the last production taken out can take the venue with it.
+    const venueId = stored?.venueId ?? (await venueFor(source));
 
     const first = dates[0] ?? next;
     const last = dates.at(-1) ?? next;
@@ -112,10 +116,7 @@ async function publishSource(source: ListingSource, now: Date, result: Published
       // The production's own page. Each performance keeps its own link.
       ticketUrl: production.url,
     };
-    const id = venueId;
     await db.transaction(async (tx) => {
-      if (!shown) result.removed += await takeOut(tx, production.id, theirs);
-      if (!shown && !stored) return;
       if (values) {
         await tx
           .insert(announcements)
@@ -130,11 +131,11 @@ async function publishSource(source: ListingSource, now: Date, result: Published
           .onConflictDoUpdate({ target: announcements.id, set: values });
       }
       // A cancelled or moved one too: a saved show may point at it.
-      for (const p of listed) {
+      for (const p of shown || stored ? listed : []) {
         await recordPerformance(tx, {
           source: source.id,
           sourceId: p.id,
-          venueId: id,
+          venueId,
           announcementId: shown ? production.id : null,
           localDate: p.localDate,
           localTime: p.localTime?.slice(0, 5) ?? null,
@@ -144,7 +145,9 @@ async function publishSource(source: ListingSource, now: Date, result: Published
           ticketUrl: p.ticketUrl,
         });
       }
-      if (shown) await linkSavedShows(tx, production, id);
+      if (shown) await linkSavedShows(tx, production, venueId);
+      // Last, because a venue nobody needs is deleted with its last row.
+      else result.removed += await takeOut(tx, production.id, theirs);
     });
     if (!shown) continue;
     result.productions++;
@@ -224,7 +227,10 @@ function hasNoShowFor(tx: Tx, announcementId: string) {
 }
 
 /** The venue, by name and city. Its place is in the source, so nothing is looked up. */
-async function venueFor({ venue, timeZone }: ListingSource): Promise<string> {
+async function venueFor({ id, venue, timeZone }: ListingSource): Promise<string> {
+  // Where its other productions are, since an admin may have renamed it.
+  const [used] = await db.select({ id: performances.venueId }).from(performances).where(eq(performances.source, id)).limit(1);
+  if (used) return used.id;
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`listings.venue:${venue.name}`}))`);
     const [known] = await tx
