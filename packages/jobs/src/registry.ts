@@ -57,6 +57,7 @@ import { runSetlistTourWatch } from './setlist-tour-watch';
 import { runSpotifyPurgeRevokedTokens } from './spotify-purge-revoked-tokens';
 import { sendRenewalEmail } from './renewal-email';
 import { sendWithdrawalEmail } from './withdrawal-email';
+import { publishListings } from './publish-listings';
 import { readsListings, runListings, runScrapers } from '@showbook/scrapers';
 
 export const JOBS = {
@@ -1137,15 +1138,22 @@ const JOBS_TABLE: JobEntry[] = [
       run: () => runSpotifyPurgeRevokedTokens(),
     }),
   },
-  // The venues in packages/scrapers/src/listings. No screen reads what it
-  // stores. No retry: one that fails is read again the next night.
+  // The venues in packages/scrapers/src/listings. Discover shows them only
+  // with VENUE_SHOWS=on. No retry: one that fails is read again the next night.
   {
     name: JOBS.VENUE_LISTINGS,
     queueOptions: { ...LONG_BATCH_CRON, retryLimit: 0 },
     schedule: readsListings() ? '35 6 * * *' : undefined,
     handler: defineJobHandler({
       name: JOBS.VENUE_LISTINGS,
-      run: () => runListings(),
+      run: async () => {
+        try {
+          return await runListings();
+        } finally {
+          // From what is stored, so also after a night the site was down.
+          await publishListings();
+        }
+      },
     }),
   },
   // Queued when an admin saves a venue's calendar page. No schedule: the

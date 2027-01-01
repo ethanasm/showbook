@@ -153,6 +153,8 @@ export async function startStack() {
       APNS_PRIVATE_KEY: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
       APNS_ORIGIN: `http://localhost:${apnsPort}`,
       WIKIDATA_ENRICHMENT_DISABLED: '1',
+      // Off on the live site until it is switched on there.
+      VENUE_SHOWS: 'on',
       NODE_OPTIONS: `--require ${path.join(here, 'preload.cjs')}`,
       JOURNEY_LEDGER: ledgerPath,
       JOURNEY_CLOCK: clockPath,

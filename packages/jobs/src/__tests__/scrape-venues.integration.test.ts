@@ -102,6 +102,16 @@ describe('persistScrapedEvents', () => {
     assert.deepEqual([all[0]!.showDate, all[0]!.runEndDate], [day(10), day(60)]);
   });
 
+  it("leaves a show alone that the venue's own listings have", async () => {
+    await db.insert(announcements).values({
+      venueId: VENUE, kind: 'theatre', headliner: 'Rent', productionName: 'Rent', showDate: day(10), runEndDate: day(60),
+      onSaleStatus: 'on_sale', source: 'scraped', sourceEventId: 'listing:x', ticketUrl: 'https://x.test/rent',
+    });
+    const [listing] = await rows();
+    assert.equal(await persistScrapedEvents(VENUE, [event('Rent', day(12), day(20), 'https://x.test/other')]), 0);
+    assert.deepEqual(await rows(), [listing]);
+  });
+
   it('follows a show whose link changed', async () => {
     await persistScrapedEvents(VENUE, [event('Rent', day(10), day(60), 'https://x.test/rent')]);
     assert.equal(

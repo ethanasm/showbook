@@ -10,6 +10,7 @@ import { and, desc, eq, inArray, isNotNull, lt, lte, ne, or, sql } from 'drizzle
 import {
   BlockedUrlError,
   isDailyLimitError,
+  LISTING_PREFIX,
   matchOrCreatePerformer,
   parseScrapeConfig,
   type ScrapeConfig,
@@ -295,9 +296,10 @@ export async function persistScrapedEvents(
     const url = event.url ?? null;
 
     const matches = await findMatches(venueId, event.title, start, end);
-    const scraped = matches.filter((m) => m.source === 'scraped' && !written.includes(m.id));
-    if (matches.some((m) => m.source !== 'scraped')) {
-      // Ticketmaster (or a person) announced it too, with better data.
+    const better = matches.filter((m) => m.source !== 'scraped' || m.sourceEventId?.startsWith(LISTING_PREFIX));
+    const scraped = matches.filter((m) => !better.includes(m) && !written.includes(m.id));
+    if (better.length > 0) {
+      // Ticketmaster, a person or the venue's own listings announced it too, with better data.
       await dropScraped(scraped.map((m) => m.id));
       continue;
     }

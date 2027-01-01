@@ -13,7 +13,7 @@ import {
   isRun,
 } from "./types";
 import { formatRunRange } from "@/lib/catalog-format";
-import { FEED_REASON_LABELS, effectiveShowDate, isTicketmasterUrl, type FeedReason } from "@showbook/shared";
+import { FEED_REASON_LABELS, effectiveShowDate, isTicketmasterUrl, performanceCount, type FeedReason } from "@showbook/shared";
 import { WatchButton, type SavedShow } from "./WatchButton";
 
 /** "2027-01-20" or an ISO timestamp → "Jan 20", or "Jan 20, 2027" outside
@@ -75,7 +75,8 @@ function describe(a: Announcement): string {
   const parts: string[] = [KIND_LABELS[a.kind]];
   if (isRun(a) && a.runStartDate && a.runEndDate) {
     const count = a.performanceDates?.length ?? 0;
-    if (count > 0) parts.push(`${count} dates`);
+    if (a.listing) parts.push(performanceCount(a.listing.performances));
+    else if (count > 0) parts.push(`${count} dates`);
     parts.push(formatRunRange(a.runStartDate, a.runEndDate));
   }
   if (a.support && a.support.length > 0) parts.push(`with ${a.support.join(", ")}`);
@@ -140,11 +141,16 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   const title = a.productionName ?? a.headliner;
   const sale = onSaleParts(a, today);
   const statusTone = isOnSale ? "positive" : isSoldOut || isCancelled ? "danger" : "neutral";
+  // The company's row names the room it plays in, when that has its own name.
+  const room = a.listing?.room === a.venue.name ? null : a.listing?.room;
+  const place = room ?? a.venue.city;
   const watchable = !isNonWatchableKind(a.kind);
 
-  const menuItems: RowMenuItem[] = [
-    { label: "Add to calendar", onSelect: () => downloadCalendar(a.id) },
-  ];
+  const menuItems: RowMenuItem[] = [];
+  // Opening night is not the night they chose.
+  if (!(a.listing && runMode)) {
+    menuItems.push({ label: "Add to calendar", onSelect: () => downloadCalendar(a.id) });
+  }
   if (a.ticketUrl) {
     const url = a.ticketUrl;
     menuItems.push({
@@ -163,6 +169,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
     `discover-row--${a.kind}`,
     isWatching && "discover-row--watched",
     runMode && "discover-row--run",
+    a.listing && "discover-row--listed",
     isSoldOut && "discover-row--sold-out",
     isCancelled && "discover-row--cancelled",
     stretchTitle && a.headlinerPerformerId && "discover-row--stretch",
@@ -227,8 +234,8 @@ export const AnnouncementRow = memo(function AnnouncementRow({
             )}
           </div>
           <div className="discover-row__venue-sub">
-            {a.venue.city && <span>{a.venue.city}</span>}
-            {a.venue.city && primaryReason && <span aria-hidden="true"> · </span>}
+            {place && <span>{place}</span>}
+            {place && primaryReason && <span aria-hidden="true"> · </span>}
             {primaryReason && (
               <span
                 className={`discover-row__reason discover-row__reason--${primaryReason}`}
@@ -263,6 +270,8 @@ export const AnnouncementRow = memo(function AnnouncementRow({
           {watchable && (
             <WatchButton
               announcementId={a.id}
+              title={title}
+              hasPerformances={a.listing !== undefined}
               isWatching={isWatching}
               savedShow={savedShow}
               onToggle={onToggleWatch}

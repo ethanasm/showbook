@@ -5,6 +5,7 @@ import { router, protectedProcedure } from '../trpc';
 import {
   shows,
   showPerformers,
+  performances,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -634,7 +635,15 @@ export const showsRouter = router({
             : sp;
         });
       }
-      return resolved;
+      // The performance it is, unless the show was given another day since.
+      const [performance] = show.performanceId
+        ? await ctx.db
+            .select({ localDate: performances.localDate, localTime: performances.localTime })
+            .from(performances)
+            .where(eq(performances.id, show.performanceId))
+        : [];
+      const showTime = performance?.localDate === show.date ? performance?.localTime?.slice(0, 5) : null;
+      return { ...resolved, showTime: showTime ?? null };
     }),
 
   create: protectedProcedure
@@ -1369,6 +1378,11 @@ export const showsRouter = router({
             venueId: venueResult.venue.id,
             date: input.date,
             endDate,
+            // Another day or place is another performance.
+            performanceId:
+              input.date === existing.date && venueResult.venue.id === existing.venueId
+                ? existing.performanceId
+                : null,
             seat: input.seat ?? null,
             pricePaid: input.pricePaid ?? null,
             ticketCount: input.ticketCount,

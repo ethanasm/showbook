@@ -61,6 +61,7 @@ export { accessPolicyOn } from './billing/mode';
 export { lastShowDaySql } from './last-show-day';
 export { fillVenueTimeZones } from './venue-time-zone';
 export { recordPerformance, type PerformanceInput } from './performances';
+export { LISTING_PREFIX, type ListedChoice, type ListingSummary } from './venue-listings';
 export { queueDueSaleReminders } from './sale-reminders';
 export { recordSales, type RecordedSales, type SaleInput } from './performance-sales';
 export { matchOrCreateVenue, isUniqueViolation } from './venue-matcher';

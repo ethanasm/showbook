@@ -280,7 +280,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 
 One performance on one night, in `performances`. A matinee and that evening's show are two rows. An Announcement is the run they belong to, and a Show is one person's ticket to or watch on one of them, linked by `shows.performance_id` when it is known. The three ids never stand in for each other: a show keeps its own id when its performance moves, is cancelled or is pruned.
 
-`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Ticketmaster's come in with `discover/ingest`, one for each event that becomes an announcement. Nothing shown to anyone is read from them yet.
+`recordPerformance` (`packages/api/src/performances.ts`) writes them, found again by `(source, source_id)`. Ticketmaster's come in with `discover/ingest`, one for each event that becomes an announcement. With `VENUE_SHOWS=on`, `publishListings` adds those of a venue's own site, which Discover offers to choose from. A show's page reads its start time from its performance.
 
 | Field | Notes |
 |-------|-------|
@@ -360,7 +360,7 @@ phone): [push-notifications.md](push-notifications.md). Empty while push is off.
 
 ## Listed production and performance
 
-`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. No screen, API or email uses them yet. They point at no venue, artist or person. `listing_reads` holds when each website was last read with no page failing, which the morning check looks at. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
+`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. With `VENUE_SHOWS=on` the same job copies them into `announcements` (with the production's id) and `performances` (`source_id` is the listed performance's id), which is what Discover reads. They point at no venue, artist or person. `listing_reads` holds when each website was last read with no page failing, which the morning check looks at. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
 
 ---
 

@@ -1,6 +1,7 @@
 import { announcements, db, eq, performances, and, venues } from '@showbook/db';
-import { readTmListing, recordPerformance, recordSales, type TMEvent, type TmListing } from '@showbook/api';
+import { LISTING_PREFIX, readTmListing, recordPerformance, recordSales, type TMEvent, type TmListing } from '@showbook/api';
 import { child } from '@showbook/observability';
+import { isNull, notLike, or } from 'drizzle-orm';
 import type { EventRun } from './run-grouping';
 
 const ownLog = child({ component: 'jobs.ticket_sales' });
@@ -28,7 +29,9 @@ async function loadAnnouncements() {
       otherEventIds: announcements.extraSourceEventIds,
     })
     .from(announcements)
-    .innerJoin(venues, eq(venues.id, announcements.venueId));
+    .innerJoin(venues, eq(venues.id, announcements.venueId))
+    // A row read from the venue's own site gives way to Ticketmaster's.
+    .where(or(isNull(announcements.sourceEventId), notLike(announcements.sourceEventId, `${LISTING_PREFIX}%`)));
   // A night merged into a run keeps its own row while somebody saved it. Both
   // then name the event, and the run is the one that stays.
   return rows.sort(

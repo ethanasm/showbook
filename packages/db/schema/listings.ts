@@ -1,10 +1,10 @@
 import { date, index, pgTable, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
- * What a venue's own website says is on, as read: one row per production. No
- * screen, API or email reads these tables yet. They hold the record until
- * the venue alerts copy from them into `announcements` and `performances`,
- * which is why none points at a venue, an artist or a person.
+ * What a venue's own website says is on, as read: one row per production.
+ * With `VENUE_SHOWS=on`, `publishListings` (packages/jobs) copies from here
+ * into `announcements` and `performances`, which is why none of these points
+ * at a venue, an artist or a person.
  */
 export const listedProductions = pgTable(
   'listed_productions',

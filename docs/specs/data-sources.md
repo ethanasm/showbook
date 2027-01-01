@@ -541,7 +541,17 @@ A second reader, for venues whose own website says exactly when each performance
 
 Where the page has a "Venture Event Manager" calendar, it also asks for that calendar, as the page's own script does. Only the calendar has the site's id for each performance and its ticket link.
 
-Results go to `listed_productions` and `listed_performances`. Nothing in the app reads those tables yet, so no one sees them. The venue alerts will copy from them into `announcements` and `performances`.
+Results go to `listed_productions` and `listed_performances`. With `VENUE_SHOWS=on` (off unless set), `publishListings` in `packages/jobs` then makes one announcement of each production, from what is stored:
+
+- The announcement has the production's id and is filed under its next performance day, never an opening night that has passed.
+- A production that Ticketmaster lists at the venue for the same dates is left out, or taken out at the next nightly run if Ticketmaster lists it later. Shows saved from it then belong to Ticketmaster's row.
+- One whose remaining performances are all called off is taken out.
+- When a row that was taken out comes back, it finds the shows people saved from it again, by performance, or by title and place for one without a date.
+- Once a performance has been in Discover its changes are still copied after its row is taken out, so a saved show learns that its night was put off or cancelled.
+- A production that disappears from the site keeps its last known dates, because we may have misread the page.
+- Saving one asks which performance. The saved show points at that performance, so a 7 PM on a day that also has a 1 PM stays a 7 PM. "Not sure yet" saves the run with no date.
+- Someone who already has tickets is not moved to another performance. "I have tickets" still asks for the day only.
+- A performance the site moves does not yet change the date of a show someone saved.
 
 **When tickets open:**
 

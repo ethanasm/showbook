@@ -79,6 +79,11 @@ describe('ticketDateLine', () => {
     assert.equal(ticketDateLine('2027-02-07', null), 'Sun, Feb 7, 2027');
     assert.equal(ticketDateLine('2027-02-07', '2027-02-07'), 'Sun, Feb 7, 2027');
   });
+  it('adds the time once a performance was chosen, but not to a range', () => {
+    assert.equal(ticketDateLine('2027-02-20', null, '19:00'), 'Sat, Feb 20, 2027 · 7 PM');
+    assert.equal(ticketDateLine('2027-02-20', null, null), 'Sat, Feb 20, 2027');
+    assert.equal(ticketDateLine('2024-08-09', '2024-08-11', '19:00'), 'Fri, Aug 9 – Sun, Aug 11, 2024');
+  });
   it('prints a run as a range', () => {
     assert.equal(ticketDateLine('2024-08-09', '2024-08-11'), 'Fri, Aug 9 – Sun, Aug 11, 2024');
   });

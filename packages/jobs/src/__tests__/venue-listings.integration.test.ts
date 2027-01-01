@@ -7,7 +7,7 @@
  */
 import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcements, asc, db, eq, listedPerformances, listedProductions, listingReads, performances, sql, venues } from '@showbook/db';
+import { asc, db, eq, listedPerformances, listedProductions, listingReads, venues } from '@showbook/db';
 import { runListings, type ListingSource } from '@showbook/scrapers';
 import { checkVenueListings } from '../health-check/checks';
 
@@ -18,6 +18,8 @@ const SOURCE: ListingSource = {
   indexUrl: `${SITE}/shows/`,
   productionPrefix: `${SITE}/event/`,
   timeZone: 'America/Los_Angeles',
+  kind: 'theatre',
+  venue: { name: 'Test Listings Playhouse', city: 'Berkeley', stateRegion: 'CA', country: 'US', latitude: 37.86, longitude: -122.25 },
 };
 const NIGHT_1 = new Date('2027-01-05T11:35:00Z');
 const NIGHT_2 = new Date('2027-01-06T11:35:00Z');
@@ -104,12 +106,8 @@ const rows = () =>
     .orderBy(asc(listedPerformances.startsAt))
     .then((all) => all.map((r) => ({ url: r.url, ...r.p })));
 const read = (at: Date) => runListings(at, [SOURCE]);
-const count = async () => {
-  const [row] = await db.execute<Record<string, number>>(
-    sql`select (select count(*)::int from ${announcements}) a, (select count(*)::int from ${venues}) v, (select count(*)::int from ${performances}) p`,
-  );
-  return row;
-};
+/** Any trace of it where a screen would look. Every other table of theirs hangs off the venue. */
+const published = () => db.$count(venues, eq(venues.name, SOURCE.venue.name));
 
 before(cleanup);
 after(cleanup);
@@ -132,7 +130,6 @@ beforeEach(async () => {
 
 describe('runListings', () => {
   it('stores one production with its 17 performances, and shows them to no one', async () => {
-    const catalog = await count();
     const result = await read(NIGHT_1);
     assert.deepEqual(result, { sources: 1, failed: 0, dropped: 0, newPerformances: 17, ticketsOpened: 0 });
 
@@ -149,7 +146,7 @@ describe('runListings', () => {
     assert.equal(new Set(found.map((r) => r.localDate)).size, 15);
     assert.ok(found.every((r) => r.room === 'Main Room' && r.ticketUrl!.endsWith(r.sourceId)));
     assert.ok(found.every((r) => r.ticketsSeenAt!.getTime() === r.firstSeenAt.getTime() && r.saleStartsAt === null));
-    assert.deepEqual(await count(), catalog, 'announcements, venues and performances are untouched');
+    assert.equal(await published(), 0);
     assert.ok(asked.every((url) => url.startsWith(SITE)), asked.join());
   });
 

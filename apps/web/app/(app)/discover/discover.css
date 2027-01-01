@@ -1014,6 +1014,65 @@ button.discover-day:hover {
   height: 20px;
 }
 
+/* ── Which performance to save ── */
+.discover-performances-root {
+  display: contents;
+}
+/* The pointer never left the row as far as React knows. */
+.discover-row:has(.discover-performances-root) ~ .dbk-pop {
+  display: none;
+}
+.discover-performances {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.discover-performances__hint {
+  color: var(--muted);
+}
+.discover-performances__error {
+  color: var(--danger);
+}
+.discover-performances__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.discover-performances__row:hover {
+  background: var(--surface3);
+}
+.discover-performances__row[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.discover-performances__row[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+.discover-performances__day {
+  min-width: 7.5em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.discover-performances__time {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Row: 900 and up of list width — five columns ── */
 @container discover-list (min-width: 900px) {
   .discover-row {
@@ -1073,6 +1132,17 @@ button.discover-day:hover {
   .discover-row__venue-name {
     font-weight: 500;
     color: var(--muted);
+  }
+  /* The room and the last night are what there is to choose by, so they wrap
+     and the reason it is listed gives up its place. */
+  .discover-row--listed .discover-row__venue-sub > span:not(:first-child) {
+    display: none;
+  }
+  .discover-row--listed .discover-row__venue-cell,
+  .discover-row--listed .discover-row__venue-name,
+  .discover-row--listed .discover-row__venue-sub,
+  .discover-row--listed .discover-row__meta {
+    white-space: normal;
   }
   .discover-row__venue-link {
     color: var(--muted);

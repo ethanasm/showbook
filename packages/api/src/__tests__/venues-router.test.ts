@@ -293,9 +293,9 @@ describe('venuesRouter (unit)', () => {
   describe('upcomingAnnouncements', () => {
     it('returns announcements scripted by the fake db', async () => {
       const annos = [{ id: 'a1', headliner: 'X', showDate: '2026-08-01', productionName: null }];
-      // Three select calls: raw scan, link lookup, user-show lookup. With no
+      // Four select calls: raw scan, link lookup, user-show lookup, listed performances. With no
       // matches the dedup is a no-op.
-      const db = makeFakeDb({ selectResults: [annos, [], []] });
+      const db = makeFakeDb({ selectResults: [annos, [], [], []] });
       const result = await caller(db).upcomingAnnouncements({ venueId: VENUE_ID });
       assert.deepEqual(result, annos);
     });
@@ -335,6 +335,7 @@ describe('venuesRouter (unit)', () => {
               headlinerName: null,
             },
           ],
+          [], // no listed performances
         ],
       });
       const result = await caller(db).upcomingAnnouncements({ venueId: VENUE_ID });

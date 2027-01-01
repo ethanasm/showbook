@@ -67,6 +67,7 @@ export interface AnnouncementSheetHeaderInput<K extends string> {
   runStartDate?: string | null;
   runEndDate?: string | null;
   performanceDates?: string[] | null;
+  listing?: { performances: number; room: string | null };
   /** Feeds without an on-sale status (the map) get the date alone. */
   onSaleStatus?: string | null;
   onSaleDate?: string | Date | null;
@@ -96,6 +97,7 @@ export function announcementSheetHeader<K extends string>(
       runStartDate: input.runStartDate,
       runEndDate: input.runEndDate,
       performanceDates: input.performanceDates,
+      listing: input.listing,
       // Without a known status, drop the on-sale date too, so the line
       // doesn't claim a sale state the feed never gave.
       onSaleStatus: status ?? 'announced',
