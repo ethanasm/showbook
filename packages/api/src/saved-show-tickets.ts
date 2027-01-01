@@ -1,6 +1,7 @@
 /**
  * Putting a ticket on a show the person already has. Which show it is for is
- * decided in `ticket-match.ts`. Used by forwarded mail and the Gmail import.
+ * decided in `ticket-match.ts`. Used by forwarded mail, the Gmail import and Wallet
+ * passes.
  */
 
 import { and, eq, exists, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
@@ -25,6 +26,12 @@ export interface TicketInput {
   seat?: string;
   pricePaid?: string;
   ticketCount: number;
+  /** What the person said to "Got tickets?". A ticket by itself means yes. */
+  hasTickets?: boolean;
+  /** These, and a lineup, come from the form a Wallet pass opens. */
+  notes?: string;
+  tourName?: string;
+  endDate?: string;
   sourceRefs?: unknown;
   /** The client's calendar day, as in `shows.create`. */
   clientToday?: string;
@@ -134,42 +141,117 @@ export async function markSaved<T extends EmailImportTicket>(
   });
 }
 
+/** An act or cast member named in the form, found or made already. */
+export interface LineupAct {
+  performerId: string;
+  role: 'headliner' | 'support' | 'cast';
+  characterName?: string;
+}
+
 /**
  * Put a ticket on a show that is already saved. A watched show becomes
  * ticketed, or past if its night is over, and keeps its id, notes and photos; a show that isn't watched any
  * more never goes back. Gaps are filled in the UPDATE itself, so a value the
- * person typed meanwhile wins.
+ * person typed meanwhile wins. False when it didn't go on: the show is gone,
+ * or the notes wouldn't fit next to the ones it has.
  */
 export async function addToSavedShow(
   db: Database,
   userId: string,
   show: SavedShow,
   input: TicketInput,
+  lineup: LineupAct[] = [],
 ): Promise<boolean> {
   const adds = ticketAdds(show, input);
+  const notes = input.notes?.trim() || null;
+  const typedEnd = show.kind === 'festival' ? input.endDate : undefined;
   const state = deriveShowState({
     date: show.date ?? input.date,
-    endDate: show.endDate,
-    hasTickets: true,
+    endDate: show.endDate ?? typedEnd,
+    // Only a watched show can stay one: once its night is over it is deleted.
+    hasTickets: show.state !== 'watching' || (input.hasTickets ?? true),
+    seat: input.seat,
+    pricePaid: input.pricePaid,
     clientToday: input.clientToday,
   });
-  const [updated] = await db
-    .update(shows)
-    .set({
-      state: sql`CASE WHEN ${shows.state} = 'watching' THEN ${state}::state ELSE ${shows.state} END`,
-      date: sql`coalesce(${shows.date}, ${input.date}::date)`,
-      seat: sql`coalesce(nullif(${shows.seat}, ''), ${adds.seat ?? null})`,
-      pricePaid: sql`coalesce(${shows.pricePaid}, ${adds.pricePaid ?? null}::numeric)`,
-      ...(adds.ticketCount && {
-        ticketCount: sql`CASE WHEN ${shows.ticketCount} = 1 THEN ${adds.ticketCount}::int ELSE ${shows.ticketCount} END`,
-      }),
-      // What the show came from first stays: the Wallet import reads it.
-      sourceRefs: sql`${JSON.stringify(input.sourceRefs)}::jsonb || coalesce(${shows.sourceRefs}, '{}'::jsonb)`,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(shows.id, show.id), eq(shows.userId, userId)))
-    .returning({ id: shows.id });
+  const hasNotes = sql`strpos(E'\\n\\n' || coalesce(${shows.notes}, '') || E'\\n\\n', E'\\n\\n' || ${notes}::text || E'\\n\\n') > 0`;
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(shows)
+      .set({
+        // A last day can show that a festival filed as past is still on.
+        state: sql`CASE
+          WHEN ${shows.state} = 'watching'
+            OR (${shows.state} = 'past' AND ${shows.endDate} IS NULL AND ${typedEnd ?? null}::date IS NOT NULL)
+          THEN ${state}::state
+          ELSE ${shows.state} END`,
+        date: sql`coalesce(${shows.date}, ${input.date}::date)`,
+        seat: sql`coalesce(nullif(${shows.seat}, ''), ${adds.seat ?? null})`,
+        pricePaid: sql`coalesce(${shows.pricePaid}, ${adds.pricePaid ?? null}::numeric)`,
+        ...(adds.ticketCount && {
+          ticketCount: sql`CASE WHEN ${shows.ticketCount} = 1 THEN ${adds.ticketCount}::int ELSE ${shows.ticketCount} END`,
+        }),
+        // Added below what is there, once however often this is sent.
+        ...(notes && {
+          notes: sql`CASE
+            WHEN coalesce(${shows.notes}, '') = '' THEN ${notes}::text
+            WHEN ${hasNotes} THEN ${shows.notes}
+            ELSE ${shows.notes} || E'\\n\\n' || ${notes}::text END`,
+        }),
+        ...(input.tourName && { tourName: sql`coalesce(nullif(${shows.tourName}, ''), ${input.tourName})` }),
+        ...(typedEnd && { endDate: sql`coalesce(${shows.endDate}, greatest(${shows.date}, ${typedEnd}::date))` }),
+        // What the show came from first stays: the Wallet import reads it.
+        sourceRefs: sql`${JSON.stringify(input.sourceRefs)}::jsonb || coalesce(${shows.sourceRefs}, '{}'::jsonb)`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(shows.id, show.id),
+          eq(shows.userId, userId),
+          notes
+            ? sql`(${hasNotes} OR coalesce(char_length(nullif(${shows.notes}, '')) + 2, 0) + ${notes.length} <= ${InputMaxLength.notes})`
+            : undefined,
+        ),
+      )
+      .returning({ state: shows.state });
+    if (row && lineup.length > 0) await addActs(tx, show, lineup);
+    return row;
+  });
   if (!updated) return false;
-  await extendPass(db, userId, show.id);
+  if (updated.state !== 'watching') await extendPass(db, userId, show.id);
   return true;
+}
+
+/** Adds the acts the show doesn't have yet, after the ones it has. */
+async function addActs(
+  tx: Parameters<Parameters<Database['transaction']>[0]>[0],
+  show: SavedShow,
+  lineup: LineupAct[],
+): Promise<void> {
+  const there = await tx
+    .select({ performerId: showPerformers.performerId, sortOrder: showPerformers.sortOrder })
+    .from(showPerformers)
+    .where(eq(showPerformers.showId, show.id));
+  const known = new Set(there.map((act) => act.performerId));
+  const last = Math.max(0, ...there.map((act) => act.sortOrder));
+  const added = lineup.filter((act) => !known.has(act.performerId) && known.add(act.performerId));
+  if (added.length === 0) return;
+  await tx
+    .insert(showPerformers)
+    .values(
+      added.map((act, i) => ({
+        showId: show.id,
+        performerId: act.performerId,
+        // The form may have taken a play for a concert; the saved show knows.
+        role:
+          show.kind === 'theatre'
+            ? ('cast' as const)
+            : show.kind === 'festival' && act.role === 'headliner'
+              ? ('headliner' as const)
+              : ('support' as const),
+        characterName: act.characterName ?? null,
+        sortOrder: last + 1 + i,
+      })),
+    )
+    .onConflictDoNothing();
 }

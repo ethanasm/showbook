@@ -33,7 +33,7 @@ import {
 import { runForTarget } from '../cost-actor';
 import { extendPass } from '../show-pass';
 import { backfillVenuePlace } from '../venue-places';
-import { addToSavedShow, savedShows } from '../saved-show-tickets';
+import { addToSavedShow, savedShows, type LineupAct } from '../saved-show-tickets';
 import { assertUnderShowCap } from '../show-cap';
 import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
@@ -687,9 +687,9 @@ export const showsRouter = router({
         if (already) return already;
       }
 
-      // A ticket found in Gmail goes on the show it is for, when that is
-      // certain. Done here so the phone apps already out there do it too.
-      if (input.sourceRefs?.gmail) {
+      // A ticket from Gmail or Apple Wallet goes on the show it is for, when
+      // that is certain. Done here so the phone apps already out there do it too.
+      if (input.sourceRefs?.gmail || input.sourceRefs?.wallet) {
         const ticket = {
           headliner: input.headliner.name,
           production_name: input.productionName ?? null,
@@ -700,10 +700,15 @@ export const showsRouter = router({
           seat: input.seat ?? null,
         };
         const match = matchTicket(ticket, await savedShows(ctx.db, userId, [input.date]));
-        if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, input))) {
+        const lineup: LineupAct[] = [];
+        for (const p of (match.kind === 'match' && input.performers) || []) {
+          const { performer } = await matchOrCreatePerformer(p);
+          lineup.push({ performerId: performer.id, role: p.role, characterName: p.characterName });
+        }
+        if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, input, lineup))) {
           const show = await loadCreatedShow(ctx.db, userId, match.show.id);
           if (show) {
-            log.info({ event: 'shows.create.ticket_matched', userId, showId: show.id }, 'Gmail ticket put on a saved show');
+            log.info({ event: 'shows.create.ticket_matched', userId, showId: show.id }, 'Ticket put on a saved show');
             return show;
           }
         }

@@ -374,6 +374,8 @@ function WalletShareBridge(): null {
           source: 'wallet',
           walletSerial: parsed.serialNumber,
           walletPassType: parsed.passTypeIdentifier,
+          walletDate: parsed.showDate ?? '',
+          walletTime: parsed.startTime ?? '',
         },
       });
     };

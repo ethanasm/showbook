@@ -302,4 +302,19 @@ test.describe('mobile web — Add one screen', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('a Wallet pass saves with the start it gave', async ({ page }) => {
+    await setup(page);
+    const pass = {
+      source: 'wallet', walletSerial: 'w-1', walletPassType: 'pass.x', walletDate: FUTURE, walletTime: '19:30',
+      headliner: 'Wolf Parade', venueHint: 'Castro Theatre', dateHint: FUTURE, kindHint: 'concert',
+    };
+    await page.goto(`/add/form?${new URLSearchParams(pass)}`);
+    await expect(page.getByTestId('import-source-banner-wallet')).toBeVisible();
+    const sent = page.waitForRequest((r) => r.url().includes('shows.create'));
+    await saveButton(page).click();
+    const body = (await sent).postData() ?? '';
+    expect(body).toContain('"startTime":"19:30"');
+    expect(body).toContain('"serialNumber":"w-1"');
+  });
 });

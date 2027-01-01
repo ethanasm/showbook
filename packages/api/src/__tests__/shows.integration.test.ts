@@ -761,6 +761,116 @@ describe('shows router', () => {
     for (const id of [watched.id, matinee.id, byHand.id, other.id]) await db.delete(shows).where(eq(shows.id, id));
   });
 
+  it('puts a Wallet pass on the show they have, with what they typed next to it', async () => {
+    const caller = callerFor(USER);
+    const play = {
+      kind: 'theatre' as const,
+      headliner: { name: `${PREFIX} Wallet Play` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-04-03',
+      ticketCount: 1,
+    };
+    const watched = (await caller.shows.create({ ...play, hasTickets: false, notes: 'with Sam' }))!;
+    // A pass doesn't say the city or that it is a play.
+    const pass = {
+      ...play,
+      kind: 'concert' as const,
+      venue: { name: `${PREFIX} Venue`, city: 'Unknown' },
+      seat: 'SEC 1 · ROW A · SEAT 5',
+      notes: 'Meet at 7',
+      hasTickets: true,
+      sourceRefs: { wallet: { serialNumber: `${PREFIX}-w1`, passTypeIdentifier: 'pass.x' }, startTime: '20:00' },
+    };
+    for (let sent = 0; sent < 2; sent++) {
+      const show = (await caller.shows.create(pass))!;
+      assert.deepEqual(
+        [show.id, show.state, show.kind, show.seat, show.notes],
+        [watched.id, 'ticketed', 'theatre', pass.seat, 'with Sam\n\nMeet at 7'],
+      );
+    }
+    assert.deepEqual(await caller.shows.findByWalletSerial({ serialNumber: `${PREFIX}-w1` }), { id: watched.id });
+
+    // The order's other seat is the same show. A note inside another is still new.
+    const secondSeat = (await caller.shows.create({
+      ...pass,
+      seat: 'SEC 1 · ROW A · SEAT 6',
+      notes: 'Sam',
+      sourceRefs: { wallet: { serialNumber: `${PREFIX}-w3` }, startTime: '20:00' },
+    }))!;
+    assert.deepEqual(
+      [secondSeat.id, secondSeat.seat, secondSeat.notes],
+      [watched.id, pass.seat, 'with Sam\n\nMeet at 7\n\nSam'],
+    );
+
+    // Too long for the edit form to take back, so it keeps its own show.
+    const long = (await caller.shows.create({ ...pass, notes: 'x'.repeat(4990) }))!;
+    assert.notEqual(long.id, watched.id);
+    await db.delete(shows).where(eq(shows.id, long.id));
+
+    const matinee = (await caller.shows.create({
+      ...pass,
+      sourceRefs: { wallet: { serialNumber: `${PREFIX}-w2` }, startTime: '14:00' },
+    }))!;
+    assert.notEqual(matinee.id, watched.id);
+    for (const id of [watched.id, matinee.id]) await db.delete(shows).where(eq(shows.id, id));
+
+    // A note as long as they get still fits where there is none.
+    const bare = (await caller.shows.create({ ...play, hasTickets: false }))!;
+    const full = (await caller.shows.create({ ...pass, notes: 'x'.repeat(5000) }))!;
+    assert.deepEqual([full.id, full.notes?.length], [bare.id, 5000]);
+    await db.delete(shows).where(eq(shows.id, bare.id));
+  });
+
+  it('puts the lineup, tour and last day typed next to a Wallet pass on the saved show', async () => {
+    const caller = callerFor(USER);
+    const act = (name: string, role: 'headliner' | 'support' | 'cast', sortOrder: number) => ({
+      name: `${PREFIX} ${name}`, role, sortOrder,
+    });
+    const base = { venue: { name: `${PREFIX} Venue`, city: 'NYC' }, date: '2099-04-04', ticketCount: 1, hasTickets: false };
+    const wallet = { wallet: { serialNumber: `${PREFIX}-w4` } };
+    const lineup = (show: { showPerformers: Array<{ role: string; performer: { name: string } }> }) =>
+      show.showPerformers.map((p) => `${p.performer.name.replace(`${PREFIX} `, '')} ${p.role}`).sort();
+
+    const gig = { ...base, kind: 'concert' as const, headliner: { name: `${PREFIX} Gig` }, performers: [act('Opener', 'support', 1)] };
+    const watched = (await caller.shows.create(gig))!;
+    // "Not yet" with no seat or price stays watching, as it would on a new show.
+    const gigPass = {
+      ...gig, tourName: 'The Tour', sourceRefs: wallet, performers: [act('Opener', 'support', 1), act('Second', 'support', 2)],
+    };
+    for (let sent = 0; sent < 2; sent++) {
+      const show = (await caller.shows.create(gigPass))!;
+      assert.deepEqual([show.id, show.state, show.tourName], [watched.id, 'watching', 'The Tour']);
+      assert.deepEqual(lineup(show), ['Gig headliner', 'Opener support', 'Second support']);
+    }
+
+    const fest = { ...base, kind: 'festival' as const, headliner: { name: `${PREFIX} Fest` }, date: '2099-04-10' };
+    const festival = (await caller.shows.create(fest))!;
+    const festPass = (await caller.shows.create({
+      ...fest, endDate: '2099-04-12', sourceRefs: wallet, hasTickets: true,
+      performers: [act('Top', 'headliner', 0), act('Low', 'support', 1)],
+    }))!;
+    assert.deepEqual([festPass.id, festPass.state, festPass.endDate], [festival.id, 'ticketed', '2099-04-12']);
+    assert.deepEqual(lineup(festPass), ['Low support', 'Top headliner']);
+
+    // Its last day shows that a festival filed as past after one day is still on.
+    // It never goes back to watching, where it would be deleted after its last day.
+    for (const hasTickets of [true, false]) {
+      await db.update(shows).set({ state: 'past', endDate: null }).where(eq(shows.id, festival.id));
+      const stillOn = (await caller.shows.create({ ...fest, endDate: '2099-04-12', sourceRefs: wallet, hasTickets }))!;
+      assert.deepEqual([stillOn.id, stillOn.state], [festival.id, 'ticketed']);
+    }
+
+    // The form opens as a concert; a play's people are its cast.
+    const play = (await caller.shows.create({ ...base, kind: 'theatre', headliner: { name: `${PREFIX} Drama` }, date: '2099-04-20' }))!;
+    const playPass = (await caller.shows.create({
+      ...base, kind: 'concert', headliner: { name: `${PREFIX} Drama` }, date: '2099-04-20', sourceRefs: wallet,
+      performers: [act('Lead', 'support', 1)],
+    }))!;
+    assert.equal(playPass.id, play.id);
+    assert.deepEqual(lineup(playPass), ['Lead cast']);
+    for (const id of [watched.id, festival.id, play.id]) await db.delete(shows).where(eq(shows.id, id));
+  });
+
   it('keeps a Gmail ticket for another night off a show with a leftover end date', async () => {
     const caller = callerFor(USER);
     const play = {
