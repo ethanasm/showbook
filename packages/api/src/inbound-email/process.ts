@@ -433,9 +433,12 @@ async function processForUser(
       withTrace(
         'inbound_email.extract',
         async () => {
-          if (update === 'sale' || update === 'change') await readUpdate();
+          if (update === 'first' || update === 'change') await readUpdate();
           // A receipt can have a bag policy too, and then it is the ticket that matters.
           if (!changed && (!read.news || read.news.kind === 'info')) await readTicket();
+          // It says the show changed and the model saw no news: which day the
+          // ticket is for is for the person to say.
+          if (read.ticket && update === 'change') read.ticket.date = null;
           if (read.ticket) read.news = null;
           else if (update === 'info') await readUpdate();
         },

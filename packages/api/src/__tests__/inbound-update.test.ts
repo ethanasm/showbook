@@ -47,11 +47,14 @@ const SALE: UpdateAnswer = {
 describe('looksLikeUpdate', () => {
   const of = (subject: string, body = '') => looksLikeUpdate({ subject, body });
   it('tells sales and changes from anything less sure', () => {
-    assert.equal(of('Wilco presale starts Thursday'), 'sale');
+    assert.equal(of('Wilco presale starts Thursday'), 'first');
     assert.equal(of('Event update: Wilco'), 'change');
     for (const line of [
       'Your show has been rescheduled to May 2.', 'The show was rescheduled to May 2.', 'The show has moved to the Fox.',
       'We had to postpone tonight.', 'We have rescheduled the show.', 'It will now take place on May 2.', 'New date: May 2',
+      'The show is postponed until May 2.', 'Tonight is cancelled.', 'Wilco is now on May 2.', 'It is now at the Fox Theater.',
+      'The new date for Wilco is May 2.', 'The show has a new date of May 2.', 'The date has changed to May 2.',
+      'The show is being moved to May 2.', 'We are moving to the Fox.', 'It has been officially rescheduled.',
     ]) {
       assert.equal(of('About your tickets', line), 'change', line);
     }
@@ -61,7 +64,8 @@ describe('looksLikeUpdate', () => {
   });
 
   it("does not take a receipt's small print for a change", () => {
-    assert.equal(of('Your order confirmation', 'Section 1. If the event is cancelled, you get a refund.'), 'no');
+    assert.equal(of('Your order confirmation', 'Section 1. If the event is cancelled,\nor has been moved, you get a refund.'), 'first');
+    assert.equal(of('Your order confirmation', 'Section 1. Two tickets.'), 'no');
   });
 });
 
@@ -102,6 +106,8 @@ describe('checkUpdate', () => {
       { ...PRESALE, body: `${PRESALE.body} Fox\0Theater, Oak\ud800land` }, LINKS,
     );
     assert.deepEqual([odd?.venue_name, odd?.venue_city], [null, null]);
+    const emoji = checkUpdate({ ...SALE, venue_name: 'Fox \ud83c' }, { ...PRESALE, body: `${PRESALE.body} Fox \ud83c\udfb8` }, LINKS);
+    assert.equal(emoji?.venue_name, null);
   });
 
   it("keeps names in the message's own spelling", () => {
@@ -121,8 +127,8 @@ describe('checkUpdate', () => {
     const info = { ...SALE, kind: 'info' as const, instructions: ['Bags must be clear.', 'Bring a photo ID.'] };
     const kept = checkUpdate(info, email, []);
     assert.deepEqual(kept?.kind === 'info' && kept.instructions, ['Bags must be clear.']);
-    const strict = { ...email, body: 'Wilco on April 17. No re-entry is allowed. Bags up to 20 inches.\nNo\nRe-entry after 9' };
-    const cut = ['Re-entry is allowed.', 're-entry is allowed.', 'Bags up to $20 inches.', 'No re-entry is allowed.'];
+    const strict = { ...email, body: 'Wilco on April 17. No re-entry is allowed. Bags up to 20 inches.\nNo\nRe-entry after 9\nCameras are allowed\nonly if they are small.' };
+    const cut = ['Re-entry is allowed.', 're-entry is allowed.', 'Bags up to $20 inches.', 'Cameras are allowed', 'No re-entry is allowed.'];
     const whole = checkUpdate({ ...info, instructions: cut }, strict, []);
     assert.deepEqual(whole?.kind === 'info' && whole.instructions, ['No re-entry is allowed.']);
     assert.equal(checkUpdate({ ...info, instructions: ['Bring a photo ID.'] }, email, []), null);

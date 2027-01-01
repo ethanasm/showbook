@@ -24,20 +24,27 @@ export const emailUpdatesOn = (env: NodeJS.ProcessEnv = process.env): boolean =>
 
 // Anyone can send this mail: every pattern here stays linear.
 const SALE = /\bpre-?sales?\b|\b(?:on|go(?:es)?|general|public) (?:on )?sale\b|\b(?:access|unlock|promo) code\b/i;
-// Receipts say "if it is cancelled" too. Asking about one of those costs a call and nothing else.
 const CHANGED =
-  /\b(?:has|have|had|was|were|is now|are now) (?:been )?(?:cancell?ed|postponed|rescheduled|moved|relocated)\b|\brescheduled (?:to|for|from)\b|\bwill now (?:take place|be held|be at|start|begin|play)\b|\b(?:had|have|need|forced) to (?:cancel|postpone|reschedule|move)\b|\bnew (?:date|venue|show ?time|start time)(?: is\b|:)/i;
-const CHANGE_WORD = /\b(?:cancell?ed|cancell?ation|postponed|rescheduled|relocated|venue change|date change|event update)\b/i;
+  /\b(?:has|have|had|was|were|is|are) (?:now |\w{1,12}ly )?(?:being |been )?(?:\w{1,12}ly )?(?:cancell?ed|postponed|rescheduled|moved|moving|relocated|changed)\b|\brescheduled (?:to|for|from)\b|\bis now (?:on|at)\b|\bwill now (?:take place|be held|be at|start|begin|play)\b|\b(?:had|have|need|forced) to (?:cancel|postpone|reschedule|move)\b|\bnew (?:date|venue|show ?time|start time)\b/i;
+const CHANGE_WORD =
+  /\b(?:cancell?ed|cancell?ation|postponed|rescheduled|relocated|venue change|date change|event update|new (?:date|venue|show ?time|start time))\b/i;
+/** A receipt's small print: "if the event is cancelled". */
+const SMALL_PRINT = /\b(?:if|unless|should|in the event|in case|when|whether)\b/i;
 const INFO =
   /\b(?:know before you go|bag policy|clear bags?|before you arrive|plan your visit|doors? open|entry requirements|important information)\b/i;
 
 /**
- * Whether it is worth asking the model. `change` and `sale` are asked about
- * before looking for a ticket, `info` only when there was no ticket.
+ * Whether it is worth asking the model. `change` says outright that a show
+ * changed. That and `first` are asked about before looking for a ticket,
+ * `info` only when there was no ticket.
  */
-export function looksLikeUpdate({ subject, body }: Pick<UnwrappedEmail, 'subject' | 'body'>): 'no' | 'info' | 'sale' | 'change' {
-  if (CHANGE_WORD.test(subject) || CHANGED.test(subject) || CHANGED.test(body)) return 'change';
-  if (SALE.test(subject)) return 'sale';
+export function looksLikeUpdate({ subject, body }: Pick<UnwrappedEmail, 'subject' | 'body'>): 'no' | 'info' | 'first' | 'change' {
+  const says = (sentence: string) => CHANGED.test(sentence) && !SMALL_PRINT.test(sentence);
+  // Whole sentences, so that a wrapped line can't lose its "if".
+  const sentences = body.replace(/\s+/g, ' ').split(/(?<=[.!?]) /);
+  if (CHANGE_WORD.test(subject) || says(subject) || sentences.some(says)) return 'change';
+  // A call too many is cheaper than a show on the wrong day.
+  if (SALE.test(subject) || CHANGE_WORD.test(body) || CHANGED.test(body)) return 'first';
   return INFO.test(subject) || INFO.test(body) || SALE.test(body) ? 'info' : 'no';
 }
 
@@ -175,7 +182,9 @@ function saidPhrase(flat: string, value: string | null, max = 200): string | nul
     const end = at + wanted.length;
     const cutsWord =
       (WORD.test(wanted[0]!) && WORD.test(all[at - 1] ?? '')) || (WORD.test(wanted.at(-1)!) && WORD.test(all[end] ?? ''));
-    if (!cutsWord) return flat.slice(at, end);
+    const found = flat.slice(at, end);
+    // Nor half an emoji, which Postgres can't store.
+    if (!cutsWord && !/\p{Cs}/u.test(found)) return found;
   }
   return null;
 }
@@ -196,7 +205,12 @@ function saidCode(said: string, value: string | null): string | null {
 function sentences(said: string): Set<string> {
   const tidy = (line: string) => line.replace(/^[\s•·*-]+/, '').replace(/\s+/g, ' ').trim();
   const ends = (value: string) => value.split(/(?<=[.!?])\s/);
-  const all = [...said.split('\n').flatMap(ends), ...ends(said.replace(/\s+/g, ' '))].map(tidy);
+  const lines = said.split('\n').flatMap((line, i, { [i + 1]: next }) => {
+    const parts = ends(line);
+    // It goes on: "Bags are allowed", "only if they are clear."
+    return /^\s*\p{Ll}/u.test(next ?? '') && !/[.!?]\s*$/.test(line) ? parts.slice(0, -1) : parts;
+  });
+  const all = [...lines, ...ends(said.replace(/\s+/g, ' '))].map(tidy);
   // The second half of a wrapped line doesn't start like a sentence.
   return new Set(all.filter((line) => line.length <= 300 && /^[\p{Lu}\p{N}]/u.test(line)));
 }

@@ -244,7 +244,9 @@ cancelled, postponed or moved show. The result goes in `email_imports.update`
 with the status `update`, and on `show_id` when it fits one saved show by the
 rules below. It never changes a show. A message the model calls a change is never
 taken as a ticket for the new day: when too little of it can be trusted, it ends
-as `not_ticket` with the reason `change_unread`.
+as `not_ticket` with the reason `change_unread`. If the text says outright that a
+show changed and the model sees no news in it, a ticket found there is kept
+without its date, which the person then types.
 
 - **Everything kept was written in the message.** The model's answer is checked
   against the text, and what isn't there is dropped: a code has to match letter

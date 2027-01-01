@@ -760,6 +760,10 @@ describe('email forwarding', () => {
         assert.equal((await processInboundEmail({ recipient, raw: moved() }, deps)).outcome, 'not_ticket');
         assert.equal(calls.email.length, 0);
       }
+      // No news, says the model, though the text says it moved: a ticket, but for no day.
+      const missed = fakeDeps({ email: ticket });
+      assert.equal((await processInboundEmail({ recipient, raw: moved() }, missed.deps)).outcome, 'pending');
+      assert.equal((await importsOf(id)).find(({ status }) => status === 'pending')!.ticket!.date, null);
       // Forwarded by hand, with the date it was sent lost: the change is kept, its days are not.
       const body = `---------- Forwarded message ---------\nFrom: Hall <news@hall.test>\nSubject: Update\n\n${artist} on April 17 was rescheduled to May 2.`;
       const { deps } = fakeDeps({ update: MOVED, email: ticket });
