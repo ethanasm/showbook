@@ -68,6 +68,8 @@ defaults and inline notes. The groups are below.
 
 `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` file's text, line breaks as `\n`): Apple's push key. Unset → no phone is registered and nothing is sent. Don't set them yet: no published app can receive notifications. [How it works](specs/push-notifications.md)
 
+`SHOW_ALERTS=on` lets the API answer about ticket sales and alert settings, for screens that are still being built. Off unless set
+
 ### Venue listings (optional)
 
 In production a nightly job reads the venue websites listed in `packages/scrapers/src/listings/sources.ts`. `VENUE_LISTINGS=off` stops it.

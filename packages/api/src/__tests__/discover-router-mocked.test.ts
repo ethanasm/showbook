@@ -502,8 +502,8 @@ describe('discoverRouter (with mocked db)', () => {
     it('enqueues ingest jobs for followed venues + performers', async () => {
       reset({
         selectResults: [
-          [{ venueId: 'v1' }, { venueId: 'v2' }],
-          [{ performerId: 'p1' }],
+          [{ id: 'v1', active: true }, { id: 'v2', active: true }],
+          [{ id: 'p1', active: true }],
         ],
       });
       const userId = `refresh-user-${Math.random()}`;
@@ -515,7 +515,7 @@ describe('discoverRouter (with mocked db)', () => {
     it('enqueues as the calling user, so the jobs draw on their Ticketmaster share', async () => {
       enqueuedIngests.length = 0;
       reset({
-        selectResults: [[{ venueId: 'v1' }], [{ performerId: 'p1' }]],
+        selectResults: [[{ id: 'v1', active: true }], [{ id: 'p1', active: true }]],
       });
       const userId = `refresh-actor-${Math.random()}`;
       await caller(userId).call((c) => c.refreshNow());
@@ -531,8 +531,8 @@ describe('discoverRouter (with mocked db)', () => {
       try {
         reset({
           selectResults: [
-            [{ venueId: 'v1' }, { venueId: 'v2' }, { venueId: 'v3' }],
-            [{ performerId: 'p1' }, { performerId: 'p2' }],
+            [{ id: 'v1', active: true }, { id: 'v2', active: true }, { id: 'v3', active: true }],
+            [{ id: 'p1', active: true }, { id: 'p2', active: true }],
           ],
         });
         const userId = `refresh-dedupe-${Math.random()}`;

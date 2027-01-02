@@ -21,6 +21,7 @@ import {
 } from '@showbook/db';
 import { DISCOVER_FEED_LIMIT, isNonWatchableKind, KIND_LABELS, regionBbox } from '@showbook/shared';
 import { matchOrCreatePerformer } from '../performer-matcher';
+import { activeFollowIds } from '../active-follows';
 import { applyNestedVenueNameOverrides } from '../venue-names';
 import { LISTING_PREFIX, listedChoices, withListings } from '../venue-listings';
 import {
@@ -226,12 +227,7 @@ export const discoverRouter = router({
       const { cursor, limit } = input;
 
       // Get all venue IDs the user follows
-      const followedVenues = await db
-        .select({ venueId: userVenueFollows.venueId })
-        .from(userVenueFollows)
-        .where(eq(userVenueFollows.userId, userId));
-
-      const venueIds = followedVenues.map((v) => v.venueId);
+      const venueIds = await activeFollowIds(db, userId, 'venues');
 
       if (venueIds.length === 0) {
         return { items: [], nextCursor: undefined };
@@ -363,12 +359,7 @@ export const discoverRouter = router({
       const today = requestToday(ctx);
       const { cursor, limit } = input;
 
-      const followedPerformers = await db
-        .select({ performerId: userPerformerFollows.performerId })
-        .from(userPerformerFollows)
-        .where(eq(userPerformerFollows.userId, userId));
-
-      const performerIds = followedPerformers.map((p) => p.performerId);
+      const performerIds = await activeFollowIds(db, userId, 'artists');
       if (performerIds.length === 0) {
         return { items: [], nextCursor: undefined };
       }
@@ -639,15 +630,9 @@ export const discoverRouter = router({
     const today = requestToday(ctx);
     enforceRateLimit(`discover.mapFeed:${userId}`, REGION_FEED_RATE_LIMIT);
 
-    const [followedVenues, followedPerformers, regions] = await Promise.all([
-      db
-        .select({ venueId: userVenueFollows.venueId })
-        .from(userVenueFollows)
-        .where(eq(userVenueFollows.userId, userId)),
-      db
-        .select({ performerId: userPerformerFollows.performerId })
-        .from(userPerformerFollows)
-        .where(eq(userPerformerFollows.userId, userId)),
+    const [venueIds, performerIds, regions] = await Promise.all([
+      activeFollowIds(db, userId, 'venues'),
+      activeFollowIds(db, userId, 'artists'),
       db
         .select()
         .from(userRegions)
@@ -655,9 +640,6 @@ export const discoverRouter = router({
           and(eq(userRegions.userId, userId), eq(userRegions.active, true)),
         ),
     ]);
-
-    const venueIds = followedVenues.map((v) => v.venueId);
-    const performerIds = followedPerformers.map((p) => p.performerId);
 
     // Each branch mirrors one Discover tab: followed venues, followed
     // artists (headliner OR support), and active regions (bbox match).
@@ -1120,14 +1102,8 @@ export const discoverRouter = router({
     // skipped (job-queue.ts dedupes per target per UTC day), so only the
     // jobs actually queued are reported back: the client seeds its progress
     // bar from these counts and polls these ids.
-    const venueRows = await db
-      .select({ venueId: userVenueFollows.venueId })
-      .from(userVenueFollows)
-      .where(eq(userVenueFollows.userId, userId));
-    const performerRows = await db
-      .select({ performerId: userPerformerFollows.performerId })
-      .from(userPerformerFollows)
-      .where(eq(userPerformerFollows.userId, userId));
+    const venueRows = (await activeFollowIds(db, userId, 'venues')).map((venueId) => ({ venueId }));
+    const performerRows = (await activeFollowIds(db, userId, 'artists')).map((performerId) => ({ performerId }));
 
     const [venueJobs, performerJobs] = await Promise.all([
       Promise.all(
