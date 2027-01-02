@@ -80,13 +80,13 @@ test('01C a presale reminder is kept, follows the sale when it moves, and arrive
 
   // Programs are only names, and the card says that the issuer decides.
   await openPage(page, `/preferences/alerts?show=${show.id}`);
-  await page.getByLabel('Member presales').check();
+  await page.getByRole('checkbox', { name: 'Member presales', exact: true }).check();
   await page.getByRole('button', { name: 'Save preferences' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('at least one program');
   await page.getByLabel('Your programs').fill('Member');
   await page.getByLabel('From').fill('03:00');
   await page.getByLabel('Until').fill('04:00');
-  await page.getByLabel('Artists I’ve seen before').check();
+  await page.getByRole('checkbox', { name: 'Artists I’ve seen before', exact: true }).check();
   const before = await alertSettings(user);
   await setFault('reject', 'alerts.save');
   await page.getByRole('button', { name: 'Save preferences' }).click();
@@ -156,12 +156,12 @@ test('01C a reminder can be taken back', async ({ browser }) => {
 
   // Muting is for this show, and holds in the next browser too.
   await openPage(page, `/preferences/alerts?show=${show!.id}`);
-  await page.getByLabel('Mute this show').check();
+  await page.getByRole('checkbox', { name: 'Mute this show', exact: true }).check();
   await page.getByRole('button', { name: 'Save preferences' }).click();
   await expect(page.getByText('Preferences saved')).toBeVisible();
   const fresh = await signIn(browser);
   await openPage(fresh, `/preferences/alerts?show=${show!.id}`);
-  await expect(fresh.getByLabel('Mute this show')).toBeChecked();
+  await expect(fresh.getByRole('checkbox', { name: 'Mute this show', exact: true })).toBeChecked();
 });
 
 test('01C a show that is off sale leads to the seller, then to resale', async ({ browser, request }) => {

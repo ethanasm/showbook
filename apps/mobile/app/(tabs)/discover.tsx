@@ -723,7 +723,7 @@ export default function DiscoverScreen(): React.JSX.Element {
             style={[styles.sectionHeader, { backgroundColor: colors.bg }]}
           >
             <Text
-              style={[styles.sectionHeading, { color: colors.ink }]}
+              style={[styles.sectionHeading, { color: colors.accentStrong }]}
               accessibilityRole="header"
             >
               {section.heading}
@@ -1128,10 +1128,11 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   sectionHeading: {
+    ...TYPE_RAMP.bodySmall,
     flex: 1,
-    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
-    fontSize: TYPE_RAMP.sectionTitle.fontSize,
-    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
+    fontFamily: 'Figtree 700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
   sectionMeta: {
     ...TYPE_RAMP.bodySmall,
