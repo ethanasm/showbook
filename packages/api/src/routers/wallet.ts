@@ -4,7 +4,7 @@ import { child } from '@showbook/observability';
 import { venues, type Database, type EmailImportTicket } from '@showbook/db';
 import { InputMaxLength, isRealCalendarDate } from '@showbook/shared';
 import { router, protectedProcedure } from '../trpc';
-import { applyEdits, listingOf, reviewOf, ticketEditsSchema, type TicketEdits } from '../import-review';
+import { agreedPlace, applyEdits, listingOf, reviewOf, ticketEditsSchema, type TicketEdits } from '../import-review';
 import { choiceSchema, saveTicket, ticketShow } from '../import-ticket';
 import { showWithPass } from '../saved-show-tickets';
 import { cleanTime } from '../ticket-match';
@@ -60,13 +60,13 @@ async function onlyVenueNamed(db: Database, name: string) {
     .select({ name: venues.name, city: venues.city, stateRegion: venues.stateRegion })
     .from(venues)
     .where(and(sql`lower(${venues.name}) = lower(${name})`, sql`lower(${venues.city}) NOT LIKE 'unknown%'`))
-    .limit(2);
-  return found.length === 1 ? found[0]! : null;
+    .limit(50);
+  return agreedPlace(found);
 }
 
 async function review(db: Database, userId: string, { pass, edits, choice }: z.infer<typeof reviewInput>) {
   const ticket = await ticketOf(db, pass, edits);
-  const saved = await showWithPass(db, userId, pass.serialNumber);
+  const saved = await showWithPass(db, userId, pass);
   const result = await reviewOf(db, userId, ticket, saved?.id ?? choice);
   // This very pass is on a show whose day or place was changed since.
   if (saved && result.shows[0]?.id !== saved.id) return { open: false as const, status: 'imported' as const, showId: saved.id };
@@ -113,7 +113,7 @@ export const walletRouter = router({
               // `shows.create` matches a pass itself otherwise, against the person's answer.
               reviewed: true,
             },
-            ...(!input.edits?.ticketCount && { countUnsaid: true }),
+            countUnsaid: !input.edits?.ticketCount,
             ...(time && { startTime: time }),
           },
         },

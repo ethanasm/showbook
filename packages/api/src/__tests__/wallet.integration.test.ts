@@ -150,11 +150,14 @@ describe('reviewing a Wallet ticket', () => {
     const unlisted = { serialNumber: 'w-later', date: '2031-06-01' };
     await save((await open(unlisted)).seen, unlisted);
     assert.deepEqual((await saved()).map((s) => s.venueId), [VENUE, VENUE]);
+    // The same place twice in our table is still one place.
+    await createTestVenue({ id: fakeUuid(PREFIX, 'again'), name: VENUE_NAME.toUpperCase(), city: 'New York' });
+    assert.equal((await open({ serialNumber: 'w-z', date: '2031-06-02' })).ticket.venueCity?.startsWith('New York'), true);
     // Two by that name: nothing says which.
     await createTestVenue({ id: fakeUuid(PREFIX, 'twin'), name: VENUE_NAME, city: 'Chicago' });
     assert.equal((await open({ serialNumber: 'w-x', date: '2031-06-02' })).ticket.venueCity, null);
     assert.equal((await open({ serialNumber: 'w-y' })).ticket.venueCity, 'New York');
-    await db.delete(venues).where(eq(venues.id, fakeUuid(PREFIX, 'twin')));
+    for (const extra of ['twin', 'again']) await db.delete(venues).where(eq(venues.id, fakeUuid(PREFIX, extra)));
   });
 
   it('knows both passes of an order, wherever the show moves', async () => {
@@ -166,8 +169,9 @@ describe('reviewing a Wallet ticket', () => {
     assert.deepEqual([differs.step, differs.known], ['differs', false]);
     for (let sent = 0; sent < 2; sent++) await save((await open(second)).seen, second);
     assert.equal((await open(second)).known, true);
-    const refs = (await saved())[0]?.sourceRefs as { wallet: { serialNumber: string }; walletSerials: string[] };
-    assert.deepEqual([refs.wallet.serialNumber, refs.walletSerials], ['w-evening', ['w-seat-5']]);
+    const refs = (await saved())[0]?.sourceRefs as { wallet: { serialNumber: string }; walletPasses: unknown[] };
+    const { passTypeIdentifier } = PASS;
+    assert.deepEqual([refs.wallet.serialNumber, refs.walletPasses], ['w-evening', [{ serialNumber: 'w-seat-5', passTypeIdentifier }]]);
 
     // What editing the day does to the start the ticket gave.
     const { startTime: _old, ...moved } = refs as typeof refs & { startTime?: string };
@@ -184,6 +188,40 @@ describe('reviewing a Wallet ticket', () => {
     }
     const [show, ...more] = await saved();
     assert.deepEqual([show?.date, more.length, 'startTime' in (show?.sourceRefs as object)], ['2031-03-01', 0, false]);
+  });
+
+  it('keeps a start the person corrected', async () => {
+    const { api, open, save, saved } = await setUp('start');
+    const { showId } = await save((await open()).seen);
+    const start = async () => (await saved()).map((s) => (s.sourceRefs as { startTime: string }).startTime);
+    const typed = { ...((await saved())[0]!.sourceRefs as object), startTime: '20:00', startTimeTyped: true };
+    await db.update(shows).set({ sourceRefs: typed }).where(eq(shows.id, showId!));
+    const again = await open();
+    assert.deepEqual([again.step, again.shows[0]?.time], ['same', '20:00']);
+    await save(again.seen);
+    assert.deepEqual(await start(), ['20:00']);
+    // The same through the Add form, and another pass of the order after the person said it is this show.
+    await api.shows.create({
+      kind: 'theatre', headliner: { name: TITLE }, venue: { name: VENUE_NAME, city: 'New York' }, date: DAY, ticketCount: 1, hasTickets: true,
+      sourceRefs: { wallet: { serialNumber: PASS.serialNumber }, startTime: '19:00' },
+    });
+    const second = { serialNumber: 'w-start-2' };
+    const asked = await open(second);
+    assert.equal(asked.step, 'which');
+    const chosen = await open(second, {}, showId!);
+    await save(chosen.seen, second, { choice: showId! });
+    assert.deepEqual(await start(), ['20:00']);
+  });
+
+  it('tells two issuers with one serial number apart', async () => {
+    const { open, save, saved } = await setUp('issuers');
+    await save((await open()).seen);
+    const other = { passTypeIdentifier: 'pass.com.other', date: '2031-05-05' };
+    const review = await open(other);
+    assert.deepEqual([review.step, review.known], ['new', false]);
+    await save(review.seen, other);
+    assert.deepEqual((await saved()).map((s) => s.date), [DAY, '2031-05-05']);
+    assert.equal((await open(other)).known, true);
   });
 
   it('asks for a day and a start the pass does not give', async () => {

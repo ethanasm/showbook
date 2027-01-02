@@ -75,7 +75,7 @@ function seatParts(seat: string): SeatParts {
   let at: keyof typeof parts = 'section';
   let labelled = false;
   // "(2 tickets)" is no seat.
-  for (const word of nameKey(seat.replace(/\([^)]*\)/g, ' ').replace(/\d+ tickets?\b/gi, ' ')).split(' ')) {
+  for (const word of nameKey(seat.replace(/\d+ tickets?\b/gi, ' ')).split(' ')) {
     const label = /^(sec|sect|section)$/.test(word) ? 'section' : word === 'row' ? 'row' : /^seats?$/.test(word) ? 'seats' : null;
     if (label) {
       at = label;

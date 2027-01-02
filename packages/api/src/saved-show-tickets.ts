@@ -48,23 +48,44 @@ export function ticketValues(ticket: Pick<EmailImportTicket, 'seat' | 'price' | 
   };
 }
 
+/** What makes a Wallet pass that pass: two issuers can use one serial number. Older imports may lack the type. */
+export interface PassId {
+  serialNumber: string;
+  passTypeIdentifier?: string | null;
+}
+
 /** The shows a Wallet pass is on. An order for two is two passes on one show. */
-export const hasPass = (serialNumber: string) =>
-  sql`(${shows.sourceRefs}->'wallet'->>'serialNumber' = ${serialNumber}::text OR ${shows.sourceRefs}->'walletSerials' ? ${serialNumber}::text)`;
+export function hasPass({ serialNumber, passTypeIdentifier }: PassId): SQL {
+  const type = passTypeIdentifier || null;
+  return sql`EXISTS (
+    SELECT 1 FROM jsonb_array_elements(
+      jsonb_build_array(${shows.sourceRefs}->'wallet') || coalesce(${shows.sourceRefs}->'walletPasses', '[]'::jsonb)
+    ) pass
+    WHERE pass->>'serialNumber' = ${serialNumber}::text
+      AND coalesce(pass->>'passTypeIdentifier', ${type}::text, '') = coalesce(${type}::text, pass->>'passTypeIdentifier', ''))`;
+}
 
 interface TicketRefs {
-  wallet?: { serialNumber?: unknown };
+  wallet?: { serialNumber?: unknown; passTypeIdentifier?: unknown };
   /** The passes after the first. */
-  walletSerials?: string[];
-  /** The ticket says nothing about how many there are. */
+  walletPasses?: PassId[];
+  /** The ticket says nothing about how many there are. False when the person said. */
   countUnsaid?: boolean;
   startTime?: string;
 }
 
-/** The serial number of the pass a ticket came from. */
-export function passSerial(sourceRefs: unknown): string | null {
-  const serial = (sourceRefs as TicketRefs | null)?.wallet?.serialNumber;
-  return typeof serial === 'string' && serial ? serial : null;
+/** The pass a ticket came from. */
+export function passOf(sourceRefs: unknown): PassId | null {
+  const { serialNumber, passTypeIdentifier } = (sourceRefs as TicketRefs | null)?.wallet ?? {};
+  if (typeof serialNumber !== 'string' || !serialNumber) return null;
+  return { serialNumber, passTypeIdentifier: typeof passTypeIdentifier === 'string' ? passTypeIdentifier : null };
+}
+
+/** The ticket, for a show whose start stays: the person may have corrected it. */
+export function keepStart<T extends { sourceRefs?: unknown }>(show: SavedShow, input: T): T {
+  if (!show.time) return input;
+  const { startTime: _given, ...sourceRefs } = (input.sourceRefs ?? {}) as TicketRefs;
+  return { ...input, sourceRefs };
 }
 
 /** The user's shows that a ticket for one of these days could be for. */
@@ -72,8 +93,8 @@ export const savedShows = async (db: Database, userId: string, dates: string[]):
   dates.length === 0 ? [] : loadSaved(db, userId, onDays(dates));
 
 /** The show this very pass is on, whatever day it has by now. */
-export async function showWithPass(db: Database, userId: string, serialNumber: string): Promise<SavedShow | null> {
-  return (await loadSaved(db, userId, hasPass(serialNumber)))[0] ?? null;
+export async function showWithPass(db: Database, userId: string, pass: PassId): Promise<SavedShow | null> {
+  return (await loadSaved(db, userId, hasPass(pass)))[0] ?? null;
 }
 
 function onDays(dates: string[]) {
@@ -195,7 +216,7 @@ export async function addToSavedShow(
   const refs: TicketRefs = { ...given, ...(countUnsaid && adds.seat && !show.pricePaid && show.ticketCount === 1 && { countUnsaid }) };
   // The ticket's start was for its own day, and the show has moved since.
   if (show.date && !show.endDate && show.date !== input.date) delete refs.startTime;
-  const serial = passSerial(refs);
+  const pass = passOf(refs);
   const notes = input.notes?.trim() || null;
   const typedEnd = show.kind === 'festival' ? input.endDate : undefined;
   const state = deriveShowState({
@@ -235,11 +256,11 @@ export async function addToSavedShow(
         ...(typedEnd && { endDate: sql`coalesce(${shows.endDate}, greatest(${shows.date}, ${typedEnd}::date))` }),
         // What the show came from first stays: the Wallet import reads it. Only a
         // start typed by hand (`confirmStart`) gives way to the ticket's own.
-        sourceRefs: sql`${JSON.stringify(refs)}::jsonb || (coalesce(${shows.sourceRefs}, '{}'::jsonb) - CASE
+        sourceRefs: sql`${JSON.stringify(refs)}::jsonb || (coalesce(${shows.sourceRefs}, '{}'::jsonb) - ${countUnsaid === false ? 'countUnsaid' : ''}::text - CASE
           WHEN ${shows.sourceRefs}->>'startTimeTyped' = 'true' AND ${JSON.stringify(refs)}::jsonb ? 'startTime'
           THEN ARRAY['startTime', 'startTimeTyped'] ELSE ARRAY[]::text[] END)
-          || CASE WHEN ${serial}::text IS NOT NULL AND ${shows.sourceRefs}->'wallet' IS NOT NULL AND NOT coalesce(${hasPass(serial ?? '')}, false)
-          THEN jsonb_build_object('walletSerials', coalesce(${shows.sourceRefs}->'walletSerials', '[]'::jsonb) || to_jsonb(${serial}::text))
+          || CASE WHEN ${pass !== null}::boolean AND ${shows.sourceRefs}->'wallet' IS NOT NULL AND NOT ${hasPass(pass ?? { serialNumber: '' })}
+          THEN jsonb_build_object('walletPasses', coalesce(${shows.sourceRefs}->'walletPasses', '[]'::jsonb) || ${JSON.stringify([pass])}::jsonb)
           ELSE '{}'::jsonb END`,
         updatedAt: new Date(),
       })

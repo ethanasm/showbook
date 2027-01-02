@@ -87,9 +87,16 @@ interface Listing {
 }
 
 /** The one thing they all say, or null. */
-function agreed<T>(values: T[]): T | null {
-  return new Set(values.map((value) => JSON.stringify(value))).size === 1 ? values[0]! : null;
+function agreed<T>(values: T[], key: (value: T) => string): T | null {
+  return new Set(values.map(key)).size === 1 ? values[0]! : null;
 }
+
+/** A venue can be in our table twice, with and without its region. */
+export const agreedPlace = (places: NonNullable<Listing['venue']>[]): Listing['venue'] =>
+  agreed(
+    [...places].sort((a, b) => Number(!a.stateRegion) - Number(!b.stateRegion)),
+    ({ name, city }) => `${name}\n${city}`.toLowerCase(),
+  );
 
 /** What is listed for this ticket's show on its day. */
 export async function listingOf(db: Database, ticket: EmailImportTicket): Promise<Listing> {
@@ -122,7 +129,7 @@ export async function listingOf(db: Database, ticket: EmailImportTicket): Promis
     places.push({ name: row.venue, city: row.city, stateRegion: row.stateRegion });
     if (time) times.set(time, row.timeZone);
   }
-  return { times: [...times].map(([time, timeZone]) => ({ time, timeZone })).sort((a, b) => a.time.localeCompare(b.time)), kind: agreed(kinds), venue: agreed(places) };
+  return { times: [...times].map(([time, timeZone]) => ({ time, timeZone })).sort((a, b) => a.time.localeCompare(b.time)), kind: agreed(kinds, String), venue: agreedPlace(places) };
 }
 
 /**
