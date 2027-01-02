@@ -159,6 +159,11 @@ describe('news on a saved show', () => {
     const longer = await put({ program: 'artist presale', closes: { date: '2031-01-18', time: '18:00', zone: 'PT' } });
     assert.deepEqual(await kept(), [general, longer].sort());
     assert.deepEqual(await api.revealCode({ id: longer }), { code: 'WiLCO27' });
+    // Two programs nobody named, on the same day.
+    const one = await put({ program: null, code: 'FANS11' });
+    const other = await put({ program: null, code: 'CARD22' });
+    assert.deepEqual(await kept(), [general, longer, one, other].sort());
+    assert.deepEqual(await api.revealCode({ id: one }), { code: 'FANS11' });
   });
 
   it('cuts the code out of a link and a program', async () => {
@@ -179,7 +184,8 @@ describe('news on a saved show', () => {
       await Promise.all(ids.map((id) => api.saveNews({ id, showId })));
       assert.equal((await api.newsOfShow({ showId })).length, 1);
     }
-    const first = await mail({ ...INFO, doors: '18:30', instructions: ['Doors open at 6:30 PM.', 'Clear bags only.'] });
+    const rules = ['No re-entry after doors close at 9:00 PM.', 'VIP doors open at 5:30 PM.', 'Doors open at 6:30 PM and bags are checked.'];
+    const first = await mail({ ...INFO, doors: '18:30', instructions: ['Doors open at 6:30 PM.', ...rules] });
     await api.saveNews({ id: first, showId });
     const second = await mail({ ...INFO, instructions: ['Doors open at 6:15 PM.', 'No umbrellas.'] });
     // A page that was opened before the first one was saved doesn't send an answer.
@@ -188,7 +194,7 @@ describe('news on a saved show', () => {
     await api.saveNews({ id: second, showId, doors: '18:15' });
     const [now] = await api.newsOfShow({ showId });
     assert.deepEqual(now?.update.kind === 'info' && [now.update.doors, now.update.instructions], [
-      '18:15', ['Doors open at 6:15 PM.', 'No umbrellas.', 'Clear bags only.'],
+      '18:15', ['Doors open at 6:15 PM.', 'No umbrellas.', ...rules, 'Clear bags only.'],
     ]);
     const moved = await mail({ ...ABOUT, kind: 'change', change: 'cancelled', new_date: null, new_time: null, new_venue: null, refund_by: null });
     await assert.rejects(api.saveNews({ id: moved, showId }), { code: 'CONFLICT' });

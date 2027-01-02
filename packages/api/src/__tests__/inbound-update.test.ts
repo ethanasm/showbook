@@ -106,6 +106,7 @@ describe('checkUpdate', () => {
     assert.equal(sale('https://t.test/unlock/FAN%201').link, 'https://t.test/');
     assert.equal(sale('https://t.test/p?a=1').link, 'https://t.test/p?a=1');
     assert.equal(sale('https://t.test/%zz').link, 'https://t.test/%zz');
+    assert.equal(sale('https://t.test/p?a=100%&code=f%41n%201').link, 'https://t.test/p');
     assert.equal(sale('https://t.test/p', { program: 'Presale fan 1' }).program, null);
     // A page named after the act.
     assert.equal(sale('https://t.test/wilco?c=WILCO', { code: 'WILCO' }).link, 'https://t.test/wilco');

@@ -168,9 +168,9 @@ export function newsDetails({ update, show }: Pick<NewsReview, 'update' | 'show'
 }
 
 /** "Presale page on hall.test": the link is the email's own, so its site is named. */
-export function newsLink({ kind, link }: Pick<ShownNews, 'kind' | 'link'>): string | null {
+export function newsLink({ link, ...news }: Parameters<typeof newsLabel>[0] & Pick<ShownNews, 'link'>): string | null {
   const host = /^https:\/\/([^/?#:@]+)(?=[/?#:]|$)/i.exec(link ?? '')?.[1]?.replace(/^www\./, '');
-  return host ? `${kind === 'sale' ? 'Presale page' : 'Details'} on ${host}` : null;
+  return host ? `${news.kind === 'sale' ? `${newsLabel(news)} page` : 'Details'} on ${host}` : null;
 }
 
 /** The doors to keep for a choice: `own` is typed. Undefined where it can't be read as a time. */

@@ -57,8 +57,11 @@ async function sameTitle(db: Database, userId: string, update: EmailUpdate, now:
 }
 
 const MAX_INSTRUCTIONS = 6;
-/** "Doors open at 6:30 PM." */
-const DOORS_TIME = /\bdoors?\b.{0,60}\d\s?(?:[ap]\.?m|:\d\d)/i;
+/** The time in a line that says nothing but when the doors open: "Doors open at 6:30 PM." */
+function onlyDoors(line: string): string | null {
+  const [, time] = /^(?:the )?doors?(?: will)?(?: opens?)?(?: at|:)? (\d[\d:]*\s?(?:[ap]\.?m\b\.?)?)[.!]?$/i.exec(line.trim()) ?? [];
+  return time ? parseClockTime(time) : null;
+}
 
 /** What is saved on a show from an earlier email. */
 async function savedInfo(db: Database, userId: string, showId: string, exceptId: string) {
@@ -152,9 +155,9 @@ export const saveNewsInput = z.object({
   entrance: z.string().trim().max(100).nullish(),
 });
 
-/** One sale, sent again or corrected. Another program has its own code and its own times. */
-const sameSale = (a: ShownUpdate, b: EmailUpdate): boolean =>
-  a.kind === 'sale' && b.kind === 'sale' && nameKey(a.program) === nameKey(b.program) && a.opens?.date === b.opens?.date && (a.hasCode || !b.code);
+/** One sale, sent again. A saved code is only replaced by itself: two programs without a name can't be told apart. */
+const sameSale = (a: EmailUpdate | null, b: EmailUpdate): boolean =>
+  a?.kind === 'sale' && b.kind === 'sale' && nameKey(a.program) === nameKey(b.program) && a.opens?.date === b.opens?.date && (!b.code || a.code === b.code);
 
 /** Puts the news on the show, in place of what an earlier email said about the same thing. */
 export async function saveNews(
@@ -181,9 +184,9 @@ export async function saveNews(
       }
       // It takes the earlier one's place, so what only that one said comes along.
       const doors = input.doors === undefined ? (update.doors ?? current.doors) : input.doors;
-      // Except a sentence about doors at a time that wasn't kept.
+      // Except a sentence that only says doors open at a time that wasn't kept.
       const still = (from: { doors?: string | null; instructions: string[] }) =>
-        from.instructions.filter((line) => !from.doors || from.doors === doors || !DOORS_TIME.test(line));
+        from.instructions.filter((line) => !from.doors || from.doors === doors || onlyDoors(line) !== from.doors);
       settled = {
         doors,
         entrance: input.entrance === undefined ? (update.entrance ?? current.entrance) : input.entrance || null,
@@ -200,13 +203,13 @@ export async function saveNews(
         update: sql`${emailImports.update} || ${JSON.stringify(settled)}::jsonb`,
       })
       .where(and(mine, eq(emailImports.id, input.id)))
-      .returning({ id: emailImports.id });
+      .returning({ update: emailImports.update });
     if (!row) throw conflict('This was taken care of somewhere else.');
     const others = await tx
       .select({ id: emailImports.id, update: emailImports.update })
       .from(emailImports)
       .where(and(mine, eq(emailImports.status, 'update_saved'), eq(emailImports.showId, input.showId), ne(emailImports.id, input.id)));
-    const replaced = others.filter((o) => o.update && (update.kind === 'info' ? o.update.kind === 'info' : sameSale(update, o.update)));
+    const replaced = others.filter((o) => o.update && (update.kind === 'info' ? o.update.kind === 'info' : sameSale(row.update, o.update)));
     if (replaced.length > 0) {
       await tx
         .update(emailImports)

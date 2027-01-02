@@ -20,6 +20,7 @@ import {
   newsCopy,
   newsDetails,
   newsHeader,
+  newsLabel,
   newsLink,
   newsShowLabel,
   reviewTime,
@@ -271,7 +272,7 @@ export default function NewsReviewScreen(): React.JSX.Element {
           <>
             <View>
               <ImportHeading>
-                {words?.title ?? (update.kind === 'sale' ? (update.program ?? 'Presale') : 'From the email')}
+                {words?.title ?? (update.kind === 'sale' ? (update.program ?? newsLabel(update)) : 'From the email')}
               </ImportHeading>
               {words ? <Text style={[styles.intro, { color: colors.muted }]}>{words.text}</Text> : null}
             </View>

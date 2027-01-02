@@ -215,13 +215,9 @@ export function withoutCode<T extends { code: string | null; program: string | n
   if (!sale.code) return sale;
   const code = sale.code.toLowerCase();
   const has = (value: string) => value.toLowerCase().includes(code);
-  const decoded = (value: string) => {
-    try {
-      return decodeURIComponent(value.replace(/\+/g, ' '));
-    } catch {
-      return value;
-    }
-  };
+  // One character at a time, so that a stray "%" can't hide the rest. A code is ASCII.
+  const decoded = (value: string) =>
+    value.replace(/\+/g, ' ').replace(/%([0-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
   const inUrl = (value: string) => has(value) || has(decoded(value));
   let { link } = sale;
   if (link) {

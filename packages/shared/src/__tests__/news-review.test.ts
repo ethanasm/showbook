@@ -38,8 +38,9 @@ describe('news review words', () => {
 
   it('names the site a link goes to, and offers no other kind', () => {
     assert.equal(newsLink(SALE), 'Presale page on hall.test');
+    assert.equal(newsLink({ ...SALE, hasCode: false, program: null } as ShownNews), 'Ticket sale page on hall.test');
     assert.equal(newsLink(INFO), 'Details on hall.test');
-    for (const link of [null, 'http://hall.test', 'https://hall.test@evil.test/', 'javascript:alert(1)']) assert.equal(newsLink({ kind: 'sale', link }), null);
+    for (const link of [null, 'http://hall.test', 'https://hall.test@evil.test/', 'javascript:alert(1)']) assert.equal(newsLink({ kind: 'sale', hasCode: true, link }), null);
   });
 
   it('shows the saved show on the ticket, or what the email names', () => {

@@ -13,6 +13,7 @@ import {
   newsCopy,
   newsDetails,
   newsHeader,
+  newsLabel,
   newsLink,
   newsShowLabel,
   reviewTime,
@@ -137,7 +138,7 @@ export function NewsReviewPage({ id }: { id: string }) {
           ) : (
             <>
               <div className="imp-news">
-                <h2>{words?.title ?? (update.kind === "sale" ? (update.program ?? "Presale") : "From the email")}</h2>
+                <h2>{words?.title ?? (update.kind === "sale" ? (update.program ?? newsLabel(update)) : "From the email")}</h2>
                 {words && <p>{words.text}</p>}
               </div>
               {rows.length > 0 && (
