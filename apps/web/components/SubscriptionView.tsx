@@ -22,6 +22,7 @@ import {
   type SubscriptionPeriod,
 } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
+import { CheckoutLeft, PAY_NOTE, PlanSubscription } from "@/components/PlanSubscription";
 import { ProPaywall } from "@/components/ProPaywall";
 import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preferences/DeleteModals";
 import { checkoutRefusal, STATEMENT_NOTE, TOO_MANY } from "@/lib/checkout-words";
@@ -29,10 +30,6 @@ import { rememberSubscribing } from "@/lib/new-subscriber";
 import { trpc } from "@/lib/trpc";
 import { useRefreshSubscription, useSubscription } from "@/lib/useSubscription";
 import "@/components/preferences/settings.css";
-
-/** The words on Stripe's buttons. */
-const PAY_NOTE =
-  'On Stripe\'s page, press your plan under "Active plans", then "Pay failed amount". Pick a card that works and press "Pay and save". Later payments use that card too.';
 
 /**
  * The subscription: as the page an account that has to subscribe is held on
@@ -45,11 +42,17 @@ export function SubscriptionView({
   paywall = false,
   confirming = false,
   showId,
+  left,
+  compare = false,
 }: {
   paywall?: boolean;
   confirming?: boolean;
   /** The show the plans were opened from. */
   showId?: string;
+  /** How the payment page was left without buying. Only with plans. */
+  left?: "cancelled" | "interrupted";
+  /** Show the plans also to someone whose renewal failed. */
+  compare?: boolean;
 }) {
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -103,8 +106,13 @@ export function SubscriptionView({
   if (!status || open) return null;
   // Someone with a payment to fix, or one still coming in, buys nothing here.
   // After withdrawing, the page says what happens to the money first.
-  if (plan && plan.tier !== "pro" && canSubscribe(status) && !confirming && !withdraw.data && !withdraw.error)
-    return <ProPaywall plan={plan} showId={showId} />;
+  if (plan && !confirming && !withdraw.data && !withdraw.error) {
+    if (left && canSubscribe(status)) return <CheckoutLeft how={left} />;
+    if (plan.tier !== "pro" && (canSubscribe(status) || compare)) return <ProPaywall plan={plan} showId={showId} />;
+    // The right to withdraw, in the EU and UK, has its own words below.
+    if (!withdrawing)
+      return <PlanSubscription plan={plan} onWithdraw={withdrawal.data ? () => setWithdrawing(true) : undefined} />;
+  }
 
   const { offer } = status;
   const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);

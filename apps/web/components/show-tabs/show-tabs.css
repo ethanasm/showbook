@@ -67,12 +67,8 @@
     flex: 1 1 auto;
     justify-content: center;
     min-height: 44px;
-    padding-inline: 10px;
-  }
-}
-@media (max-width: 359px) {
-  .sd-tabs .dbk-chip {
-    padding-inline: 7px;
+    /* 7px on a 320px phone, 10px from 360. */
+    padding-inline: clamp(7px, calc(7.5vw - 17px), 10px);
   }
 }
 

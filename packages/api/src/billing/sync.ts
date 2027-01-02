@@ -342,6 +342,8 @@ export async function completeCheckout(db: Database, sessionId: string, userId: 
   if (!owner || owner !== userId) return 'not_ours';
   if (session.status !== 'complete' || !session.subscription) return 'not_paid';
   const seen = session.subscription;
+  // Its first payment was refused, or still needs the buyer's bank.
+  if (!hasBegun(seen)) return 'not_paid';
   const customer = (await customerOf(db, owner))?.customer ?? seen.customer;
   const { row } = await syncStripe(db, owner, customer, { seen });
   if (!row) return outOfStep(owner, seen);

@@ -191,6 +191,55 @@ describe('00D who may spend', () => {
   });
 });
 
+describe('04C what the subscription page is told', () => {
+  const soon = () => new Date(Date.now() + 20 * DAY);
+  const follow = async (userId: string, artists: number, places: string[]) => {
+    for (let i = 0; i < artists; i += 1) {
+      const performerId = fakeUuid(PREFIX, `${userId}-${i}`);
+      await db.insert(performers).values({ id: performerId, name: `${PREFIX} ${userId} ${i}` });
+      await db.insert(userPerformerFollows).values({ userId, performerId });
+    }
+    for (const venueId of places) await db.insert(userVenueFollows).values({ userId, venueId });
+  };
+
+  it('keeps access while either of two stores runs, and ends with the last', async () => {
+    const id = await account('two-stores', ['two-stores-show']);
+    await subscribe(id, { expiresAt: soon() });
+    await subscribe(id, { store: 'app_store', productId: 'showbook_yearly', expiresAt: soon() });
+    await follow(id, 5, [VENUE, OTHER_VENUE]);
+    const status = async () => (await callerFor(id).pass.status())!;
+    const both = await status();
+    assert.deepEqual([both.tier, both.webRefunded, both.followsOver], ['pro', false, 0]);
+    assert.deepEqual(both.stores.map((s) => [s.store, s.state]).sort(), [['app_store', 'active'], ['stripe', 'active']]);
+
+    const change = (store: 'stripe' | 'app_store', values: Partial<typeof userSubscriptions.$inferInsert>) =>
+      db.update(userSubscriptions).set(values).where(and(eq(userSubscriptions.userId, id), eq(userSubscriptions.store, store)));
+    await change('stripe', { expiresAt: new Date(), willRenew: false, refundedIds: ['sub_1'] });
+    const one = await status();
+    assert.deepEqual([one.tier, one.webRefunded, one.stores.map((s) => s.store)], ['pro', true, ['app_store']]);
+
+    // Nothing is deleted with it: they choose which follows stay active.
+    await change('app_store', { expiresAt: new Date(), paymentFailedAt: new Date() });
+    const none = await status();
+    assert.deepEqual([none.tier, none.passAvailable, none.followsOver], ['free', true, 3]);
+    assert.deepEqual(none.stores.map((s) => s.state), ['unpaid']);
+    const { artists, venues: places, limits } = await callerFor(id).follows.list();
+    assert.deepEqual([artists.length, places.length, limits], [5, 2, { artists: 3, venues: 1 }]);
+    const keep = artists.slice(2).map((a) => a.id);
+    await callerFor(id).follows.setActive({ artistIds: keep, venueIds: [OTHER_VENUE] });
+    const kept = await callerFor(id).follows.list();
+    assert.deepEqual(kept.artists.filter((a) => a.active).map((a) => a.id).sort(), [...keep].sort());
+    assert.equal((await db.select().from(shows).where(eq(shows.userId, id))).length, 1);
+  });
+
+  it('can look for a pretend purchase without a store to ask', async () => {
+    const id = await account('restoring');
+    assert.deepEqual(await callerFor(id).subscription.refresh(), { open: false });
+    await subscribe(id, { store: 'app_store', expiresAt: soon() });
+    assert.deepEqual(await callerFor(id).subscription.refresh(), { open: true });
+  });
+});
+
 describe('00D the pass', () => {
   it('goes to one show when two phones claim at once', async () => {
     const id = await account('race', ['race-a', 'race-b']);

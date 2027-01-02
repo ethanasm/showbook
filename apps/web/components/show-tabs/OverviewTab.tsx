@@ -6,6 +6,7 @@ import { ArrowUpRight, CalendarDays, ListMusic, MapPin, Pencil, Plus, Ticket } f
 import { isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
 import { Button } from "@/components/design-system";
 import { SaleCard } from "@/components/alerts/SaleCard";
+import { ShowPassCard } from "@/components/ShowPassCard";
 import { CardLine, CardLink, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from "@/components/show-page";
 import "./show-tabs.css";
 
@@ -162,6 +163,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
         <div className="sp-pile">
           <p className="sp-small">Saved plan only. Present your official ticket for entry.</p>
           {noteCard}
+          <ShowPassCard showId={show.id} date={show.date} over={false} />
         </div>
       </div>
     );
@@ -235,6 +237,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
             />
           )}
         </div>
+        <ShowPassCard showId={show.id} date={show.date} over={stopped} />
       </div>
     </div>
   );

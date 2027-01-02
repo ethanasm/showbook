@@ -13,6 +13,7 @@ import { useFeedback } from '@/lib/feedback';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { dollars, initialsFor } from '@/lib/show-detail-layout';
+import { ShowPassCard } from '../ShowPassCard';
 import { SaleCard } from '../alerts/SaleCard';
 import { Button, RemoteImage } from '../design-system';
 import { CardLines, CardLink, CardText, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from '../show-page';
@@ -128,6 +129,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
       <>
         <Text style={[styles.small, { color: colors.muted }]}>Saved plan only. Present your official ticket for entry.</Text>
         {noteCard}
+        <ShowPassCard showId={show.id} date={show.date} over={false} />
       </>,
     );
   }
@@ -183,19 +185,22 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
       {noteCard}
       {lineupCard}
     </>,
-    <View>
-      <ShowRowLink icon={MapPin} title={show.venue.name} sub={city ?? undefined} onPress={onOpenVenue} testID="venue-row" />
-      {show.state === 'watching' && !stopped ? (
-        <ShowRowLink
-          ruled
-          icon={Ticket}
-          title={SHOW_STATE_ACTIONS.ticketed}
-          sub="Add your seats and price"
-          onPress={onEditTicket}
-          testID="have-tickets-row"
-        />
-      ) : null}
-    </View>,
+    <>
+      <View>
+        <ShowRowLink icon={MapPin} title={show.venue.name} sub={city ?? undefined} onPress={onOpenVenue} testID="venue-row" />
+        {show.state === 'watching' && !stopped ? (
+          <ShowRowLink
+            ruled
+            icon={Ticket}
+            title={SHOW_STATE_ACTIONS.ticketed}
+            sub="Add your seats and price"
+            onPress={onEditTicket}
+            testID="have-tickets-row"
+          />
+        ) : null}
+      </View>
+      <ShowPassCard showId={show.id} date={show.date} over={stopped} />
+    </>,
   );
 }
 

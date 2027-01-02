@@ -11,9 +11,14 @@ export const metadata: Metadata = { title: "Subscription" };
 export default async function SubscriptionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ updated?: string; show?: string | string[] }>;
+  searchParams: Promise<{
+    updated?: string;
+    show?: string | string[];
+    checkout?: string | string[];
+    compare?: string;
+  }>;
 }) {
-  const { updated, show } = await searchParams;
+  const { updated, show, checkout, compare } = await searchParams;
   // Back from Stripe's page, maybe having cancelled.
   if (updated) await refreshSubscription((await auth())?.user?.id);
   const caller = await getServerCaller();
@@ -26,7 +31,11 @@ export default async function SubscriptionPage({
 
   return (
     <Hydrate state={dehydrateState()}>
-      <SubscriptionView showId={typeof show === "string" ? show : undefined} />
+      <SubscriptionView
+        showId={typeof show === "string" ? show : undefined}
+        left={checkout === "cancelled" || checkout === "interrupted" ? checkout : undefined}
+        compare={compare !== undefined}
+      />
     </Hydrate>
   );
 }

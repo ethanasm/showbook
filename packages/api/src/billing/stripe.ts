@@ -365,7 +365,8 @@ export async function createCheckout(
         : undefined,
     },
     success_url: `${siteUrl()}/subscribe?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${siteUrl()}/subscribe`,
+    // Only the plans' page reads the mark.
+    cancel_url: `${siteUrl()}/subscribe?checkout=cancelled`,
   });
   if (!session.url) throw new Error('Stripe made a checkout with no address');
   // Without it we would be the seller, and owe the sales tax.

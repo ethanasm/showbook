@@ -6,7 +6,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, type LucideIcon } from '@/lib/icons';
+import { ArrowLeft, ChevronRight, type LucideIcon } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { Button, ContentColumn, type ButtonProps } from './design-system';
@@ -55,12 +55,18 @@ export function ProCard({
   title,
   icon: Icon,
   gold = false,
+  roomy = false,
+  aside,
   testID,
   children,
 }: {
-  title: string;
+  title?: string;
   icon?: LucideIcon;
   gold?: boolean;
+  /** More air, for a card with buttons in it. */
+  roomy?: boolean;
+  /** Small, across from the title. */
+  aside?: string;
   testID?: string;
   children?: React.ReactNode;
 }): React.JSX.Element {
@@ -70,17 +76,21 @@ export function ProCard({
       testID={testID}
       style={[
         styles.card,
+        roomy && { gap: 12 },
         gold
           ? { backgroundColor: colors.accentFaded, borderColor: colors.accentStrong }
           : { backgroundColor: colors.surface, borderColor: colors.ruleStrong },
       ]}
     >
-      <View style={styles.cardHead}>
-        <Text accessibilityRole="header" style={[styles.cardTitle, { color: gold ? colors.accentStrong : colors.ink }]}>
-          {title}
-        </Text>
-        {Icon ? <Icon size={22} color={colors.ink} strokeWidth={2} /> : null}
-      </View>
+      {title ? (
+        <View style={styles.cardHead}>
+          <Text accessibilityRole="header" style={[styles.cardTitle, { color: gold ? colors.accentStrong : colors.ink }]}>
+            {title}
+          </Text>
+          {Icon ? <Icon size={22} color={colors.ink} strokeWidth={2} /> : null}
+          {aside ? <ProText>{aside}</ProText> : null}
+        </View>
+      ) : null}
       {children}
     </View>
   );
@@ -175,6 +185,45 @@ export function ProLink({
   );
 }
 
+/** A row that leads out of the screen. Without `onPress` it only says something. */
+export function ProRow({
+  icon: Icon,
+  title,
+  detail,
+  onPress,
+  first = false,
+  testID,
+}: {
+  icon: LucideIcon;
+  title: string;
+  detail: string;
+  onPress?: () => void;
+  first?: boolean;
+  testID?: string;
+}): React.JSX.Element {
+  const { colors } = useTheme().tokens;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessible
+      accessibilityRole={onPress ? 'link' : undefined}
+      accessibilityLabel={`${title}. ${detail}`}
+      testID={testID}
+      style={[styles.row, !first && { borderTopWidth: 1, borderTopColor: colors.ruleStrong }]}
+    >
+      <View style={[styles.rowIcon, { backgroundColor: colors.surfaceRaised }]}>
+        <Icon size={20} color={colors.ink} strokeWidth={2} />
+      </View>
+      <View style={styles.fill}>
+        <Text style={[styles.bodyText, styles.bold, { color: colors.ink }]}>{title}</Text>
+        <Text style={[styles.small, { color: colors.muted }]}>{detail}</Text>
+      </View>
+      {onPress ? <ChevronRight size={18} color={colors.ink} strokeWidth={2} /> : null}
+    </Pressable>
+  );
+}
+
 /** The full-width buttons of these screens. `outline` is the way out next to a purchase. */
 export function ProButton({
   outline = false,
@@ -208,6 +257,8 @@ const styles = StyleSheet.create({
   bold: { fontFamily: 'Figtree 700' },
   shrink: { flexShrink: 1 },
   line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 16, paddingVertical: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10 },
+  rowIcon: { width: 44, height: 44, borderRadius: RADII.sm, alignItems: 'center', justifyContent: 'center' },
   link: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: 44 },
   button: { borderRadius: RADII.sm, minHeight: 48 },
 });

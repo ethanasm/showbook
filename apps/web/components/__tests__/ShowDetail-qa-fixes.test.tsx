@@ -40,6 +40,7 @@ mock.module('../../lib/useAccountAccess', {
   },
 });
 
+mock.module('../ShowPassCard', { namedExports: { ShowPassCard: () => null } });
 mock.module('../../lib/trpc', {
   namedExports: {
     trpc: {

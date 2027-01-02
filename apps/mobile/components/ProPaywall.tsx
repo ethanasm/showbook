@@ -11,6 +11,7 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  canSubscribe,
   passWhen,
   planChoice,
   planNotice,
@@ -50,14 +51,17 @@ export function ProPaywall({
   apple,
   showId,
   onClose,
+  onCancelled,
+  onRestore,
 }: {
   plan: PlanStatus;
   apple: ApplePurchase;
   /** The show it was opened from. */
   showId?: string;
   onClose: () => void;
+  onCancelled: () => void;
+  onRestore: () => void;
 }): React.JSX.Element {
-  const { online } = useNetwork();
   const [picked, setPicked] = React.useState<SubscriptionPeriod>('yearly');
   const [reviewing, setReviewing] = React.useState(false);
   const { subscription } = plan;
@@ -70,37 +74,12 @@ export function ProPaywall({
   // Apple may sell only one of them.
   const chosen = choices.find(({ period }) => period === picked) ?? choices[0];
 
-  if (apple.waiting) {
-    const approval = apple.waiting === 'approval';
-    return (
-      <ProStep title="Confirming purchase" onBack={onClose} testID="pro-confirming">
-        <ProCard title={approval ? 'Waiting for approval' : 'Waiting for your store'} testID="subscription-waiting">
-          <ProText size="body">
-            {approval
-              ? 'Pro starts once the purchase is approved, even if you go back to the plans.'
-              : "Your current access stays in place. Check again without buying twice: it can take a few minutes."}
-          </ProText>
-          <ProButton
-            label="Check purchase"
-            onPress={apple.checkAgain}
-            loading={apple.busy}
-            disabled={apple.busy || !online}
-            testID="subscription-check"
-          />
-          {approval ? (
-            <ProLink label="Back to the plans" onPress={() => { setReviewing(false); apple.stopWaiting(); }} disabled={apple.busy} testID="subscription-stop-waiting" />
-          ) : null}
-          <ProLink label="Return to settings" onPress={onClose} testID="pro-close" />
-        </ProCard>
-      </ProStep>
-    );
-  }
   return (
     <>
       {/* Swiping back from the review would leave the plans too. */}
       <Stack.Screen options={{ gestureEnabled: !(reviewing && chosen) }} />
       {reviewing && chosen ? (
-        <Review plan={plan} apple={apple} choice={chosen} viaApple={viaApple} onCancel={() => setReviewing(false)} />
+        <Review plan={plan} apple={apple} choice={chosen} viaApple={viaApple} onBack={() => setReviewing(false)} onCancelled={onCancelled} />
       ) : (
         <Offer
           plan={plan}
@@ -112,6 +91,7 @@ export function ProPaywall({
           onPick={setPicked}
           onReview={() => setReviewing(true)}
           onClose={onClose}
+          onRestore={onRestore}
         />
       )}
     </>
@@ -128,6 +108,7 @@ function Offer({
   onPick,
   onReview,
   onClose,
+  onRestore,
 }: {
   plan: PlanStatus;
   apple: ApplePurchase;
@@ -138,6 +119,7 @@ function Offer({
   onPick: (period: SubscriptionPeriod) => void;
   onReview: () => void;
   onClose: () => void;
+  onRestore: () => void;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const insets = useSafeAreaInsets();
@@ -209,6 +191,14 @@ function Offer({
               ) : null}
               <ProCard title="Free Logbook">
                 <ProText>{PLAN_WORDS.free}</ProText>
+                {plan.followsOver > 0 ? (
+                  <ProLink
+                    label={PLAN_WORDS.followsTitle}
+                    icon={ArrowRight}
+                    onPress={() => router.push('/active-follows')}
+                    testID="pro-follows"
+                  />
+                ) : null}
               </ProCard>
             </View>
 
@@ -220,7 +210,7 @@ function Offer({
                 <ProText>{proLine(plan)}</ProText>
               </View>
               {/* There is no Google Play payment, so Android must not offer one. */}
-              {android || (!viaApple && !plan.subscription.testMode) ? (
+              {!canSubscribe(plan.subscription) ? null : android || (!viaApple && !plan.subscription.testMode) ? (
                 <ProText testID="subscription-not-sold">
                   {android ? "You can't subscribe in the Android app." : "You can't subscribe in the iPhone app yet."}
                 </ProText>
@@ -255,15 +245,7 @@ function Offer({
               )}
               <ProButton label={PLAN_WORDS.stay} outline onPress={onClose} testID="pro-stay" />
               <View style={styles.foot}>
-                {viaApple && apple.problem !== 'old_app' ? (
-                  <ProLink
-                    label="Restore purchases"
-                    small
-                    onPress={apple.restore}
-                    disabled={apple.busy || !online}
-                    testID="subscription-restore"
-                  />
-                ) : null}
+                <ProLink label={PLAN_WORDS.restoreTitle} small onPress={onRestore} testID="subscription-restore" />
                 <View style={styles.legal}>
                   <Text style={[styles.legalText, { color: colors.accentStrong }]}>
                     <LegalLink path="/terms" label="Terms" color={colors.accentStrong} /> &{' '}
@@ -315,13 +297,15 @@ function Review({
   apple,
   choice: { period, offer },
   viaApple,
-  onCancel,
+  onBack,
+  onCancelled,
 }: {
   plan: PlanStatus;
   apple: ApplePurchase;
   choice: Choice;
   viaApple: boolean;
-  onCancel: () => void;
+  onBack: () => void;
+  onCancelled: () => void;
 }): React.JSX.Element {
   const { online } = useNetwork();
   const { showToast } = useFeedback();
@@ -338,7 +322,7 @@ function Review({
   const now = new Date();
   const lines = reviewLines(offer, period, 'iphone', now);
   return (
-    <ProStep title="Review subscription" onBack={onCancel} backLabel="Cancel" testID="pro-review">
+    <ProStep title="Review subscription" onBack={onBack} backLabel="Cancel" testID="pro-review">
       <ProCard title="Showbook Pro">
         <View>
           {lines.map(({ label, value }, index) => (
@@ -368,7 +352,7 @@ function Review({
         disabled={busy || !online}
         testID="subscribe-button"
       />
-      <ProButton label="Cancel checkout" variant="secondary" onPress={onCancel} disabled={busy} testID="pro-cancel-checkout" />
+      <ProButton label="Cancel checkout" variant="secondary" onPress={onCancelled} disabled={busy} testID="pro-cancel-checkout" />
       <ProText>
         {subscription.email ? `For ${subscription.email}. ` : ''}
         {SUBSCRIPTION_ACCOUNT_NOTE} By subscribing you agree to the <LegalLink path="/terms" label="terms" /> and the{' '}

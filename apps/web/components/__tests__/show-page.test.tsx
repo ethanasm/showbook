@@ -17,6 +17,7 @@ afterEach(cleanup);
 /** What the server says about the watched show's sale. Null while the alert screens are off. */
 let sales: unknown = null;
 mock.module('@/lib/trpc', { namedExports: { trpc: { sales: { forShow: { useQuery: () => ({ data: sales }) } } } } });
+mock.module('@/lib/useSubscription', { namedExports: { useSubscription: () => ({ plan: undefined }) } });
 let OverviewTab: typeof Overview;
 before(async () => {
   ({ OverviewTab } = await import('../show-tabs/OverviewTab'));
