@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { assertSavedOnce, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
 import { deliverEmail, faultLog, modelAnswers, outsideCalls, setFault } from './stack.mjs';
@@ -498,11 +498,38 @@ test('02A Escape from a link returns to its Import button', async ({ browser, ba
   await expect(link).toBeFocused();
 });
 
-for (const source of ['Fill in', 'link field', 'PDF ticket'] as const) {
-  test(`02A keyboard retry from ${source} after refusal`, async ({ browser, baseURL }) => {
+async function expectExposed(page: Page, destination: Locator) {
+  await expect(destination).toBeFocused();
+  await expect(page.getByTestId('bottom-bar')).toBeVisible();
+  // Visibility alone includes controls under the tabs. Let the refusal's scroll
+  // effect run, then hit-test without an action that could scroll the button back.
+  await expect.poll(() => destination.evaluate(async (button) => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const { top, bottom, left, width } = button.getBoundingClientRect();
+    const tabs = document.querySelector('[data-testid="bottom-bar"]')!.getBoundingClientRect().top;
+    const exposed = [top + 1, (top + bottom) / 2, bottom - 1].every((y) =>
+      button.contains(document.elementFromPoint(left + width / 2, y)));
+    const focused = button === document.activeElement;
+    if (focused && exposed && top >= 0 && bottom <= tabs) return 'exposed';
+    return { top, bottom, tabs, exposed, focused };
+  }), { timeout: 2000 }).toBe('exposed');
+}
+
+for (const [source, move, width] of [
+  ['Fill in', null, 320],
+  ['link field', null, 320],
+  ['PDF ticket', null, 320],
+  ['Fill in', 'Scan a flyer', 320],
+  ['Fill in', 'Enter details by hand', 320],
+  ['Fill in', 'Scan a flyer', 390],
+  ['Fill in', 'Enter details by hand', 390],
+] as const) {
+  const title = move ? `late refusal keeps ${move} exposed at ${width}px` : `keyboard retry from ${source} after refusal`;
+  test(`02A ${title}`, async ({ browser, baseURL }) => {
     const page = await signIn(browser, baseURL!);
-    await page.setViewportSize({ width: 320, height: 568 });
-    await openImportForKeyboard(page, true);
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    await openImportForKeyboard(page, width === 320);
+    const destination = move && page.getByRole('button', { name: move });
 
     const pdf = source === 'PDF ticket';
     const procedure = pdf ? 'enrichment.extractFromPdf' : 'enrichment.fetchTMEventByUrl';
@@ -512,9 +539,9 @@ for (const source of ['Fill in', 'link field', 'PDF ticket'] as const) {
     const target = pdf ? picker : source === 'Fill in' ? submit : field;
     const error = page.locator('.imp-error[role=alert]');
     // Hold the first request until focus has been checked, then let the
-    // journey proxy refuse both attempts before any external service runs.
+    // journey proxy refuse each attempt before any external service runs.
     const before = (await faultLog()).length;
-    await setFault('reject', procedure, 2);
+    await setFault('reject', procedure, move ? 1 : 2);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let attempts = 0;
@@ -546,10 +573,22 @@ for (const source of ['Fill in', 'link field', 'PDF ticket'] as const) {
       if (pdf) await expect(picker).toHaveAttribute('aria-busy', 'true');
       else await expect(submit).toHaveText('Loading…');
       await expect.soft(target).toBeFocused({ timeout: 1000 });
+      if (destination) {
+        if (move === 'Scan a flyer') {
+          for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab');
+        } else await page.keyboard.press('Tab');
+        await expectExposed(page, destination);
+      }
     } finally {
       release();
     }
     await expect(error).toBeVisible();
+    if (destination) {
+      expect(attempts).toBe(1);
+      expect((await faultLog()).slice(before)).toEqual([{ mode: 'reject', procedure }]);
+      await expectExposed(page, destination);
+      return;
+    }
     await expect.soft(error).toBeInViewport({ ratio: 1, timeout: 1500 });
     await expect.soft(target).toBeFocused({ timeout: 1000 });
     // A locator press would silently repair lost focus.
