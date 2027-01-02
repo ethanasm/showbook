@@ -25,7 +25,7 @@ import { trpc } from "@/lib/trpc";
 import { useIsDemo } from "@/lib/demo-context";
 import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { useWidthClass } from "@/lib/useWidthClass";
-import { type Attendance, countsAsSeen, effectiveShowState } from "@showbook/shared";
+import { type Attendance, countsAsSeen, effectiveShowState, offMapNote, type StagePlace } from "@showbook/shared";
 import {
   Button,
   Chip,
@@ -120,6 +120,8 @@ interface MapShowRow {
     photoUrl: string | null;
     googlePlaceId: string | null;
   } | null;
+  /** Another stage than the venue's own, so the show has no coordinates. */
+  place?: StagePlace | null;
   headlinerName: string | null;
   headlinerId: string | null;
   headlinerImageUrl: string | null;
@@ -269,7 +271,7 @@ function downloadBlob(content: string, filename: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
-function ExportMenu({ venues }: { venues: VenueGroup[] }) {
+function ExportMenu({ venues, offMap }: { venues: VenueGroup[]; offMap: MapShowRow[] }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -295,29 +297,39 @@ function ExportMenu({ venues }: { venues: VenueGroup[] }) {
     };
   }, [open, close]);
 
+  // The shows on the map, and those on a stage it has no pin for.
+  const exported = useMemo(
+    () => [
+      ...venues.flatMap((g) =>
+        g.shows.map((s) => ({
+          date: s.date, kind: s.kind as string, headliner: s.headliner, venue: g.name, city: g.city,
+          latitude: g.latitude as number | null, longitude: g.longitude as number | null,
+          seat: s.seat, pricePaid: s.pricePaid, ticketCount: s.ticketCount, state: s.state,
+        }))
+      ),
+      ...offMap.map((s) => ({
+        date: s.date ?? "", kind: s.kind, headliner: s.headlinerName ?? "Unknown Artist", venue: s.place!.name, city: s.venue?.city ?? "",
+        latitude: null, longitude: null,
+        seat: s.seat, pricePaid: s.pricePaid, ticketCount: s.ticketCount ?? 1, state: s.state,
+      })),
+    ],
+    [venues, offMap],
+  );
+
   const escapeCSV = (val: string) => `"${val.replace(/"/g, '""')}"`;
 
   const exportCSV = useCallback(() => {
     const headers = ["Date", "Kind", "Headliner", "Venue", "City", "Seat", "Price Paid", "Tickets", "State"];
-    const rows = venues.flatMap((g) =>
-      g.shows.map((s) => [s.date, s.kind, s.headliner, g.name, g.city, s.seat ?? "", s.pricePaid ?? "", String(s.ticketCount), s.state])
-    );
+    const rows = exported.map((s) => [s.date, s.kind, s.headliner, s.venue, s.city, s.seat ?? "", s.pricePaid ?? "", String(s.ticketCount), s.state]);
     const csv = [headers, ...rows].map((r) => r.map((c) => escapeCSV(c)).join(",")).join("\n");
     downloadBlob(csv, "showbook-export.csv", "text/csv");
     close(true);
-  }, [venues, close]);
+  }, [exported, close]);
 
   const exportJSON = useCallback(() => {
-    const data = venues.flatMap((g) =>
-      g.shows.map((s) => ({
-        date: s.date, kind: s.kind, headliner: s.headliner, venue: g.name, city: g.city,
-        latitude: g.latitude, longitude: g.longitude,
-        seat: s.seat, pricePaid: s.pricePaid, ticketCount: s.ticketCount, state: s.state,
-      }))
-    );
-    downloadBlob(JSON.stringify(data, null, 2), "showbook-export.json", "application/json");
+    downloadBlob(JSON.stringify(exported, null, 2), "showbook-export.json", "application/json");
     close(true);
-  }, [venues, close]);
+  }, [exported, close]);
 
   function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const items = Array.from(
@@ -996,6 +1008,20 @@ export default function MapView() {
       .filter(Boolean) as VenueGroup[];
   }, [venueGroups, yearFilter, kindFilter]);
 
+  // Shows on a stage with no coordinates, by the same rules as the pins.
+  const offMap = useMemo(
+    () =>
+      shows.filter(
+        (s) =>
+          s.place &&
+          s.date &&
+          (yearFilter === "All time" || s.date.startsWith(yearFilter)) &&
+          (kindFilter === "all" || s.kind === kindFilter),
+      ),
+    [shows, yearFilter, kindFilter],
+  );
+  const offMapText = offMapNote(offMap);
+
   const totalShowCount = useMemo(
     () => filteredVenues.reduce((sum, v) => sum + v.shows.length, 0),
     [filteredVenues]
@@ -1004,10 +1030,12 @@ export default function MapView() {
   const unmappedCount = useMemo(() => {
     if (!shows) return 0;
     return shows.filter(
+      // A venue lookup can't find a show that is on another stage.
       (s) =>
-        !s.venue?.latitude ||
-        !s.venue?.longitude ||
-        !s.venue?.stateRegion,
+        !s.place &&
+        (!s.venue?.latitude ||
+          !s.venue?.longitude ||
+          !s.venue?.stateRegion),
     ).length;
   }, [shows]);
 
@@ -1132,12 +1160,23 @@ export default function MapView() {
             {MODE_DESCRIPTIONS[mode]}: {plural(filteredVenues.length, "venue")},{" "}
             {plural(totalShowCount, "show")}.
           </p>
+          {offMapText && (
+            <p className="map-head__sub" data-testid="map-off">
+              {mode === "discoverable" ? (
+                offMapText
+              ) : (
+                <Link href={offMap.length === 1 ? `/shows/${offMap[0]!.id}` : "/shows"} className="map-head__off">
+                  {offMapText}
+                </Link>
+              )}
+            </p>
+          )}
         </div>
         <div className="map-head__actions">
           {!yearInFilters && (
             <YearSelect year={yearFilter} setYear={setYearFilter} years={yearOptions} />
           )}
-          <ExportMenu venues={filteredVenues} />
+          <ExportMenu venues={filteredVenues} offMap={offMap} />
         </div>
       </header>
 

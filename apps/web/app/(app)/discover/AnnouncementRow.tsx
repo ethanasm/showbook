@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import Link from "next/link";
 import { isNonWatchableKind } from "@showbook/shared";
 import { KIND_LABELS } from "@/lib/kind-icons";
@@ -148,6 +148,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
 }) {
   const a = announcement;
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
   const isSoldOut = a.onSaleStatus === "sold_out";
   const isCancelled = a.onSaleStatus === "cancelled";
   const runMode = isRun(a);
@@ -199,7 +200,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
     .join(" ");
 
   const row = (
-    <div className={classes} data-testid="discover-row">
+    <div ref={rowRef} className={classes} data-testid="discover-row">
       <div className="discover-row__main">
         <div className="discover-row__headliner">
           {tapForDetails ? (
@@ -274,7 +275,12 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   );
 
   const details = detailsOpen && (
-    <Modal title={title} size="sm" onClose={() => setDetailsOpen(false)}>
+    <Modal
+      title={title}
+      size="sm"
+      onClose={() => setDetailsOpen(false)}
+      returnTo={() => rowRef.current?.querySelector<HTMLElement>("a[href], button") ?? null}
+    >
       <dl className="discover-details" data-testid="discover-details">
         <div>
           <dt>When</dt>

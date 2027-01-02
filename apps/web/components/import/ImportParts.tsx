@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { ArrowLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/design-system";
 import "./import.css";
@@ -50,6 +50,7 @@ export function PickRow({
   tone,
   busy = false,
   expanded,
+  ref,
 }: {
   icon: ReactNode;
   title: string;
@@ -57,12 +58,14 @@ export function PickRow({
   onClick: () => void;
   className?: string;
   tone?: "gold" | "green" | "blue";
+  /** Working: takes no press, but keeps the focus, which `disabled` would drop. */
   busy?: boolean;
   /** For a row that opens something under it. */
   expanded?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <button type="button" aria-expanded={expanded} className={`imp-row ${className}`.trim()} onClick={onClick} disabled={busy} aria-busy={busy || undefined}>
+    <button ref={ref} type="button" aria-expanded={expanded} className={`imp-row ${className}`.trim()} onClick={busy ? undefined : onClick} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
       <span className={`imp-source__icon${tone ? ` imp-source__icon--${tone}` : ""}`}>{icon}</span>
       <span>
         <strong>{title}</strong>
@@ -71,6 +74,15 @@ export function PickRow({
       <ChevronRight size={20} aria-hidden="true" />
     </button>
   );
+}
+
+/** What went wrong, scrolled to if the person is still here: in large text it can land below the screen. */
+export function Refusal({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (box.current?.parentElement?.contains(document.activeElement)) box.current.scrollIntoView?.({ block: "nearest" });
+  }, []);
+  return <div ref={box} className="imp-refusal">{children}</div>;
 }
 
 /** Back, close, the heading and the two columns every import page has. */

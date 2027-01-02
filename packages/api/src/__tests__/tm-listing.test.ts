@@ -61,6 +61,16 @@ describe('readTmListing', () => {
     assert.equal(sales({ public: { startDateTime: '2027-01-15T18:00:00Z', endDateTime: '2027-01-15T18:00:00Z' } })![0]!.endsAt, null);
   });
 
+  it('takes no sale that opens after the show, so none can be reminded about', () => {
+    assert.deepEqual(
+      sales({
+        public: { startDateTime: '9999-12-30T08:00:00Z', endDateTime: '9999-12-31T08:00:00Z' },
+        presales: [{ startDateTime: '2027-03-15T18:00:00Z' }, { startDateTime: '2027-03-12T23:00:00Z', endDateTime: '2027-03-14T08:00:00Z' }],
+      })!.map((sale) => [sale.startsAt?.toISOString() ?? null, sale.endsAt?.toISOString() ?? null]),
+      [[null, null], [null, null], ['2027-03-12T23:00:00.000Z', '2027-03-14T08:00:00.000Z']],
+    );
+  });
+
   it('tells no sales from no word about sales', () => {
     assert.deepEqual(sales({}), []);
     assert.equal(sales(undefined), null);

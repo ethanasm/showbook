@@ -300,11 +300,16 @@ test('parseOnSaleDate: drops a date years before the show', () => {
   assert.ok(parseOnSaleDate(eventWithSales({ saleStart: '2024-01-12T14:00:00Z' })));
 });
 
+test('parseOnSaleDate: drops a date after the show', () => {
+  assert.equal(parseOnSaleDate(eventWithSales({ saleStart: '2026-08-15T10:00:00Z' })), null);
+  assert.equal(parseOnSaleDate(eventWithSales({ saleStart: '9999-12-30T08:00:00Z' })), null);
+});
+
 test('parseOnSaleDate: returns parsed Date for real date', () => {
-  const d = parseOnSaleDate(eventWithSales({ saleStart: '2026-08-15T10:00:00Z' }));
+  const d = parseOnSaleDate(eventWithSales({ saleStart: '2026-07-15T10:00:00Z' }));
   assert.ok(d instanceof Date);
   assert.equal(d?.getUTCFullYear(), 2026);
-  assert.equal(d?.getUTCMonth(), 7); // August
+  assert.equal(d?.getUTCMonth(), 6); // July
 });
 
 // ---------------------------------------------------------------------------
