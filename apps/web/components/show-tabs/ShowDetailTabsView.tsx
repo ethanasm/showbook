@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useShowSchedule } from "@/components/schedule";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import {
@@ -66,6 +67,7 @@ interface ShowDetailTabsViewProps {
     date: string | null;
     endDate: string | null;
     clock: ShowClock | null;
+    schedule?: "postponed" | "cancelled" | null;
     plan: ShowEvening["plan"];
     listing: ShowEvening["listing"];
     ticketUrl: string | null;
@@ -122,7 +124,8 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   const now = useNow();
-  const night = showNight(show, now);
+  const schedule = useShowSchedule(show.id)?.status ?? show.schedule;
+  const night = showNight({ ...show, schedule }, now);
   // A ticketed show reads as past once its night is over, without waiting for
   // the nightly job. Uploads open earlier: all day from the first day.
   const isPast = night.phase === "past";

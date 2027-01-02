@@ -48,6 +48,10 @@ const SCENES = {
 const SHOW = {
   ...UPCOMING_SHOW, date: '2027-02-27', tourName: null, seat: 'Balcony D · 101–102', ticketUrl: 'https://www.ticketmaster.com/event/1',
   venue: { ...UPCOMING_SHOW.venue, name: 'Fox Theater', city: 'Oakland' },
+  clock: {
+    zone: 'PT', start: '20:00', doors: null, ends: null, dayStartsAt: '2027-02-27T08:00:00.000Z', doorsAt: null,
+    startsAt: '2027-02-28T04:00:00.000Z', endsAt: null, overAt: '2027-02-28T12:00:00.000Z',
+  },
   showPerformers: [{ role: 'headliner', sortOrder: 0, characterName: null, performer: { id: 'p', name: 'Big Thief', imageUrl: null } }],
 };
 const FEED = 'https://showbook.test/api/calendar/abcdefghijklmnopqrstuvwx.ics';
@@ -129,6 +133,12 @@ for (const [size, width, height] of SIZES) {
         const card = page.getByTestId('schedule-change');
         await expect(card).toContainText(schedule.change.title);
         await expect(card).toContainText(schedule.change.previously);
+        const tag = { rescheduled: 'Rescheduled', postponed: 'Postponed', cancelled: 'Cancelled' }[schedule.status]!;
+        await expect(page.getByTestId('show-status')).toHaveText(tag);
+        // Beside the change on a wide screen, below it on a phone.
+        const [change, ticket] = [(await card.boundingBox())!, (await page.getByTestId('ticket-card').boundingBox())!];
+        if (width > 900) expect(ticket.x).toBeGreaterThan(change.x + change.width);
+        else expect(ticket.y).toBeGreaterThan(change.y + change.height);
         await expect(card.getByText('Got it')).toHaveCount(schedule.change.canAcknowledge ? 1 : 0);
         await expect(page.getByTestId('refund-card')).toContainText('Refund information');
         await noSideScroll(page);

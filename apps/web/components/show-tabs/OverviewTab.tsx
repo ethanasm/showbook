@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, CalendarDays, ListMusic, MapPin, Pencil, Plus, Ticket } from "lucide-react";
 import { isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
 import { Button } from "@/components/design-system";
-import { DeliveryReminder, PrivateCalendarRow, ScheduleChange } from "@/components/schedule";
+import { DeliveryReminder, PrivateCalendarRow, ScheduleChange, useShowSchedule } from "@/components/schedule";
 import { SaleCard } from "@/components/alerts/SaleCard";
 import { ShowPassCard } from "@/components/ShowPassCard";
 import { CardLine, CardLink, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from "@/components/show-page";
@@ -85,6 +85,8 @@ function LineupCard({ kind, lineup }: { kind: string; lineup: OverviewLineupEntr
  * page's "Show options".
  */
 export function OverviewTab({ show, night, now, note, lineup, songs, music, onEditTicket, onEditPlan }: OverviewTabProps) {
+  // What changed takes the main column, and the ticket goes beside it.
+  const changed = Boolean(useShowSchedule(show.id)?.change);
   const notesHref = `/shows/${show.id}?tab=notes`;
   const city = isVenuePlaceholder(show.venue.city) ? null : show.venue.city;
   const noteCard = (
@@ -186,6 +188,27 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
       )}
     </ShowCard>
   );
+  const ticket = (
+    <ShowCard
+      title="Ticket details"
+      testId="ticket-card"
+      action={
+        !stopped && (
+          <CardLink onClick={onEditTicket} icon={<Pencil aria-hidden="true" />} testId="edit-ticket">
+            Edit
+          </CardLink>
+        )
+      }
+    >
+      <div>
+        {stopped && show.seat && <CardLine label="Seat">{show.seat}</CardLine>}
+        <CardLine label="Tickets">{show.ticketCount}</CardLine>
+        {show.pricePaid && <CardLine label="Total paid">{dollars(show.pricePaid)} USD</CardLine>}
+      </div>
+      {!stopped && <p className="sp-small">Saved plan only. Bring your official ticket for entry.</p>}
+      <DeliveryReminder showId={show.id} />
+    </ShowCard>
+  );
   return (
     <div className="sp-pair">
       <div className="sp-pile">
@@ -197,30 +220,13 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
             <SaleCard showId={show.id} lead={night.lead}>{watch}</SaleCard>
           )
         ) : (
-          <ShowCard
-            title="Ticket details"
-            testId="ticket-card"
-            action={
-              !stopped && (
-                <CardLink onClick={onEditTicket} icon={<Pencil aria-hidden="true" />} testId="edit-ticket">
-                  Edit
-                </CardLink>
-              )
-            }
-          >
-            <div>
-              {stopped && show.seat && <CardLine label="Seat">{show.seat}</CardLine>}
-              <CardLine label="Tickets">{show.ticketCount}</CardLine>
-              {show.pricePaid && <CardLine label="Total paid">{dollars(show.pricePaid)} USD</CardLine>}
-            </div>
-            {!stopped && <p className="sp-small">Saved plan only. Bring your official ticket for entry.</p>}
-            <DeliveryReminder showId={show.id} />
-          </ShowCard>
+          !changed && ticket
         )}
         {noteCard}
-        {lineupCard}
+        {!changed && lineupCard}
       </div>
       <div className="sp-pile">
+        {changed && show.state !== "watching" && ticket}
         <div className="sp-rows">
           <PrivateCalendarRow showId={show.id}>
             {show.date && !stopped && (
@@ -245,6 +251,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
           )}
         </div>
         <ShowPassCard showId={show.id} date={show.date} over={night.phase === "cancelled"} />
+        {changed && lineupCard}
       </div>
     </div>
   );

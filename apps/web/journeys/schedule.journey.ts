@@ -99,6 +99,7 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
   page = await signIn(browser, baseURL!, fan);
   await page.goto(`/shows/${showId}`);
   await expect(change(page).getByRole('heading', { name: 'Schedule changed' })).toBeVisible();
+  await expect(page.getByTestId('show-status')).toHaveText('Rescheduled');
   await expect(change(page)).toContainText('8 PM PT');
   await expect(change(page)).toContainText('Official seller · Checked today');
   await expect(change(page)).toContainText('Possible same-day conflict');
@@ -120,10 +121,12 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
   await fresh.goto(`/shows/${showId}`);
   await expect(fresh.getByRole('link', { name: /Private calendar/ })).toBeVisible();
   await expect(change(fresh)).toHaveCount(0);
+  await expect(fresh.getByTestId('show-status')).toHaveText('Have tickets');
 
   // Postponed: no date is made up, and it isn't over when the old one passes.
   await readSeller(listing(tag, second, 'postponed'));
   await fresh.reload();
+  await expect(fresh.getByTestId('show-status')).toHaveText('Postponed');
   await expect(change(fresh)).toContainText('Date postponed');
   await expect(change(fresh)).toContainText('Date pending');
   await expect(change(fresh).getByRole('button', { name: 'Got it' })).toHaveCount(0);

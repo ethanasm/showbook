@@ -112,7 +112,7 @@ export function ShowHero({ show, night, title, titleHref, photo, heading: Headin
               </div>
             )}
           </div>
-          <div className="sp-hero__when">{night.phase === "postponed" ? night.lead : ticketDate(show, { withYear: !ahead && show.state !== "watching" })}</div>
+          <div className="sp-hero__when">{ticketDate(show, { withYear: !ahead && show.state !== "watching" })}</div>
           {night.look === "night" && ((seat && !saved) || doors) && (
             <div className="sp-hero__seat">{[!saved && seat, doors && `Doors ${doors}`].filter(Boolean).join(" · ")}</div>
           )}

@@ -173,9 +173,7 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
             {art && !staged ? <View style={[styles.thumb, thumb]}>{picture}</View> : null}
           </View>
           <Text style={[styles.when, { color: soft }]}>
-            {night.phase === 'postponed'
-              ? night.lead
-              : ticketDate({ ...show, clock: show.clock ?? null }, { withYear: !ahead && show.state !== 'watching' })}
+            {ticketDate({ ...show, clock: show.clock ?? null }, { withYear: !ahead && show.state !== 'watching' })}
           </Text>
           {night.look === 'night' && seatLine ? <Text style={[styles.seat, { color: ink }]}>{seatLine}</Text> : null}
         </View>

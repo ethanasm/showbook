@@ -59,7 +59,10 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
   const city = isVenuePlaceholder(show.venue.city) ? null : show.venue.city;
-  const inCalendar = Boolean(useShowSchedule(show.id)?.calendar);
+  const schedule = useShowSchedule(show.id);
+  const inCalendar = Boolean(schedule?.calendar);
+  // What changed takes the main column, and the ticket goes beside it.
+  const changed = Boolean(schedule?.change);
   const openNotes = () => onOpenTab('notes');
   const lineupCard = <LineupCard kind={show.kind} lineup={lineup} onOpen={onOpenPerformer} />;
   const noteCard = (
@@ -160,6 +163,27 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
       )}
     </ShowCard>
   );
+  const ticket = (
+    <ShowCard
+      title="Ticket details"
+      testID="ticket-card"
+      action={
+        stopped ? null : (
+          <CardLink icon={Pencil} label="Edit" accessibilityLabel="Edit ticket details" onPress={onEditTicket} testID="edit-ticket" />
+        )
+      }
+    >
+      <CardLines
+        lines={[
+          ['Seat', stopped ? show.seat : null],
+          ['Tickets', String(show.ticketCount)],
+          ['Total paid', paid && `${paid} USD`],
+        ]}
+      />
+      {stopped ? null : <CardText small>Saved plan only. Bring your official ticket for entry.</CardText>}
+      <DeliveryReminder showId={show.id} />
+    </ShowCard>
+  );
   return page(
     <>
       <ScheduleChange showId={show.id} />
@@ -170,30 +194,13 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
           <SaleCard showId={show.id} lead={night.lead}>{watch}</SaleCard>
         )
       ) : (
-        <ShowCard
-          title="Ticket details"
-          testID="ticket-card"
-          action={
-            stopped ? null : (
-              <CardLink icon={Pencil} label="Edit" accessibilityLabel="Edit ticket details" onPress={onEditTicket} testID="edit-ticket" />
-            )
-          }
-        >
-          <CardLines
-            lines={[
-              ['Seat', stopped ? show.seat : null],
-              ['Tickets', String(show.ticketCount)],
-              ['Total paid', paid && `${paid} USD`],
-            ]}
-          />
-          {stopped ? null : <CardText small>Saved plan only. Bring your official ticket for entry.</CardText>}
-          <DeliveryReminder showId={show.id} />
-        </ShowCard>
+        !changed && ticket
       )}
       {noteCard}
-      {lineupCard}
+      {changed ? null : lineupCard}
     </>,
     <>
+      {changed && show.state !== 'watching' ? ticket : null}
       <View>
         <PrivateCalendarRow showId={show.id} />
         <ShowRowLink ruled={inCalendar} icon={MapPin} title={show.venue.name} sub={city ?? undefined} onPress={onOpenVenue} testID="venue-row" />
@@ -209,6 +216,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
         ) : null}
       </View>
       <ShowPassCard showId={show.id} date={show.date} over={night.phase === 'cancelled'} />
+      {changed ? lineupCard : null}
     </>,
   );
 }
