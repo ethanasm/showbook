@@ -54,7 +54,7 @@ test('04B a queued entry note keeps the new gate and times after the seller move
   });
   // Another device updates the entrance and times for the new date.
   const updated = { ...initial, forDate: later, doors: '19:30', ends: '23:30', entrance: 'South gate' };
-  await call(request, user, 'shows.setPlan', updated);
+  await call(request, user, 'shows.setPlan', { ...updated, was: { ...was, doors: null, ends: null } });
   const at = instantInZone(later, '17:30', zone);
   await setClock(`${at.getTime() - Date.now()}ms`);
   await phone.clock.install({ time: at });

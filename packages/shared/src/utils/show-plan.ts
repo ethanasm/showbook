@@ -40,7 +40,7 @@ export function planValues(show: {
 /**
  * What to store for one save. A field left as it was keeps what is stored; one
  * that somebody else changed too, to something else, is in `conflicts`. Without
- * `was`, from an older app, everything sent is taken.
+ * `was`, from an older app, everything sent is taken: only for a first plan.
  */
 export function mergePlan(
   stored: PlanValues,
@@ -60,6 +60,10 @@ export function mergePlan(
   }
   return { values, conflicts };
 }
+
+/** Whether a save would change anything that is stored. */
+export const replacesPlan = (stored: PlanValues, sent: Partial<PlanValues>): boolean =>
+  PLAN_FIELDS.some((field) => sent[field] !== undefined && sent[field] !== stored[field]);
 
 export interface PlanCatchUp {
   draft: PlanValues;
@@ -136,6 +140,10 @@ export function planConflict(fields: readonly PlanField[]): string {
 
 /** The server's answer to times for a date the show has left. */
 export const PLAN_MOVED_ERROR = "The show's date changed. Open Doors and entry to check the times.";
+
+/** The server's answer to an older app that would replace a saved plan. */
+export const PLAN_OLDER_APP_ERROR =
+  'Not saved, because it could undo a newer change. Close and reopen the app, or refresh the page, then open Doors and entry again.';
 
 /** Over the form, once it has caught up. */
 export const PLAN_CATCH_UP = 'This was changed elsewhere while you were editing. Check the fields below, then save again.';
