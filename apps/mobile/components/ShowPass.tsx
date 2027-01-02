@@ -34,10 +34,13 @@ export function ShowPass({
   plan,
   showId,
   check,
+  fromShow = false,
 }: {
   plan: PlanStatus;
   showId?: string;
   check?: string;
+  /** Opened from that show's page, so the list isn't behind it. */
+  fromShow?: boolean;
 }): React.JSX.Element {
   const router = useRouter();
   const { online } = useNetwork();
@@ -91,6 +94,7 @@ export function ShowPass({
       busy={claim.isPending}
       onActivate={() => claim.mutate({ showId: show.id })}
       onBack={back}
+      onAnother={fromShow ? () => router.replace('/pass') : back}
     />
   );
 }
@@ -278,6 +282,7 @@ function Coverage({
   busy = false,
   onActivate,
   onBack,
+  onAnother = onBack,
 }: {
   plan: PlanStatus;
   show: PassShow;
@@ -285,6 +290,7 @@ function Coverage({
   busy?: boolean;
   onActivate?: () => void;
   onBack: () => void;
+  onAnother?: () => void;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const router = useRouter();
@@ -354,7 +360,7 @@ function Coverage({
               />
             </>
           ) : null}
-          <ProLink label={PLAN_WORDS.another} onPress={onBack} testID="pass-another" />
+          <ProLink label={PLAN_WORDS.another} onPress={onAnother} testID="pass-another" />
         </>
       )}
     </ProStep>

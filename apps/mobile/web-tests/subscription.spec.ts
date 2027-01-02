@@ -441,6 +441,15 @@ test('with plans, the app stays open, and the free pass goes on the show that wa
   await expect(row).toBeVisible({ timeout: 20_000 });
 });
 
+test('another show can be chosen from a preview opened on a show', async ({ page }) => {
+  await start(page, null, { plan: WITH_PLANS });
+  await page.goto('/pass?show=play&from=show');
+  await page.getByTestId('pass-another').click({ timeout: 20_000 });
+  await expect(page.getByTestId('pass-picker')).toBeVisible();
+  await page.getByTestId('pass-show-wilco').click();
+  await expect(page.getByTestId('pass-preview').last()).toContainText('Wilco');
+});
+
 test('the plans lead to a review of what is charged, which can be cancelled', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page, null, { plan: WITH_PLANS });

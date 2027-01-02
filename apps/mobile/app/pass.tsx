@@ -20,7 +20,7 @@ export default function PassScreen(): React.JSX.Element {
   // It may have been used on the website since.
   const { status, plan, failed, retry } = useSubscription({ enabled: online, refetchOnMount: 'always' });
   if (plan && plan.tier !== 'pro') {
-    return <ShowPass plan={plan} showId={one(params.show)} check={one(params.check)} />;
+    return <ShowPass plan={plan} showId={one(params.show)} check={one(params.check)} fromShow={params.from === 'show'} />;
   }
   // Pro covers every show, and without plans there is no pass.
   if (status !== undefined && !failed) return <Redirect href={plan ? '/subscribe' : '/me'} />;

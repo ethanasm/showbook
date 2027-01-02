@@ -593,6 +593,25 @@ describe('the Pro screen', () => {
     assert.equal(page.getByText('Find a show').getAttribute('href'), '/discover');
   });
 
+  it('leads back to the show it was opened from, whatever it is showing', () => {
+    const backTo = () => {
+      const page = render(<ShowPass show="play" fromShow />);
+      const href = page.getByRole('link', { name: 'Back' }).getAttribute('href');
+      page.unmount();
+      return href;
+    };
+    withPlan();
+    assert.equal(backTo(), '/shows/play');
+    state.shows = [{ ...play, start: null, lookalike: true }];
+    assert.equal(backTo(), '/shows/play', 'the list');
+    state.showsFailed = true;
+    assert.equal(backTo(), '/shows/play', 'before the shows are there');
+    withPlan({ tier: 'pass', passAvailable: false, pass: wilco });
+    assert.equal(backTo(), '/shows/play', 'on another show');
+    withPlan({ passAvailable: false });
+    assert.equal(backTo(), '/shows/play', 'over');
+  });
+
   it('can load the shows again', () => {
     withPlan();
     state.showsFailed = true;
