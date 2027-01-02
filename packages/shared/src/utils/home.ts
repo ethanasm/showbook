@@ -22,7 +22,7 @@ export interface HomeSections<T> {
   upcoming: T[];
   /** The last three that are over. */
   recent: T[];
-  /** The three newest shows that wait for a date: watched without one, or postponed. */
+  /** Three shows that wait for a date, watched without one or postponed: those with tickets first, then the newest. */
   undated: T[];
 }
 
@@ -103,7 +103,11 @@ export function homeSections<T extends HomeShow>(shows: readonly T[], now: numbe
       .map((row) => row.show),
     undated: rows
       .filter(({ show, night }) => night.phase === 'postponed' || (show.date === null && show.state === 'watching'))
-      .sort((a, b) => time(b.show.createdAt) - time(a.show.createdAt))
+      .sort(
+        (a, b) =>
+          Number(b.show.state === 'ticketed') - Number(a.show.state === 'ticketed') ||
+          time(b.show.createdAt) - time(a.show.createdAt),
+      )
       .slice(0, SECTION_SIZE)
       .map((row) => row.show),
   };
