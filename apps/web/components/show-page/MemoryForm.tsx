@@ -75,11 +75,16 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
     try {
       if (words) {
         const before = memory.current;
-        if (before && before.text !== words && (await landed(before.id))) {
-          memory.current = null;
-          setFailed("What you wrote first was saved after all. Save again to add this below it.");
-          setStatus(null);
-          return;
+        if (before && before.text !== words) {
+          const first = await landed(before.id);
+          // Keep asking about the first words until somebody can say.
+          if (first === null) throw new Error("no answer");
+          if (first) {
+            memory.current = null;
+            setFailed("What you wrote first was saved after all. Save again to add this below it.");
+            setStatus(null);
+            return;
+          }
         }
         if (before?.text !== words) memory.current = { id: crypto.randomUUID(), text: words };
         await addMemory.mutateAsync({ showId: show.id, ...memory.current! }).then(keep, async (err: unknown) => {
@@ -125,10 +130,11 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
     utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes, memoryIds } : prev));
   }
 
-  /** Whether the show has this memory by now. False when it can't be asked either. */
-  async function landed(id: string): Promise<boolean> {
+  /** Whether the show has this memory by now. Null when that can't be asked either. */
+  async function landed(id: string): Promise<boolean | null> {
     const now = await utils.client.shows.detail.query({ showId: show.id }).catch(() => null);
-    if (!now?.memoryIds.includes(id)) return false;
+    if (!now) return null;
+    if (!now.memoryIds.includes(id)) return false;
     keep(now);
     return true;
   }
@@ -136,7 +142,10 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
   function remove(photo: Chosen) {
     setPhotos((was) => was.filter((p) => p.id !== photo.id));
     // It may be on the show already, when only the confirmation got lost.
-    if (photo.assetId) deleteMedia.mutate({ assetId: photo.assetId }, { onSettled: refresh });
+    if (photo.assetId) deleteMedia.mutate({ assetId: photo.assetId }, {
+        onSettled: refresh,
+        onError: () => toast.error("That photo may still be on your show. Check its photos."),
+      });
   }
 
   function refresh() {

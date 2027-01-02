@@ -94,9 +94,16 @@ test('words changed after a lost reply do not quietly leave both versions', asyn
   await page.getByTestId('memory-save').click();
   const alert = page.getByTestId('memory-form').getByRole('alert');
   await expect(alert).toContainText('still here');
-  await page.unroute('**/api/trpc/*shows.detail*');
 
+  // Still no connection on the second try, which must not forget the first.
   await page.getByTestId('memory-text').fill('She knew every word.');
+  const asked = page.waitForEvent('requestfailed', (r) => r.url().includes('shows.detail'));
+  await page.getByTestId('memory-save').click();
+  await asked;
+  await expect(alert).toContainText('still here');
+  expect((await stored(id))?.notes).toBe('Meet Maya by the fountain.\n\nShe new every word.');
+
+  await page.unroute('**/api/trpc/*shows.detail*');
   await page.getByTestId('memory-save').click();
   await expect(alert).toContainText('saved after all');
   await expect(page.getByTestId('memory-original')).toContainText('She new every word.');
