@@ -270,7 +270,7 @@ export default function HomeView() {
           <EmptyState
             kind="shows"
             title="No upcoming shows"
-            body="The next show you save or have tickets for lands here, with the date, venue and countdown."
+            body="The next show you watch or have tickets for lands here, with the date, venue and countdown."
           />
         </section>
       )}

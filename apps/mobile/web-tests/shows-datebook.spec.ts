@@ -230,7 +230,7 @@ for (const vp of VIEWPORTS) {
       await seed(page);
       await openShows(page, 'upcoming');
       await expect(page.getByText('Shows', { exact: true }).first()).toBeVisible();
-      await expect(page.getByText('5 upcoming: 2 with tickets, 3 saved')).toBeVisible();
+      await expect(page.getByText('5 upcoming: 2 with tickets, 3 watching')).toBeVisible();
       await expect(page.getByTestId('shows-filter-button')).toBeVisible();
       await expect(page.getByTestId('search-button')).toBeVisible();
       await expect(page.getByTestId('me-button')).toBeVisible();

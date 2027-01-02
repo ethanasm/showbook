@@ -1,12 +1,13 @@
 /**
- * DayStrip — "Jump to a day" above the Discover feed: Today plus the next
- * six days. A tap scrolls the feed to the first day section on or after
- * that day; a day with nothing on or after it is disabled. The day jumped
- * to wears the yellow fill.
+ * DayStrip — "Jump to a day" above the Discover feed: Today and the days
+ * after it, then a calendar for any other day. A tap scrolls the feed to the first day section on or after
+ * that day; a day with nothing on or after it is disabled. The day being
+ * read wears the yellow fill.
  */
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Calendar } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
@@ -16,10 +17,12 @@ export function DayStrip({
   days,
   selected,
   onPick,
+  onOpenCalendar,
 }: {
   days: DayStripDay[];
   selected: string | null;
   onPick: (iso: string) => void;
+  onOpenCalendar: () => void;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -63,6 +66,21 @@ export function DayStrip({
           </Pressable>
         );
       })}
+      <Pressable
+        onPress={() => {
+          void hapticSelection();
+          onOpenCalendar();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Pick a date"
+        testID="discover-day-picker"
+        style={({ pressed }) => [
+          styles.day,
+          { backgroundColor: pressed ? colors.surfaceHover : colors.surface },
+        ]}
+      >
+        <Calendar size={20} color={colors.muted} strokeWidth={2} />
+      </Pressable>
     </View>
   );
 }

@@ -280,7 +280,7 @@ export function CalendarView({
       <h2 className="sl-cal__title" aria-live="polite">
         {MONTH_NAMES[calMonth]} {calYear}
         <span className="sl-cal__tally">
-          {pastInMonth} went · {upInMonth} have tickets · {watchInMonth} saved
+          {pastInMonth} went · {upInMonth} have tickets · {watchInMonth} watching
         </span>
       </h2>
       {rangeToggle}

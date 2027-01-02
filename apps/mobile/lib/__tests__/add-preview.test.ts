@@ -42,9 +42,9 @@ describe('addPreview', () => {
     assert.equal(p.destination, 'Upcoming');
   });
 
-  it('says saved for an upcoming show without tickets, unless a seat or price implies them', () => {
+  it('says watching for an upcoming show without tickets, unless a seat or price implies them', () => {
     const base = form({ date: '2027-02-07' });
-    assert.equal(addPreview(base, false, NOW).detailLine, 'Concert, saved');
+    assert.equal(addPreview(base, false, NOW).detailLine, 'Concert, watching');
     assert.equal(addPreview({ ...base, seat: 'GA' }, false, NOW).detailLine, 'Concert, have tickets');
     assert.equal(addPreview({ ...base, pricePaid: '40' }, false, NOW).detailLine, 'Concert, have tickets');
   });

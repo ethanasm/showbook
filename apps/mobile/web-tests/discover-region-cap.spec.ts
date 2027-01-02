@@ -140,6 +140,7 @@ async function openAddRegionSheet(
   await page.waitForLoadState('networkidle');
 
   // Open the add sheet from the Region menu.
+  await page.getByTestId('discover-filters').click();
   await page.getByTestId('discover-filter-regions').click();
   await page.getByTestId('discover-follow-regions').click();
   await page.waitForTimeout(600);

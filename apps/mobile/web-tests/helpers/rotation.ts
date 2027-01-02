@@ -16,7 +16,7 @@ import { IPAD_11_LANDSCAPE, IPAD_11_PORTRAIT } from './viewports';
 // A screen that adopts a split or two-column layout (Tasks 4.1, 4.3, 4.4,
 // 4.8, and 4.2's Shows) adds one line to ROTATION_CASES:
 //
-//   rotationCase('rotation-discover-sheet', 'discover', openSheet('More actions for The Midnight')),
+//   rotationCase('rotation-home-action-sheet', 'home', openSheet('More actions for The Midnight')),
 //
 // The route comes from SIZE_CLASS_ROUTES (its task labels the test), and
 // `open` is whatever opens the sheet on that screen. A sheet that holds
@@ -81,7 +81,7 @@ export const ROTATION_CASES: RotationCase[] = [
       },
     },
   ),
-  rotationCase('rotation-discover-sheet', 'discover', openSheet('More actions for The Midnight')),
+  rotationCase('rotation-discover-sheet', 'discover', (page) => page.getByText('The Midnight').first().click()),
   // Task 4.6: Add is two columns on tablet (form + preview). Add a blank
   // lineup row and open its More sheet.
   rotationCase('rotation-add-lineup-sheet', 'add', async (page) => {

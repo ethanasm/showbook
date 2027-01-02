@@ -7,7 +7,7 @@ import { TopBar } from "@/components/design-system/TopBar";
 import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from "@/components/design-system/nav-items";
 import { ThemeProvider } from "@/components/design-system/ThemeProvider";
 import { PrefsServerSync } from "@/components/PrefsServerSync";
-import { GlobalSearch, openGlobalSearch } from "@/components/GlobalSearch";
+import { GlobalSearch, openHeaderSearch } from "@/components/GlobalSearch";
 import { DemoBanner } from "@/components/DemoBanner";
 import { ThanksForSubscribing } from "@/components/ThanksForSubscribing";
 import { trpc } from "@/lib/trpc";
@@ -83,7 +83,7 @@ export function AppShell({
           {isDemo ? <DemoBanner /> : null}
           <TopBar
             active={activeId}
-            onSearchClick={openGlobalSearch}
+            onSearchClick={openHeaderSearch}
             counts={counts}
             userName={userName}
             userInitials={userInitials}

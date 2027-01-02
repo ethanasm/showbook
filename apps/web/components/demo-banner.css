@@ -3,10 +3,10 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0 16px;
-  padding: 4px 16px;
-  background: var(--accent);
-  color: var(--accent-text);
+  gap: 0 10px;
+  padding: 0 16px;
+  background: var(--surface2);
+  color: var(--ink);
   font-size: var(--fs-body);
 }
 .demo-banner button {
@@ -14,10 +14,9 @@
   border: 0;
   padding: 0;
   background: none;
-  color: inherit;
+  color: var(--accent-strong);
   font: inherit;
   font-weight: 700;
-  text-decoration: underline;
   cursor: pointer;
 }
 .demo-banner button:focus-visible {

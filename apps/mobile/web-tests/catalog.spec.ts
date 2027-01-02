@@ -104,7 +104,7 @@ for (const size of WIDTHS) {
       await open(page, `/venues/${VENUE_ID}`);
       const watch = page.getByTestId(`venue-upcoming-watch-${UPCOMING_ID}`);
       await expectTarget(watch);
-      await expect(watch).toHaveAccessibleName('Save Pllush');
+      await expect(watch).toHaveAccessibleName('Watch Pllush');
       const watched = page.waitForRequest((r) => r.url().includes('discover.watchlist'));
       await watch.click();
       await watched;
@@ -126,7 +126,7 @@ for (const size of WIDTHS) {
       });
       await open(page, `/venues/${VENUE_ID}`);
       const watch = page.getByTestId(`venue-upcoming-watch-${UPCOMING_ID}`);
-      await expect(watch).toHaveAccessibleName('Save Pllush', { timeout: 20_000 });
+      await expect(watch).toHaveAccessibleName('Watch Pllush', { timeout: 20_000 });
       // The cold-start warm-up (lib/cache/warmup.ts) fetches the watched ids
       // itself and writes them over the cache, so a tap while that fetch is in
       // flight is undone on screen. That is an app bug; this case is about the
@@ -134,9 +134,9 @@ for (const size of WIDTHS) {
       await expect.poll(() => watchedReads, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
       await watch.click();
       // The optimistic watched set flips the button before the server answers.
-      await expect(watch).toHaveAccessibleName('Remove Pllush from Saved');
+      await expect(watch).toHaveAccessibleName('Stop watching Pllush');
       await watch.click();
-      await expect(watch).toHaveAccessibleName('Save Pllush');
+      await expect(watch).toHaveAccessibleName('Watch Pllush');
       await expect.poll(() => calls).toEqual(['discover.watchlist', 'discover.unwatchlist']);
     });
 

@@ -822,7 +822,7 @@ export default function MapScreen(): React.JSX.Element {
                   : layer === 'past'
                     ? 'Log a past show with a venue and it lands here.'
                     : layer === 'upcoming'
-                      ? 'Shows you saved or have tickets for land here.'
+                      ? 'Shows you’re watching or have tickets for land here.'
                       : 'Follow venues, artists, or regions to discover shows here.'
             }
           />

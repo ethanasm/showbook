@@ -28,7 +28,7 @@ test('opens the demo and signs out of it', async ({ page }) => {
   await expect(demo.getByRole('progressbar')).toBeVisible();
   await expect(page.getByText('Sign in with Google')).toBeVisible();
   answer();
-  const banner = page.getByText("You're in the demo. Changes aren't saved.");
+  const banner = page.getByText("Demo · Changes won't be saved.");
   await expect(banner).toBeVisible({ timeout: 15_000 });
   // The banner takes its own space instead of covering the Home header.
   const strip = (await banner.boundingBox())!;

@@ -7,9 +7,9 @@ import "./demo-banner.css";
 export function DemoBanner() {
   return (
     <aside className="demo-banner" aria-label="Demo">
-      <p>You&apos;re looking around the demo. Changes aren&apos;t saved.</p>
+      <p>Demo &middot; Changes won&apos;t be saved.</p>
       <button type="button" onClick={() => void signOut({ callbackUrl: "/" })}>
-        Sign in to start your own
+        Sign in
       </button>
     </aside>
   );

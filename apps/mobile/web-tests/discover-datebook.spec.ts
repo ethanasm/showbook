@@ -243,6 +243,17 @@ async function openDiscover(page: Page): Promise<void> {
   await expect(page.getByTestId('discover-row-d-june').first()).toBeVisible({ timeout: 10_000 });
 }
 
+/** Opens the filter sheet, and one of its lists when asked. */
+async function openFilters(page: Page, facet?: 'venues' | 'artists' | 'regions'): Promise<void> {
+  await page.getByTestId('discover-filters').click();
+  if (facet) await page.getByTestId(`discover-filter-${facet}`).click();
+}
+
+/** Opens a row's sheet: a tap beside its Watch button. */
+async function openRow(page: Page, id: string): Promise<void> {
+  await page.getByTestId(`discover-row-${id}`).first().click({ position: { x: 60, y: 24 } });
+}
+
 async function expectNoHorizontalScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => {
     const root = document.documentElement;
@@ -266,43 +277,45 @@ for (const vp of VIEWPORTS) {
       await setup(page);
       await openDiscover(page);
 
-      // Filters, search, kind filter, and a way to follow more.
-      for (const key of ['all', 'new']) {
-        await expect(page.getByTestId(`discover-filter-${key}`)).toBeVisible();
-      }
-      await expect(page.getByTestId('discover-search-input').first()).toBeVisible();
       await expect(page.getByTestId('discover-search-button').first()).toBeVisible();
+      await expect(page.getByTestId('discover-day-picker')).toBeVisible();
       if (vp.name === 'tablet') {
-        // The panel beside the list is the filter menu.
-        await expect(page.getByTestId('discover-filter-venues')).toHaveCount(0);
+        // The panel beside the list holds the same lists, and search stays open.
+        await expect(page.getByTestId('discover-search-input').first()).toBeVisible();
         await expect(page.getByTestId('discover-follow-venues')).toBeVisible();
         await expect(page.getByTestId('discover-option-venue-echo')).toBeVisible();
       } else {
-        for (const key of ['venues', 'artists', 'regions']) {
-          const chip = page.getByTestId(`discover-filter-${key}`);
-          await expect(chip).toBeVisible();
-          // All five fit, nothing hangs off the edge.
-          const box = (await chip.boundingBox())!;
-          expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
-        }
+        await expect(page.getByTestId('discover-search-input')).toHaveCount(0);
       }
+      await openFilters(page);
+      for (const key of ['new', 'venues', 'artists', 'regions']) {
+        await expect(page.getByTestId(`discover-filter-${key}`)).toBeVisible();
+      }
+      await expect(page.getByTestId('discover-kind-option-comedy')).toBeVisible();
+      // Nothing to clear yet.
+      await expect(page.getByTestId('discover-filter-all')).toHaveCount(0);
+      await page.getByTestId('discover-menu-done').click();
+      await expect(page.getByTestId('discover-filters-panel')).toHaveCount(0);
 
       // Day sections head the date-sorted feed.
       await expect(page.getByTestId('discover-day-section-0').first()).toBeVisible();
 
-      // Row: Watch inline, More opens the action sheet.
+      // Row: Watch is the only button; a tap anywhere else opens the sheet.
       const row = page.getByTestId('discover-row-d-june').first();
-      await expect(row.getByLabel('Save June McDoom')).toBeVisible();
+      await expect(row.getByLabel('Watch June McDoom')).toBeVisible();
       await expect(
-        page.getByTestId('discover-row-d-frights').first().getByLabel('Remove The Frights from Saved'),
+        page.getByTestId('discover-row-d-frights').first().getByLabel('Stop watching The Frights'),
       ).toBeVisible();
-      await page.getByLabel('More actions for June McDoom').first().click();
+      await expect(row.getByRole('button')).toHaveCount(1);
+      const target = (await row.getByRole('button').boundingBox())!;
+      expect(target.height).toBeGreaterThanOrEqual(44);
+      await openRow(page, 'd-june');
       await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
       await expect(page.getByTestId('announcement-action-watch').first()).toBeVisible();
       await expect(page.getByTestId('announcement-action-buy-tickets').first()).toBeVisible();
       await closeSheet(page);
 
-      // Long content truncates instead of overflowing.
+      // Long content wraps instead of overflowing.
       await expect(page.getByTestId('discover-row-d-long').first()).toBeVisible();
       await expectNoHorizontalScroll(page);
 
@@ -320,7 +333,7 @@ for (const vp of VIEWPORTS) {
   });
 }
 
-test('long-press on a row opens the same sheet as More', async ({ page }) => {
+test('long-press on a row opens the same sheet as a tap', async ({ page }) => {
   await setup(page);
   await openDiscover(page);
   const row = page.getByTestId('discover-row-d-melissa').first();
@@ -333,15 +346,37 @@ test('long-press on a row opens the same sheet as More', async ({ page }) => {
   await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
 });
 
-test('Save toggles from the row', async ({ page }) => {
+test('Watch toggles from the row, with Undo', async ({ page }) => {
   const calls = await setup(page, { watched: [] });
   await openDiscover(page);
   const row = page.getByTestId('discover-row-d-june').first();
-  await row.getByLabel('Save June McDoom').click();
-  await expect(row.getByLabel('Remove June McDoom from Saved')).toBeVisible();
+  await row.getByLabel('Watch June McDoom').click();
+  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
   await expect.poll(() => calls.mutations).toContain('discover.watchlist');
   // The tap on Watch must not also open the row's sheet.
   await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0);
+  await expect(page.getByText('Watching June McDoom')).toBeVisible();
+  await page.getByText('Undo').click();
+  await expect(row.getByLabel('Watch June McDoom')).toBeVisible();
+  await expect.poll(() => calls.mutations).toContain('discover.unwatchlist');
+});
+
+test('the calendar and search reach any show; no match offers the whole catalog', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await openDiscover(page);
+  await page.getByTestId('discover-search-button').click();
+  await page.getByTestId('discover-search-input').fill('nate');
+  await expect(page.getByTestId('discover-row-d-nate')).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+  await page.getByTestId('discover-search-input').fill('zzz');
+  await page.getByTestId('discover-search-everything').click();
+  await expect(page).toHaveURL(/\/search/);
+  await page.goBack();
+  await page.getByTestId('discover-search-button').click();
+  await expect(page.getByTestId('discover-search-input')).toHaveCount(0);
+  await page.getByTestId('discover-day-picker').click();
+  await expect(page.getByText('Jump to a day')).toBeVisible();
 });
 
 test('a show with tickets opens instead of being unwatched', async ({ page }) => {
@@ -353,7 +388,7 @@ test('a show with tickets opens instead of being unwatched', async ({ page }) =>
   });
   await openDiscover(page);
   await expect(
-    page.getByTestId('discover-row-d-june').first().getByLabel(/watching June McDoom/i),
+    page.getByTestId('discover-row-d-june').first().getByLabel(/watch(ing)? June McDoom/i),
   ).toHaveCount(0);
   await page.getByTestId('discover-row-show-d-june').first().click();
   await expect(page).toHaveURL(/\/show\/show-june/);
@@ -365,33 +400,33 @@ test('a Watch tap survives a watched-list answer already in flight', async ({ pa
   await openDiscover(page);
   const row = page.getByTestId('discover-row-d-june').first();
   const stale = page.waitForResponse((r) => r.url().includes('watchedAnnouncementIds'));
-  await row.getByLabel('Save June McDoom').click();
-  await expect(row.getByLabel('Remove June McDoom from Saved')).toBeVisible();
+  await row.getByLabel('Watch June McDoom').click();
+  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
   await expect.poll(() => calls.mutations).toContain('discover.watchlist');
   await stale;
   await page.waitForTimeout(300);
-  await expect(row.getByLabel('Remove June McDoom from Saved')).toBeVisible();
+  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
 });
 
 test('a failed Watch tap before the list has loaded leaves the real list', async ({ page }) => {
   const calls = await setup(page, { watched: ['d-frights'], watchedDelayMs: 2_000, failWatch: true });
   await openDiscover(page);
-  await page.getByTestId('discover-row-d-june').first().getByLabel('Save June McDoom').click();
+  await page.getByTestId('discover-row-d-june').first().getByLabel('Watch June McDoom').click();
   await expect.poll(() => calls.mutations).toContain('discover.watchlist');
   await expect(
-    page.getByTestId('discover-row-d-frights').first().getByLabel('Remove The Frights from Saved'),
+    page.getByTestId('discover-row-d-frights').first().getByLabel('Stop watching The Frights'),
   ).toBeVisible({ timeout: 10_000 });
   await expect(
-    page.getByTestId('discover-row-d-june').first().getByLabel('Save June McDoom'),
+    page.getByTestId('discover-row-d-june').first().getByLabel('Watch June McDoom'),
   ).toBeVisible();
 });
 
-test('the Venue menu picks venues, and the chip and count follow', async ({ page }) => {
+test('the Venue list picks venues, and the button and count follow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page);
   await openDiscover(page);
-  const chip = page.getByTestId('discover-filter-venues');
-  await chip.click();
+  const button = page.getByTestId('discover-filters');
+  await openFilters(page, 'venues');
   await expect(page.getByTestId('discover-menu-venues')).toBeVisible();
 
   // The search narrows the menu, not the feed.
@@ -405,7 +440,7 @@ test('the Venue menu picks venues, and the chip and count follow', async ({ page
   await page.getByTestId('discover-menu-done').click();
   await expect(page.getByTestId('discover-menu-venues')).toHaveCount(0);
 
-  await expect(chip).toHaveText('2 venues');
+  await expect(button).toHaveText('Filters1');
   await expect(page.getByTestId('discover-row-d-nate')).toBeVisible();
   await expect(page.getByTestId('discover-row-d-frights')).toBeVisible();
   await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
@@ -414,24 +449,31 @@ test('the Venue menu picks venues, and the chip and count follow', async ({ page
   );
 
   // Menus narrow each other: June McDoom isn't at either venue.
-  await page.getByTestId('discover-filter-artists').click();
+  await openFilters(page, 'artists');
   await page.getByTestId('discover-option-p-june').click();
   await page.getByTestId('discover-menu-done').click();
   await expect(page.getByText(/^No upcoming shows at Encore Theater or Echoplex with June McDoom/)).toBeVisible();
+  await openFilters(page);
+  await expect(page.getByTestId('discover-filter-venues')).toHaveText('Venue2 venues');
   await page.getByTestId('discover-filter-venues-clear').click();
+  await page.getByTestId('discover-menu-done').click();
   await expect(page.getByTestId('discover-row-d-june')).toBeVisible();
   await expect(page.getByTestId('discover-row-d-nate')).toHaveCount(0);
 
+  await openFilters(page);
   await page.getByTestId('discover-filter-all').click();
-  await expect(chip).toHaveText('Venue');
+  await page.getByTestId('discover-menu-done').click();
+  await expect(button).toHaveText('Filters');
   await expect(page.getByTestId('discover-row-d-nate')).toBeVisible();
 });
 
 test('New keeps the shows in the daily digest', async ({ page }) => {
   await setup(page);
   await openDiscover(page);
-  await expect(page.getByTestId('discover-row-d-melissa').getByText(/· New/)).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-melissa').getByText('New')).toBeVisible();
+  await openFilters(page);
   await page.getByTestId('discover-filter-new').click();
+  await page.getByTestId('discover-menu-done').click();
   await expect(page.getByTestId('discover-row-d-melissa')).toBeVisible();
   await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
   await expect(page.getByTestId('discover-summary')).toContainText('1 new show');
@@ -441,7 +483,7 @@ test('a venue can be unfollowed from its row in the menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = await setup(page);
   await openDiscover(page);
-  await page.getByTestId('discover-filter-venues').click();
+  await openFilters(page, 'venues');
   await page.getByLabel('More actions for Encore Theater').click();
   // The menu goes first; the action sheet follows it.
   await expect(page.getByTestId('discover-chip-rename')).toBeVisible();
@@ -454,7 +496,7 @@ test('renaming a venue opens once the action sheet has gone', async ({ page }) =
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page);
   await openDiscover(page);
-  await page.getByTestId('discover-filter-venues').click();
+  await openFilters(page, 'venues');
   await page.getByLabel('More actions for Encore Theater').click();
   await page.getByTestId('discover-chip-rename').click();
   await expect(page.getByTestId('discover-chip-rename')).toHaveCount(0);
@@ -510,6 +552,7 @@ test('capped feeds: the list stops at the cap, New and a whole region do not', a
   await expect(page.getByText(/^Showing shows through/)).toBeVisible();
   await expect(page.getByTestId('discover-row-n-la')).toHaveCount(0);
 
+  await openFilters(page);
   await page.getByTestId('discover-filter-new').click();
   await expect(page.getByTestId('discover-row-d-cancelled')).toBeVisible();
   await page.getByTestId('discover-filter-new').click();
@@ -529,10 +572,12 @@ test('tablet Following panel filters the list and switches kinds', async ({ page
   await panel.getByTestId('discover-option-venue-encore').click();
   await expect(page.getByTestId('discover-row-d-nate').first()).toBeVisible();
   await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
-  await expect(page.getByTestId('discover-filter-venues')).toHaveText('Encore Theater');
+  await expect(page.getByTestId('discover-filters')).toHaveText('Filters1');
   await panel.getByRole('button', { name: 'Artists' }).click();
   await expect(panel.getByTestId('discover-option-p-june')).toBeVisible();
+  await openFilters(page);
   await page.getByTestId('discover-filter-all').click();
+  await page.getByTestId('discover-menu-done').click();
   await expect(page.getByTestId('discover-row-d-june').first()).toBeVisible();
   await panel.getByRole('button', { name: 'Venues' }).click();
   await panel.getByLabel('More actions for Encore Theater').click();
@@ -562,10 +607,7 @@ test.describe('discover screenshots', () => {
         await page.waitForTimeout(600);
         const base = `discover-${theme}-${vp.width}x${vp.height}-${SHOTS_LABEL}`;
         await page.screenshot({ path: join(SHOTS_DIR!, `${base}.png`), animations: 'disabled' });
-        // Row action sheet: More on the new layout, a row tap on the old one.
-        const more = page.getByLabel('More actions for The Frights').first();
-        if (await more.count()) await more.click();
-        else await page.getByTestId('discover-row-d-frights').first().click();
+        await openRow(page, 'd-frights');
         await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
         await page.waitForTimeout(500);
         await page.screenshot({
@@ -573,10 +615,8 @@ test.describe('discover screenshots', () => {
           animations: 'disabled',
         });
         await closeSheet(page);
-        // A filter: the Venue menu, or the panel's list on tablet.
-        const menu = page.getByTestId('discover-filter-venues');
-        if (await menu.count()) await menu.click();
-        await page.getByTestId('discover-option-venue-echoplex').click();
+        await openFilters(page, 'venues');
+        await page.getByTestId('discover-option-venue-echoplex').last().click();
         await page.waitForTimeout(500);
         await page.screenshot({
           path: join(SHOTS_DIR!, `${base}-menu.png`),
@@ -592,12 +632,12 @@ test('rotating across 900pt keeps the open sheet and the selected filter', async
   await setup(page);
   await openDiscover(page);
   // Medium: pick a venue in the menu, then open a row's sheet.
-  await page.getByTestId('discover-filter-venues').click();
+  await openFilters(page, 'venues');
   await page.getByTestId('discover-option-venue-encore').click();
   await page.getByTestId('discover-menu-done').click();
   await expect(page.getByTestId('discover-menu-venues')).toHaveCount(0);
   await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
-  await page.getByLabel('More actions for Nate Bargatze').first().click();
+  await openRow(page, 'd-nate');
   await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
 
   // Rotate to landscape (tablet): the sheet stays open and centred, the
