@@ -54,10 +54,20 @@ name: ios-journey-live
           optional: true
 - assertVisible: "Hide while locked"
 - takeScreenshot: 14-live-page
-- tapOn: "Hide while locked"
-- extendedWaitUntil:
-    visible: "Show tonight|Show today"
-    timeout: 180000
+# Once it worked the button says "Show details", so this can't undo it.
+- repeat:
+    times: 6
+    while:
+      notVisible: "Show tonight|Show today"
+    commands:
+      - tapOn:
+          text: "Hide while locked"
+          optional: true
+      - extendedWaitUntil:
+          visible: "Show tonight|Show today"
+          timeout: 30000
+          optional: true
+- assertVisible: "Show tonight|Show today"
 - pressKey: Home
 - pressKey: Lock
 - pressKey: Lock

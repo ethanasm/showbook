@@ -47,7 +47,7 @@ const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
         lineLimit(1),
         minimumScaleFactor(0.7),
         // A timer takes all the room it is given, and ends in "…" when that is too little.
-        frame({ width: (long ? 5 : 3.6) * size, alignment: 'trailing' }),
+        frame({ width: (long ? 4.6 : 3.6) * size, alignment: 'trailing' }),
       ]}
     />
   );
