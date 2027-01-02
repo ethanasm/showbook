@@ -156,7 +156,8 @@ describe('a flyer', () => {
         kind: 'theatre', headliner: { name: TITLE }, productionName: TITLE, hasTickets: false, date: DAY,
         venue: { name: BRAVA_NAME, city: SF }, ticketUrl,
       });
-    const { id } = await make('https://hall.test/rent');
+    const id = (await make('https://hall.test/rent'))?.id;
+    assert.ok(id);
     assert.equal((await show(id)).ticketUrl, 'https://hall.test/rent');
     await assert.rejects(make('javascript:alert(1)'), { code: 'BAD_REQUEST' });
   });
