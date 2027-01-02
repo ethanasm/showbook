@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { NestableScrollContainer } from 'react-native-draggable-flatlist';
 import { useQueryClient } from '@tanstack/react-query';
-import { validateShowDate, validateShowEndDate } from '@showbook/shared';
+import { validateShowDate, validateShowEndDate, validateTicketCount } from '@showbook/shared';
 
 import { EditorHeader, SavePill } from '../../../components/show-tabs/EditorHeader';
 import { useBannerOffset } from '../../../components/BannerLayout';
@@ -179,6 +179,8 @@ export default function EditShowScreen(): React.JSX.Element {
         : DATE_ERROR;
       if (endProblem) fieldErrors.endDate = endProblem;
     }
+    const count = validateTicketCount(values.ticketCount);
+    if (count) fieldErrors.ticketCount = count;
     const price = priceError(values.pricePaid);
     if (price) fieldErrors.pricePaid = price;
     if (Object.keys(fieldErrors).length > 0) {

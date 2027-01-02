@@ -43,10 +43,12 @@ export function writeTarget({ mutation, payload }: Write): string {
   return typeof id === 'string' ? `${router}:${id}` : mutation;
 }
 
-/** Each of these sends the whole value, so only the newest one matters. */
+/**
+ * Each of these sends the whole value, so only the newest one matters. Not
+ * `shows.setPlan`, which changes only the fields edited since the one before.
+ */
 const WHOLE_VALUE: ReadonlySet<PendingMutation> = new Set<PendingMutation>([
   'shows.setNotes',
-  'shows.setPlan',
   'shows.setSetlist',
   'shows.setTicketStatus',
 ]);
