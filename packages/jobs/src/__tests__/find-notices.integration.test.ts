@@ -157,7 +157,7 @@ describe('a night that is added', () => {
     await run('2031-03-02T17:00:00Z');
     assert.equal(sent.length, 1, 'once a day');
     assert.equal(sent[0]!.subject, `${P} North Coast added Saturday`);
-    const html = sent[0]!.html.replace(/<!--.*?-->/g, '');
+    const html = sent[0]!.html.replace(/<!-- -->/g, '');
     for (const text of ['Sunday · March 2, 2031', 'A new night in San Francisco', 'You follow both the artist and the venue.', 'Saturday, Apr 12', '8 PM PT', 'Member presale', 'See Saturday', 'Manage email preferences']) {
       assert.ok(html.includes(text), text);
     }
