@@ -7,6 +7,7 @@ import { child } from '@showbook/observability';
 import { isAdminEmail } from './admin';
 import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, PlanRequiredError, type DailyLimitInfo } from './daily-limit';
+import { FollowLimitError } from './follow-caps';
 import { enforceRateLimit } from './rate-limit';
 import { DemoReadOnlyError, isDemoLookup } from './demo';
 import { assertAiConsent, type AiConsentKind } from './ai-consent';
@@ -91,7 +92,9 @@ const t = initTRPC.context<Context>().create({
     const demoReadOnly = error instanceof DemoReadOnlyError;
     // And these take the user to the subscribe screen.
     const subscriptionRequired = error instanceof SubscriptionRequiredError;
-    return { ...shape, data: { ...shape.data, dailyLimit, demoReadOnly, subscriptionRequired, planRequired } };
+    // And these ask which followed artist or venue gives way.
+    const followLimit = error instanceof FollowLimitError ? error.info : null;
+    return { ...shape, data: { ...shape.data, dailyLimit, demoReadOnly, subscriptionRequired, planRequired, followLimit } };
   },
 });
 

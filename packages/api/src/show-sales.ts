@@ -8,12 +8,21 @@ import { performances, performanceSales, saleReminders, shows, type Database } f
  * When the ingest joins single nights into a run, a saved night keeps its own
  * announcement and the performance goes to the run, which then names the
  * night's event.
+ *
+ * A show saved from the venue's own listing keeps that performance when
+ * Ticketmaster's listing takes its place. Only Ticketmaster names sale times,
+ * so its performance at the same time counts too.
  */
 export const isOfShow = (): SQL => sql`(
   ${performances.id} = ${shows.performanceId}
   OR (
-    ${shows.performanceId} IS NULL
-    AND ${performances.localDate} = ${shows.date}
+    ${performances.localDate} = ${shows.date}
+    AND (${shows.performanceId} IS NULL OR (${performances.source} = 'ticketmaster' AND EXISTS (
+      SELECT 1 FROM performances picked
+      WHERE picked.id = ${shows.performanceId} AND picked.source <> 'ticketmaster'
+        AND picked.venue_id = ${performances.venueId} AND picked.local_date = ${performances.localDate}
+        AND coalesce(picked.local_time = ${performances.localTime}, true)
+    )))
     AND EXISTS (
       SELECT 1 FROM show_announcement_links l
       JOIN announcements mine ON mine.id = l.announcement_id

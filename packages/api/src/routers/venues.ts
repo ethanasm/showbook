@@ -27,6 +27,7 @@ import { scrapeConfigSchema, parseScrapeConfig } from '../scrape-config';
 import { venueScrapeRuns } from '@showbook/db';
 import { computeVenueUnfollowAnnouncementsToDelete } from './preferences';
 import { enforceRateLimit } from '../rate-limit';
+import { follow } from '../active-follows';
 import { assertUnderFollowCap } from '../follow-caps';
 import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { loadVenueNameOverrides } from '../venue-names';
@@ -224,7 +225,7 @@ export const venuesRouter = router({
     }),
 
   follow: protectedProcedure
-    .input(z.object({ venueId: z.string().uuid() }))
+    .input(z.object({ venueId: z.string().uuid(), replacing: z.string().uuid().optional() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       enforceRateLimit(`venues.follow:${userId}`, FOLLOW_RATE_LIMIT);
@@ -235,10 +236,7 @@ export const venuesRouter = router({
         .where(eq(userVenueFollows.userId, userId));
       assertUnderFollowCap('venues', followed.map((f) => f.venueId), input.venueId);
 
-      await ctx.db
-        .insert(userVenueFollows)
-        .values({ userId, venueId: input.venueId })
-        .onConflictDoNothing();
+      await follow(ctx.db, userId, 'venues', input.venueId, input.replacing);
 
       log.info({ event: 'venue.follow', userId, venueId: input.venueId }, 'Venue followed');
 

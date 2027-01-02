@@ -4,7 +4,7 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, asc, eq, exists, gt, inArray, isNotNull, lte, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, notExists, or, sql } from 'drizzle-orm';
 import {
   performances,
   performanceSales,
@@ -13,19 +13,20 @@ import {
   saleReminders,
   shows,
   userPreferences,
+  venues,
   type Database,
 } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { isOwnProgram, REMIND_BEFORE_DEFAULT, type RemindBefore } from '@showbook/shared';
 import { covers, getAccess, type Access } from './access-policy';
 import { accessPolicyOn } from './billing/mode';
 import { PlanRequiredError } from './daily-limit';
+import { pushConfigured } from './push/apns';
 import { queuePush } from './push/deliver';
+import { reminderDueAt } from './push/quiet-hours';
 import { isListed, isOfShow } from './show-sales';
 
 const log = child({ component: 'api.sale_reminders' });
-
-/** How long before a sale opens its reminder goes out. */
-export const REMIND_AHEAD_MS = 60 * 60_000;
 
 /** A run queues no more than this, so that what is waiting to be sent gets its turn. The next minute has the rest. */
 const MAX_PER_RUN = 200;
@@ -42,8 +43,37 @@ export interface SaleOfShow {
   localTime: string | null;
   timeZone: string | null;
   url: string | null;
+  /** The time it was set for before, for a while after it changed. */
+  movedFrom: Date | null;
+  /** Named like a program they say they belong to. Only the issuer knows. */
+  ownProgram: boolean;
   reminder: boolean;
+  /** How long before the sale the reminder is set for. */
+  minutesBefore: number | null;
 }
+
+/** What the sale card on a saved show says. */
+export interface ShowSales {
+  sales: SaleOfShow[];
+  /** The one to lead with: what opens next, or else what is open or still without a time. */
+  nextId: string | null;
+  /** When its source was last read. Null when nothing is known about it. */
+  checkedAt: Date | null;
+  /** The source hasn't been read for two days, so a change may be missing. */
+  delayed: boolean;
+  /** The official page offers no tickets now and no sale is coming. That isn't sold out. */
+  offSale: boolean;
+  officialUrl: string | null;
+  /** Whether a reminder can be set at all: push is on here and their plan covers this show. */
+  canRemind: boolean;
+  /** Whether one of their phones can get it. */
+  hasPhone: boolean;
+  muted: boolean;
+}
+
+/** Long enough that one failed nightly read isn't called a delay. */
+const DELAYED_AFTER_MS = 48 * 3_600_000;
+const SHOW_MOVED_FOR_MS = 14 * 86_400_000;
 
 function stateOf({ startsAt, endsAt }: { startsAt: Date | null; endsAt: Date | null }, now: Date): SaleOfShow['state'] {
   if (endsAt && endsAt <= now) return 'ended';
@@ -53,7 +83,7 @@ function stateOf({ startsAt, endsAt }: { startsAt: Date | null; endsAt: Date | n
 
 async function ownShow(db: Database, userId: string, showId: string) {
   const [show] = await db
-    .select({ state: shows.state })
+    .select({ state: shows.state, muted: shows.alertsMuted, ticketUrl: shows.ticketUrl })
     .from(shows)
     .where(and(eq(shows.id, showId), eq(shows.userId, userId)));
   if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
@@ -65,9 +95,11 @@ async function ownShow(db: Database, userId: string, showId: string) {
  * listed as an event of its own, usually with the same sales as the plain
  * tickets.
  */
-async function groupedSales(db: Database, showId: string, now: Date): Promise<{ sale: SaleOfShow; ids: string[] }[]> {
+async function groupedSales(
+  db: Database, showId: string, now: Date, programs: readonly string[] = [],
+): Promise<{ sale: SaleOfShow; ids: string[] }[]> {
   const rows = await db
-    .select({ sale: performanceSales, performance: performances, remindedAt: saleReminders.createdAt })
+    .select({ sale: performanceSales, performance: performances, minutesBefore: saleReminders.minutesBefore })
     .from(performanceSales)
     .innerJoin(performances, eq(performances.id, performanceSales.performanceId))
     .innerJoin(shows, and(eq(shows.id, showId), isOfShow()))
@@ -76,12 +108,13 @@ async function groupedSales(db: Database, showId: string, now: Date): Promise<{ 
     .orderBy(performanceSales.startsAt, performanceSales.id);
 
   const groups = new Map<string, { sale: SaleOfShow; ids: string[] }>();
-  for (const { sale, performance, remindedAt } of rows) {
+  for (const { sale, performance, minutesBefore } of rows) {
     const key = JSON.stringify([performance.localTime, sale.kind, sale.name?.toLowerCase(), sale.startsAt]);
     const same = groups.get(key);
     if (same) {
       same.ids.push(sale.id);
-      same.sale.reminder ||= remindedAt !== null;
+      same.sale.minutesBefore ??= minutesBefore;
+      same.sale.reminder = same.sale.minutesBefore !== null;
       continue;
     }
     groups.set(key, {
@@ -96,7 +129,10 @@ async function groupedSales(db: Database, showId: string, now: Date): Promise<{ 
         localTime: performance.localTime,
         timeZone: performance.timeZone,
         url: sale.url ?? performance.ticketUrl,
-        reminder: remindedAt !== null,
+        movedFrom: sale.movedAt && now.getTime() - sale.movedAt.getTime() < SHOW_MOVED_FOR_MS ? sale.movedFrom : null,
+        ownProgram: sale.kind === 'presale' && isOwnProgram(sale.name, programs),
+        reminder: minutesBefore !== null,
+        minutesBefore,
       },
     });
   }
@@ -109,11 +145,55 @@ export async function salesOfShow(db: Database, userId: string, showId: string, 
   return (await groupedSales(db, showId, now)).map(({ sale }) => sale);
 }
 
+/** Everything the sale card needs. A show whose listing isn't known has no sales and no check. */
+export async function salesCard(db: Database, userId: string, showId: string, now: Date = new Date()): Promise<ShowSales> {
+  const show = await ownShow(db, userId, showId);
+  const [prefs] = await db
+    .select({ programs: userPreferences.presalePrograms })
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, userId));
+  const sales = (await groupedSales(db, showId, now, prefs?.programs)).map(({ sale }) => sale);
+  const listings = await db
+    .select({
+      checkedAt: performances.lastSeenAt, ticketUrl: performances.ticketUrl,
+      sourceStatus: performances.sourceStatus, status: performances.status,
+    })
+    .from(performances)
+    .innerJoin(shows, and(eq(shows.id, showId), isOfShow()))
+    .orderBy(asc(performances.sourceId));
+  const [phone] = await db
+    .select({ id: pushDevices.id })
+    .from(pushDevices)
+    .where(and(eq(pushDevices.userId, userId), isNotNull(pushDevices.token)))
+    .limit(1);
+  const coming = sales.filter((sale) => sale.state === 'upcoming');
+  const next = coming[0] ?? sales.find((sale) => sale.state === 'open') ?? sales.find((sale) => sale.state === 'unknown');
+  // The oldest answer, because the other one can't vouch for it.
+  const checkedAt = listings.length ? new Date(Math.min(...listings.map((l) => l.checkedAt.getTime()))) : null;
+  return {
+    sales,
+    nextId: next?.id ?? null,
+    checkedAt,
+    delayed: checkedAt !== null && now.getTime() - checkedAt.getTime() > DELAYED_AFTER_MS,
+    offSale:
+      listings.length > 0 &&
+      listings.every((l) => l.sourceStatus === 'offsale') &&
+      sales.every((sale) => sale.state === 'open' || sale.state === 'ended'),
+    officialUrl: listings.find((l) => l.ticketUrl)?.ticketUrl ?? show.ticketUrl,
+    canRemind:
+      show.state === 'watching' && pushConfigured() &&
+      (!accessPolicyOn() || covers(await getAccess(db, userId, now), { showId })),
+    hasPhone: phone !== undefined,
+    muted: show.muted,
+  };
+}
+
 /** Turns the reminder for one sale on or off. Asking twice changes nothing. */
 export async function setSaleReminder(
   db: Database,
   userId: string,
-  { showId, saleId, on }: { showId: string; saleId: string; on: boolean },
+  { showId, saleId, on, minutesBefore = REMIND_BEFORE_DEFAULT }:
+    { showId: string; saleId: string; on: boolean; minutesBefore?: RemindBefore },
   now: Date = new Date(),
 ): Promise<void> {
   const show = await ownShow(db, userId, showId);
@@ -136,14 +216,79 @@ export async function setSaleReminder(
   if (sale.state !== 'upcoming' && sale.state !== 'unknown') {
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'This sale has already opened' });
   }
-  await db.insert(saleReminders).values({ showId, saleId }).onConflictDoNothing();
+  const same = sale.minutesBefore === minutesBefore;
+  if (!same && sale.startsAt && sale.startsAt.getTime() - minutesBefore * 60_000 <= now.getTime()) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is too late for this sale. Choose a shorter time.' });
+  }
+  // A VIP package's copy of the sale can hold an older one.
+  const others = group.ids.filter((id) => id !== saleId);
+  await db.transaction(async (tx) => {
+    if (others.length > 0) {
+      await tx.delete(saleReminders).where(and(eq(saleReminders.showId, showId), inArray(saleReminders.saleId, others)));
+    }
+    await tx
+      .insert(saleReminders)
+      .values({ showId, saleId, minutesBefore, createdAt: now })
+      .onConflictDoUpdate({
+        target: [saleReminders.showId, saleReminders.saleId],
+        set: { minutesBefore, createdAt: now },
+        // Asking for the same again isn't a new wish, or it would be sent twice.
+        setWhere: sql`${saleReminders.minutesBefore} <> ${minutesBefore}`,
+      });
+    // Asking to be told is a change of mind about hearing nothing.
+    await tx.update(shows).set({ alertsMuted: false }).where(and(eq(shows.id, showId), eq(shows.alertsMuted, true)));
+  });
 }
 
+/** Reminders go out a day ahead at most, and quiet hours can move one forward by less than another. */
+const LOOK_AHEAD_MS = 48 * 3_600_000;
+
+/** Reminders of a sale that is still listed, for a show still being watched. */
+const standingReminders = (db: Database) =>
+  db
+    .select({
+      userId: shows.userId,
+      showId: shows.id,
+      opensAt: performanceSales.startsAt,
+      minutesBefore: saleReminders.minutesBefore,
+      askedAt: saleReminders.createdAt,
+      performanceId: performances.id,
+      source: performances.source,
+      eventId: performances.sourceId,
+      checkedAt: performances.lastSeenAt,
+      quietStart: sql<string>`coalesce(${userPreferences.quietStart}, '22:00')::text`,
+      quietEnd: sql<string>`coalesce(${userPreferences.quietEnd}, '08:00')::text`,
+      // The venue's own clock is the best guess until their phone says.
+      timeZone: sql<string | null>`coalesce(${userPreferences.timeZone}, ${venues.timeZone})`,
+    })
+    .from(saleReminders)
+    .innerJoin(performanceSales, eq(performanceSales.id, saleReminders.saleId))
+    .innerJoin(performances, eq(performances.id, performanceSales.performanceId))
+    .innerJoin(shows, and(eq(shows.id, saleReminders.showId), isOfShow()))
+    .innerJoin(venues, eq(venues.id, shows.venueId))
+    .leftJoin(userPreferences, eq(userPreferences.userId, shows.userId))
+    .$dynamic();
+
+type Standing = Awaited<ReturnType<typeof standingReminders>>[number];
+
+const standing = (now: Date) =>
+  and(
+    isNotNull(performanceSales.startsAt),
+    gt(performanceSales.startsAt, now),
+    lte(performanceSales.startsAt, new Date(now.getTime() + LOOK_AHEAD_MS)),
+    isListed(),
+    eq(shows.state, 'watching'),
+    eq(shows.alertsMuted, false),
+  );
+
+const dueAt = ({ opensAt, minutesBefore, askedAt, quietStart, quietEnd, timeZone }: Standing): Date =>
+  reminderDueAt({ opensAt: opensAt!, minutesBefore, askedAt }, { start: quietStart, end: quietEnd, timeZone });
+
 /**
- * Queues the reminders of sales that open within the hour, each once. It reads
- * the sale as it is now and queues only when it is due, so one that moved, was
- * taken down, or whose show was bought or changed to another night isn't
- * announced. Run it right before `deliverDuePushes`.
+ * Queues the reminders that are due, each once. It reads the sale as it is now
+ * and queues only when it is due, so one that moved, was taken down, or whose
+ * show was bought or changed to another night isn't announced. Run it right
+ * before `deliverDuePushes`.
  *
  * Nothing is queued for somebody who can't get it right now: a notification
  * that was skipped can't be queued again, and they may still turn it on in time.
@@ -153,37 +298,27 @@ export async function queueDueSaleReminders(
   now: Date = new Date(),
   only?: { userIds: string[] },
 ): Promise<number> {
-  const due = await db
-    .selectDistinct({ userId: shows.userId, showId: shows.id, startsAt: performanceSales.startsAt })
-    .from(saleReminders)
-    .innerJoin(performanceSales, eq(performanceSales.id, saleReminders.saleId))
-    .innerJoin(performances, eq(performances.id, performanceSales.performanceId))
-    .innerJoin(shows, and(eq(shows.id, saleReminders.showId), isOfShow()))
+  const rows = await standingReminders(db)
     .where(
       and(
-        isNotNull(performanceSales.startsAt),
-        gt(performanceSales.startsAt, now),
-        lte(performanceSales.startsAt, new Date(now.getTime() + REMIND_AHEAD_MS)),
-        isListed(),
-        eq(shows.state, 'watching'),
+        standing(now),
         exists(
           db.select({ one: sql`1` }).from(pushDevices)
             .where(and(eq(pushDevices.userId, shows.userId), isNotNull(pushDevices.token))),
         ),
-        notExists(
-          db.select({ one: sql`1` }).from(userPreferences)
-            .where(and(eq(userPreferences.userId, shows.userId), eq(userPreferences.pushNotifications, false))),
-        ),
-        // The rest of its dedupe key: a show that was tied to a performance,
-        // or whose performance changed, gets a new one.
+        or(isNull(userPreferences.pushNotifications), eq(userPreferences.pushNotifications, true)),
+        // Sent since they last set it. The rest is its dedupe key: a show that
+        // was tied to a performance, or whose performance changed, gets a new one.
         notExists(
           db.select({ one: sql`1` }).from(pushNotifications).where(
             and(
               eq(pushNotifications.showId, shows.id),
               eq(pushNotifications.kind, 'sale_soon'),
               eq(pushNotifications.expiresAt, performanceSales.startsAt),
+              sql`${pushNotifications.sendAt} >= ${saleReminders.createdAt}`,
               sql`${pushNotifications.performanceId} IS NOT DISTINCT FROM ${shows.performanceId}`,
-              sql`(${shows.performanceId} IS NULL OR ${pushNotifications.performanceRevision} = ${performances.revision})`,
+              sql`${pushNotifications.performanceRevision} IS NOT DISTINCT FROM
+                (SELECT p.revision FROM performances p WHERE p.id = ${shows.performanceId})`,
             ),
           ),
         ),
@@ -191,6 +326,7 @@ export async function queueDueSaleReminders(
       ),
     )
     .orderBy(asc(performanceSales.startsAt), asc(shows.id));
+  const due = rows.filter((row) => dueAt(row) <= now);
 
   const plans = new Map<string, Access>();
   const inPlan = async (userId: string, showId: string) => {
@@ -200,15 +336,50 @@ export async function queueDueSaleReminders(
     return covers(access, { showId });
   };
   let queued = 0;
-  for (const { userId, showId, startsAt } of due) {
+  for (const { userId, showId, opensAt, minutesBefore } of due) {
     if (queued >= MAX_PER_RUN) break;
     if (!(await inPlan(userId, showId))) continue;
     // About the time and not the sale: two presales that open together are one reminder.
-    const isNew = await queuePush(db, {
-      userId, showId, kind: 'sale_soon', about: startsAt!.toISOString(), sendAt: now, expiresAt: startsAt!,
-    });
-    if (isNew) queued++;
+    const about = `${opensAt!.toISOString()}-${minutesBefore}`;
+    if (await queuePush(db, { userId, showId, kind: 'sale_soon', about, sendAt: now, expiresAt: opensAt! })) queued++;
   }
   if (queued > 0) log.info({ event: 'sale_reminders.queued', queued }, 'Sale reminders queued');
   return queued;
+}
+
+/** A Ticketmaster event somebody is about to be reminded of. */
+export interface EventToRecheck {
+  performanceId: string;
+  eventId: string;
+}
+
+const CHECKED_LATELY_MS = 2 * 3_600_000;
+const OPENS_SOON_MS = 3 * 3_600_000;
+const DUE_SOON_MS = 30 * 60_000;
+
+/**
+ * Sale times are read once a night, so one that moves on its last day would be
+ * announced at its old time. These need another look: a reminder is about to go
+ * out or the sale is about to open, and we last asked over two hours ago.
+ */
+export async function eventsToRecheck(
+  db: Database, now: Date = new Date(), only?: { userIds: string[] },
+): Promise<EventToRecheck[]> {
+  const rows = await standingReminders(db)
+    .where(
+      and(
+        standing(now),
+        eq(performances.source, 'ticketmaster'),
+        lt(performances.lastSeenAt, new Date(now.getTime() - CHECKED_LATELY_MS)),
+        only ? inArray(shows.userId, only.userIds) : undefined,
+      ),
+    )
+    .orderBy(asc(performanceSales.startsAt), asc(performances.id));
+  const events = new Map<string, EventToRecheck>();
+  for (const row of rows) {
+    const untilDue = dueAt(row).getTime() - now.getTime();
+    const soon = row.opensAt!.getTime() - now.getTime() <= OPENS_SOON_MS || Math.abs(untilDue) <= DUE_SOON_MS;
+    if (soon) events.set(row.performanceId, { performanceId: row.performanceId, eventId: row.eventId });
+  }
+  return [...events.values()];
 }

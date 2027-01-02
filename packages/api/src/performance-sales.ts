@@ -65,7 +65,9 @@ export async function recordSales(
     if (moved) result.moved++;
     await tx
       .update(performanceSales)
-      .set({ ...sale, url: sale.url ?? row.url, revision: row.revision + (moved ? 1 : 0), lastSeenAt: now, missingSince: null })
+      .set({ ...sale, url: sale.url ?? row.url, revision: row.revision + (moved ? 1 : 0), lastSeenAt: now, missingSince: null,
+        // Not for one that only now got a time.
+        ...(moved && row.startsAt && sale.startsAt && { movedFrom: row.startsAt, movedAt: now }) })
       .where(eq(performanceSales.id, row.id));
   }
   for (const row of left) {
