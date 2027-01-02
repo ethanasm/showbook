@@ -1,7 +1,8 @@
 /**
  * Pure numbers behind the Shows → Stats view. Kept out of the component
  * so the arithmetic (timeframes, top lists, superlatives) is testable
- * without rendering.
+ * without rendering. Only past shows count, the money included, as in the
+ * phone's stats. Upcoming tickets are in the month chart alone.
  */
 
 import { countsAsSeen } from "@showbook/shared";
@@ -42,7 +43,7 @@ export interface ShowStats {
   rotationVenues: number;
   uniqueArtists: number;
   newArtistsThisYear: number;
-  /** Shows per month of the current year: attended and ticketed. */
+  /** Shows per month of the current year: attended, and still to come with tickets. */
   rhythm: { attended: number; ticketed: number }[];
   ytdShows: number;
   pace: number;
@@ -88,21 +89,19 @@ export function computeStats(
 ): ShowStats {
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
-  // "All time" keeps date-TBD watching shows in the totals; a timeframe
-  // needs a date to place a show in it. "5years" is bounded on both ends
-  // (e.g. 2022–2026) so upcoming shows in future years never leak in.
   const inTimeframe = (s: ShowData) => {
     if (timeframe === "all") return true;
     if (!s.date) return false;
     const y = getYear(s.date);
     if (timeframe === "year") return y === currentYear;
-    return y >= currentYear - 4 && y <= currentYear;
+    return y >= currentYear - 4;
   };
+  const past = rawShows.filter((s) => s.state === "past");
   // A show they missed, sold or had cancelled isn't one they saw. What it cost is still spent.
-  const seen = rawShows.filter(countsAsSeen);
+  const seen = past.filter(countsAsSeen);
   const shows = seen.filter(inTimeframe);
   const total = shows.length;
-  const totalSpent = rawShows.filter(inTimeframe).reduce((sum, s) => sum + price(s), 0);
+  const totalSpent = past.filter(inTimeframe).reduce((sum, s) => sum + price(s), 0);
   const avgPerShow = total > 0 ? Math.round(shows.reduce((sum, s) => sum + price(s), 0) / total) : 0;
 
   const uniqueVenues = new Set(shows.map((s) => s.venue.name)).size;
@@ -128,13 +127,14 @@ export function computeStats(
       .map((s) => s.venue.name),
   ).size;
 
+  const upcomingThisYear = rawShows.filter(
+    (s) => s.state === "ticketed" && countsAsSeen(s) && s.date && getYear(s.date) === currentYear,
+  );
   const rhythm = MONTH_NAMES.map((_, i) => {
-    const inMonth = thisYear.filter(
-      (s) => new Date(s.date + "T00:00:00").getMonth() === i,
-    );
+    const inMonth = (s: ShowData) => new Date(s.date + "T00:00:00").getMonth() === i;
     return {
-      attended: inMonth.filter((s) => s.state === "past").length,
-      ticketed: inMonth.filter((s) => s.state === "ticketed").length,
+      attended: thisYear.filter(inMonth).length,
+      ticketed: upcomingThisYear.filter(inMonth).length,
     };
   });
   const ytdShows = thisYear.length;
@@ -186,7 +186,7 @@ export function computeStats(
     monthCounts.set(m, (monthCounts.get(m) ?? 0) + 1);
   }
   const bestMonth = Array.from(monthCounts.entries()).sort((a, b) => b[1] - a[1])[0];
-  const yearSpent = rawShows
+  const yearSpent = past
     .filter((s) => s.date && getYear(s.date) === currentYear)
     .reduce((sum, s) => sum + price(s), 0);
 
