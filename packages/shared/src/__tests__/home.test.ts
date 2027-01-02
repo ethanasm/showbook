@@ -99,6 +99,13 @@ describe('homeSections', () => {
     assert.equal(homeRowDate({ ...off, schedule: null }), '2027-02-22');
   });
 
+  it('puts postponed tickets ahead of newer watches, the newest ticket first', () => {
+    const watched = [2, 3, 4].map((day) => show(`w${day}`, 'watching', null, { createdAt: `2027-01-0${day}T00:00:00Z` }));
+    const off = show('off', 'ticketed', '2027-02-22', { schedule: 'postponed' });
+    const newer = { ...off, id: 'newer', createdAt: '2027-01-01T12:00:00Z' };
+    assert.deepEqual(ids(homeSections([...watched, off, newer], NOON).undated), ['newer', 'off', 'w4']);
+  });
+
   it('calls a show past once its night is over, whatever the nightly job has done', () => {
     const home = homeSections([show('t', 'ticketed', '2027-02-18')], NOON);
     assert.equal(home.hero, null);
