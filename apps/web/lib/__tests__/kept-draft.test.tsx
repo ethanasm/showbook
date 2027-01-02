@@ -1,13 +1,19 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { useKeepInDraft, useKeptDraft } from '../kept-draft';
+import { useKeepInDraft, useKeptDraft, type KeptDraft } from '../kept-draft';
 
 afterEach(cleanup);
 
+/** The draft of the form on screen. */
+let current: KeptDraft | null = null;
+
 function Form({ off = false }: { off?: boolean }) {
   const draft = useKeptDraft(off);
+  useEffect(() => {
+    current = draft;
+  }, [draft]);
   const [title, setTitle] = useState(() => draft.get('title', ''));
   const id = useRef(draft.ref<string | null>('id', null));
   useKeepInDraft(draft, { title, id });
@@ -74,12 +80,9 @@ describe('a kept draft', () => {
     const form = open();
     const place = window.history.state;
     type(form, 'Golden Hour');
-    const saved = form.getByText('Saved');
-    const finish = (saved as HTMLButtonElement & Record<string, { onClick: () => void }>)[
-      Object.keys(saved).find((key) => key.startsWith('__reactProps'))!
-    ]!.onClick;
+    const sent = current!;
     form.unmount();
-    finish();
+    sent.done = true;
     assert.deepEqual(read(open(place)), ['', 'false null']);
   });
 

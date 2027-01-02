@@ -128,6 +128,28 @@ test('02A returning from Ticket emails keeps an unsaved manual show', async ({ b
   await expect(page.locator('#add-headliner')).toHaveValue(next.headliner);
 });
 
+test('02A coming back before the save was sent, whose answer is then lost, still adds one show', async ({ browser, baseURL }) => {
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  // Save looks the venue up first. Leave and come back during that.
+  await page.route('**/api/trpc/**enrichment.geocodeVenue**', () => {});
+  const lookup = page.waitForRequest('**/api/trpc/**enrichment.geocodeVenue**');
+  await setFault('drop-ack', 'shows.create');
+  await save(page);
+  await lookup;
+  await page.locator('a.topbar__link[href="/shows"]').click();
+  await page.waitForURL('**/shows**');
+  await page.goBack();
+  await expect(page.getByTestId('add-save')).toBeDisabled();
+  await expect(page.getByText('Save unconfirmed')).toBeVisible({ timeout: 20_000 });
+  await assertSavedOnce(free, show);
+  await page.unroute('**/api/trpc/**enrichment.geocodeVenue**');
+  await save(page);
+  await savedPage(page);
+  await assertSavedOnce(free, show);
+});
+
 for (const back of ['while it is being saved', 'after it was saved']) {
   test(`02A leaving during a save and coming back ${back} adds one show`, async ({ browser, baseURL }) => {
     const show = comedyNight();

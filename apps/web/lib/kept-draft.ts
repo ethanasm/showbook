@@ -24,6 +24,14 @@ export interface KeptDraft {
   done: boolean;
   /** Settles when the save that is running has, whichever way it went. */
   saving: Promise<void> | null;
+  /** Why the last save failed. */
+  saveError: unknown;
+  /**
+   * The id the show is saved under and every version that was sent. They are
+   * here and not in the form, so that one come back to during a save has them.
+   */
+  showId: string | null;
+  sent: string[];
 }
 
 let left: KeptDraft | null = null;
@@ -48,6 +56,9 @@ export function useKeptDraft(off = false): KeptDraft {
       restored: false,
       done: false,
       saving: null,
+      saveError: null,
+      showId: null,
+      sent: [],
       values,
       get,
       ref: <T,>(key: string, initial: T) => get(key, { current: initial }).current,
@@ -62,7 +73,7 @@ export function useKeptDraft(off = false): KeptDraft {
       if (!draft.done) left = draft;
     };
   }, [draft, off]);
-  // Marked again on every click and draw: the page's own steps have places
+  // Marked again on every click, key and draw: the page's own steps have places
   // too, an older form may have marked one of them, and the router drops the
   // mark when a link leads to the page it is on. Going back to another page
   // moves the history before this page is gone, so that one is left alone.
@@ -72,8 +83,11 @@ export function useKeptDraft(off = false): KeptDraft {
   }, [draft, off]);
   useEffect(mark);
   useEffect(() => {
-    document.addEventListener("click", mark, { capture: true });
-    return () => document.removeEventListener("click", mark, { capture: true });
+    const events = ["click", "keydown"] as const;
+    for (const event of events) document.addEventListener(event, mark, { capture: true });
+    return () => {
+      for (const event of events) document.removeEventListener(event, mark, { capture: true });
+    };
   }, [mark]);
   return draft;
 }

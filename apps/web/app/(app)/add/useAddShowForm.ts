@@ -16,6 +16,7 @@ import {
   validateShowEndDate,
   validateTicketCount,
   type PerformerSetlist,
+  isSaveUnanswered,
 } from "@showbook/shared";
 import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
@@ -292,22 +293,22 @@ export function useAddShowForm() {
   const undoDelete = trpc.shows.delete.useMutation({
     meta: { errorToast: false },
   });
-  // Stable per-mount id for the show being created, so a double-submit maps to
-  // one show (see makeClientShowId). Reset after a successful create so a
-  // subsequent add on the same mounted form gets a fresh id.
-  const pendingShowIdRef = useRef<string | null>(draft.ref("pendingShowIdRef", null));
-
-  // Every version of this show that was sent. The server may have saved any of
-  // them, so a later Save has to land whatever was typed since.
-  const sentRef = useRef<string[]>(draft.ref("sentRef", []));
+  // `draft.showId` is one id for the show being created, so a double-submit maps
+  // to one show (see makeClientShowId). Reset after a successful create so a
+  // subsequent add on the same mounted form gets a fresh id. `draft.sent` has
+  // every version that was sent: the server may have saved any of them, so a
+  // later Save has to land whatever was typed since.
   // From the press of Save, which looks the venue up before it sends anything.
   const submittingRef = useRef(draft.saving !== null);
   const [submitting, setSubmitting] = useState(draft.saving !== null);
+  // A save that failed after this form was left and come back to.
+  const [earlierError, setEarlierError] = useState(draft.saving ? null : draft.saveError);
   useEffect(() => {
     // Come back to while it is being saved: wait for that, don't send it twice.
     void draft.saving?.then(() => {
       submittingRef.current = false;
       setSubmitting(false);
+      setEarlierError(draft.saveError);
     });
   }, [draft]);
   // Lookups still running when the page is left: their answers go nowhere, so
@@ -943,6 +944,8 @@ export function useAddShowForm() {
     if (submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
+    setEarlierError(null);
+    draft.saveError = null;
     let settle = () => {};
     draft.saving = new Promise<void>((resolve) => (settle = resolve));
     try {
@@ -1014,29 +1017,27 @@ export function useAddShowForm() {
         targetShowId = editId;
         targetShowPerformers = updated?.showPerformers ?? editQuery.data?.showPerformers ?? [];
       } else {
-        if (!pendingShowIdRef.current) {
-          pendingShowIdRef.current = makeClientShowId();
-        }
+        draft.showId ??= makeClientShowId();
         const sourceRefs =
           localTime && kind !== "festival" && !undated ? { startTime: localTime } : undefined;
-        const sending = { ...payload, date: undated ? null : date, sourceRefs, id: pendingShowIdRef.current };
+        const sending = { ...payload, date: undated ? null : date, sourceRefs, id: draft.showId };
         const sent = JSON.stringify(sending);
         // Same id every time, so this finds the show if it was saved after all
         // and makes it if it wasn't.
-        if (!sentRef.current.includes(sent)) sentRef.current = [...sentRef.current, sent].slice(-10);
+        if (!draft.sent.includes(sent)) draft.sent = [...draft.sent, sent].slice(-10);
         const created = await createShow.mutateAsync(sending);
         // An earlier version may be what was saved, and the show may have been
         // edited on another device since. The server writes what changed here.
         const merged =
-          created && sentRef.current.length > 1
+          created && draft.sent.length > 1
             ? await updateShow.mutateAsync({
                 ...sending,
                 showId: created.id,
                 hasTickets: payload.hasTickets ?? false,
-                sent: sentRef.current.map((version) => JSON.parse(version) as typeof sending),
+                sent: draft.sent.map((version) => JSON.parse(version) as typeof sending),
               })
             : null;
-        sentRef.current = [sent];
+        draft.sent = [sent];
         if (!created) {
           router.push("/home");
           return;
@@ -1058,18 +1059,34 @@ export function useAddShowForm() {
       });
       if (!uploadResult.ok) {
         // Show is saved; let user see the partial-failure summary before
-        // navigating. Keep pendingShowIdRef so a retried save maps to the same
-        // show rather than creating a second one.
+        // navigating, or hear of it if they have left.
+        if (leftRef.current) {
+          const count = uploadResult.errors.length;
+          toast.error(
+            `Your show was saved, but ${count === 1 ? "1 photo or video wasn't" : `${count} photos or videos weren't`}. Add ${count === 1 ? "it" : "them"} here.`,
+          );
+          router.push(`/shows/${targetShowId}`);
+        }
+        // Keep the id so a retried save maps to the same show rather than
+        // creating a second one.
         return;
       }
       // Fully saved — drop the id so a later add on this mount starts fresh.
-      pendingShowIdRef.current = null;
-      sentRef.current = [];
+      draft.showId = null;
+      draft.sent = [];
       router.push(`/shows/${targetShowId}`);
-    } catch {
+    } catch (err) {
       // Error is surfaced via mutation isError in the UI
       media.setMediaUploadStatus(null);
-      if (leftRef.current) toast.error("Your show wasn't saved. Go back to Add to try again.");
+      draft.saveError = err;
+      if (leftRef.current) {
+        const what = isEditMode ? "your changes were" : "your show was";
+        const back = isEditMode ? "" : " Press Back to try again.";
+        toast.error(
+          (isSaveUnanswered(err) ? `We couldn't confirm ${what} saved.` : isEditMode ? "Your changes weren't saved." : "Your show wasn't saved.") +
+            back,
+        );
+      }
     } finally {
       draft.saving = null;
       settle();
@@ -1392,7 +1409,7 @@ export function useAddShowForm() {
     hasTickets, kind, headlinerName, headliner, venue, venueQuery, venuePicked, venueByHand, date,
     endDate, localTime, dateLater, tmEnriched, selectedTmEvent, importedFrom, setlistsByPerformer,
     tourName, performers, castMembers, openerName, productionName, notes, seat, pricePaid,
-    ticketCount, pendingShowIdRef, sentRef, tmPrefillRef, autoSetlistsRef, autoTourNameRef,
+    ticketCount, tmPrefillRef, autoSetlistsRef, autoTourNameRef,
     supportSetlistAttemptedRef, importOpen, importUrlOpen, importUrlValue, venueSearchText,
     performerSearchInput,
     stagedMedia: media.stagedMedia,
@@ -1450,7 +1467,7 @@ export function useAddShowForm() {
     setlistQuery,
     createShow, updateShow,
     submitting,
-    saveErrorCause: createShow.error ?? updateShow.error,
+    saveErrorCause: createShow.error ?? updateShow.error ?? earlierError,
     askAi, aiConsentModal,
     extractCast, extractFromPdf,
     parseChat,
