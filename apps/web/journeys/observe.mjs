@@ -161,3 +161,8 @@ export async function listPerformance(title, venue, start) {
       (${start}::timestamp AT TIME ZONE 'America/Los_Angeles'), 'ticketmaster', ${source}) RETURNING id`;
   return row.id;
 }
+
+/** A run watched from Discover has no date until the person picks a night. Made from a saved show here. */
+export async function forgetDate(persona, showId) {
+  await sql`UPDATE shows SET date = NULL WHERE id = ${showId} AND user_id = ${persona.id}`;
+}
