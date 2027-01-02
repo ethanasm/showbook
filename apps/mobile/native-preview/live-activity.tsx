@@ -44,8 +44,10 @@ const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
         monospacedDigit(),
         foregroundStyle(color),
         multilineTextAlignment('trailing'),
-        // A timer takes all the room it is given.
-        frame({ width: (long ? 4.4 : 3) * size, alignment: 'trailing' }),
+        lineLimit(1),
+        minimumScaleFactor(0.7),
+        // A timer takes all the room it is given, and ends in "…" when that is too little.
+        frame({ width: (long ? 5 : 3.6) * size, alignment: 'trailing' }),
       ]}
     />
   );
