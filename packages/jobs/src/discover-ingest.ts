@@ -34,7 +34,7 @@ import {
 import { child } from '@showbook/observability';
 import { roundRegionCoordinate } from '@showbook/shared';
 import { TicketSales } from './collect-ticket-sales';
-import { listedNight, MovedDates, nightsOf } from './moved-dates';
+import { isPackageName, listedNight, MovedDates, nightsOf } from './moved-dates';
 import { isWaitingForDate } from './prune-past-announcements';
 import { determineOnSaleStatus, parseOnSaleDate } from './on-sale-status';
 import {
@@ -760,7 +760,10 @@ async function refreshExistingFromTmEvent(
       onSaleStatus,
       onSaleDate,
       kind,
-      ...(ticketUrl ? { ticketUrl } : {}),
+      // A package doesn't replace the link to the show it belongs to.
+      ...(ticketUrl && {
+        ticketUrl: isPackageName(event.name) ? sql`COALESCE(${announcements.ticketUrl}, ${ticketUrl})` : ticketUrl,
+      }),
       ...(headliner
         ? { headliner, productionName: headliner }
         : {}),

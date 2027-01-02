@@ -17,7 +17,14 @@ export interface ListedNight {
    * or carries a placeholder.
    */
   settled: boolean;
+  /** A VIP package or a pass for several nights, which has its own date. */
+  isPackage: boolean;
 }
+
+const PACKAGE = /\b(vip|packages?|bundles?|pass(es)?|parking)\b|\b(\d|two|three|four)[- ](day|night)\b/i;
+
+/** Ticketmaster only tells a package from the show itself by its name. */
+export const isPackageName = (name: string | undefined): boolean => PACKAGE.test(name ?? '');
 
 /** The part of an announcement that a moved date changes. */
 export interface AnnouncementNights {
@@ -51,6 +58,7 @@ export function listedNight(event: TMEvent | undefined): ListedNight | null {
     time: start.timeTBA || start.noSpecificTime ? null : (start.localTime?.slice(0, 5) ?? null),
     rescheduled: status === 'rescheduled',
     settled: !start.dateTBA && !start.dateTBD && status !== 'postponed',
+    isPackage: isPackageName(event?.name),
   };
 }
 
@@ -131,10 +139,16 @@ export class MovedDates {
 /**
  * The event ids stored on a single-night row are that night's: the show itself
  * and its VIP packages or passes, which can trail behind when it moves. Any of
- * them can be the row's own id.
+ * them can be the row's own id. A pass for two nights can also change to the
+ * other night, so a package moves the row only if it is rescheduled, or if the
+ * row has nothing else.
  */
 function singleNight({ row, nights }: Listed): Change | null {
-  const settled = nights.filter((n) => n.settled);
+  const ids = [row.sourceEventId, ...(row.extraSourceEventIds ?? [])];
+  const show = nights.filter((n) => !n.isPackage);
+  const onlyPackages = ids.every((id) => nights.some((n) => n.eventId === id));
+  const trusted = show.length ? show : onlyPackages ? nights : nights.filter((n) => n.rescheduled);
+  const settled = trusted.filter((n) => n.settled);
   const only = (list: ListedNight[]) => {
     const dates = new Set(list.map((n) => n.date));
     return dates.size === 1 ? [...dates][0] : undefined;

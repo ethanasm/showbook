@@ -274,6 +274,29 @@ describe('a show that Ticketmaster moves', () => {
     assert.equal((await ingest(...listed))[0]!.showDate, day(75), 'and stays there');
   });
 
+  it('keeps the second night when the pass for both nights changes to the first', async () => {
+    const pass = (date: string) => ({ ...tmEvent('0-pass', date), name: 'Moved Date Band - 2 Day Ticket' });
+    const [stored] = await ingest(pass(day(41)), tmEvent('2', day(41)));
+    assert.deepEqual([stored!.sourceEventId, stored!.extraSourceEventIds], [`${P}-0-pass`, [`${P}-2`]]);
+    const nights = async (...listed: TMEvent[]) => (await ingest(...listed)).map((r) => r.showDate).sort();
+    const first = tmEvent('1', day(40));
+    assert.deepEqual(await nights(first, pass(day(40)), tmEvent('2', day(41))), [day(40), day(41)]);
+    assert.deepEqual(await nights(first, pass(day(40))), [day(40), day(41)], 'also while the second night is off sale');
+
+    // A listing that the pass had already taken to the wrong night.
+    const wrong = { showDate: day(40), runStartDate: day(40), runEndDate: day(40), performanceDates: [day(40)], ticketUrl: pass(day(40)).url };
+    await db.update(announcements).set(wrong).where(eq(announcements.id, stored!.id));
+    assert.deepEqual(await nights(first, tmEvent('2', day(41)), pass(day(40))), [day(40), day(41)]);
+    const healed = (await listings()).find((r) => r.id === stored!.id);
+    assert.match(healed!.ticketUrl!, /\/2$/, 'linked to the night, not to the pass');
+  });
+
+  it('moves a listing that is only a package', async () => {
+    await ingest(tmEvent('v', day(40), { name: 'Moved Date Band VIP Package' }));
+    const [moved] = await ingest(tmEvent('v', day(50), { name: 'Moved Date Band VIP Package' }));
+    assert.equal(moved!.showDate, day(50));
+  });
+
   it('moves a day with a matinee and an evening show', async () => {
     const both = (date: string, status?: string) => [
       tmEvent('m', date, { segment: 'Arts & Theatre', name: 'Moved Date Play', status, start: { localTime: '14:00:00' } }),
