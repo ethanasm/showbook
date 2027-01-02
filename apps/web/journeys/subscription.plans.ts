@@ -100,7 +100,7 @@ test('04C leaving checkout changes nothing, buying opens Pro, and a failed renew
   expect(await storedShows(persona)).toEqual(before);
 
   await page.getByRole('link', { name: 'Choose active follows' }).click();
-  const follows = page.getByTestId('active-follows');
+  const follows = page.getByRole('main').getByTestId('active-follows');
   const on = follows.getByRole('button', { pressed: true });
   await expect(on).toHaveText(['Followed Artist 1', 'Followed Artist 2', 'Followed Artist 3', 'Followed Room 1']);
   await follows.getByRole('button', { name: 'Followed Artist 4' }).click();
