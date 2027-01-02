@@ -9,7 +9,7 @@ conventions; this file covers what's specific to the mobile app.
 The app is feature-complete against the design handoff. The build
 plan (`mobile-build.md`) and the planned-improvements backlog both
 live in the knowledge vault (`brain/projects/showbook/plans/`) —
-see the backlog for outstanding follow-ups (push notifications wiring + the smaller
+see the backlog for outstanding follow-ups (the smaller
 remaining items called out in the post-M5 audit, which has otherwise
 been fully addressed).
 

@@ -207,8 +207,8 @@ const config: ExpoConfig = {
   // 0.8.1 -> 0.9.0 with SDK 57 -> 58 (minor, because features had landed
   // since the 0.8.1 release), and 0.11.0 -> 0.12.0 with the move to new
   // Google client IDs, so updates carrying them only reach builds made with
-  // them.
-  version: '0.12.0',
+  // them, and 0.12.0 -> 0.13.0 with notifications and the Live Activity.
+  version: '0.13.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: ['showbook', ANDROID_PACKAGE],
@@ -330,6 +330,20 @@ const config: ExpoConfig = {
     // the capability and the EAS profile must have been made after it did, or
     // the signed build fails: docs/specs/mobile-deployment.md.
     'expo-apple-authentication',
+    // iPhone and iPad only: package.json keeps both out of the Android build.
+    // The first adds the push entitlement, which Xcode's App Store export turns
+    // from `development` into `production`. The second adds the extension that
+    // draws the Live Activity. Apple has to know the push capability, the
+    // extension's id and the App Group before a signed build:
+    // docs/specs/mobile-deployment.md.
+    'expo-notifications',
+    [
+      'expo-widgets',
+      {
+        bundleIdentifier: 'me.ethanasm.showbook.widgets',
+        groupIdentifier: 'group.me.ethanasm.showbook',
+      },
+    ],
     // The plugin props are the ONLY live path for the Android Maps key on
     // SDK 56 — see the GOOGLE_MAPS_API_KEY comment block above. An empty
     // string (key unset) makes the plugin strip the manifest meta-data,

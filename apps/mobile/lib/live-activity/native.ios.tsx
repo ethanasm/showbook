@@ -26,7 +26,7 @@ type Props = LivePlan & { ticketsUrl: string };
 // Turned into text and run by the widget, so it can't use anything declared
 // outside it except the imported components. iOS cuts the lock screen's card
 // off at 160 points, which is why the sizes are fixed.
-const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
+export const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
   'widget';
   const GOLD = '#FFD166';
   const INK = '#161618';
@@ -145,6 +145,12 @@ const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
 /** expo-widgets' answer when the person turned Live Activities off for the app. */
 const TURNED_OFF = /LiveActivitiesNotSupported|not supported on this device/;
 
+async function dismiss(activities: ReturnType<typeof showDay.getInstances>): Promise<void> {
+  const ended = await Promise.allSettled(activities.map((one) => one.end('immediate')));
+  const failed = ended.find((one) => one.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+
 /** An iPad has room for the show's Overview, which says more. */
 const isIPhone = Platform.OS === 'ios' && !Platform.isPad;
 
@@ -168,10 +174,7 @@ export const liveActivityNative: LiveActivityNative | null = isIPhone
           throw err;
         }
       },
-      async end() {
-        const ended = await Promise.allSettled(showDay.getInstances().map((one) => one.end('immediate')));
-        const failed = ended.find((one) => one.status === 'rejected');
-        if (failed) throw failed.reason;
-      },
+      end: () => dismiss(showDay.getInstances()),
+      clearEnded: () => dismiss(showDay.getEndedInstances()),
     }
   : null;

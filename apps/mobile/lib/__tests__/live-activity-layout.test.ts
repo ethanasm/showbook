@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 /**
  * What the iPhone draws, with the widget packages played by the test: they
- * aren't installed here. The layout runs on its own, as iOS runs it, so using
+ * don't load in Node. The layout runs on its own, as iOS runs it, so using
  * anything from outside it fails.
  */
 type Node = { type: string; props: Record<string, unknown> };
@@ -14,7 +14,7 @@ const names = [
   'HStack', 'Image', 'Link', 'Spacer', 'Text', 'VStack', 'background', 'font', 'foregroundStyle', 'frame', 'kerning', 'lineLimit',
   'minimumScaleFactor', 'monospacedDigit', 'multilineTextAlignment', 'padding', 'shapes',
 ];
-const source = readFileSync(new URL('../../native-preview/live-activity.tsx', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../live-activity/native.ios.tsx', import.meta.url), 'utf8');
 const start = source.indexOf("('ShowDay', ") + "('ShowDay', ".length;
 const layoutSource = source.slice(start, source.indexOf('\n});', start) + 2);
 const code = ts.transpileModule(`exports.layout = ${layoutSource}`, {

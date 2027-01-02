@@ -29,7 +29,7 @@ direct=$(changed patches apps/mobile/modules apps/mobile/eas.json \
   scripts/ci-ios-native-changed.sh scripts/ci-ios-fingerprint.cjs) || both "diff failed"
 [ -z "$direct" ] || both "shared input changed"
 
-# Only the real-server job prepares the widget and notification preview.
+# Only the real-server job adds the page in native-preview.
 # Compare both sides of moves and keep checking for shared changes below.
 launch=false
 journey=false

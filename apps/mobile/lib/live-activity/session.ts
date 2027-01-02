@@ -53,6 +53,7 @@ export function createLiveSession(native: LiveActivityNative, store: Store) {
   };
 
   async function apply(plan: LiveActivityPlan | null, again: boolean): Promise<void> {
+    await native.clearEnded();
     if (!plan) {
       shown = null;
       if (native.running()) {

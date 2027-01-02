@@ -8,8 +8,8 @@ const A = 'aa'.repeat(32);
 const B = 'bb'.repeat(32);
 
 /**
- * The iPhone code CI's preview build adds, with Apple played by the test. Its
- * packages aren't installed here, so it is loaded by hand.
+ * The iPhone's own code, with Apple played by the test. Its packages don't
+ * load in Node, so it is loaded by hand.
  */
 function iphone() {
   let hear: ((event: { data: string }) => void) | undefined;
@@ -32,7 +32,7 @@ function iphone() {
       },
     },
   };
-  const source = readFileSync(new URL('../../native-preview/push.ts', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../push/native.ios.ts', import.meta.url), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
   const made = {} as { pushNative: PushNative };
   new Function('exports', 'require', code.outputText)(made, (name: string) => packages[name]);

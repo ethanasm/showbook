@@ -35,6 +35,7 @@
     "@trpc/react-query": "^11.28.5",
     "expo": "~58.1.5",
     "expo-apple-authentication": "~58.0.3",
+    "expo-application": "58.1.2",
     "expo-audio": "~58.0.12",
     "expo-auth-session": "~58.0.21",
     "expo-constants": "~58.0.16",
@@ -50,6 +51,7 @@
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.18",
     "expo-location": "~58.0.24",
+    "expo-notifications": "58.1.12",
     "expo-router": "~58.1.2",
     "expo-secure-store": "~58.0.4",
     "expo-splash-screen": "~58.0.16",
@@ -57,6 +59,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-updates": "~58.0.25",
     "expo-web-browser": "~58.1.0",
+    "expo-widgets": "58.0.30",
     "fflate": "^0.8.4",
     "lucide-react-native": "^1.78.0",
     "react": "19.3.0",
@@ -93,6 +96,12 @@
   },
   "expo": {
     "autolinking": {
+      "android": {
+        "exclude": [
+          "expo-notifications",
+          "expo-widgets"
+        ]
+      },
       "ios": {
         "exclude": [
           "expo-image-loader"

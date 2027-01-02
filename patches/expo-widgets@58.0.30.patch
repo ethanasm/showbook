@@ -1,0 +1,63 @@
+diff --git a/build/Widgets.d.ts b/build/Widgets.d.ts
+index fb37d5dd61d34768907ac397d4a6ddfce675bccb..b0d57630b89f807b9dbca9df8f0e74778d5e872f 100644
+--- a/build/Widgets.d.ts
++++ b/build/Widgets.d.ts
+@@ -100,6 +100,8 @@ export declare class LiveActivityFactory<T extends object = object> {
+      * @platform ios
+      */
+     getInstances(): LiveActivity<T>[];
++    /** Returns the ended ones iOS still shows on the lock screen. */
++    getEndedInstances(): LiveActivity<T>[];
+ }
+ /**
+  * Creates a dismissal policy that removes the Live Activity at the specified time within a four-hour window.
+diff --git a/build/Widgets.js b/build/Widgets.js
+index cc1efce0ce87337ac55d41a66659048c26698870..e9c00b73a41596e759267f4f711cbb0163c11860 100644
+--- a/build/Widgets.js
++++ b/build/Widgets.js
+@@ -134,6 +134,12 @@ import ExpoWidgetsModule from './ExpoWidgets';
+    */ getInstances() {
+         return this.nativeLiveActivityFactory.getInstances().map((instance)=>new LiveActivity(instance));
+     }
++    /**
++   * Returns the ended ones iOS still shows on the lock screen.
++   * @platform ios
++   */ getEndedInstances() {
++        return this.nativeLiveActivityFactory.getEndedInstances().map((instance)=>new LiveActivity(instance));
++    }
+ }
+ /**
+  * Creates a dismissal policy that removes the Live Activity at the specified time within a four-hour window.
+diff --git a/ios/LiveActivityFactory.swift b/ios/LiveActivityFactory.swift
+index 29e4f1566d188665e301d32bc1ad85640f83e68c..6468eaa05bd6c287ccdd032928eb4e41e593dcb2 100644
+--- a/ios/LiveActivityFactory.swift
++++ b/ios/LiveActivityFactory.swift
+@@ -59,6 +59,13 @@ final class LiveActivityFactory: SharedObject {
+     }
+   }
+ 
++  // Showbook patch: iOS can leave an ended one on the lock screen for four hours.
++  func getEndedInstances() -> [LiveActivity] {
++    Activity<LiveActivityAttributes>.activities
++      .filter { $0.content.state.name == name && $0.activityState == .ended }
++      .map { LiveActivity(id: $0.id, name: name) }
++  }
++
+   override func sharedObjectWillRelease() {
+     instances.removeAll()
+   }
+diff --git a/ios/WidgetsModule.swift b/ios/WidgetsModule.swift
+index 285136b3774e531b35c1a3e832506f93f61654be..e64b92b8aa4cec52225e60ec956231c8d8e92ad9 100644
+--- a/ios/WidgetsModule.swift
++++ b/ios/WidgetsModule.swift
+@@ -97,6 +97,10 @@ public final class WidgetsModule: Module {
+       Function("getInstances") { (liveActivity: LiveActivityFactory) in
+         try liveActivity.getInstances()
+       }
++
++      Function("getEndedInstances") { (liveActivity: LiveActivityFactory) in
++        liveActivity.getEndedInstances()
++      }
+     }
+ 
+     Class("LiveActivity", LiveActivity.self) {

@@ -13,7 +13,7 @@ The mobile app does NOT mirror the web app's blanket 80% coverage gate. Web's lo
 | 5. E2E (Android, automated) | Sign-in, add show, sign-out — 3 flows max | `apps/mobile/e2e/**` via Maestro on a self-hosted Linux runner inside the prod WSL box | **Nightly + push-to-main**; per-PR is opt-in via the `mobile-visual` label | None |
 | 6. E2E (iOS, manual) | Same 3 flows | Maestro against a Simulator on the dev Mac (`pnpm mobile:e2e:ios`) | Pre-push hygiene before merging mobile changes | None |
 | 7. Launch check (iOS 26 + 27, automated) | Build, sign-in screen, tabs, a sheet, a cold-start link, on stubbed data | `.github/workflows/mobile-ios.yml` on hosted Macs | Nightly and ready PRs that change shared native inputs or `e2e/ios-smoke/` | None |
-| 8. iPhone journey (iOS 26, automated) | Saves, edits, accounts, notifications and a widget against a real server and database ([journey tests](journey-tests.md#on-an-iphone)) | `apps/mobile/e2e/ios-journey/` on a hosted Mac | Nightly and ready PRs that change shared native inputs, `e2e/ios-journey/` or `native-preview/` | None |
+| 8. iPhone journey (iOS 26, automated) | Saves, edits, accounts, notifications and the Live Activity against a real server and database ([journey tests](journey-tests.md#on-an-iphone)) | `apps/mobile/e2e/ios-journey/` on a hosted Mac | Nightly and ready PRs that change shared native inputs, `e2e/ios-journey/` or `native-preview/` | None |
 
 If the native comparison is uncertain, both iOS builds run. See [CI workflows](../development.md#ci-workflows).
 

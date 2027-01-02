@@ -1,7 +1,7 @@
 /**
  * Notifications: registers the phone for whoever is signed in, and opens the
- * page a tapped notification is about. Renders nothing, and does nothing in a
- * build without the native code (`lib/push/native.ts`).
+ * page a tapped notification is about. Renders nothing, and does nothing
+ * where there is no native code (`lib/push/native.ts`).
  */
 import React from 'react';
 import * as Crypto from 'expo-crypto';

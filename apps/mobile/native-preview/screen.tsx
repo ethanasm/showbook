@@ -1,45 +1,42 @@
-/** Updates the test widget, and shows what iOS says it has of that and of the Live Activity. */
+/** Says what iOS has of the app's Live Activity, and leaves an ended one on the lock screen. */
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { liveActivityNative } from '@/lib/live-activity/native';
-import { nextShow } from '@/lib/native-preview-countdown';
+// The iPhone's own file: TypeScript otherwise takes the empty one.
+import { showDay } from '@/lib/live-activity/native.ios';
+
+const has = () => {
+  if (showDay.getInstances().length > 0) return 'activity running';
+  return showDay.getEndedInstances().length > 0 ? 'an ended activity' : 'no activity';
+};
 
 export default function NativePreview(): React.JSX.Element {
-  const [result, setResult] = React.useState('nothing yet');
   const [live, setLive] = React.useState('');
+  const [left, setLeft] = React.useState('');
   React.useEffect(() => {
-    const timer = setInterval(() => setLive(liveActivityNative?.running() ? 'activity running' : 'no activity'), 1_000);
+    const timer = setInterval(() => setLive(has()), 1_000);
     return () => clearInterval(timer);
   }, []);
-  const show = (status: string) => async () => {
-    // iOS can take very long to answer, or never does, on a busy Mac: ask again rather than wait.
-    for (let tries = 1; tries <= 5; tries++) {
-      let limit: ReturnType<typeof setTimeout> | undefined;
-      try {
-        nextShow.updateSnapshot({ title: 'Test show', status });
-        const [entry] = await Promise.race([
-          nextShow.getTimeline(),
-          new Promise<never>((_, reject) => {
-            limit = setTimeout(() => reject(new Error('no answer in 20 seconds')), 20_000);
-          }),
-        ]);
-        return setResult(`widget ${entry?.props.status ?? 'empty'}`);
-      } catch (err) {
-        setResult(`try ${tries} failed: ${String(err)}`);
-      } finally {
-        clearTimeout(limit);
-      }
+  const leave = async () => {
+    try {
+      const one = showDay.start({
+        hidden: false, title: 'Left behind', place: 'Test', seat: null, countTo: null, countWords: '', countLabel: '',
+        pill: 'Test', later: 'Test', times: [], foot: '', button: 'Open show', ticketsUrl: 'showbook:///',
+      });
+      await one.end('default');
+      // iOS can take a moment to say that it ended.
+      for (let tries = 0; tries < 20 && showDay.getEndedInstances().length === 0; tries++) await new Promise((resolve) => setTimeout(resolve, 250));
+      setLeft(`${showDay.getEndedInstances().length} left on the lock screen`);
+    } catch (err) {
+      setLeft(String(err));
     }
   };
   return (
     <View style={{ flex: 1, justifyContent: 'center', gap: 24, padding: 24, backgroundColor: 'white' }}>
-      {['soon', 'over'].map((status) => (
-        <Pressable key={status} accessibilityRole="button" testID={`preview-${status}`} onPress={() => void show(status)()}>
-          <Text style={{ fontSize: 20 }}>{status}</Text>
-        </Pressable>
-      ))}
-      <Text testID="preview-result">{result}</Text>
+      <Pressable accessibilityRole="button" testID="preview-leave" onPress={() => void leave()}>
+        <Text style={{ fontSize: 20 }}>leave one</Text>
+      </Pressable>
       <Text>{live}</Text>
+      <Text>{left}</Text>
     </View>
   );
 }
