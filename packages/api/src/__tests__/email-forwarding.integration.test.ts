@@ -1044,6 +1044,7 @@ describe('email forwarding', () => {
         imported: 0,
         failed: 0,
         missing: 1,
+        showIds: {},
       });
 
       const dismissed = await caller.emailForwarding.dismiss({
