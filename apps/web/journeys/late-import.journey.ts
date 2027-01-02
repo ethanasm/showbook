@@ -3,7 +3,7 @@ import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
 import { baseUrl } from './stack.mjs';
 
 /** 02A: a PDF ticket that is answered after its list was left changes nothing, and says so once. */
-const answers = {
+const answers: Record<string, { status: number; body: object; says: string; elsewhere?: boolean }> = {
   read: {
     status: 200,
     body: { result: { data: { json: { headliner: 'Somebody Else', venue_name: 'Elsewhere', date: '2030-01-01' } } } },
@@ -14,6 +14,12 @@ const answers = {
     body: { error: { json: { message: 'Try again soon.', code: -32603, data: { code: 'SERVICE_UNAVAILABLE', httpStatus: 503 } } } },
     says: 'Your PDF ticket wasn\'t read. Try again soon.',
   },
+  'refused, on another page,': {
+    status: 503,
+    body: { error: { json: { message: 'Try again soon.', code: -32603, data: { code: 'SERVICE_UNAVAILABLE', httpStatus: 503 } } } },
+    says: 'Your PDF ticket wasn\'t read. Try again soon.',
+    elsewhere: true,
+  },
   'over the daily limit': {
     status: 429,
     body: {
@@ -23,7 +29,7 @@ const answers = {
   },
 };
 
-for (const [answer, { status, body, says }] of Object.entries(answers)) {
+for (const [answer, { status, body, says, elsewhere }] of Object.entries(answers)) {
   test(`02A a PDF ticket ${answer} after the list was left`, async ({ browser }) => {
     const context = await browser.newContext({ baseURL: baseUrl });
     await context.addCookies([{ name: SESSION_COOKIE, value: await mintSession(PERSONAS.free_user), url: baseUrl, httpOnly: true, sameSite: 'Lax' }]);
@@ -47,11 +53,20 @@ for (const [answer, { status, body, says }] of Object.entries(answers)) {
     if (await yes.isVisible()) await yes.click();
     await expect.poll(() => asked).toBe(1);
 
+    const toasts = page.locator('[data-sonner-toast]');
+    if (elsewhere) {
+      await page.getByRole('link', { name: 'Discover' }).first().click();
+      await expect(page).toHaveURL(/\/discover/);
+      await expect(main.getByTestId('import-list')).toHaveCount(0);
+      release();
+      await expect(toasts).toHaveText([says]);
+      await context.close();
+      return;
+    }
     await main.getByTestId('import-by-hand').click();
     const artist = main.locator('#add-headliner');
     await artist.fill('Typed by hand');
     release();
-    const toasts = page.locator('[data-sonner-toast]');
     await expect(toasts).toHaveText([says]);
     await expect(artist).toBeFocused();
     await expect(artist).toHaveValue('Typed by hand');

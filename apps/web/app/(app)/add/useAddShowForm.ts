@@ -618,6 +618,8 @@ export function useAddShowForm() {
 
   /** Counts the times the list was left, so that a slow answer knows it is late. */
   const importsLeft = useRef(0);
+  // Opening another page leaves the list too.
+  useEffect(() => () => { importsLeft.current++; }, []);
   /** Open or close the import list. The draft is never touched. */
   const showImport = useCallback((open: boolean) => {
     setImportOpen(open);
