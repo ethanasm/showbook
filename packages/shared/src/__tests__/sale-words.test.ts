@@ -30,6 +30,7 @@ describe('the sale card', () => {
       notes: [],
       main: 'remind',
       mainLabel: 'Remind me',
+      resale: false,
       windows: [{ id: 'public', label: 'General sale', value: 'Mar 5 · 10 AM PT' }],
       windowsNote: 'All dates in 2027.',
     });
@@ -106,6 +107,7 @@ describe('the sale card', () => {
     const card = saleCard(facts({ sales: [], nextId: null, offSale: true }))!;
     assert.deepEqual([card.title, card.main, card.mainLabel], ['Currently off sale', 'official', 'Check official seller']);
     assert.doesNotMatch(JSON.stringify(card), /sold out/i);
+    assert.equal(card.resale, true);
     assert.equal(saleCard(facts({ sales: [], nextId: null, offSale: true, officialUrl: null }))!.main, null);
   });
 
@@ -114,6 +116,7 @@ describe('the sale card', () => {
     const card = saleCard(facts({ sales: [open], nextId: 'public', offSale: true }))!;
     assert.deepEqual([card.title, card.windows], ['Currently off sale', []]);
     assert.equal(saleCard(facts({ sales: [open, sale()], offSale: true }))!.title, 'Next sale');
+    assert.equal(saleCard(facts({ sales: [open, sale()], offSale: true }))!.resale, false);
   });
 
   it('leads to the seller once a sale is open, or when no reminder can be set', () => {

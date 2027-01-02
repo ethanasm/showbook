@@ -175,6 +175,14 @@ export async function moveSale(performanceId, startsAt) {
     WHERE performance_id = ${performanceId} AND kind = 'presale'`;
 }
 
+/** The listing has nothing to buy any more, and its sales are over. */
+export async function closeSales(performanceId) {
+  await sql`UPDATE performances SET source_status = 'offsale' WHERE id = ${performanceId}`;
+  await sql`
+    UPDATE performance_sales SET starts_at = now() - interval '9 days', ends_at = now() - interval '1 day'
+    WHERE performance_id = ${performanceId}`;
+}
+
 /** The reminders an account has set, and what has been queued for them. */
 export function saleReminders(persona) {
   return sql`

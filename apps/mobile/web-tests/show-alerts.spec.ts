@@ -140,8 +140,10 @@ test('a moved sale, a silent source and an off-sale listing each say what they a
   await expect(page.getByTestId('sale-official')).toContainText('Check official seller');
   await expect(card).not.toContainText(/sold out/i);
   await shoot(page, 'phone-off-sale');
+  await page.getByTestId('sale-resale').click();
+  await expect(page.getByRole('link', { name: 'StubHub' })).toBeVisible();
   server.sales = { ...OFF_SALE, offSale: false };
-  await page.reload();
+  await page.goto(`/show/${SHOW_ID}`);
   await expect(card).toContainText(/Your watch\d+ days to go/);
 });
 
