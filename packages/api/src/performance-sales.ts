@@ -66,8 +66,8 @@ export async function recordSales(
     await tx
       .update(performanceSales)
       .set({ ...sale, url: sale.url ?? row.url, revision: row.revision + (moved ? 1 : 0), lastSeenAt: now, missingSince: null,
-        // Not for one that only now got a time.
-        ...(moved && row.startsAt && sale.startsAt && { movedFrom: row.startsAt, movedAt: now }) })
+        // A later presale can take over the row of one that has been. That isn't a move.
+        ...(moved && { movedAt: now, movedFrom: sale.startsAt && !row.missingSince && row.startsAt && row.startsAt > now ? row.startsAt : null }) })
       .where(eq(performanceSales.id, row.id));
   }
   for (const row of left) {

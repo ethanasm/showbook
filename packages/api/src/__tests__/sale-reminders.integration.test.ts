@@ -335,6 +335,29 @@ describe('when it goes out', () => {
     });
   });
 
+  it('has its own time for each of two sales that open together', async () => {
+    const t = await setUp('two-times', [sale('Fan presale', at(2 * DAY)), sale('Venue presale', at(2 * DAY))]);
+    for (const [i, minutesBefore] of [1440, 15].entries()) {
+      await setSaleReminder(db, t.userId, { showId: t.showId, saleId: (await t.sales())[i]!.id, on: true, minutesBefore: minutesBefore as 15 }, NOW);
+    }
+    assert.equal(await t.minute(at(DAY)), 1);
+    assert.equal(await t.minute(at(2 * DAY - 16)), 1);
+    assert.equal(await t.minute(at(2 * DAY - 15)), 2);
+  });
+
+  it('waits for the morning when a sale moves closer overnight', async () => {
+    const t = await setUp('overnight', [sale(null, at(9 * DAY))]);
+    await prefs(t.userId, { timeZone: 'America/Los_Angeles' });
+    await set(t, 1440);
+    // Learned at 2:10 AM: it opens at 10 AM the same day.
+    const night = new Date('2031-05-03T09:10:00Z');
+    await db.transaction((tx) => recordSales(tx, t.performance.id, [sale(null, new Date('2031-05-03T17:00:00Z'))], night));
+    assert.equal(await t.minute(night), 0);
+    assert.equal(await t.minute(new Date('2031-05-03T14:59:00Z')), 0);
+    assert.equal(await t.minute(new Date('2031-05-03T15:00:00Z')), 1);
+    assert.match(JSON.stringify(t.sent[0]!.payload), /"sound"/);
+  });
+
   it("isn't sent for a muted show, and comes back with the sound on", async () => {
     const t = await setUp('muted', [sale(null, at(DAY))]);
     await set(t, 60);
@@ -396,6 +419,22 @@ describe('the sale card', () => {
     } finally {
       await db.delete(performances).where(eq(performances.sourceId, `${PREFIX}-tm`));
     }
+  });
+
+  it("doesn't call it a move when a later presale takes over the name", async () => {
+    const t = await setUp('same-name', [sale('Fan presale', at(-DAY))]);
+    await t.list(t.performance.id, [sale('Fan presale', at(DAY))]);
+    assert.deepEqual((await card(t)).sales.map((s) => [s.startsAt, s.movedFrom]), [[at(DAY), null]]);
+  });
+
+  it("isn't delayed by a VIP package that was taken down", async () => {
+    const t = await setUp('old-vip', [sale(null, at(DAY))]);
+    const vip = await t.night('vip');
+    await db.update(performances).set({ lastSeenAt: at(-9 * DAY), sourceStatus: 'onsale' }).where(eq(performances.id, vip.id));
+    await db.update(performances).set({ lastSeenAt: at(-60), sourceStatus: 'offsale' }).where(eq(performances.id, t.performance.id));
+    await t.list(t.performance.id, []);
+    const seen = await card(t);
+    assert.deepEqual([seen.checkedAt, seen.delayed, seen.offSale], [at(-60), false, true]);
   });
 
   it('has nothing for a show whose listing is not known', async () => {

@@ -39,7 +39,7 @@ browser has said, the venue's clock counts (`push/quiet-hours.ts`).
 - A sale reminder due in quiet hours goes out when they end, if that is at
   least 10 minutes before the sale. Otherwise it goes out 5 minutes before they
   begin. Somebody who asks for it later than that gets it at the time they
-  chose, silently.
+  chose, silently. So does one for a sale whose time we only learned that night.
 
 A muted show (`alerts.muteShow`) sends nothing. Setting a reminder on it turns
 it back on.
@@ -63,7 +63,7 @@ minutes, an hour or a day before. The sale times come from
   Ticketmaster again about a sale whose reminder is due within half an hour or
   that opens within three, if it last asked over two hours ago: five events a
   minute at most. A sale that moved takes its reminder along, and an event
-  Ticketmaster no longer has isn't announced. Without an answer the last known
+  Ticketmaster says twice it no longer has isn't announced. Without an answer the last known
   time stands, and it asks again 15 minutes later.
 - Each minute, before sending, `queueDueSaleReminders`
   (`packages/api/src/sale-reminders.ts`) queues the reminders that are due,

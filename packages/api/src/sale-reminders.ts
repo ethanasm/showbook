@@ -23,7 +23,7 @@ import { accessPolicyOn } from './billing/mode';
 import { PlanRequiredError } from './daily-limit';
 import { pushConfigured } from './push/apns';
 import { queuePush } from './push/deliver';
-import { reminderDueAt } from './push/quiet-hours';
+import { reminderIsDue } from './push/quiet-hours';
 import { isListed, isOfShow } from './show-sales';
 
 const log = child({ component: 'api.sale_reminders' });
@@ -153,9 +153,9 @@ export async function salesCard(db: Database, userId: string, showId: string, no
     .from(userPreferences)
     .where(eq(userPreferences.userId, userId));
   const sales = (await groupedSales(db, showId, now, prefs?.programs)).map(({ sale }) => sale);
-  const listings = await db
+  const all = await db
     .select({
-      checkedAt: performances.lastSeenAt, ticketUrl: performances.ticketUrl,
+      source: performances.source, checkedAt: performances.lastSeenAt, ticketUrl: performances.ticketUrl,
       sourceStatus: performances.sourceStatus, status: performances.status,
     })
     .from(performances)
@@ -168,8 +168,11 @@ export async function salesCard(db: Database, userId: string, showId: string, no
     .limit(1);
   const coming = sales.filter((sale) => sale.state === 'upcoming');
   const next = coming[0] ?? sales.find((sale) => sale.state === 'open') ?? sales.find((sale) => sale.state === 'unknown');
-  // The oldest answer, because the other one can't vouch for it.
-  const checkedAt = listings.length ? new Date(Math.min(...listings.map((l) => l.checkedAt.getTime()))) : null;
+  // Ticketmaster's answer is the one that knows about sales.
+  const sources = all.some((l) => l.source === 'ticketmaster') ? all.filter((l) => l.source === 'ticketmaster') : all;
+  const checkedAt = sources.length ? new Date(Math.max(...sources.map((l) => l.checkedAt.getTime()))) : null;
+  // A VIP package that was taken down keeps its last answer for ever.
+  const listings = sources.filter((l) => checkedAt!.getTime() - l.checkedAt.getTime() <= DELAYED_AFTER_MS);
   return {
     sales,
     nextId: next?.id ?? null,
@@ -251,7 +254,8 @@ const standingReminders = (db: Database) =>
       showId: shows.id,
       opensAt: performanceSales.startsAt,
       minutesBefore: saleReminders.minutesBefore,
-      askedAt: saleReminders.createdAt,
+      // A time we learned of later than they asked couldn't be announced before.
+      askedAt: sql<Date>`greatest(${saleReminders.createdAt}, ${performanceSales.movedAt})`.mapWith(saleReminders.createdAt),
       performanceId: performances.id,
       source: performances.source,
       eventId: performances.sourceId,
@@ -281,8 +285,29 @@ const standing = (now: Date) =>
     eq(shows.alertsMuted, false),
   );
 
-const dueAt = ({ opensAt, minutesBefore, askedAt, quietStart, quietEnd, timeZone }: Standing): Date =>
-  reminderDueAt({ opensAt: opensAt!, minutesBefore, askedAt }, { start: quietStart, end: quietEnd, timeZone });
+const isDue = ({ opensAt, minutesBefore, askedAt, quietStart, quietEnd, timeZone }: Standing, at: Date): boolean =>
+  reminderIsDue({ opensAt: opensAt!, minutesBefore, askedAt }, { start: quietStart, end: quietEnd, timeZone }, at);
+
+/** Has a phone we can reach and hasn't turned notifications off. */
+const reachable = (db: Database) =>
+  and(
+    exists(
+      db.select({ one: sql`1` }).from(pushDevices)
+        .where(and(eq(pushDevices.userId, shows.userId), isNotNull(pushDevices.token))),
+    ),
+    or(isNull(userPreferences.pushNotifications), eq(userPreferences.pushNotifications, true)),
+  );
+
+/** Whether somebody's plan covers a show. Each person is looked up once. */
+function plansAt(db: Database, now: Date) {
+  const plans = new Map<string, Access>();
+  return async (userId: string, showId: string): Promise<boolean> => {
+    if (!accessPolicyOn()) return true;
+    const access = plans.get(userId) ?? (await getAccess(db, userId, now));
+    plans.set(userId, access);
+    return covers(access, { showId });
+  };
+}
 
 /**
  * Queues the reminders that are due, each once. It reads the sale as it is now
@@ -302,11 +327,7 @@ export async function queueDueSaleReminders(
     .where(
       and(
         standing(now),
-        exists(
-          db.select({ one: sql`1` }).from(pushDevices)
-            .where(and(eq(pushDevices.userId, shows.userId), isNotNull(pushDevices.token))),
-        ),
-        or(isNull(userPreferences.pushNotifications), eq(userPreferences.pushNotifications, true)),
+        reachable(db),
         // Sent since they last set it. The rest is its dedupe key: a show that
         // was tied to a performance, or whose performance changed, gets a new one.
         notExists(
@@ -315,6 +336,8 @@ export async function queueDueSaleReminders(
               eq(pushNotifications.showId, shows.id),
               eq(pushNotifications.kind, 'sale_soon'),
               eq(pushNotifications.expiresAt, performanceSales.startsAt),
+              // `about` below. Two sales that open together can have a time each.
+              sql`${pushNotifications.dedupeKey} LIKE '%Z-' || ${saleReminders.minutesBefore} || ':%'`,
               sql`${pushNotifications.sendAt} >= ${saleReminders.createdAt}`,
               sql`${pushNotifications.performanceId} IS NOT DISTINCT FROM ${shows.performanceId}`,
               sql`${pushNotifications.performanceRevision} IS NOT DISTINCT FROM
@@ -326,15 +349,9 @@ export async function queueDueSaleReminders(
       ),
     )
     .orderBy(asc(performanceSales.startsAt), asc(shows.id));
-  const due = rows.filter((row) => dueAt(row) <= now);
+  const due = rows.filter((row) => isDue(row, now));
 
-  const plans = new Map<string, Access>();
-  const inPlan = async (userId: string, showId: string) => {
-    if (!accessPolicyOn()) return true;
-    const access = plans.get(userId) ?? (await getAccess(db, userId, now));
-    plans.set(userId, access);
-    return covers(access, { showId });
-  };
+  const inPlan = plansAt(db, now);
   let queued = 0;
   for (const { userId, showId, opensAt, minutesBefore } of due) {
     if (queued >= MAX_PER_RUN) break;
@@ -369,6 +386,7 @@ export async function eventsToRecheck(
     .where(
       and(
         standing(now),
+        reachable(db),
         eq(performances.source, 'ticketmaster'),
         lt(performances.lastSeenAt, new Date(now.getTime() - CHECKED_LATELY_MS)),
         only ? inArray(shows.userId, only.userIds) : undefined,
@@ -376,10 +394,12 @@ export async function eventsToRecheck(
     )
     .orderBy(asc(performanceSales.startsAt), asc(performances.id));
   const events = new Map<string, EventToRecheck>();
+  const inPlan = plansAt(db, now);
+  const [before, after] = [-DUE_SOON_MS, DUE_SOON_MS].map((ms) => new Date(now.getTime() + ms));
   for (const row of rows) {
-    const untilDue = dueAt(row).getTime() - now.getTime();
-    const soon = row.opensAt!.getTime() - now.getTime() <= OPENS_SOON_MS || Math.abs(untilDue) <= DUE_SOON_MS;
-    if (soon) events.set(row.performanceId, { performanceId: row.performanceId, eventId: row.eventId });
+    const soon =
+      row.opensAt!.getTime() - now.getTime() <= OPENS_SOON_MS || (isDue(row, after!) && !isDue(row, before!));
+    if (soon && !events.has(row.performanceId) && (await inPlan(row.userId, row.showId))) events.set(row.performanceId, { performanceId: row.performanceId, eventId: row.eventId });
   }
   return [...events.values()];
 }

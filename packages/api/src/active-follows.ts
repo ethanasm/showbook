@@ -106,6 +106,8 @@ async function markActive(tx: Tx, userId: string, kind: FollowKind, ids: string[
 export async function setActiveFollows(
   db: Database, userId: string, { artistIds, venueIds }: { artistIds: string[]; venueIds: string[] },
 ): Promise<FollowList> {
+  // While there are no plans there is nothing to choose, and a choice made now would count later.
+  if (!accessPolicyOn()) return listFollows(db, userId);
   const limits = await followLimits(db, userId);
   await db.transaction(async (tx) => {
     await lockFollows(tx, userId);
@@ -119,6 +121,32 @@ export async function setActiveFollows(
   return listFollows(db, userId);
 }
 
+/** Follows it if there is room. Otherwise nothing changes, and it answers with what has the places. */
+async function tryFollow(
+  db: Database, userId: string, kind: FollowKind, id: string, replacing?: string,
+): Promise<{ max: number; counting: string[] } | null> {
+  const limits = await followLimits(db, userId);
+  const add = (tx: Pick<Database, 'insert'>) =>
+    kind === 'artists'
+      ? tx.insert(userPerformerFollows).values({ userId, performerId: id }).onConflictDoNothing()
+      : tx.insert(userVenueFollows).values({ userId, venueId: id }).onConflictDoNothing();
+  if (!limits) {
+    await add(db);
+    return null;
+  }
+  const max = limits[kind];
+  return db.transaction(async (tx) => {
+    await lockFollows(tx, userId);
+    const counting = countingIds(await followRows(tx, userId, kind), max);
+    if (counting.includes(id)) return null;
+    const kept = counting.filter((each) => each !== replacing);
+    if (kept.length >= max) return { max, counting };
+    await add(tx);
+    await markActive(tx, userId, kind, [id, ...kept]);
+    return null;
+  });
+}
+
 /**
  * Follows an artist or a venue, or makes a followed one count. At the limit,
  * `replacing` says which one is set aside for it. Without that, nothing
@@ -127,38 +155,16 @@ export async function setActiveFollows(
 export async function follow(
   db: Database, userId: string, kind: FollowKind, id: string, replacing?: string,
 ): Promise<void> {
-  const limits = await followLimits(db, userId);
-  const add = (tx: Pick<Database, 'insert'>) =>
-    kind === 'artists'
-      ? tx.insert(userPerformerFollows).values({ userId, performerId: id }).onConflictDoNothing()
-      : tx.insert(userVenueFollows).values({ userId, venueId: id }).onConflictDoNothing();
-  if (!limits) {
-    await add(db);
-    return;
-  }
-  const full = await db.transaction(async (tx) => {
-    await lockFollows(tx, userId);
-    const counting = countingIds(await followRows(tx, userId, kind), limits[kind]);
-    if (counting.includes(id)) return null;
-    const kept = counting.filter((each) => each !== replacing);
-    if (kept.length >= limits[kind]) return counting;
-    await add(tx);
-    await markActive(tx, userId, kind, [id, ...kept]);
-    return null;
-  });
+  const full = await tryFollow(db, userId, kind, id, replacing);
   if (!full) return;
   const all = (await listFollows(db, userId))[kind];
   throw new FollowLimitError({
-    kind, max: limits[kind], active: all.filter((each) => full.includes(each.id)).map(({ id, name }) => ({ id, name })),
+    kind, max: full.max, active: all.filter((each) => full.counting.includes(each.id)).map(({ id, name }) => ({ id, name })),
   });
 }
 
 /** Follows an artist from an import. It counts at once only where there is room, so it can't push out a chosen one. */
 export async function followImported(db: Database, userId: string, performerId: string): Promise<void> {
-  try {
-    await follow(db, userId, 'artists', performerId);
-  } catch (err) {
-    if (!(err instanceof FollowLimitError)) throw err;
-    await db.insert(userPerformerFollows).values({ userId, performerId, active: false }).onConflictDoNothing();
-  }
+  if (!(await tryFollow(db, userId, 'artists', performerId))) return;
+  await db.insert(userPerformerFollows).values({ userId, performerId, active: false }).onConflictDoNothing();
 }

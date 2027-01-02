@@ -1,8 +1,9 @@
 /** The look at Ticketmaster right before a sale's reminder. Ticketmaster is a function. */
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { eq, inArray } from 'drizzle-orm';
-import { db, performances, performanceSales, saleReminders, shows, users, venues } from '@showbook/db';
+import { db, performances, pushDevices, performanceSales, saleReminders, shows, users, venues } from '@showbook/db';
 import type { TMEvent } from '@showbook/api';
 import { recheckSales } from '../recheck-sales';
 
@@ -44,6 +45,7 @@ const event = (id: string, opens: Date): TMEvent => ({
 before(async () => {
   await clean();
   await db.insert(users).values({ id: USER, email: `${USER}@example.test` });
+  await db.insert(pushDevices).values({ userId: USER, installationId: randomUUID(), token: USER });
   [{ id: venueId }] = await db.insert(venues).values({ name: USER, city: 'Oakland', country: 'US' }).returning({ id: venues.id }) as [{ id: string }];
 });
 after(clean);
@@ -71,7 +73,10 @@ describe('sales somebody is about to be reminded of', () => {
     await db.delete(saleReminders).where(inArray(saleReminders.showId, db.select({ id: shows.id }).from(shows).where(eq(shows.userId, USER))));
     const gone = await watched('gone', at(50));
     assert.deepEqual(await run(() => null), ['gone']);
-    assert.deepEqual((await gone.sale()).missingSince, NOW);
+    assert.equal((await gone.sale()).missingSince, null, 'once can be a hiccup');
+    assert.deepEqual(await run(() => null, at(1)), []);
+    assert.deepEqual(await run(() => null, at(3)), ['gone']);
+    assert.deepEqual((await gone.sale()).missingSince, at(3));
     const [night] = await db.select().from(performances).where(eq(performances.id, gone.performanceId));
     assert.equal(night!.status, 'scheduled', 'which is not a cancellation');
 
@@ -81,6 +86,12 @@ describe('sales somebody is about to be reminded of', () => {
     assert.deepEqual([(await down.sale()).startsAt, (await down.sale()).missingSince], [at(50), null]);
     assert.deepEqual(await run(fail, at(1)), [], 'not every minute');
     assert.deepEqual(await run(fail, at(16)), ['down']);
+  });
+
+  it("aren't asked about for somebody no phone can reach", async () => {
+    await watched('nobody', at(50));
+    await db.update(pushDevices).set({ token: null }).where(eq(pushDevices.userId, USER));
+    assert.deepEqual(await run(() => null), []);
   });
 
   it("aren't asked about without a key", async () => {
