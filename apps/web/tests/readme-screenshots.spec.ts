@@ -578,11 +578,14 @@ test.describe('README screenshots (web)', () => {
   });
 
   test('stats', async ({ page }) => {
+    // Tall enough for the top venues and artists: early in a year the chart
+    // above them is nearly empty.
+    await page.setViewportSize({ width: 1180, height: 860 });
     await shoot(page, 'web-stats-light', async () => {
       await openAs(page, 'light', '/shows?view=past');
       await expect(page.getByText('Fontaines D.C.').first()).toBeVisible({ timeout: 20_000 });
       await page.getByRole('button', { name: 'Stats', exact: true }).click();
       await expect(page.getByText(/Shows by month/)).toBeVisible();
-    });
+    }, page.locator('.sl-tiles'));
   });
 });

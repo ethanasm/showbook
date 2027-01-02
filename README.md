@@ -8,7 +8,7 @@ Showbook keeps track of the concerts, plays, comedy nights and festivals you go 
 
 Open it and your next show is waiting at the top.
 
-![Showbook's Home screen: a big yellow ticket for Mitski at Radio City Music Hall with 16 days to go, and three more shows coming up](docs/screenshots/web-home-dark.webp)
+![Showbook's Home screen: a big yellow ticket for Mitski at Radio City Music Hall with 16 days to go, above the next three shows and the last three](docs/screenshots/web-home-dark.webp)
 
 ## Before the show
 
@@ -34,7 +34,7 @@ Couldn't make it after all? Mark the show as missed or sold, and it stays out of
 
 Keep it up for a while and you get to find out how many shows you really go to, which room you can't stay away from, and what it has all cost you.
 
-![All-time stats: 33 shows, $3,601 spent, 17 venues and 24 artists, above a chart of this year's shows by month](docs/screenshots/web-stats-light.webp)
+![All-time stats: 33 shows, $3,601 spent, 17 venues and 24 artists, with a chart of this year's shows and the venues and artists seen most](docs/screenshots/web-stats-light.webp)
 
 There's a map of everywhere you've been, too.
 
