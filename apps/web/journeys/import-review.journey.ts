@@ -141,7 +141,7 @@ test('02B a receipt with no start time asks, and 02A the evening becomes the tic
     await rows.and(fresh.locator(`[data-show-id="${id}"]`)).locator('.show-row__date').click();
     await fresh.waitForURL(`**/shows/${id}`);
     const hero = fresh.getByTestId('show-hero');
-    await expect(hero).toContainText(time);
+    await expect(hero.getByText(time)).toBeVisible();
     await expect(hero.getByText(seat, { exact: true })).toBeVisible();
   };
   await reopen(showId, /\b7 PM\b/, ticket.seat);
