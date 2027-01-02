@@ -12,7 +12,8 @@ import { deliverEmail, modelAnswers, runJob } from './stack.mjs';
  * watched has the ticket, its note and one payment.
  */
 
-const fan = PERSONAS.pro_user;
+// Not the account receipt.journey.ts forwards to: each expects only its own tickets.
+const fan = PERSONAS.lifetime_user;
 const shots = process.env.IMPORT_SHOTS;
 const body = 'Your order is confirmed. You have 2 tickets.\nSection A, Row C, Seat 4. Total $48.00';
 
