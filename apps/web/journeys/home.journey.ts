@@ -40,7 +40,8 @@ test('a first visit becomes a logbook, for the next browser too', async ({ brows
   const onShowPage = () => page.waitForURL(/\/shows\/[0-9a-f-]{36}/, { timeout: 20_000 });
 
   await page.goto('/home');
-  const welcome = page.getByTestId('home-empty-state');
+  // In main, because React holds a hidden copy of the page beside it while it streams in.
+  const welcome = page.getByRole('main').getByTestId('home-empty-state');
   await welcome.getByRole('link', { name: 'Add a show' }).click();
   await addShow(page, next, 5);
 
@@ -50,7 +51,7 @@ test('a first visit becomes a logbook, for the next browser too', async ({ brows
   await expect(page.getByRole('alert').filter({ hasText: /save/i }).first()).toBeVisible();
   const other = await signIn(browser, baseURL!);
   await other.goto('/home');
-  await expect(other.getByTestId('home-empty-state')).toBeVisible();
+  await expect(other.getByRole('main').getByTestId('home-empty-state')).toBeVisible();
   await save.click();
   await onShowPage();
 
@@ -65,7 +66,7 @@ test('a first visit becomes a logbook, for the next browser too', async ({ brows
 
   // Home as another browser sees it.
   await other.reload();
-  const hero = other.getByTestId('hero-card');
+  const hero = other.getByRole('main').getByTestId('hero-card');
   await expect(hero).toHaveAttribute('data-show-id', stored.id);
   await expect(hero.getByRole('heading', { name: next })).toBeVisible();
   const comingUp = other.getByRole('region', { name: 'Coming up' });
