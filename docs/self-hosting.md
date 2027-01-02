@@ -78,7 +78,7 @@ In production a nightly job reads the venue websites listed in `packages/scraper
 
 ### Ticket sale times (optional)
 
-The Ticketmaster ingest also stores when tickets go on sale, presales included. `TICKET_SALES=off` stops it. Nothing it collects is shown yet
+The Ticketmaster ingest also stores when tickets go on sale, presales included. `TICKET_SALES=off` stops it. People see those times only with `SHOW_ALERTS=on` (above)
 
 ### Logs of test copies and test accounts (optional)
 
@@ -100,7 +100,7 @@ Langfuse and Axiom keys. Langfuse records model, token usage and outcome for eve
 
 `INBOUND_EMAIL_DOMAIN` (the domain or subdomain that receives forwarded ticket mail) and `INBOUND_EMAIL_SECRET` (32+ characters, shared with the Cloudflare Email Worker in `infra/email-worker`). Both unset → the feature is off: `/api/inbound-email` answers 404 and the settings card is hidden. `INBOUND_EMAIL_ADDRESS_MODE` (`subaddress` default, or `catchall` for an apex domain) and `INBOUND_EMAIL_MAILBOX` (default `tickets`) pick the address shape. Leave `EMAIL_UPDATES` unset: `on` also reads presale codes, venue instructions and changes, which isn't ready for real use (see the guide). Setup, including the Cloudflare Email Routing steps: [`docs/specs/operations/email-forwarding.md`](specs/operations/email-forwarding.md).
 
-`SCHEDULE_CHANGES=on` makes saved shows follow a seller's new date, postponement or cancellation, offers refund and delivery reminders, and adds the private calendar feed at `/api/calendar/<token>.ics`. Off unless set. Taking it away hides the screens and makes every feed answer 404; dates that already moved stay moved. Before you set it, say on the privacy page that a calendar link can be made and who can read it. How it works: [`docs/specs/schema.md`](specs/schema.md#schedule-changes).
+`SCHEDULE_CHANGES=on` makes saved shows follow a seller's new date, postponement or cancellation, offers refund and delivery reminders, and adds the private calendar feed at `/api/calendar/<token>.ics`. Off unless set. Taking it away hides the screens and makes every feed answer 404; dates that already moved stay moved. The privacy page already says that a calendar link can be made and who can read it. How it works: [`docs/specs/schema.md`](specs/schema.md#schedule-changes).
 
 ### Per-user guardrails (optional overrides)
 

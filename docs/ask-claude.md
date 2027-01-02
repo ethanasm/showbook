@@ -21,7 +21,7 @@ Connect a client:
   then run `/mcp` inside Claude Code to sign in.
 
 The client opens `/oauth/authorize` in a browser. You sign in with the
-same Google account and allowlist as the web app (`AUTH_ALLOWED_*`),
+same Google or Apple account and allowlist as the web app (`AUTH_ALLOWED_*`),
 then approve. Approved clients are listed under Settings → AI
 assistants on web (Me → AI assistants on mobile), where Disconnect revokes them immediately.
 
