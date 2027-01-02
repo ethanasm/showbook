@@ -89,8 +89,8 @@ export default function PrivacyPage() {
           store it. When mail arrives there we keep the ticket details
           found in it (artist, venue, date, seat, price) until you add
           or dismiss them, and a record that the message was handled:
-          a one-way fingerprint of its ID, the time, and the outcome,
-          so a repeat is skipped and the daily limit can be counted. If
+          a one-way fingerprint of its ID (of its contents while we
+          couldn’t read it yet), the time, and the outcome, so a repeat is skipped and the daily limit can be counted. If
           Gmail sends a forwarding confirmation to the address, we keep
           its code and link until you dismiss them. We do not keep the
           email itself, its subject, or its sender. Turning forwarding

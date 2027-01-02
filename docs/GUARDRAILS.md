@@ -866,8 +866,8 @@ can't move a purchase from another one. The words for all of it are `PLAN_WORDS`
 however many phones ask at the same moment. It ends by the venue's clock: at the
 published start or the end of that day without a ticket, at noon the day after
 with one (or the show's known end, if later). It reads five forwarded emails and one
-flyer, counted before any AI reads them, and a redelivery of the same one isn't
-counted again. A confirmed cancellation gives it back once; the same notice
+flyer, counted before any AI reads them. The same email delivered or forwarded again
+isn't counted again: it is recognised by what it says (`inboundContentKey`). A confirmed cancellation gives it back once; the same notice
 arriving again does nothing. Editing the show's date doesn't move it.
 
 Two saved tickets for the same title, day, place and seat with no start time
@@ -957,7 +957,7 @@ what each request does is charged in dollars to the per-user spend meter
 | `enrichment.bulkScanGmail` | same |
 | `enrichment.gmailProcessBatch` | same |
 | `/api/gmail/scan` (REST) | `apps/web/app/api/gmail/scan/route.ts` |
-| Forwarded email (`processInboundEmail`) | `packages/api/src/inbound-email/charge.ts`. Charged to the user who owns the address, once per Groq call (a message whose body gives nothing and whose PDF is then read costs two). A message that arrives after the user's call quota or daily dollar cap or the app-wide Groq limit is spent, or while the spend meter is unavailable, is bounced with a reason and not recorded, so it can be forwarded again the next day. A Groq outage is answered with a 503 and not recorded either, so the sending server delivers the message again. |
+| Forwarded email (`processInboundEmail`) | `packages/api/src/inbound-email/charge.ts`. Charged to the user who owns the address, once per Groq call (a message whose body gives nothing and whose PDF is then read costs two). A message that arrives after the user's call quota or daily dollar cap or the app-wide Groq limit is spent, or while the spend meter is unavailable, is bounced with a reason and not recorded, so it can be forwarded again the next day. A Groq outage is answered with a 503, so the sending server delivers the message again; until then it is listed as waiting, and counts once however often it comes. |
 
 | Limit | Env override |
 |-------|--------------|
