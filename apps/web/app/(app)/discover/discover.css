@@ -836,6 +836,14 @@ button.discover-day:hover {
 /* A row's hover pill passes under the heading and the pinned bar. */
 .discover-list .dbk-pop--hover {
   z-index: 2;
+  /* It stops short of Watch (118px), which stays clickable under a still pointer. */
+  right: 126px;
+  max-width: calc(100% - 126px);
+}
+@media (max-width: 899px) {
+  .discover-list .dbk-pop--hover .dbk-pop__hint {
+    display: none;
+  }
 }
 
 .discover-day-section__title:focus {

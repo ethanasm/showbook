@@ -66,6 +66,11 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   await page.keyboard.press('Escape');
   await expect(chooser).toHaveCount(0);
   expect(await savedPerformances(user, title)).toHaveLength(0);
+  // The pointer hasn't moved: the row's menu comes up beside Watch, not over it.
+  const menu = page.getByTestId('context-menu');
+  await expect(menu).toBeVisible();
+  const [menuBox, watchBox] = [(await menu.boundingBox())!, (await button.boundingBox())!];
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(watchBox.x);
 
   // A save that fails says so, and stays where it can be tried again.
   await button.click();
