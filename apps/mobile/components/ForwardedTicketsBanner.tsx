@@ -12,7 +12,7 @@
 import React from 'react';
 import { usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
-import { FORWARDING_ROUTE, bannerText, shouldAnnounce } from '@/lib/email-forwarding';
+import { FORWARDING_ROUTE, bannerText, isReviewRoute, shouldAnnounce } from '@/lib/email-forwarding';
 import { useFeedback } from '@/lib/feedback';
 import { useNetwork } from '@/lib/network';
 import { trpc } from '@/lib/trpc';
@@ -23,7 +23,7 @@ export function ForwardedTicketsBanner(): null {
   const { token } = useAuth();
   const network = useNetwork();
   const router = useRouter();
-  const onReviewScreen = usePathname() === FORWARDING_ROUTE;
+  const onReviewScreen = isReviewRoute(usePathname());
   const { showBanner, dismissBanner } = useFeedback();
   const count =
     trpc.emailForwarding.pendingCount.useQuery(undefined, {

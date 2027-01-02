@@ -192,8 +192,8 @@ export function ticketStatus(
   ticket: TicketFacts,
   adds: Parameters<typeof ticketAdds>[1],
   saved: SavedShow[],
+  match = matchTicket(ticket, saved),
 ): TicketStatus {
-  const match = matchTicket(ticket, saved);
   const unsure = match.kind === 'ask' && match.shows.some((show) => show.date !== null);
   const same = match.kind === 'match' && Object.keys(ticketAdds(match.show, adds)).length === 0;
   return { match, unsure, duplicate: same || unsure };
