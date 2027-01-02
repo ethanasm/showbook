@@ -217,9 +217,10 @@ export const TM_INTERACTIVE: Readonly<TMRequestOptions> = Object.freeze({
  */
 async function waitForSlot(): Promise<void> {
   const timeSinceLastRequest = Date.now() - lastRequestTime;
+  // A clock set back leaves the last request in the future: wait one interval, not until then.
   if (timeSinceLastRequest < MIN_INTERVAL_MS) {
     await new Promise((resolve) =>
-      setTimeout(resolve, MIN_INTERVAL_MS - timeSinceLastRequest),
+      setTimeout(resolve, Math.min(MIN_INTERVAL_MS, MIN_INTERVAL_MS - timeSinceLastRequest)),
     );
   }
   lastRequestTime = Date.now();
