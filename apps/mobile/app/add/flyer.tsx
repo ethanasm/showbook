@@ -87,7 +87,7 @@ export default function FlyerScreen(): React.JSX.Element {
   const turn = React.useRef(0);
   const choosing = React.useRef(false);
 
-  const read = trpc.enrichment.readFlyer.useMutation({ networkMode: 'always' });
+  const read = trpc.enrichment.readFlyer.useMutation({ networkMode: 'always', meta: { dailyLimitToast: false } });
   const review = trpc.enrichment.reviewFlyer.useQuery(
     checked
       ? { title: checked.title, date: checked.date, venue: checked.venue, city: checked.city, time: checked.time }
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
   rule: { height: 1 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 4 },
   main: { flexGrow: 1 },
-  more: { alignItems: 'center' },
+  more: { flexDirection: 'row', justifyContent: 'center' },
   pick: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
   grow: { flex: 1, minWidth: 0 },
 });

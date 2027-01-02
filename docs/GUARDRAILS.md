@@ -155,7 +155,7 @@ What else keeps Places cheap:
 ### LLM
 
 Every Groq call goes through `withLlmRetry`, so every one is charged at its
-real token cost: chat-mode Add, playbill and festival-poster vision, PDF and
+real token cost: chat-mode Add, playbill, flyer and festival-poster vision, PDF and
 email extraction, the Gmail bulk scans (per message, on both the tRPC flow
 and REST `/api/gmail/scan`), ticket dedup, the show-saved summary, the digest
 and health-check preambles, and the venue scraper. The 50-calls-a-day quota
@@ -164,7 +164,7 @@ count, and the dollar meter is what bounds cost.
 
 An image call reserves a full context window, because the size of an image in
 tokens is not known up front: $0.17 for a festival poster and $0.14 for a
-playbill. The real cost is far lower and the rest is given back, but at the
+playbill or a flyer. The real cost is far lower and the rest is given back, but at the
 default $0.50 cap a poster is refused once $0.33 is spent and a playbill once
 $0.36 is.
 
