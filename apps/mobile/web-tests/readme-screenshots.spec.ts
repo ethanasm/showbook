@@ -14,6 +14,12 @@ test.describe('README screenshots (mobile)', () => {
     ids = await prepare();
   });
 
+  // A screen can still be loading something it doesn't show; that request
+  // must not fail the test when the page closes.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
   test('home dark', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await open(page, 'dark', '/');

@@ -16,9 +16,15 @@ Showbook looks at what the artist has been playing on this tour and guesses your
 
 ![The predicted setlist for Mitski: each song with how many of the last 12 shows it was played at, next to a card that makes an Apple Music playlist](docs/screenshots/web-predicted-setlist-light.webp)
 
+## On the night
+
+On the day of the show, its page tells you what you need to get in: how long until doors, which entrance, your seat, and how to get there.
+
+![The page for a Wet Leg show tonight at Brooklyn Paramount, with 42 minutes until doors](docs/screenshots/web-show-night-dark.webp)
+
 ## After the show
 
-Your ticket turns into a page for that night. The real setlist arrives once someone posts it on [setlist.fm](https://www.setlist.fm), and you can add your photos, your seat, what you paid and anything you want to remember.
+The page then becomes your record of it. The real setlist arrives once someone posts it on [setlist.fm](https://www.setlist.fm), and you can add your photos, your seat, what you paid and anything you want to remember.
 
 ![The page for a Fontaines D.C. show at Brooklyn Paramount, open on the photos from that night](docs/screenshots/web-show-media-dark.webp)
 
@@ -48,7 +54,9 @@ The iPhone app does nearly everything the website does, and your shows are still
 
 ## Adding your shows
 
-Search for the show and pick it, or type something like "Hozier at Madison Square Garden on 9/26" and let Showbook fill in the rest. If you already use setlist.fm, you can bring over the shows you've marked there. It can also find tickets in your email.
+Search for the show and pick it, or type something like "Hozier at Madison Square Garden on 9/26" and let Showbook fill in the rest. If you already use setlist.fm, you can bring over the shows you've marked there. It can also find tickets in your email, and on iPhone you can share one from Apple Wallet. You get to check each ticket before it's saved.
+
+No ticket yet? Press Watch to keep an eye on a show until you decide.
 
 ## The code
 
