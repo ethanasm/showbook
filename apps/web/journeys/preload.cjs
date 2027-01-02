@@ -40,6 +40,8 @@ const ANSWERS = {
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     });
   },
+  // The venue website `venues/read-listings` reads: down, so tests store its shows themselves.
+  'berkeleyplayhouse.org': () => new Response('', { status: 503 }),
   'api.resend.com': () => json({ id: 'journey-email' }),
   'itunes.apple.com': () => json({ resultCount: 0, results: [] }),
   'accounts.spotify.com': () => json({ error: 'invalid_client' }, 400),

@@ -291,6 +291,7 @@ export function TicketEmailsRow() {
                   setOverrides((prev) => ({ ...prev, [ticket.id]: !isSelected(ticket) }))
                 }
                 duplicate={ticket.duplicate && !ticket.unsure}
+                reviewHref={`/add/import/${ticket.id}`}
                 typedDate={typedDates[ticket.id]}
                 onTypedDateChange={(date) =>
                   setTypedDates((prev) => ({ ...prev, [ticket.id]: date }))

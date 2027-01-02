@@ -20,6 +20,9 @@ export function useSubscription(options: {
     status: locking.data ?? (off ? plan && plan.subscription : undefined),
     plan: off ? (plan ?? null) : null,
     isLoading: locking.isLoading || plans.isLoading,
+    /** Nothing could be read, which isn't the same as nothing being sold. */
+    failed: (locking.isError && locking.data === undefined) || (off && plans.isError && plans.data === undefined),
+    retry: () => void (off ? plans : locking).refetch(),
   };
 }
 

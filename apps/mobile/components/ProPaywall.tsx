@@ -1,439 +1,389 @@
 /**
- * Showbook Pro: the free pass, what Pro adds, and the prices. For an account
- * without Pro while Free, Pass and Pro apply, which isn't on the live site.
- * Web twin: `apps/web/components/ProPaywall.tsx`.
+ * Showbook Pro: the free pass, Free Logbook and the prices on one screen, and
+ * then the review of what is charged. For an account without Pro while Free,
+ * Pass and Pro apply, which isn't on the live site. Nothing is bought before
+ * the review's button. Web twins: `apps/web/components/ProPaywall.tsx` and
+ * `SubscriptionReview.tsx`.
  */
 
 import React from 'react';
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  passBenefits,
-  passChoice,
-  passCutoff,
-  passLookalike,
   passWhen,
+  planChoice,
   planNotice,
   PLAN_WORDS,
-  proBenefits,
+  proLine,
+  reviewLabel,
+  reviewLines,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
-  subscriptionPrice,
   subscriptionTerms,
-  type PassShow,
   type PlanStatus,
+  type SubscriptionOffer,
   type SubscriptionPeriod,
 } from '@showbook/shared';
 import { appleOffer } from '@/lib/apple-purchases';
 import { toUserMessage } from '@/lib/errors';
 import { useFeedback } from '@/lib/feedback';
-import { Check, X } from '@/lib/icons';
+import { ArrowRight, Clock3, CreditCard, ShieldCheck, Ticket, X } from '@/lib/icons';
 import { useNetwork } from '@/lib/network';
+import { useLayout } from '@/lib/responsive';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useRefreshSubscription } from '@/lib/useSubscription';
 import { BrandMark } from './BrandMark';
-import { Button, ContentColumn } from './design-system';
 import { LegalLink } from './LegalLink';
+import { ProButton, ProCard, ProLine, ProLink, ProNote, ProStep, ProText } from './ProParts';
 import { type ApplePurchase } from './useApplePurchase';
+
+interface Choice {
+  period: SubscriptionPeriod;
+  offer: SubscriptionOffer;
+}
 
 export function ProPaywall({
   plan,
   apple,
+  showId,
   onClose,
 }: {
   plan: PlanStatus;
   apple: ApplePurchase;
+  /** The show it was opened from. */
+  showId?: string;
+  onClose: () => void;
+}): React.JSX.Element {
+  const { online } = useNetwork();
+  const [picked, setPicked] = React.useState<SubscriptionPeriod>('yearly');
+  const [reviewing, setReviewing] = React.useState(false);
+  const { subscription } = plan;
+  const viaApple = subscription.appStoreKey !== null;
+  const choices = (['yearly', 'monthly'] as const).flatMap((period): Choice[] => {
+    if (!viaApple) return period === 'yearly' && subscription.offer.yearly === null ? [] : [{ period, offer: subscription.offer }];
+    const sold = apple.plans?.[period];
+    return sold ? [{ period, offer: appleOffer(subscription.offer, sold) }] : [];
+  });
+  // Apple may sell only one of them.
+  const chosen = choices.find(({ period }) => period === picked) ?? choices[0];
+
+  if (apple.waiting) {
+    const approval = apple.waiting === 'approval';
+    return (
+      <ProStep title="Confirming purchase" onBack={onClose} testID="pro-confirming">
+        <ProCard title={approval ? 'Waiting for approval' : 'Waiting for your store'} testID="subscription-waiting">
+          <ProText size="body">
+            {approval
+              ? 'Pro starts once the purchase is approved, even if you go back to the plans.'
+              : "Your current access stays in place. Check again without buying twice: it can take a few minutes."}
+          </ProText>
+          <ProButton
+            label="Check purchase"
+            onPress={apple.checkAgain}
+            loading={apple.busy}
+            disabled={apple.busy || !online}
+            testID="subscription-check"
+          />
+          {approval ? (
+            <ProLink label="Back to the plans" onPress={() => { setReviewing(false); apple.stopWaiting(); }} disabled={apple.busy} testID="subscription-stop-waiting" />
+          ) : null}
+          <ProLink label="Return to settings" onPress={onClose} testID="pro-close" />
+        </ProCard>
+      </ProStep>
+    );
+  }
+  return (
+    <>
+      {/* Swiping back from the review would leave the plans too. */}
+      <Stack.Screen options={{ gestureEnabled: !(reviewing && chosen) }} />
+      {reviewing && chosen ? (
+        <Review plan={plan} apple={apple} choice={chosen} viaApple={viaApple} onCancel={() => setReviewing(false)} />
+      ) : (
+        <Offer
+          plan={plan}
+          apple={apple}
+          showId={showId}
+          choices={choices}
+          chosen={chosen}
+          viaApple={viaApple}
+          onPick={setPicked}
+          onReview={() => setReviewing(true)}
+          onClose={onClose}
+        />
+      )}
+    </>
+  );
+}
+
+function Offer({
+  plan,
+  apple,
+  showId,
+  choices,
+  chosen,
+  viaApple,
+  onPick,
+  onReview,
+  onClose,
+}: {
+  plan: PlanStatus;
+  apple: ApplePurchase;
+  showId?: string;
+  choices: Choice[];
+  chosen: Choice | undefined;
+  viaApple: boolean;
+  onPick: (period: SubscriptionPeriod) => void;
+  onReview: () => void;
   onClose: () => void;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { online } = useNetwork();
+  const wide = useLayout().breakpoint === 'tablet';
+  const shows = trpc.pass.shows.useQuery(undefined, {
+    enabled: online && plan.passAvailable && showId !== undefined,
+  });
+  const show = shows.data?.find(({ id }) => id === showId);
+  const openPass = (id?: string) => router.push(id ? { pathname: '/pass', params: { show: id } } : '/pass');
   const notice = planNotice(plan.subscription);
-  const body = [styles.body, { color: colors.ink }];
-  const note = [styles.body, { color: colors.muted }];
+  const android = Platform.OS === 'android';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }} testID="pro-paywall">
-      <ContentColumn kind="form" style={styles.column}>
-        <View style={[styles.bar, { borderBottomColor: colors.rule }]}>
-          <BrandMark size={34} />
-          <Text style={[styles.name, { color: colors.ink }]}>showbook</Text>
-          <Pill label="PRO" gold />
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            testID="pro-close"
-            style={({ pressed }) => [
-              styles.close,
-              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
-            ]}
-          >
-            <X size={20} color={colors.ink} strokeWidth={2} />
-          </Pressable>
+      <ScrollView contentContainerStyle={{ paddingBottom: 16 + insets.bottom }}>
+        <View testID="content-column" style={[styles.page, { maxWidth: wide ? 1040 : 640 }]}>
+          <View style={styles.bar}>
+            <BrandMark size={34} />
+            <Text style={[styles.name, { color: colors.ink }]}>showbook</Text>
+            <View style={[styles.tag, { backgroundColor: colors.accent }]}>
+              <Text style={[styles.tagLabel, { color: colors.accentText }]}>PRO</Text>
+            </View>
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              testID="pro-close"
+              style={({ pressed }) => [
+                styles.close,
+                { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+              ]}
+            >
+              <X size={20} color={colors.ink} strokeWidth={2} />
+            </Pressable>
+          </View>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+            {PLAN_WORDS.title}
+          </Text>
+          {notice ? <ProText>{notice}</ProText> : null}
+
+          <View style={wide ? styles.columns : styles.stack}>
+            <View style={[styles.stack, wide && styles.column]}>
+              {plan.passAvailable ? (
+                <ProCard title={PLAN_WORDS.passTitle} icon={Ticket} gold testID="pro-pass">
+                  <ProText>{PLAN_WORDS.passRules}</ProText>
+                  <ProText>{show ? `For ${show.title} · ${passWhen(show)}` : PLAN_WORDS.passAny}</ProText>
+                  <ProLink
+                    label={PLAN_WORDS.passPreview}
+                    icon={ArrowRight}
+                    onPress={() => openPass(show?.id)}
+                    testID="pro-pass-preview"
+                  />
+                </ProCard>
+              ) : null}
+              {plan.pass ? (
+                <ProCard title={PLAN_WORDS.activeTitle} icon={Ticket} gold testID="pro-pass-running">
+                  <ProText>
+                    {plan.pass.title} · {passWhen(plan.pass)}
+                  </ProText>
+                  <ProLink
+                    label="View coverage"
+                    icon={ArrowRight}
+                    onPress={() => openPass(plan.pass!.id)}
+                    testID="pro-pass-coverage"
+                  />
+                </ProCard>
+              ) : null}
+              <ProCard title="Free Logbook">
+                <ProText>{PLAN_WORDS.free}</ProText>
+              </ProCard>
+            </View>
+
+            <View style={[styles.stack, wide && styles.column]}>
+              <View>
+                <Text accessibilityRole="header" style={[styles.section, { color: colors.ink }]}>
+                  {PLAN_WORDS.proTitle}
+                </Text>
+                <ProText>{proLine(plan)}</ProText>
+              </View>
+              {/* There is no Google Play payment, so Android must not offer one. */}
+              {android || (!viaApple && !plan.subscription.testMode) ? (
+                <ProText testID="subscription-not-sold">
+                  {android ? "You can't subscribe in the Android app." : "You can't subscribe in the iPhone app yet."}
+                </ProText>
+              ) : chosen ? (
+                <>
+                  <View accessibilityRole="radiogroup" style={styles.stack}>
+                    {choices.map((each) => (
+                      <PriceRow
+                        key={each.period}
+                        choice={each}
+                        on={each.period === chosen.period}
+                        onPress={() => onPick(each.period)}
+                      />
+                    ))}
+                  </View>
+                  <ProText>{PLAN_WORDS.renews}</ProText>
+                  <ProButton label={reviewLabel(chosen.offer, chosen.period)} onPress={onReview} testID="pro-review-button" />
+                </>
+              ) : (
+                <>
+                  <ProText testID="subscription-no-prices">
+                    {apple.problem === 'old_app'
+                      ? 'Update Showbook in the App Store to subscribe.'
+                      : apple.problem
+                        ? "Couldn't load the prices from the App Store."
+                        : 'Loading prices…'}
+                  </ProText>
+                  {apple.problem === 'failed' ? (
+                    <ProButton label="Try again" variant="secondary" onPress={apple.reload} disabled={apple.busy || !online} />
+                  ) : null}
+                </>
+              )}
+              <ProButton label={PLAN_WORDS.stay} outline onPress={onClose} testID="pro-stay" />
+              <View style={styles.foot}>
+                {viaApple && apple.problem !== 'old_app' ? (
+                  <ProLink
+                    label="Restore purchases"
+                    small
+                    onPress={apple.restore}
+                    disabled={apple.busy || !online}
+                    testID="subscription-restore"
+                  />
+                ) : null}
+                <View style={styles.legal}>
+                  <Text style={[styles.legalText, { color: colors.accentStrong }]}>
+                    <LegalLink path="/terms" label="Terms" color={colors.accentStrong} /> &{' '}
+                    <LegalLink path="/privacy" label="privacy" color={colors.accentStrong} />
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
         </View>
-      </ContentColumn>
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 + insets.bottom }}>
-        <ContentColumn kind="form" style={[styles.column, styles.content]}>
-          <View>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-              {PLAN_WORDS.title}
-            </Text>
-            <Text style={note}>{PLAN_WORDS.subtitle}</Text>
-          </View>
-          {notice ? <Text style={note}>{notice}</Text> : null}
-
-          {plan.pass ? (
-            <PassBox testID="pro-pass-running">
-              <Text accessibilityRole="header" style={[styles.boxTitle, { color: colors.ink }]}>
-                Your free pass is on {plan.pass.title}
-              </Text>
-              <Text style={body}>{passWhen(plan.pass)}</Text>
-              <Text style={body}>{passCutoff(plan.pass)}</Text>
-            </PassBox>
-          ) : null}
-          {plan.passAvailable ? <PassOffer plan={plan} /> : null}
-
-          <View style={[styles.box, { backgroundColor: colors.surface }]}>
-            <Text style={note}>
-              <Text style={styles.bold}>Free Logbook</Text> {PLAN_WORDS.free}
-            </Text>
-            <View style={[styles.rule, { backgroundColor: colors.rule }]} />
-            <Text accessibilityRole="header" style={[styles.boxTitle, { color: colors.ink }]}>
-              Showbook Pro adds
-            </Text>
-            <Benefits lines={proBenefits(plan)} />
-          </View>
-
-          <Buy plan={plan} apple={apple} />
-          <Button label={PLAN_WORDS.stay} variant="ghost" onPress={onClose} fullWidth testID="pro-stay" />
-        </ContentColumn>
       </ScrollView>
     </View>
   );
 }
 
-/** What Apple sells, or the pretend subscription where Apple isn't set up. */
-function Buy({ plan, apple }: { plan: PlanStatus; apple: ApplePurchase }): React.JSX.Element {
+function PriceRow({ choice, on, onPress }: { choice: Choice; on: boolean; onPress: () => void }): React.JSX.Element {
   const { colors } = useTheme().tokens;
-  const { online } = useNetwork();
-  const { showToast } = useFeedback();
-  const refresh = useRefreshSubscription();
-  const [picked, setPicked] = React.useState<SubscriptionPeriod>('yearly');
-  const subscribe = trpc.subscription.testSubscribe.useMutation({
-    onSettled: refresh,
-    onError: (err) => showToast({ kind: 'error', text: toUserMessage(err, "Couldn't change that") }),
-  });
-  const { subscription } = plan;
-  const { offer } = subscription;
-  const viaApple = subscription.appStoreKey !== null;
-  const busy = subscribe.isPending || apple.busy || !online;
-  const note = [styles.body, { color: colors.muted }];
-
-  // There is no Google Play payment, so Android must not offer one.
-  if (Platform.OS === 'android' || (!viaApple && !subscription.testMode)) {
-    return (
-      <Text style={note} testID="subscription-not-sold">
-        {Platform.OS === 'android'
-          ? "You can't subscribe in the Android app."
-          : "You can't subscribe in the iPhone app yet."}
-      </Text>
-    );
-  }
-  if (apple.waiting) {
-    return (
-      <View style={styles.group}>
-        <Text style={note} testID="subscription-waiting">
-          {apple.waiting === 'approval'
-            ? 'Waiting for the purchase to be approved. Pro starts once it is, even if you go back to the plans.'
-            : "Apple has your subscription. It can take a few minutes for Pro to start. Don't subscribe again."}
-        </Text>
-        <Button
-          label="Check again"
-          onPress={apple.checkAgain}
-          loading={apple.busy}
-          disabled={busy}
-          fullWidth
-          testID="subscription-check"
-        />
-        {apple.waiting === 'approval' ? (
-          <Button label="Back to the plans" variant="ghost" onPress={apple.stopWaiting} disabled={busy} fullWidth />
-        ) : null}
-      </View>
-    );
-  }
-
-  const offers = (['yearly', 'monthly'] as const).flatMap((period) => {
-    if (!viaApple) return period === 'yearly' && offer.yearly === null ? [] : [{ period, offer }];
-    const sold = apple.plans?.[period];
-    return sold ? [{ period, offer: appleOffer(offer, sold) }] : [];
-  });
-  // Apple may sell only one of them.
-  const chosen = offers.find(({ period }) => period === picked) ?? offers[0];
+  const { price, billed } = planChoice(choice.offer, choice.period);
   return (
-    <View style={styles.group}>
-      {chosen ? (
-        <>
-          <View accessibilityRole="radiogroup" style={styles.group}>
-            {offers.map((each) => {
-              const on = each.period === chosen.period;
-              const label = each.period === 'yearly' ? 'Yearly' : 'Monthly';
-              const price = subscriptionPrice(each.offer, each.period);
-              return (
-                <Pressable
-                  key={each.period}
-                  onPress={() => setPicked(each.period)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={`${label}, ${price}`}
-                  testID={`pro-${each.period}`}
-                  style={[
-                    styles.plan,
-                    {
-                      backgroundColor: on ? colors.accentFaded : colors.surface,
-                      borderColor: on ? colors.accent : colors.surface,
-                    },
-                  ]}
-                >
-                  <View style={[styles.radio, { borderColor: on ? colors.ink : colors.muted }]}>
-                    {on ? <View style={[styles.dot, { backgroundColor: colors.ink }]} /> : null}
-                  </View>
-                  <Text style={[styles.planLabel, { color: colors.ink }]}>{label}</Text>
-                  <Text style={[styles.price, { color: colors.ink }]}>{price}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View testID="subscription-terms">
-            {subscriptionTerms(chosen.offer, chosen.period, 'iphone', new Date()).map((line) => (
-              <Text key={line} style={[styles.body, { color: colors.ink }]}>
-                {line}
-              </Text>
-            ))}
-          </View>
-          <Button
-            label={subscribeLabel(chosen.offer, chosen.period)}
-            size="lg"
-            onPress={() => {
-              if (viaApple) apple.subscribe(chosen.period);
-              else subscribe.mutate({ period: chosen.period, store: 'app_store' });
-            }}
-            loading={apple.busy}
-            disabled={busy}
-            fullWidth
-            testID="subscribe-button"
-          />
-          <Text style={note}>
-            {subscription.email ? `For ${subscription.email}. ` : ''}
-            {SUBSCRIPTION_ACCOUNT_NOTE} By subscribing you agree to the <LegalLink path="/terms" label="terms" /> and the{' '}
-            <LegalLink path="/privacy" label="privacy policy" />.
-          </Text>
-          {subscription.testMode ? <Text style={note}>Test mode: nothing is charged.</Text> : null}
-        </>
-      ) : (
-        <>
-          <Text style={note} testID="subscription-no-prices">
-            {apple.problem === 'old_app'
-              ? 'Update Showbook in the App Store to subscribe.'
-              : apple.problem
-                ? "Couldn't load the prices from the App Store."
-                : 'Loading prices…'}
-          </Text>
-          {apple.problem === 'failed' ? (
-            <Button label="Try again" onPress={apple.reload} disabled={busy} fullWidth />
-          ) : null}
-        </>
-      )}
-      {viaApple && apple.problem !== 'old_app' ? (
-        <Button
-          label="Restore purchases"
-          variant="ghost"
-          onPress={apple.restore}
-          disabled={busy}
-          fullWidth
-          testID="subscription-restore"
-        />
-      ) : null}
-    </View>
-  );
-}
-
-/** Opening it or picking a show uses nothing: only the last button does. */
-function PassOffer({ plan }: { plan: PlanStatus }): React.JSX.Element {
-  const { colors } = useTheme().tokens;
-  const { online } = useNetwork();
-  const { showToast } = useFeedback();
-  const refresh = useRefreshSubscription();
-  const [open, setOpen] = React.useState(false);
-  const [id, setId] = React.useState<string | null>(null);
-  const [choosing, setChoosing] = React.useState(false);
-  const shows = trpc.pass.shows.useQuery(undefined, { enabled: open && online });
-  const claim = trpc.pass.claim.useMutation({
-    onSuccess: async () => {
-      await refresh();
-      AccessibilityInfo.announceForAccessibility('Your free pass is in use.');
-    },
-    onError: (err) => {
-      showToast({ kind: 'error', text: toUserMessage(err, "That didn't go through. Try again in a minute.") });
-      // Another phone may have used it, or the show may be over.
-      void refresh();
-      void shows.refetch();
-    },
-  });
-  const show = shows.data?.find((each) => each.id === id) ?? shows.data?.[0];
-  const body = [styles.body, { color: colors.ink }];
-  const lookalike = show && passLookalike(show, shows.data ?? []);
-
-  return (
-    <PassBox testID="pro-pass">
-      <View style={styles.passHead}>
-        <Text accessibilityRole="header" style={[styles.boxTitle, { color: colors.ink }]}>
-          {PLAN_WORDS.passTitle}
-        </Text>
-        <Pill label="No card required" />
-      </View>
-      <Text style={body}>{PLAN_WORDS.passIntro}</Text>
-      {!open ? <TextLink label="Preview free pass" onPress={() => setOpen(true)} testID="pro-pass-preview" /> : null}
-      {open && !shows.data ? (
-        shows.error ? (
-          <TextLink label="Couldn't load your shows. Try again" onPress={() => void shows.refetch()} />
-        ) : (
-          <Text style={body}>{online ? 'Loading your shows…' : 'Available when online'}</Text>
-        )
-      ) : null}
-      {open && shows.data && !show ? <Text style={body}>{PLAN_WORDS.noShows}</Text> : null}
-      {open && show && choosing
-        ? shows.data?.map((each) => (
-            <TextLink
-              key={each.id}
-              label={passChoice(each)}
-              onPress={() => {
-                setId(each.id);
-                setChoosing(false);
-              }}
-              testID={`pro-pass-show-${each.id}`}
-            />
-          ))
-        : null}
-      {open && show && !choosing ? (
-        <>
-          <Text style={[styles.body, styles.bold, { color: colors.ink }]}>{passChoice(show)}</Text>
-          {lookalike ? <Text style={body}>{lookalike}</Text> : null}
-          {(shows.data?.length ?? 0) > 1 ? (
-            <TextLink label="Pick another show" onPress={() => setChoosing(true)} testID="pro-pass-pick" />
-          ) : null}
-          <PassPreview
-            show={show}
-            plan={plan}
-            busy={claim.isPending || !online}
-            onUse={() => claim.mutate({ showId: show.id })}
-          />
-        </>
-      ) : null}
-    </PassBox>
-  );
-}
-
-function PassPreview({
-  show,
-  plan,
-  busy,
-  onUse,
-}: {
-  show: PassShow;
-  plan: PlanStatus;
-  busy: boolean;
-  onUse: () => void;
-}): React.JSX.Element {
-  const { colors } = useTheme().tokens;
-  const body = [styles.body, { color: colors.ink }];
-  const benefits = passBenefits(show, plan);
-  if (benefits.length === 0) return <Text style={body}>{PLAN_WORDS.nothingExtra}</Text>;
-  return (
-    <>
-      <Benefits lines={benefits} />
-      <Text style={body} testID="pro-pass-cutoff">
-        {passCutoff(show)}
-      </Text>
-      <Text style={body}>{PLAN_WORDS.once}</Text>
-      <Button
-        label="Use my free pass on this show"
-        variant="secondary"
-        onPress={onUse}
-        disabled={busy}
-        fullWidth
-        testID="pro-pass-use"
-      />
-    </>
-  );
-}
-
-function PassBox({ children, testID }: { children: React.ReactNode; testID: string }): React.JSX.Element {
-  const { colors } = useTheme().tokens;
-  return (
-    <View
-      testID={testID}
-      style={[styles.box, { backgroundColor: colors.accentFaded, borderColor: colors.accent, borderWidth: 1 }]}
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${price}, ${billed}`}
+      testID={`pro-${choice.period}`}
+      style={[
+        styles.plan,
+        {
+          backgroundColor: on ? colors.accentFaded : 'transparent',
+          borderColor: on ? colors.accentStrong : colors.muted,
+          borderWidth: on ? 2 : 1,
+          // The thicker border must not move what is inside.
+          padding: on ? 9 : 10,
+        },
+      ]}
     >
-      {children}
-    </View>
-  );
-}
-
-function Benefits({ lines }: { lines: string[] }): React.JSX.Element {
-  const { colors } = useTheme().tokens;
-  return (
-    <>
-      {lines.map((line) => (
-        <View key={line} style={styles.benefit}>
-          <View style={styles.tick}>
-            <Check size={18} color={colors.positive} strokeWidth={2.2} />
-          </View>
-          <Text style={[styles.body, styles.shrink, { color: colors.ink }]}>{line}</Text>
-        </View>
-      ))}
-    </>
-  );
-}
-
-function Pill({ label, gold = false }: { label: string; gold?: boolean }): React.JSX.Element {
-  const { mode, tokens } = useTheme();
-  return (
-    <View style={[styles.pill, mode === 'dark' && { borderColor: tokens.colors.ruleStrong, borderWidth: 1 }]}>
-      <Text style={[styles.pillLabel, { color: gold ? '#FFD166' : '#FFFFFF' }]}>{label}</Text>
-    </View>
-  );
-}
-
-function TextLink({
-  label,
-  onPress,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  testID?: string;
-}): React.JSX.Element {
-  const { colors } = useTheme().tokens;
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" testID={testID} style={styles.link}>
-      <Text style={[styles.body, styles.bold, { color: colors.ink, textDecorationLine: 'underline' }]}>{label}</Text>
+      <View style={[styles.radio, { borderColor: on ? colors.accentStrong : colors.muted, borderWidth: on ? 7 : 1.5 }]} />
+      <View style={styles.planText}>
+        <Text style={[styles.price, { color: colors.ink }]}>{price}</Text>
+        <ProText>{billed}</ProText>
+      </View>
     </Pressable>
   );
 }
 
+/** What is charged and when. Apple's own sheet, where there is one, comes after the button. */
+function Review({
+  plan,
+  apple,
+  choice: { period, offer },
+  viaApple,
+  onCancel,
+}: {
+  plan: PlanStatus;
+  apple: ApplePurchase;
+  choice: Choice;
+  viaApple: boolean;
+  onCancel: () => void;
+}): React.JSX.Element {
+  const { online } = useNetwork();
+  const { showToast } = useFeedback();
+  const refresh = useRefreshSubscription();
+  const subscribe = trpc.subscription.testSubscribe.useMutation({
+    onSettled: refresh,
+    onError: (err) => showToast({ kind: 'error', text: toUserMessage(err, "Couldn't change that") }),
+  });
+  const { colors } = useTheme().tokens;
+  // It takes the place of the plans, so nothing else says that it opened.
+  React.useEffect(() => AccessibilityInfo.announceForAccessibility('Review subscription'), []);
+  const { subscription } = plan;
+  const busy = subscribe.isPending || apple.busy;
+  const now = new Date();
+  const lines = reviewLines(offer, period, 'iphone', now);
+  return (
+    <ProStep title="Review subscription" onBack={onCancel} backLabel="Cancel" testID="pro-review">
+      <ProCard title="Showbook Pro">
+        <View>
+          {lines.map(({ label, value }, index) => (
+            <ProLine key={label} label={label} value={value} last={index === lines.length - 1} />
+          ))}
+        </View>
+        <View testID="subscription-terms">
+          {subscriptionTerms(offer, period, 'iphone', now).map((line) => (
+            <ProText key={line}>{line}</ProText>
+          ))}
+        </View>
+      </ProCard>
+      {subscription.testMode ? (
+        <ProNote icon={ShieldCheck} title="Test mode">
+          Nothing is charged.
+        </ProNote>
+      ) : null}
+      {online ? null : <ProNote icon={Clock3} title="Available when online" />}
+      <ProButton
+        label={subscribeLabel(offer, period)}
+        leftIcon={<CreditCard size={18} color={colors.accentText} strokeWidth={2} />}
+        onPress={() => {
+          if (viaApple) apple.subscribe(period);
+          else subscribe.mutate({ period, store: 'app_store' });
+        }}
+        loading={busy}
+        disabled={busy || !online}
+        testID="subscribe-button"
+      />
+      <ProButton label="Cancel checkout" variant="secondary" onPress={onCancel} disabled={busy} testID="pro-cancel-checkout" />
+      <ProText>
+        {subscription.email ? `For ${subscription.email}. ` : ''}
+        {SUBSCRIPTION_ACCOUNT_NOTE} By subscribing you agree to the <LegalLink path="/terms" label="terms" /> and the{' '}
+        <LegalLink path="/privacy" label="privacy policy" />.
+      </ProText>
+    </ProStep>
+  );
+}
+
 const styles = StyleSheet.create({
-  column: { paddingHorizontal: 16 },
-  content: { gap: 16, paddingTop: 20 },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  name: { fontFamily: 'Figtree 700', fontSize: 20, letterSpacing: -0.4 },
+  page: { width: '100%', alignSelf: 'center', paddingHorizontal: 20, gap: 10 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+  name: { fontFamily: 'Figtree 800', fontSize: 22, letterSpacing: -0.9 },
+  tag: { borderRadius: RADII.pill, paddingHorizontal: 9, paddingVertical: 4 },
+  tagLabel: { fontFamily: 'Figtree 800', fontSize: 11, letterSpacing: 0.7 },
   close: {
     marginLeft: 'auto',
     width: 44,
@@ -443,49 +393,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: { ...TYPE_RAMP.screenTitle, letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035 },
-  body: {
-    fontFamily: 'Figtree 400',
-    fontSize: TYPE_RAMP.bodySmall.fontSize,
-    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
-  },
-  bold: { fontFamily: 'Figtree 700' },
-  shrink: { flexShrink: 1 },
-  box: { borderRadius: RADII.md, padding: 16, gap: 10 },
-  boxTitle: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize, flexShrink: 1 },
-  passHead: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  rule: { height: StyleSheet.hairlineWidth },
-  tick: { flexShrink: 0 },
-  benefit: { flexDirection: 'row', gap: 10 },
-  pill: { backgroundColor: '#14151A', borderRadius: RADII.pill, paddingHorizontal: 12, paddingVertical: 4 },
-  pillLabel: { fontFamily: 'Figtree 600', fontSize: TYPE_RAMP.bodySmall.fontSize },
-  link: { minHeight: 44, justifyContent: 'center' },
-  group: { gap: 12 },
-  plan: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    alignContent: 'center',
-    gap: 12,
-    minHeight: 60,
-    padding: 14,
-    borderRadius: RADII.md,
-    borderWidth: 2,
-  },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: RADII.pill,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dot: { width: 10, height: 10, borderRadius: RADII.pill },
-  planLabel: { fontFamily: 'Figtree 600', fontSize: TYPE_RAMP.body.fontSize },
-  price: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize, marginLeft: 'auto' },
+  section: { fontFamily: 'Figtree 800', fontSize: 20, lineHeight: 26, letterSpacing: -0.5 },
+  stack: { gap: 10 },
+  columns: { flexDirection: 'row', gap: 48, paddingTop: 8 },
+  column: { flex: 1 },
+  plan: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, borderRadius: RADII.md },
+  planText: { flexShrink: 1 },
+  radio: { width: 22, height: 22, borderRadius: RADII.pill, marginLeft: 6 },
+  price: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 20 },
+  foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 16 },
+  legal: { minHeight: 44, justifyContent: 'center' },
+  legalText: { fontFamily: 'Figtree 700', fontSize: 14, lineHeight: 20 },
 });

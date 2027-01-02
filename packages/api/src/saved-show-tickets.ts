@@ -200,8 +200,11 @@ export async function addToSavedShow(
         }),
         ...(input.tourName && { tourName: sql`coalesce(nullif(${shows.tourName}, ''), ${input.tourName})` }),
         ...(typedEnd && { endDate: sql`coalesce(${shows.endDate}, greatest(${shows.date}, ${typedEnd}::date))` }),
-        // What the show came from first stays: the Wallet import reads it.
-        sourceRefs: sql`${JSON.stringify(input.sourceRefs)}::jsonb || coalesce(${shows.sourceRefs}, '{}'::jsonb)`,
+        // What the show came from first stays: the Wallet import reads it. Only a
+        // start typed by hand (`confirmStart`) gives way to the ticket's own.
+        sourceRefs: sql`${JSON.stringify(input.sourceRefs)}::jsonb || (coalesce(${shows.sourceRefs}, '{}'::jsonb) - CASE
+          WHEN ${shows.sourceRefs}->>'startTimeTyped' = 'true' AND ${JSON.stringify(input.sourceRefs)}::jsonb ? 'startTime'
+          THEN ARRAY['startTime', 'startTimeTyped'] ELSE ARRAY[]::text[] END)`,
         updatedAt: new Date(),
       })
       .where(

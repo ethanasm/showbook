@@ -48,6 +48,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Optional leading node (typically a lucide icon at 16pt). */
   leftIcon?: React.ReactNode;
+  /** How many lines the label may take. More than one for a label that must never be cut, such as a price. */
+  lines?: number;
   /** Stretches the button to fill its parent's cross-axis width. */
   fullWidth?: boolean;
   /**
@@ -77,6 +79,7 @@ export function Button({
   loading = false,
   disabled = false,
   leftIcon,
+  lines = 1,
   fullWidth = false,
   danger = false,
   style,
@@ -132,8 +135,10 @@ export function Button({
         <>
           {leftIcon ? <View style={styles.icon}>{leftIcon}</View> : null}
           <Text
-            numberOfLines={1}
+            numberOfLines={lines}
             style={{
+              flexShrink: 1,
+              textAlign: 'center',
               color: fg,
               fontFamily: 'Figtree 700',
               fontSize: sizeStyle.font,

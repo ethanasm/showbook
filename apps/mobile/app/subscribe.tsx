@@ -8,7 +8,7 @@
 
 import React from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   APPLE_SUBSCRIPTIONS_URL,
   canSubscribe,
@@ -45,6 +45,7 @@ import { useRefreshSubscription, useSubscription } from '@/lib/useSubscription';
 export default function SubscribeScreen(): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const router = useRouter();
+  const { show } = useLocalSearchParams<{ show?: string }>();
   const network = useNetwork();
   const { showToast } = useFeedback();
   const refresh = useRefreshSubscription();
@@ -91,7 +92,7 @@ export default function SubscribeScreen(): React.JSX.Element {
 
   // Someone with a payment to fix doesn't buy another.
   if (plan && plan.tier !== 'pro' && canSubscribe(status)) {
-    return <ProPaywall plan={plan} apple={apple} onClose={onBack} />;
+    return <ProPaywall plan={plan} apple={apple} showId={show} onClose={onBack} />;
   }
 
   const { offer } = status;
