@@ -20,7 +20,7 @@ describe('StateChip', () => {
     cleanup();
   });
 
-  it('renders Saved for watching', () => {
+  it('renders Watching for watching', () => {
     const { getByText } = render(<StateChip state="watching" />);
     const el = getByText('Watching');
     assert.match(el.className, /state-chip--watching/);

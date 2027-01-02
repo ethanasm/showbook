@@ -99,7 +99,7 @@ export function ticketDateLine(date: string | null, endDate: string | null, time
   return `${short} – ${full(end)}`;
 }
 
-/** The State cell: "Have tickets", "Saved" or "Went". */
+/** The State cell: "Have tickets", "Watching" or "Went". */
 export function stateLabel(isPast: boolean, state: 'past' | 'ticketed' | 'watching'): string {
   return SHOW_STATE_LABELS[isPast ? 'past' : state];
 }

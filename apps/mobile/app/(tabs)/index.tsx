@@ -8,7 +8,7 @@
  *   - Get started checklist, until every step is done or it is dismissed.
  *   - Next up: the next dated upcoming show (today's ticketed show wins,
  *     as "Tonight") as the accent `Ticket`.
- *   - Upcoming, Recently, Saved: stub rows, each with a More
+ *   - Upcoming, Recently, Watching: stub rows, each with a More
  *     button that opens the same action sheet long-press opens.
  * The section rules live in `lib/home-format.ts` (`buildHomeSections`).
  *

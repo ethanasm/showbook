@@ -3,7 +3,7 @@
  *
  * Renders null for 'past' (no chip needed per design).
  * Datebook `.tag`: filled, never outlined. Have tickets is `positive` text on
- * `surfaceRaised` (web `.dbk-tag--positive`); Saved is
+ * `surfaceRaised` (web `.dbk-tag--positive`); Watching is
  * `muted` on `surfaceRaised` (`.dbk-tag--neutral`).
  * Note: ShowState from @showbook/shared has: past | ticketed | watching.
  * 'wishlist' is a display-only state used in the UI (not yet in the DB enum);

@@ -2,12 +2,12 @@ import { formatDateMedium } from '@showbook/shared';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { openChat, openMore, openTicketStep } from './add-helpers';
 import { daysFromToday } from './fixture-dates';
 
-// The Add tab as one screen: the form with a chat bar docked at the
-// bottom. Covers the date status line, Got tickets? for an upcoming
-// date, the destination save label, and chat filling the form without
-// saving. Writes PNGs to MOBILE_SHOTS_DIR (default ./web-tests/.screenshots).
+// Add a show in two steps, with import and chat closed until asked for.
+// Covers what each step asks, what each button saves, and chat filling the
+// form without saving. Writes PNGs to MOBILE_SHOTS_DIR (default ./web-tests/.screenshots).
 
 // Relative to today so Upcoming stays upcoming whenever this runs. The
 // past date is 1100 days back, which always reads "3 years ago".
@@ -95,44 +95,134 @@ async function setup(page: Page): Promise<{ calls: string[]; errors: string[] }>
 
 const dateInput = (page: Page) => page.locator('[data-testid="date-input"]').first();
 const saveButton = (page: Page) => page.getByTestId('save-show');
+const quickSave = (page: Page) => page.getByTestId('add-quick-save');
+
+async function fillEssentials(page: Page, date = FUTURE) {
+  await page.getByTestId('title-input').fill('Wolf Parade');
+  await page.getByTestId('venue-typeahead-input').fill('Castro Theatre');
+  await dateInput(page).fill(date);
+}
+
+/** What `shows.create` was sent once `save` is tapped. */
+async function sentBy(page: Page, save: () => Promise<void>): Promise<Record<string, unknown>> {
+  const request = page.waitForRequest((q) => q.url().includes('shows.create'));
+  await save();
+  const body = JSON.parse((await request).postData() ?? '{}') as Record<string, { json: Record<string, unknown> }>;
+  return (body['0'] ?? (body as never)).json;
+}
 
 test.describe('mobile web — Add one screen', () => {
   test.beforeAll(() => mkdirSync(OUT_DIR, { recursive: true }));
 
-  test('date decides the destination and asks about tickets', async ({ page }) => {
-    const { errors } = await setup(page);
-
-    await expect(page.getByTestId('add-timing-status')).toHaveText(
-      'Logbook or Upcoming, from the date',
-    );
-    await expect(saveButton(page)).toHaveText('Add show');
-    await expect(page.getByTestId('add-chat-dock')).toBeVisible();
+  test('two steps: the show, then the ticket and a note', async ({ page }) => {
+    const { calls, errors } = await setup(page);
+    await expect(page.getByTestId('add-chat-dock')).toHaveCount(0);
+    await expect(page.getByTestId('add-import')).toHaveCount(0);
+    await expect(quickSave(page)).toHaveText('Save watch');
+    // Both ways on are on the first screen.
+    await expect(quickSave(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('add-continue')).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: join(OUT_DIR, 'add-empty.png') });
 
-    await dateInput(page).fill(FUTURE);
-    await expect(page.getByTestId('add-timing-status')).toContainText('→ Upcoming');
-    await expect(page.getByText('GOT TICKETS?')).toBeVisible();
-    await expect(saveButton(page)).toHaveText('Add to Upcoming');
+    await page.getByTestId('add-continue').click();
+    await expect(page.getByText('Add an artist')).toBeVisible();
+    await expect(page.getByText('Pick or enter a venue')).toBeVisible();
+
+    await fillEssentials(page);
+    await page.getByTestId('time-input').fill('7:30');
+    await page.getByTestId('add-continue').click();
+    await expect(page.getByText('Try 7:30 PM')).toBeVisible();
+    await page.getByTestId('time-input').fill('7:30 pm');
+    await openTicketStep(page);
+
+    const preview = page.getByTestId('add-preview-ticket');
+    await expect(preview).toContainText('Wolf Parade');
+    await expect(preview).toContainText('Watching');
+    await expect(preview).toContainText('7:30 PM');
+    await expect(saveButton(page)).toHaveText('Save watch');
+    await expect(page.getByTestId('seat-input')).toHaveCount(0);
+    await page.getByTestId('notes-input').fill('Meet Zoe inside');
+
+    await page.getByTestId('add-have-tickets').click();
+    await page.getByTestId('seat-input').fill('GA');
+    await expect(preview).toContainText('Have tickets');
+    await expect(saveButton(page)).toHaveText('Save ticket');
     await page.screenshot({ path: join(OUT_DIR, 'add-upcoming.png') });
 
-    const notYet = page.getByRole('radio', { name: 'Not yet' });
-    await expect(page.getByText('Just saving it')).toBeVisible();
-    await notYet.click();
-    await expect(notYet).toBeChecked();
-    await expect(page.getByRole('radio', { name: 'Yes', exact: true })).not.toBeChecked();
+    // Back and forth keeps both halves.
+    await page.getByTestId('add-back').click();
+    await expect(page.getByTestId('title-input')).toHaveValue('Wolf Parade');
+    await openTicketStep(page);
+    await expect(page.getByTestId('notes-input')).toHaveValue('Meet Zoe inside');
+    expect(calls).not.toContain('shows.create');
 
-    await dateInput(page).fill(PAST);
-    await expect(page.getByTestId('add-timing-status')).toHaveText('3 years ago → Logbook');
-    await expect(page.getByText('GOT TICKETS?')).toHaveCount(0);
+    const sent = await sentBy(page, () => saveButton(page).click());
+    expect(sent).toMatchObject({
+      date: FUTURE, hasTickets: true, seat: 'GA', notes: 'Meet Zoe inside', sourceRefs: { startTime: '19:30' },
+    });
+    expect(errors).toEqual([]);
+  });
+
+  test('a past date asks nothing and goes to the Logbook', async ({ page }) => {
+    const { errors } = await setup(page);
+    await fillEssentials(page, PAST);
+    await expect(quickSave(page)).toHaveText('Add to Logbook');
+    await openTicketStep(page);
+    await expect(page.getByTestId('add-have-tickets')).toHaveCount(0);
+    await expect(page.getByTestId('seat-input')).toBeVisible();
+    await expect(page.getByTestId('add-preview-ticket')).toContainText('3 years ago');
     await expect(saveButton(page)).toHaveText('Add to Logbook');
     await page.screenshot({ path: join(OUT_DIR, 'add-past.png') });
-
     expect(errors).toEqual([]);
+  });
+
+  test('a show is watched before its night is picked', async ({ page }) => {
+    await setup(page);
+    await fillEssentials(page);
+    const later = page.getByTestId('add-date-later');
+    await later.click();
+    await expect(later).toBeChecked();
+    await expect(dateInput(page)).toHaveValue('');
+    // A date typed after all ends it.
+    await dateInput(page).fill(FUTURE);
+    await expect(later).not.toBeChecked();
+    await later.click();
+    const sent = await sentBy(page, () => quickSave(page).click());
+    expect(sent.date).toBeNull();
+    expect(sent).not.toHaveProperty('hasTickets');
+    await expect(page.getByTestId('add-saved-confirmation')).toBeVisible();
+  });
+
+  test('a seat typed before unticking the ticket stays behind', async ({ page }) => {
+    await setup(page);
+    await fillEssentials(page);
+    await openTicketStep(page);
+    await page.getByTestId('add-have-tickets').click();
+    await page.getByTestId('seat-input').fill('Row Q');
+    await page.getByTestId('add-have-tickets').click();
+    const sent = await sentBy(page, () => saveButton(page).click());
+    expect(sent.hasTickets).toBe(false);
+    expect(sent).not.toHaveProperty('seat');
+  });
+
+  test('import opens its sources and leaves the form alone', async ({ page }) => {
+    await setup(page);
+    await page.getByTestId('title-input').fill('Wolf Parade');
+    await page.getByTestId('add-import-toggle').click();
+    await expect(page.getByTestId('add-festival-poster')).toBeVisible();
+    await page.getByTestId('add-import-toggle').click();
+    await expect(page.getByTestId('add-festival-poster')).toHaveCount(0);
+    await page.getByTestId('add-import-toggle').click();
+    await page.getByTestId('add-email-import').click();
+    await expect(page).toHaveURL(/\/integrations\/email/);
+    await page.goBack();
+    await expect(page.getByTestId('title-input')).toHaveValue('Wolf Parade');
   });
 
   test('chat fills the form and never saves', async ({ page }) => {
     const { calls, errors } = await setup(page);
 
+    await openChat(page);
     await page.getByTestId('add-chat-input').fill('wolf parade at the castro in two months');
     await page.getByTestId('add-chat-send').click();
 
@@ -141,13 +231,13 @@ test.describe('mobile web — Add one screen', () => {
     await expect(page.getByTestId('chat-tm-match')).toBeVisible();
     await expect(page.locator('input[value="Wolf Parade"]').first()).toHaveCount(1);
     await expect(dateInput(page)).toHaveValue(formatDateMedium(FUTURE));
-    await expect(saveButton(page)).toHaveText('Add to Upcoming');
+    await expect(quickSave(page)).toHaveText('Save watch');
     await page.screenshot({ path: join(OUT_DIR, 'add-chat-expanded.png') });
 
     await page.getByTestId('chat-tm-match').click();
     await expect(page.getByText(/from Ticketmaster\. Check the rest, then save\./)).toBeVisible();
 
-    await page.getByTestId('add-chat-collapse').click();
+    await page.getByTestId('add-chat-close').click();
     await expect(page.getByTestId('add-chat-thread')).toHaveCount(0);
     await page.screenshot({ path: join(OUT_DIR, 'add-after-tm-pick.png') });
 
@@ -158,11 +248,14 @@ test.describe('mobile web — Add one screen', () => {
   test('lineup row actions live in the More sheet', async ({ page }) => {
     const { errors } = await setup(page);
 
+    await openChat(page);
     await page.getByTestId('add-chat-input').fill('wolf parade at the castro in two months');
     await page.getByTestId('add-chat-send').click();
     await page.getByTestId('chat-tm-match').click();
-    await page.getByTestId('add-chat-collapse').click();
+    await page.getByTestId('add-chat-close').click();
 
+    await openTicketStep(page);
+    await openMore(page);
     // A concert's lineup holds the support acts; the headliner is the title.
     const more = page.locator('[data-testid^="lineup-editor-more-"]');
     await expect(more).toHaveCount(1);
@@ -197,6 +290,9 @@ test.describe('mobile web — Add one screen', () => {
     const { errors } = await setup(page);
 
     await page.getByRole('radio', { name: 'Festival', exact: true }).first().click();
+    await fillEssentials(page);
+    await openTicketStep(page);
+    await openMore(page);
     await page.getByTestId('extract-lineup-from-poster').click();
     const pickPoster = page.getByRole('button', { name: 'Pick a poster image' });
     await expect(pickPoster).toBeVisible();
@@ -205,7 +301,10 @@ test.describe('mobile web — Add one screen', () => {
     await page.keyboard.press('Escape');
     await expect(pickPoster).toHaveCount(0);
 
+    await page.getByTestId('add-back').click();
     await page.getByRole('radio', { name: 'Theatre', exact: true }).first().click();
+    await openTicketStep(page);
+    await openMore(page);
     await expect(page.getByTestId('extract-lineup-from-poster')).toHaveCount(0);
     await page.getByTestId('extract-cast-from-playbill').click();
     const pickPlaybill = page.getByRole('button', { name: 'Pick a playbill image' });
@@ -220,6 +319,7 @@ test.describe('mobile web — Add one screen', () => {
   test('medium width floats the chat dock under a 640 column', async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
     const { errors } = await setup(page);
+    await openChat(page);
     const dock = await page.getByTestId('add-chat-dock').boundingBox();
     expect(dock).not.toBeNull();
     expect(Math.round(dock!.width)).toBeLessThanOrEqual(640);
@@ -232,13 +332,14 @@ test.describe('mobile web — Add one screen', () => {
     const { errors } = await setup(page);
     await expect(page.getByTestId('add-side-column')).toBeVisible();
     const preview = page.getByTestId('add-preview-ticket');
-    await expect(preview).toContainText('New concert');
-    await expect(preview).toContainText('The date decides where it goes');
+    await expect(preview).toContainText('Your show');
+    await expect(preview).toContainText('No date selected');
 
     await page.getByTestId('title-input').fill('Wolf Parade');
     await dateInput(page).fill(FUTURE);
     await expect(preview).toContainText('Wolf Parade');
-    await expect(preview).toContainText('Upcoming');
+    await expect(preview).toContainText('in 60 days');
+    await openChat(page);
     await expect(page.getByText('Fill it in by chat')).toBeVisible();
     await page.screenshot({ path: join(OUT_DIR, 'add-tablet.png') });
     expect(errors).toEqual([]);
@@ -247,6 +348,7 @@ test.describe('mobile web — Add one screen', () => {
   test('rotating across 900pt keeps the chat thread and the form', async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
     const { errors } = await setup(page);
+    await openChat(page);
     await page.getByTestId('add-chat-input').fill('wolf parade at the castro in two months');
     await page.getByTestId('add-chat-send').click();
     const filled = page.getByText('Filled in the form: Wolf Parade', { exact: false });
@@ -270,6 +372,7 @@ test.describe('mobile web — Add one screen', () => {
   // same way. The thread gives up the height, never the composer.
   test('a short window shrinks the chat thread and keeps the composer in view', async ({ page }) => {
     const { errors } = await setup(page);
+    await openChat(page);
     await page.getByTestId('add-chat-input').fill('wolf parade at the castro in two months');
     await page.getByTestId('add-chat-send').click();
     await expect(page.getByTestId('chat-tm-match')).toHaveCount(1);
@@ -291,12 +394,13 @@ test.describe('mobile web — Add one screen', () => {
     await page.getByTestId('title-input').fill('Wolf Parade');
     await page.locator('input[placeholder="Search venues"]').first().fill('Castro Theatre');
     await dateInput(page).fill(PAST);
+    await openTicketStep(page);
     await saveButton(page).click();
 
     await expect(page.getByTestId('add-saved-confirmation')).toBeVisible();
     await expect(page.getByText('Wolf Parade at the Castro is in the books.')).toBeVisible();
     await expect(page.getByTestId('title-input')).toHaveValue('');
-    await expect(saveButton(page)).toHaveText('Add show');
+    await expect(quickSave(page)).toHaveText('Save watch');
     expect(calls).toContain('shows.create');
     await page.screenshot({ path: join(OUT_DIR, 'add-saved.png') });
 
@@ -312,6 +416,10 @@ test.describe('mobile web — Add one screen', () => {
     await page.goto(`/add/form?${new URLSearchParams(pass)}`);
     await expect(page.getByTestId('import-source-banner-wallet')).toBeVisible();
     const sent = page.waitForRequest((r) => r.url().includes('shows.create'));
+    await expect(page.getByTestId('time-input')).toHaveValue('7:30 PM');
+    await openTicketStep(page);
+    // A pass is a ticket.
+    await expect(page.getByTestId('add-have-tickets')).toBeChecked();
     await saveButton(page).click();
     const body = (await sent).postData() ?? '';
     expect(body).toContain('"startTime":"19:30"');

@@ -4,80 +4,51 @@ import assert from 'node:assert/strict';
 import { addPreview, chatDockWidth, CHAT_DOCK_MEDIUM_MAX_WIDTH } from '../addShow';
 import { emptyShowFormValues, type ShowFormValues } from '../showForm';
 
-const NOW = new Date(2026, 11, 9, 22, 30);
+const NOW = new Date(2026, 11, 9, 12, 0);
 
-const form = (overrides: Partial<ShowFormValues> = {}): ShowFormValues => ({
-  ...emptyShowFormValues(),
-  ...overrides,
-});
+const form = (patch: Partial<ShowFormValues> = {}) => emptyShowFormValues(patch);
 
 describe('addPreview', () => {
-  it('shows placeholders for an empty form', () => {
-    const p = addPreview(form(), true, NOW);
-    assert.equal(p.title, 'New concert');
-    assert.equal(p.hasTitle, false);
-    assert.equal(p.dateLine, 'Date to come');
-    assert.equal(p.venueLine, '');
-    assert.equal(p.detailLine, 'Concert');
-    assert.equal(p.destination, null);
+  it('says what is missing on an empty form', () => {
+    assert.deepEqual(addPreview(form(), false, '', NOW), {
+      kind: 'Concert', status: 'watching', statusLabel: 'Watching', title: 'Your show', hasTitle: false,
+      venueLine: 'Venue to be decided', seatLine: '', dateLine: 'No date selected', dateHint: '', timeLine: '',
+    });
   });
 
-  it('describes an upcoming ticketed concert', () => {
-    const p = addPreview(
-      form({
-        title: '  Wolf Parade ',
-        date: '2027-02-07',
-        venueQuery: 'Castro',
-        venue: { id: 'v1', name: 'The Castro Theatre', city: 'San Francisco', stateRegion: null, country: null },
-        ticketCount: '2',
-      }),
-      true,
-      NOW,
-    );
-    assert.equal(p.title, 'Wolf Parade');
-    assert.equal(p.hasTitle, true);
+  const base = form({
+    title: 'Wolf Parade', date: '2027-02-07', seat: 'GA',
+    venue: { name: 'The Castro Theatre', city: 'San Francisco' },
+  });
+
+  it('shows the ticket, its seat and its start', () => {
+    const p = addPreview({ ...base, ticketCount: '2' }, true, '7:30 pm', NOW);
+    assert.equal(p.statusLabel, 'Have 2 tickets');
+    assert.equal(p.venueLine, 'The Castro Theatre · San Francisco');
+    assert.equal(p.seatLine, 'GA');
     assert.equal(p.dateLine, 'Sun, Feb 7, 2027');
-    assert.equal(p.venueLine, 'The Castro Theatre, San Francisco');
-    assert.equal(p.detailLine, 'Concert, have 2 tickets');
-    assert.equal(p.destination, 'Upcoming');
+    assert.deepEqual([p.dateHint, p.timeLine], ['Venue time', '7:30 PM']);
+    assert.equal(addPreview(base, true, '', NOW).statusLabel, 'Have tickets');
   });
 
-  it('says watching for an upcoming show without tickets, unless a seat or price implies them', () => {
-    const base = form({ date: '2027-02-07' });
-    assert.equal(addPreview(base, false, NOW).detailLine, 'Concert, watching');
-    assert.equal(addPreview({ ...base, seat: 'GA' }, false, NOW).detailLine, 'Concert, have tickets');
-    assert.equal(addPreview({ ...base, pricePaid: '40' }, false, NOW).detailLine, 'Concert, have tickets');
+  it('leaves the seat off when there is no ticket, and never makes up a time', () => {
+    const p = addPreview(base, false, '7:30', NOW);
+    assert.deepEqual([p.status, p.seatLine, p.timeLine, p.dateHint], ['watching', '', 'Time unknown', 'in 60 days']);
   });
 
-  it('files a past show in the Logbook and leaves out a single ticket', () => {
-    const p = addPreview(
-      form({ kind: 'theatre', title: 'Hadestown', date: '2024-08-14', venueQuery: 'Walter Kerr', ticketCount: '1' }),
-      true,
-      NOW,
-    );
-    assert.equal(p.destination, 'Logbook');
-    assert.equal(p.venueLine, 'Walter Kerr');
-    assert.equal(p.detailLine, 'Theatre, went');
+  it('a past show says Went', () => {
+    const p = addPreview({ ...base, date: '2023-11-01' }, false, '', NOW);
+    assert.deepEqual([p.statusLabel, p.seatLine, p.dateHint], ['Went', 'GA', '3 years ago']);
   });
 
-  it('shows a festival date range only when the end follows the start', () => {
-    const fest = form({ kind: 'festival', date: '2027-08-06', endDate: '2027-08-08' });
-    assert.equal(addPreview(fest, true, NOW).dateLine, 'Fri, Aug 6 – Sun, Aug 8, 2027');
-    assert.equal(addPreview(fest, true, NOW).title, 'New festival');
-    assert.equal(
-      addPreview({ ...fest, endDate: '2027-08-01' }, true, NOW).dateLine,
-      'Fri, Aug 6, 2027',
-    );
-    // A concert ignores a stale end date.
-    assert.equal(
-      addPreview({ ...fest, kind: 'concert' }, true, NOW).dateLine,
-      'Fri, Aug 6, 2027',
-    );
-  });
-
-  it('ignores a zero or unreadable ticket count', () => {
-    assert.equal(addPreview(form({ ticketCount: '0' }), true, NOW).detailLine, 'Concert');
-    assert.equal(addPreview(form({ ticketCount: 'x' }), true, NOW).detailLine, 'Concert');
+  it('a festival shows its days and no start', () => {
+    const fest = form({ kind: 'festival', title: 'Outside Lands', date: '2027-08-06', endDate: '2027-08-08' });
+    const p = addPreview(fest, true, '19:30', NOW);
+    assert.equal(p.dateLine, 'Fri, Aug 6 – Sun, Aug 8, 2027');
+    assert.equal(p.timeLine, '');
+    // An end before the start, or one left from another kind, isn't shown.
+    assert.equal(addPreview({ ...fest, endDate: '2027-08-01' }, true, '', NOW).dateLine, 'Fri, Aug 6, 2027');
+    assert.equal(addPreview({ ...fest, kind: 'concert' }, true, '', NOW).dateLine, 'Fri, Aug 6, 2027');
   });
 });
 

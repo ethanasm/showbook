@@ -289,6 +289,22 @@ describe('shows router', () => {
     assert.ok(created!.showPerformers.length >= 1);
   });
 
+  it('create watches a show before its date is known', async () => {
+    const base = {
+      kind: 'theatre' as const,
+      productionName: `${PREFIX} Undated Play`,
+      headliner: { name: `${PREFIX} Undated Play` },
+      venue: { name: `${PREFIX} Undated Hall`, city: 'NYC' },
+    };
+    const created = await callerFor(USER).shows.create({ ...base, date: null });
+    assert.equal(created?.date, null);
+    assert.equal(created?.state, 'watching');
+    // A ticket is for one night, so there is no undated ticket.
+    await assert.rejects(callerFor(USER).shows.create({ ...base, date: null, hasTickets: true }));
+    await assert.rejects(callerFor(USER).shows.create({ ...base, date: null, seat: 'A1' }));
+    await db.delete(shows).where(inArray(shows.id, [created!.id]));
+  });
+
   it('create with a client-made id adds one show however often it is sent', async () => {
     const id = crypto.randomUUID();
     const input = {

@@ -82,7 +82,7 @@ export function runDays(
 }
 
 export interface RowStatus {
-  /** "Have tickets", "Saved" or "Went". */
+  /** "Have tickets", "Watching" or "Went". */
   label: string;
   /** `positive` for Have tickets; everything else reads `muted`. */
   tone: 'positive' | 'muted';

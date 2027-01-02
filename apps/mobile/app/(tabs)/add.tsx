@@ -1,6 +1,6 @@
 /**
- * Add tab: the one-screen Add a show form with the chat bar docked at
- * the bottom. All of it lives in `components/add/AddShowScreen`, which
+ * Add tab: the Add a show form in two steps, with import and chat opened
+ * on request. All of it lives in `components/add/AddShowScreen`, which
  * `/add/form` also renders for prefilled hand-offs.
  */
 

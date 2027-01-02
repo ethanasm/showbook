@@ -1,13 +1,12 @@
 /**
- * FormField — uppercase faint label + themed TextInput in a single
+ * FormField — label + themed TextInput in a single
  * leaf component. Replaces the per-screen `Field` + `Input` helpers
  * that the add/form and show/[id]/edit screens were both defining
  * with identical typography + border treatment.
  *
- * Datebook `.fld` / `.in`: the input is a filled `surfaceRaised` field,
- * radius `sm`, 48pt tall, with no outline at rest; a 1px border appears
- * only for an error (`danger`) or a chat-filled highlight (`accentStrong`).
- * The label keeps its uppercase treatment in `muted` (body-text contrast).
+ * Datebook `.fld` / `.in`: a bold label over an outlined field, radius `sm`,
+ * 48pt tall. The `controlLine` outline turns `danger` for an error and
+ * `accentStrong` for a chat-filled highlight.
  *
  * The `children` slot keeps the door open for screens that need a
  * custom control under the label (date picker, segmented control,
@@ -16,7 +15,7 @@
  */
 
 import React from 'react';
-import { View, Text, TextInput, StyleSheet, type TextInputProps } from 'react-native';
+import { View, Text, TextInput, StyleSheet, useWindowDimensions, type TextInputProps } from 'react-native';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 
@@ -41,6 +40,8 @@ export interface FormFieldProps extends Omit<TextInputProps, 'style'> {
   trailing?: React.ReactNode;
 }
 
+const StackedRow = React.createContext(false);
+
 export function FormField({
   label,
   error,
@@ -52,24 +53,25 @@ export function FormField({
   ...inputProps
 }: FormFieldProps): React.JSX.Element {
   const { tokens } = useTheme();
+  const stacked = React.useContext(StackedRow);
   const { colors } = tokens;
   return (
-    <View style={[styles.field, flex !== undefined && { flex }]}>
-      <Text style={[styles.label, { color: highlighted ? colors.accentStrong : colors.muted }]}>
-        {label.toUpperCase()}
+    <View style={[styles.field, flex !== undefined && !stacked && { flex }]}>
+      <Text style={[styles.label, { color: highlighted ? colors.accentStrong : colors.ink }]}>
+        {label}
       </Text>
       {children ?? (
         <View>
           <TextInput
             {...inputProps}
             multiline={multiline}
-            placeholderTextColor={colors.faint}
+            placeholderTextColor={colors.muted}
             style={[
               styles.input,
               {
                 color: colors.ink,
-                borderColor: error ? colors.danger : highlighted ? colors.accentStrong : 'transparent',
-                backgroundColor: colors.surfaceRaised,
+                borderColor: error ? colors.danger : highlighted ? colors.accentStrong : colors.controlLine,
+                backgroundColor: colors.surface,
               },
               multiline && styles.multiline,
               trailing ? styles.withTrailing : null,
@@ -85,8 +87,15 @@ export function FormField({
   );
 }
 
+/** Fields side by side, or stacked where the text is too large to fit two. */
 export function FormRow({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <View style={styles.row}>{children}</View>;
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / (fontScale || 1) < 340;
+  return (
+    <StackedRow.Provider value={stacked}>
+      <View style={stacked ? styles.stack : styles.row}>{children}</View>
+    </StackedRow.Provider>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -94,9 +103,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   label: {
-    fontFamily: 'Figtree 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontFamily: 'Figtree 700',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   input: {
     fontFamily: 'Figtree 500',
@@ -123,6 +131,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 400',
     fontSize: 12,
   },
+  stack: { gap: 16 },
   row: {
     flexDirection: 'row',
     gap: 12,
