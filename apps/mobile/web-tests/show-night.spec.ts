@@ -311,7 +311,7 @@ test('a memory goes below the note, and a refusal keeps what was typed', async (
 
   await page.getByTestId('memory-save').click();
   await expect(page.getByTestId('after-card')).toContainText('She knew every word.');
-  expect(sent[1]).toEqual({ showId: 'golden-hour', id: expect.any(String), text: 'She knew every word.' });
+  await expect.poll(() => sent[1]).toEqual({ showId: 'golden-hour', id: expect.any(String), text: 'She knew every word.' });
   // The same memory, tried again.
   expect(sent[1]).toEqual(sent[0]);
 });
