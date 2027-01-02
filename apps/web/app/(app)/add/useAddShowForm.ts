@@ -17,6 +17,7 @@ import {
   validateTicketCount,
   type PerformerSetlist,
   isSaveUnanswered,
+  linkProblem,
 } from "@showbook/shared";
 import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
@@ -229,7 +230,11 @@ export function useAddShowForm() {
     { enabled: debouncedPerformerQuery.length >= 2 },
   );
 
-  const fetchTMEvent = trpc.enrichment.fetchTMEventByUrl.useMutation();
+  const fetchTMEvent = trpc.enrichment.fetchTMEventByUrl.useMutation({ meta: { inlineError: true } });
+  const fetchLinkedEvent = trpc.enrichment.fetchTMEventByUrl.useMutation({
+    // The import list says why, or a toast once it was left.
+    meta: { errorToast: false },
+  });
 
   // Venue search: Google Places (debounced, one session token per typing
   // session) plus the venues Showbook already has. The second keeps
@@ -632,16 +637,21 @@ export function useAddShowForm() {
     if (!importUrlValue.trim()) return;
     const sent = importsLeft.current;
     try {
-      const result = await fetchTMEvent.mutateAsync({ url: importUrlValue.trim() });
-      if (importsLeft.current !== sent) return;
+      const result = await fetchLinkedEvent.mutateAsync({ url: importUrlValue.trim() });
+      if (importsLeft.current !== sent) {
+        toast("Your Ticketmaster link wasn't used, because you left Import tickets.");
+        return;
+      }
       handleSelectTmResult(result);
       setImportUrlOpen(false);
       setImportUrlValue("");
       finishImport("Ticketmaster");
-    } catch {
-      // Error state surfaced via fetchTMEvent.isError in the UI
+    } catch (err) {
+      if (importsLeft.current === sent) return;
+      const reason = getDailyLimit(err) && err instanceof Error ? err.message : linkProblem(err);
+      toast.error(`Your Ticketmaster link wasn't used. ${reason}`);
     }
-  }, [importUrlValue, fetchTMEvent, handleSelectTmResult, finishImport]);
+  }, [importUrlValue, fetchLinkedEvent, handleSelectTmResult, finishImport]);
 
   /** A ticket read by AI, from a PDF or an email. */
   const fillFromTicket = useCallback((result: GmailResult) => {
@@ -1490,7 +1500,7 @@ export function useAddShowForm() {
     // queries / mutations
     utils,
     tmSearch, tmSearchLimit, leadSearch, performerArtistSearch,
-    fetchTMEvent,
+    fetchLinkedEvent,
     venueSearch, localVenueSearch,
     venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,

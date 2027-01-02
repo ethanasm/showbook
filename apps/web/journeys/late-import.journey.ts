@@ -74,3 +74,52 @@ for (const [answer, { status, body, says, elsewhere }] of Object.entries(answers
     await context.close();
   });
 }
+
+const link = {
+  read: { ...answers.read!, says: 'Your Ticketmaster link wasn\'t used, because you left Import tickets.' },
+  refused: { ...answers.refused!, says: 'Your Ticketmaster link wasn\'t used. Ticketmaster didn’t answer. Try again in a moment.' },
+  'over the daily limit': { ...answers['over the daily limit']!, says: 'Your Ticketmaster link wasn\'t used. Daily limit reached.' },
+};
+
+for (const [answer, { status, body, says }] of Object.entries(link)) {
+  test(`02A a Ticketmaster link ${answer} while the list is open, and after it was left`, async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: baseUrl, viewport: { width: 1440, height: 900 } });
+    await context.addCookies([{ name: SESSION_COOKIE, value: await mintSession(PERSONAS.free_user), url: baseUrl, httpOnly: true, sameSite: 'Lax' }]);
+    const page = await context.newPage();
+    let release!: () => void;
+    let gate = Promise.resolve();
+    let asked = 0;
+    await page.route('**/api/trpc/**fetchTMEventByUrl**', async (route) => {
+      asked++;
+      await gate;
+      const batch = new URL(route.request().url()).searchParams.has('batch');
+      await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(batch ? [body] : body) });
+    });
+    await page.goto('/add');
+    await page.waitForLoadState('networkidle');
+    const main = page.locator('main');
+    await main.getByTestId('add-import-open').click();
+    await main.getByRole('button', { name: /Ticketmaster link/ }).click();
+    await main.getByRole('textbox', { name: 'Ticketmaster link' }).fill('https://www.ticketmaster.com/event/1234567890ABCDEF');
+    const toasts = page.locator('[data-sonner-toast]');
+    if (answer !== 'read') {
+      // The list says why, and nothing pops up over its buttons.
+      await page.keyboard.press('Enter');
+      await expect(main.locator('.imp-refusal')).toBeVisible();
+      await page.waitForTimeout(500);
+      await expect(toasts).toHaveCount(0);
+      asked = 0;
+    }
+    gate = new Promise<void>((resolve) => { release = resolve; });
+    await page.keyboard.press('Enter');
+    await expect.poll(() => asked).toBe(1);
+    await main.getByTestId('import-by-hand').click();
+    const artist = main.locator('#add-headliner');
+    await artist.fill('Typed by hand');
+    release();
+    await expect(toasts).toHaveText([says]);
+    await expect(artist).toBeFocused();
+    await expect(artist).toHaveValue('Typed by hand');
+    await context.close();
+  });
+}

@@ -94,7 +94,7 @@ export default function AddPage() {
     debouncedQuery, debouncedTitle,
     utils,
     tmSearch, tmSearchLimit, leadSearch, performerArtistSearch,
-    fetchTMEvent,
+    fetchLinkedEvent,
     venueSearch, localVenueSearch,
     venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
@@ -1231,8 +1231,8 @@ export default function AddPage() {
             value: importUrlValue,
             setValue: setImportUrlValue,
             submit: () => void handleImportFromUrl(),
-            pending: fetchTMEvent.isPending,
-            error: fetchTMEvent.error,
+            pending: fetchLinkedEvent.isPending,
+            error: fetchLinkedEvent.error,
           }}
           pdf={{ input: pdfInputRef, choose: handlePdfImport, pending: pdfImporting, error: pdfError, limit: pdfLimit }}
           gmail={gmail}

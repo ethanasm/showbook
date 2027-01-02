@@ -57,6 +57,8 @@ export function ImportList({
   const allowance = passAllowance(trpc.pass.status.useQuery().data);
   const linkLimit = getDailyLimit(link.error);
   const linkRow = useRef<HTMLButtonElement>(null);
+  const linkForm = useRef<HTMLFormElement>(null);
+  const pdfRow = useRef<HTMLButtonElement>(null);
   return (
     <ImportFrame
       testId="import-list"
@@ -86,6 +88,7 @@ export function ImportList({
           <PickRow {...IMPORT_LIST.wallet} tone="green" icon={<Wallet size={22} aria-hidden="true" />} onClick={() => router.push(fromImportList("/add/wallet"))} />
           <PickRow {...IMPORT_LIST.flyer} tone="blue" icon={<ScanLine size={22} aria-hidden="true" />} onClick={() => router.push(fromImportList("/add/flyer"))} />
           <PickRow
+            ref={pdfRow}
             title={IMPORT_LIST.pdf.title}
             detail={pdf.pending ? "Reading your ticket…" : IMPORT_LIST.pdf.detail}
             busy={pdf.pending}
@@ -96,12 +99,13 @@ export function ImportList({
         </div>
         <input ref={pdf.input} type="file" accept=".pdf" onChange={pdf.choose} hidden data-testid="import-pdf" />
         {pdf.limit ? (
-          <Refusal><DailyLimitNotice compact limit={pdf.limit} hint={LIMIT_HINT} /></Refusal>
+          <Refusal of={pdfRow}><DailyLimitNotice compact limit={pdf.limit} hint={LIMIT_HINT} /></Refusal>
         ) : pdf.error ? (
-          <Refusal><p className="imp-error" role="alert">{pdf.error}</p></Refusal>
+          <Refusal of={pdfRow}><p className="imp-error" role="alert">{pdf.error}</p></Refusal>
         ) : null}
         {link.open && (
           <form
+            ref={linkForm}
             className="imp-link-form"
             onSubmit={(e) => {
               e.preventDefault();
@@ -130,9 +134,9 @@ export function ImportList({
           </form>
         )}
         {link.open && linkLimit ? (
-          <Refusal><DailyLimitNotice compact limit={linkLimit} hint={LIMIT_HINT} /></Refusal>
+          <Refusal of={linkForm}><DailyLimitNotice compact limit={linkLimit} hint={LIMIT_HINT} /></Refusal>
         ) : link.open && link.error ? (
-          <Refusal><p className="imp-error" role="alert">{linkProblem(link.error)}</p></Refusal>
+          <Refusal of={linkForm}><p className="imp-error" role="alert">{linkProblem(link.error)}</p></Refusal>
         ) : null}
       </section>
       <hr className="imp-rule" />
