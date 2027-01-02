@@ -101,3 +101,42 @@ test('a tapped notification waits for a signed-in screen', () => {
   assert.equal(canOpen(true, []), false);
   assert.equal(canOpen(true, ['(tabs)']), true);
 });
+
+test('an address arriving after sign-out cannot replace the next account on the same phone', async () => {
+  const { native, api, sent, did } = phone('granted');
+  const second = phone('granted');
+  const started = Promise.withResolvers<void>();
+  const late = Promise.withResolvers<string>();
+  const address = native.address;
+  native.address = () => {
+    started.resolve();
+    return late.promise;
+  };
+
+  let signedIn = true;
+  const pending = registerPhone(native, api, 'same-phone', () => signedIn);
+  await started.promise;
+  signedIn = false;
+  await forgetPhone(native, {
+    apiUrl: 'https://showbook.test', token: 'first', installationId: 'same-phone',
+    fetchImpl: async () => { throw new Error('offline'); },
+  });
+  assert.deepEqual(did, ['forget']);
+  native.address = address;
+  assert.equal(await registerPhone(native, second.api, 'same-phone'), 'on');
+
+  late.resolve('bb'.repeat(32));
+  assert.equal(await pending, 'left');
+  assert.deepEqual(sent, []);
+  assert.deepEqual(second.sent, ['aa'.repeat(32)]);
+});
+
+test('a phone that loses permission clears the address without asking or reading it again', async () => {
+  const { native, api, sent, did } = phone('granted');
+  assert.equal(await registerPhone(native, api, 'phone'), 'on');
+  native.permission = async () => 'denied';
+  native.address = async () => assert.fail('no address lookup while disabled');
+  assert.equal(await registerPhone(native, api, 'phone'), 'denied');
+  assert.deepEqual(sent, ['aa'.repeat(32), null]);
+  assert.deepEqual(did, []);
+});

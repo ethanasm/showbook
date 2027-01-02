@@ -14,6 +14,7 @@ const B = 'bb'.repeat(32);
 function iphone() {
   let hear: ((event: { data: string }) => void) | undefined;
   let issued: string | null = null;
+  const cleanup: string[] = [];
   const waiting: ((token: { data: string }) => void)[] = [];
   const give = (data: string) => {
     issued = data;
@@ -23,6 +24,11 @@ function iphone() {
   const packages: Record<string, unknown> = {
     'expo-application': {},
     'expo-notifications': {
+      dismissAllNotificationsAsync: async () => { cleanup.push('dismiss'); },
+      unregisterForNotificationsAsync: async () => {
+        cleanup.push('unregister');
+        throw new Error('offline');
+      },
       setNotificationHandler: () => undefined,
       addPushTokenListener: (fn: typeof hear) => ((hear = fn), { remove: () => (hear = undefined) }),
       getDevicePushTokenAsync: () => {
@@ -38,7 +44,7 @@ function iphone() {
   new Function('exports', 'require', code.outputText)(made, (name: string) => packages[name]);
   const heard: string[] = [];
   const stop = made.pushNative.onAddress((token) => heard.push(token));
-  return { native: made.pushNative, give, forget: () => (issued = null), heard, stop };
+  return { native: made.pushNative, give, forget: () => (issued = null), heard, stop, cleanup };
 }
 
 test('an address that comes in time is handed over once', async () => {
@@ -84,4 +90,10 @@ test('the next person on the phone gets a late address too, though it is the sam
   assert.equal(await second, null);
   give(A);
   assert.deepEqual(heard, [A]);
+});
+
+test('sign-out dismisses delivered notifications even when unregistering fails offline', async () => {
+  const { native, cleanup } = iphone();
+  await native.forget();
+  assert.deepEqual(cleanup.sort(), ['dismiss', 'unregister']);
 });

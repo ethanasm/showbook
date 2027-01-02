@@ -152,3 +152,25 @@ test('only "Open tickets" goes on to the seller', () => {
   assert.deepEqual(button('Open tickets'), { open: 'showbook:///show/a', button: 'showbook:///show/a?tickets=1' });
   for (const words of ['Open show', 'Unlock Showbook']) assert.equal(button(words).button, 'showbook:///show/a');
 });
+
+test('sign-out finishes before the next account starts on the same lock screen', async () => {
+  const { session, calls, ios, kept } = phone();
+  await session.setHidden(true);
+  await session.sync(plan('first', 'Show tonight'));
+  // Check the signed-out boundary itself. Starting the next show would
+  // also dismiss an old card and could hide a sign-out regression.
+  const signedOut: boolean[] = [];
+  session.subscribe(() => {
+    if (session.now().state === 'none') signedOut.push(ios.on);
+  });
+
+  // Sign-in can finish before the native dismissal has answered.
+  const leaving = session.leave();
+  const next = plan('second', 'Late show');
+  await Promise.all([leaving, session.sync(next)]);
+  assert.ok(signedOut.length > 0);
+  assert.ok(signedOut.every((running) => !running));
+  assert.deepEqual(calls, ['start Show tonight first 1000', 'end', 'start Late show second 1000']);
+  assert.deepEqual(session.now(), { state: 'on', plan: next, hidden: false });
+  assert.deepEqual(Object.values(kept), ['second']);
+});
