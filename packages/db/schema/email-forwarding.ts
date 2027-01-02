@@ -24,7 +24,8 @@ import { shows } from './shows';
  *   It never holds the email: no subject, no sender, no body. What it keeps:
  *   - `message_key`, a SHA-256 of the Message-ID header (or of the raw bytes
  *     when there is none), so a message delivered twice is not sent to the
- *     LLM twice;
+ *     LLM twice. For one that couldn't be read it is a SHA-256 of what it
+ *     says, so that forwarding it again by hand finds it too;
  *   - `status`, what happened to it;
  *   - `ticket`, the structured extraction result, only while the row is
  *     `pending` (cleared on import or dismiss);
@@ -60,7 +61,8 @@ export const emailForwardingAddresses = pgTable('email_forwarding_addresses', {
  * - `confirmation`: Gmail's forwarding-confirmation mail, waiting for the
  *   user to act on the code.
  * - `confirmation_done`: a confirmation the user dismissed.
- * - `failed`: the message could not be parsed or the model call failed.
+ * - `failed`: the message could not be read. Without `resolved_at` the person
+ *   is told it arrived, and the next delivery of it fills this row in.
  */
 export type EmailImportStatus =
   | 'pending'

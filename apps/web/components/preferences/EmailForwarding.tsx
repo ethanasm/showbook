@@ -4,7 +4,7 @@ import { Fragment, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Copy, Ticket } from "lucide-react";
-import { EMAIL_IMPORT_BATCH_SIZE, chunk, localIsoDate, newsLabel } from "@showbook/shared";
+import { EMAIL_IMPORT_BATCH_SIZE, chunk, localIsoDate, newsLabel, receivedAtLine, UNREAD_WORDS } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Button } from "@/components/design-system";
@@ -142,6 +142,7 @@ export function TicketEmailsRow() {
 
   const tickets = pending.data?.tickets ?? [];
   const news = pending.data?.updates ?? [];
+  const unread = pending.data?.unread ?? [];
   const confirmation = configured ? (pending.data?.confirmation ?? null) : null;
   if (!configured && tickets.length + news.length === 0) return null;
   const isSelected = (t: { id: string; duplicate: boolean; date: string | null }) =>
@@ -187,8 +188,8 @@ export function TicketEmailsRow() {
       detail={
         confirmation
           ? "Gmail is asking to confirm"
-          : news.length > 0
-            ? `${tickets.length + news.length} to review`
+          : news.length + unread.length > 0
+            ? `${tickets.length + news.length + unread.length} to review`
           : tickets.length > 0
             ? `${tickets.length} ticket${tickets.length === 1 ? "" : "s"} to review`
             : address
@@ -277,6 +278,24 @@ export function TicketEmailsRow() {
               Done
             </Button>
           </div>
+        </div>
+      )}
+
+      {unread.length > 0 && (
+        <div className="sl-imp__list" role="list" aria-label="Emails that couldn’t be read" data-testid="forwarding-unread">
+          {unread.map((item) => (
+            <div key={item.id} className="sl-imp__line" role="listitem">
+              <span className="sl-imp__row">
+                <span className="sl-imp__main">
+                  <span className="sl-imp__name">{UNREAD_WORDS.label}</span>
+                  <span className="sl-imp__meta">{receivedAtLine(item.receivedAt)}</span>
+                </span>
+              </span>
+              <Link href={`/add/email/${item.id}`} className="sl-imp__review" aria-label={`Open the email, ${receivedAtLine(item.receivedAt).toLowerCase()}`}>
+                Open
+              </Link>
+            </div>
+          ))}
         </div>
       )}
 

@@ -394,6 +394,22 @@
   font-weight: 600;
 }
 
+/* The private address, to send an email to again. */
+.imp-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 18px;
+  padding: 12px 16px;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+}
+.imp-address strong {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* A flyer scan: the photo, and the ways to choose one. */
 .imp-flyer {
   display: block;

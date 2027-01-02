@@ -532,7 +532,7 @@ describe('00D forwarded mail', () => {
   const DOMAIN = 'in.example.test';
   const mail = (id: string) =>
     Buffer.from(
-      `From: Ticketmaster <orders@ticketmaster.com>\r\nTo: x@${DOMAIN}\r\nSubject: Your ticket order confirmation\r\nMessage-ID: <${id}@mail.test>\r\nContent-Type: text/plain\r\n\r\nYou're going! Order confirmation. Seats: Row A. Venue: Hall. Total $50.\r\n`,
+      `From: Ticketmaster <orders@ticketmaster.com>\r\nTo: x@${DOMAIN}\r\nSubject: Your ticket order confirmation\r\nMessage-ID: <${id.replace(' ', '.')}@mail.test>\r\nContent-Type: text/plain\r\n\r\nYou're going! Order confirmation. Seats: Row A. Venue: Hall. Total $50. Order ${id.split(' ')[0]}.\r\n`,
     );
   let reads = 0;
   const deliver = async (userId: string, token: string, id: string, headliner = 'The Band') => {
@@ -576,6 +576,8 @@ describe('00D forwarded mail', () => {
     assert.equal(reads, 5);
     assert.equal((await deliver(id, token, 'p6')).outcome, 'pro_required');
     assert.equal(reads, 5);
+    // The third one forwarded again isn't a sixth email.
+    assert.equal((await deliver(id, token, 'p3 again')).outcome, 'merged');
   });
 });
 

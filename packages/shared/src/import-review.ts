@@ -262,6 +262,37 @@ export function draftErrors(draft: TicketDraft): Partial<Record<keyof TicketDraf
   return Object.fromEntries(Object.entries(errors).filter(([, problem]) => problem)) as Partial<Record<keyof TicketDraft, string>>;
 }
 
+/** An email that arrived and couldn't be read (`emailForwarding.unread`). */
+export const UNREAD_WORDS = {
+  label: 'Still waiting for details',
+  title: 'Still waiting for details',
+  intro: 'The email arrived, but we couldn’t read it yet.',
+  again: 'Send the same email again',
+  againText: 'Most mail services try again by themselves. You can also forward it once more.',
+  unchanged: 'Your shows are unchanged',
+  unchangedText: 'No purchase or spending has been recorded.',
+  check: 'Check again',
+  drop: 'Dismiss',
+  byHand: 'Enter details by hand',
+  still: 'Nothing new yet.',
+  copy: 'Copy address',
+} as const;
+
+/** Once it isn't waiting any more. A ticket and news have a page of their own. */
+export function unreadDone(state: string | undefined): { title: string; intro: string } {
+  return state === 'nothing'
+    ? { title: 'We couldn’t find a ticket in it', intro: 'You can enter the details by hand.' }
+    : { title: 'This email was already taken care of', intro: 'It isn’t waiting any more.' };
+}
+
+/** "Received Jan 2, 3:15 PM" on the reader's clock. */
+export const receivedAtLine = (at: Date | string): string =>
+  `Received ${new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+
+/** What is left of a free pass, and that sending it again takes nothing. */
+export const passEmailsLine = (used: number, limit: number): string =>
+  `${used} of ${limit} emails used. Sending this one again doesn’t use another.`;
+
 /** "7:30 PM", "7pm" or "19:30" as "19:30". Null for anything else, a bare "7" included: it could be either. */
 export function parseClockTime(text: string): string | null {
   const match = /^(\d{1,2})(?::([0-5]\d))?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim());

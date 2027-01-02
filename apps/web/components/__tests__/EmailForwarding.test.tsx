@@ -42,6 +42,7 @@ const state: {
   tickets: Ticket[];
   confirmation: Confirmation | null;
   updates: unknown[];
+  unread: unknown[];
   pendingOptions: { enabled?: boolean; refetchInterval?: number | false } | undefined;
   pendingMutations: Set<string>;
   calls: Array<[string, unknown]>;
@@ -52,6 +53,7 @@ const state: {
   status: undefined,
   tickets: [],
   updates: [],
+  unread: [],
   confirmation: null,
   pendingOptions: undefined,
   pendingMutations: new Set(),
@@ -102,7 +104,7 @@ mock.module('@/lib/trpc', {
             state.pendingOptions = opts;
             return {
               data: opts?.enabled
-                ? { tickets: state.tickets, updates: state.updates, confirmation: state.confirmation }
+                ? { tickets: state.tickets, updates: state.updates, unread: state.unread, confirmation: state.confirmation }
                 : undefined,
             };
           },

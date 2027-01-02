@@ -17,7 +17,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { and, desc, eq, gte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
   db as defaultDb,
   emailForwardingAddresses,
@@ -42,7 +42,7 @@ import { canUseApp } from '../subscription';
 import { chargeExtraCall, chargeToUser } from './charge';
 import { inboundEmailConfig, inboundEmailsPerDay, parseRecipientToken } from './config';
 import { InboundRetryError, classifyLlmFailure, extractTicketFromEmail } from './extract';
-import { unwrapForwardedEmail } from './forwarded';
+import { unwrapForwardedEmail, type UnwrappedEmail } from './forwarded';
 import { detectGmailForwardingConfirmation } from './gmail-confirmation';
 import { checkUpdate, emailUpdatesOn, extractUpdateFromEmail, looksLikeUpdate } from './update';
 import { parseInboundMime, type InboundPdf, type ParsedInboundEmail } from './mime';
@@ -129,6 +129,21 @@ function sha256(value: string | Uint8Array): string {
 export function inboundMessageKey(messageId: string | null, raw: Uint8Array): string {
   return messageId ? sha256(`id:${messageId}`) : sha256(raw);
 }
+
+/**
+ * What the message says, whoever sent it on: the mail server trying again, or
+ * the person forwarding it a second time. So a message that couldn't be read
+ * is found again, and only counts once against a free pass.
+ */
+export function inboundContentKey(email: UnwrappedEmail, pdfs: Pick<InboundPdf, 'bytes'>[]): string {
+  const flat = (value: string | null) => (value ?? '').replace(/\s+/g, ' ').trim();
+  return sha256(
+    `content:${JSON.stringify([...[email.from, email.subject, email.date, email.body].map(flat), ...pdfs.map((pdf) => sha256(pdf.bytes))])}`,
+  );
+}
+
+/** It arrived and couldn't be read, and nothing has come of it yet. */
+export const unreadEmail = () => and(eq(emailImports.status, 'failed'), isNull(emailImports.resolvedAt));
 
 function utcMidnight(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -276,14 +291,19 @@ async function processForUser(
     return { outcome };
   };
 
+  const email = parsed && unwrapForwardedEmail(parsed);
+  const contentKey = email && inboundContentKey(email, parsed!.pdfs);
+
   // Dedup before the cap and before any Groq call: a redelivery of a message
   // already handled costs one indexed lookup and nothing else.
-  const [seen] = await db
-    .select({ id: emailImports.id })
+  const seen = await db
+    .select({ id: emailImports.id, key: emailImports.messageKey, status: emailImports.status, resolvedAt: emailImports.resolvedAt })
     .from(emailImports)
-    .where(and(eq(emailImports.userId, userId), eq(emailImports.messageKey, messageKey)))
-    .limit(1);
-  if (seen) return finish('duplicate');
+    .where(and(eq(emailImports.userId, userId), inArray(emailImports.messageKey, [messageKey, ...(contentKey ? [contentKey] : [])])));
+  /** The row of an earlier try that couldn't read it. This try fills it in. */
+  const unread = seen.find((row) => row.key === contentKey && row.status === 'failed' && !row.resolvedAt);
+  // One that was dismissed while it was unread and is sent again is wanted after all.
+  if (!unread && seen.some((row) => row.key === messageKey || row.status !== 'dismissed')) return finish('duplicate');
 
   // No row, so forwarding it again after subscribing works.
   if (!(await canUseApp(db, userId))) {
@@ -299,7 +319,14 @@ async function processForUser(
   const [{ count: receivedToday } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(emailImports)
-    .where(and(eq(emailImports.userId, userId), gte(emailImports.receivedAt, utcMidnight(now()))));
+    .where(
+      and(
+        eq(emailImports.userId, userId),
+        gte(emailImports.receivedAt, utcMidnight(now())),
+        // Counted when it first came.
+        unread && ne(emailImports.id, unread.id),
+      ),
+    );
   if (receivedToday + (inFlight.get(userId) ?? 1) > inboundEmailsPerDay()) {
     return {
       ...finish('daily_limit'),
@@ -307,10 +334,17 @@ async function processForUser(
     };
   }
 
-  /** Insert this message's row. False when a concurrent delivery won. */
-  const record = async (
-    values: Pick<typeof emailImports.$inferInsert, 'status' | 'ticket' | 'update' | 'showId' | 'confirmation'>,
-  ): Promise<boolean> => {
+  type Values = Pick<typeof emailImports.$inferInsert, 'status' | 'ticket' | 'update' | 'showId' | 'confirmation' | 'resolvedAt'>;
+  /** Insert this message's row, or fill in the unread one. False when a concurrent delivery won. */
+  const record = async (values: Values): Promise<boolean> => {
+    if (unread) {
+      const filled = await db
+        .update(emailImports)
+        .set(values)
+        .where(and(eq(emailImports.id, unread.id), unreadEmail()))
+        .returning({ id: emailImports.id });
+      return filled.length > 0;
+    }
     const inserted = await db
       .insert(emailImports)
       .values({ userId, messageKey, receivedAt: now(), ...values })
@@ -319,8 +353,22 @@ async function processForUser(
     return inserted.length > 0;
   };
 
-  if (!parsed) {
-    await record({ status: 'failed' });
+  /** Shows the person that it came. Keyed by what it says, so the next try finds it. */
+  const keepUnread = async () => {
+    if (unread || !contentKey) return;
+    await db
+      .insert(emailImports)
+      .values({ userId, messageKey: contentKey, receivedAt: now(), status: 'failed' })
+      .onConflictDoUpdate({
+        target: [emailImports.userId, emailImports.messageKey],
+        set: { status: 'failed', resolvedAt: null, receivedAt: now() },
+        setWhere: eq(emailImports.status, 'dismissed'),
+      });
+  };
+
+  if (!parsed || !email || !contentKey) {
+    // Nothing to show: it can't even be told whether someone meant to send it.
+    await record({ status: 'failed', resolvedAt: now() });
     return finish('failed', { reason: 'parse' });
   }
 
@@ -344,7 +392,6 @@ async function processForUser(
     return finish('confirmation');
   }
 
-  const email = unwrapForwardedEmail(parsed);
   const score = scoreEmailLikelyTicket({
     subject: email.subject,
     body: email.body,
@@ -366,7 +413,7 @@ async function processForUser(
   if (access?.tier === 'free') {
     return { ...finish('pro_required'), reject: 'Reading tickets from email is part of Showbook Pro.' };
   }
-  if (passShowId && !(await admitPassUse(db, userId, passShowId, 'email', messageKey))) {
+  if (passShowId && !(await admitPassUse(db, userId, passShowId, 'email', contentKey))) {
     return {
       ...finish('pro_required', { reason: 'pass_limit' }),
       reject: 'Your free show pass has read all the emails it can. Showbook Pro reads the rest.',
@@ -456,8 +503,9 @@ async function processForUser(
       };
     }
     if (failure === 'retry') {
-      // The provider is down or rate limited. No row either: the sending
-      // server delivers the message again and it gets a real attempt then.
+      // The provider is down or rate limited. The sending server delivers the
+      // message again and it gets a real attempt then.
+      await keepUnread();
       log.warn(
         {
           event: 'inbound_email.extract_retry',
@@ -475,7 +523,7 @@ async function processForUser(
       { event: 'inbound_email.extract_failed', userId, reason: errorName(err), status: errorStatus(err) },
       'Forwarded mail extraction failed',
     );
-    await record({ status: 'failed' });
+    await keepUnread();
     return finish('failed', { reason: 'extract' });
   }
 
