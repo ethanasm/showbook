@@ -19,10 +19,12 @@ import {
   performers,
   userDigestEntries,
   showNotices,
+  listedProductions,
 } from '@showbook/db';
 import { DISCOVER_FEED_LIMIT, isNonWatchableKind, KIND_LABELS, regionBbox } from '@showbook/shared';
 import { matchOrCreatePerformer } from '../performer-matcher';
 import { showAlertsOn } from '../show-alerts';
+import { offPresenterPin } from '../show-clock';
 import { activeFollowIds } from '../active-follows';
 import { leavePerformance } from '../schedule/leave';
 import { applyNestedVenueNameOverrides } from '../venue-names';
@@ -737,9 +739,13 @@ export const discoverRouter = router({
           photoUrl: venues.photoUrl,
           googlePlaceId: venues.googlePlaceId,
         },
+        room: listedProductions.room,
+        roomAddress: listedProductions.roomAddress,
       })
       .from(announcements)
       .innerJoin(venues, eq(announcements.venueId, venues.id))
+      // A listing's announcement has its production's id.
+      .leftJoin(listedProductions, eq(listedProductions.id, announcements.id))
       .where(
         and(
           stillUpcoming(today),
@@ -754,7 +760,8 @@ export const discoverRouter = router({
       // headliner — mirrors the `shows.listForMap` headliner resolution.
       const isProduction =
         (a.kind === 'theatre' || a.kind === 'festival') && a.productionName;
-      return {
+      const place = r.room && r.roomAddress ? { name: r.room, address: r.roomAddress } : null;
+      return offPresenterPin({
         id: a.id,
         kind: a.kind,
         state: 'discoverable' as const,
@@ -783,7 +790,7 @@ export const discoverRouter = router({
         runStartDate: a.runStartDate,
         runEndDate: a.runEndDate,
         performanceDates: a.performanceDates,
-      };
+      }, place);
     });
     return withListings(db, pins);
   }),

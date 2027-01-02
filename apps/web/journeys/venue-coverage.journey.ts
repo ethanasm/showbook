@@ -218,6 +218,35 @@ test('01D 01B a run on another stage has no date until one is typed, and keeps i
   expect(await calendar()).toMatch(new RegExp(`^SUMMARY:${title} @ Creativity Theater\\r?$`, 'm'));
   expect(await calendar()).toContain('LOCATION:Creativity Theater\\, 221 4th Street\\, San Francisco');
 
+  // On the map, the presenter's pin has the show at its own address and not this one.
+  const atHome = `Into the Woods ${title.slice(-6)}`;
+  await listRun(atHome, { start, end });
+  expect((await runJob('venues/read-listings')).state).toBe('completed');
+  await openPage(fresh, '/discover');
+  await main.locator('.discover-row:visible', { hasText: atHome }).getByRole('button', { name: /watch/i }).click();
+  await expect.poll(async () => (await savedPerformances(user, atHome)).length).toBe(1);
+  const [{ id: homeId }] = await savedPerformances(user, atHome);
+  await call(request, 'sales.setDate', { showId: homeId, choice: { date: soon, time: '20:00' } });
+  const note = main.getByTestId('map-off');
+  const pin = main.getByLabel('Selected venue');
+  for (const [width, height] of [[1280, 900], [390, 844]] as const) {
+    await fresh.setViewportSize({ width, height });
+    await openPage(fresh, `/map?venue=${venueId}`);
+    await expect(pin).toContainText('San Francisco Playhouse');
+    await expect(pin).toContainText(atHome);
+    await expect(pin).not.toContainText(title);
+    await expect(note).toHaveText(`${title} is at Creativity Theater, which isn’t on the map.`);
+    if (process.env.ALERT_SHOTS) await fresh.screenshot({ path: `${process.env.ALERT_SHOTS}/map-${width}.png`, animations: 'disabled' });
+  }
+  await fresh.setViewportSize({ width: 1280, height: 900 });
+  await main.getByRole('button', { name: 'Upcoming', exact: true }).click();
+  await expect(note).toContainText(title);
+  await main.getByRole('button', { name: 'Discoverable' }).click();
+  await expect(note).toContainText('Creativity Theater, which isn’t on the map.');
+  await main.getByRole('button', { name: 'Upcoming', exact: true }).click();
+  await note.getByRole('link').click();
+  await expect(fresh).toHaveURL(new RegExp(`/shows/${id}$`));
+
   // Moved by hand: the old stage goes with the old venue.
   await call(request, 'shows.update', {
     showId: id, kind: 'theatre', date: soon, hasTickets: true, productionName: title, headliner: { name: title },
@@ -228,6 +257,9 @@ test('01D 01B a run on another stage has no date until one is typed, and keeps i
   await expect(hero).not.toContainText('Creativity');
   await expect(hero.getByTestId('show-presenter')).toHaveCount(0);
   expect(await calendar()).not.toContain('Creativity');
+  await openPage(fresh, `/map?venue=${venueId}`);
+  await expect(pin).toContainText(atHome);
+  await expect(note).toHaveCount(0);
 });
 
 test('01B a date typed from a ticket is kept', async ({ browser, request }) => {

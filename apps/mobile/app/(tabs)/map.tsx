@@ -41,7 +41,7 @@ import MapView, {
   PROVIDER_DEFAULT,
   type Region,
 } from 'react-native-maps';
-import { type Attendance, countsAsSeen, effectiveShowState, isNonWatchableKind, type Kind } from '@showbook/shared';
+import { type Attendance, countsAsSeen, effectiveShowState, isNonWatchableKind, offMapNote, type Kind, type StagePlace } from '@showbook/shared';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';
 import { GlassSurface } from '../../components/GlassSurface';
@@ -98,6 +98,8 @@ type MapShow = {
     longitude: number | string | null;
     photoUrl: string | null;
   };
+  /** Another stage than the venue's own, so the show has no coordinates. */
+  place?: StagePlace | null;
   headlinerName: string | null;
   headlinerId: string | null;
   headlinerImageUrl: string | null;
@@ -590,6 +592,8 @@ export default function MapScreen(): React.JSX.Element {
   );
 
   const venues = React.useMemo(() => groupByVenue(filteredShows), [filteredShows]);
+  const offMap = React.useMemo(() => filteredShows.filter((s) => s.place), [filteredShows]);
+  const offMapText = offMapNote(offMap);
 
   const clusters = React.useMemo(
     () => clusterVenues(venues, region),
@@ -773,6 +777,19 @@ export default function MapScreen(): React.JSX.Element {
             </RoundAction>
           </View>
         </View>
+        {offMapText &&
+          (layer === 'discoverable' ? (
+            <Text testID="map-off" style={[styles.subtitle, { color: colors.muted }]}>{offMapText}</Text>
+          ) : (
+            <Pressable
+              testID="map-off"
+              accessibilityRole="link"
+              hitSlop={{ top: 10, bottom: 10 }}
+              onPress={() => router.push(offMap.length === 1 ? `/show/${offMap[0]!.id}` : '/shows')}
+            >
+              <Text style={[styles.subtitle, styles.offMap, { color: colors.ink }]}>{offMapText}</Text>
+            </Pressable>
+          ))}
       </View>
 
       {/* Layer pills: my shows / past / upcoming slice the personal logbook;
@@ -817,7 +834,9 @@ export default function MapScreen(): React.JSX.Element {
                 : 'No venues on the map yet'
             }
             subtitle={
-              allShows.length > 0
+              offMapText
+                ? 'Your other shows land here once they have a venue.'
+                : allShows.length > 0
                 ? 'None of your matching venues have coordinates yet.'
                 : layer === 'all'
                   ? 'Log a show with a venue and it lands here.'
@@ -1549,6 +1568,7 @@ const styles = StyleSheet.create({
     letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035,
   },
   subtitle: { fontFamily: 'Figtree 500', fontSize: 14, lineHeight: 18, marginTop: 2 },
+  offMap: { marginTop: 6, textDecorationLine: 'underline' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   roundAction: {
     width: 44,

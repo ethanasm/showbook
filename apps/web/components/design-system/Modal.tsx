@@ -17,6 +17,8 @@ export interface ModalProps {
   onClose: () => void;
   /** `sm` is for a few lines: on a phone it is only as tall as they are. */
   size?: "sm" | "md" | "lg";
+  /** Where focus goes when what opened this is gone (a turned tablet) or never had it. */
+  returnTo?: () => HTMLElement | null;
   children: ReactNode;
 }
 
@@ -26,12 +28,14 @@ const FOCUSABLE =
 /**
  * Dialog: a bottom sheet under 600 wide (CSS), centred otherwise. Focus
  * moves in on open, Tab and Shift+Tab wrap inside, Escape and a backdrop
- * click close it, and focus returns to whatever had it before.
+ * click close it, and focus returns to whatever had it before, or else to
+ * `returnTo`.
  */
-export function Modal({ title, onClose, size = "md", children }: ModalProps) {
+export function Modal({ title, onClose, size = "md", returnTo, children }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const returnToRef = useRef(returnTo);
   const [mounted, setMounted] = useState(false);
   // Read during the first render, before any child (an autoFocus input,
   // say) can take focus.
@@ -43,6 +47,7 @@ export function Modal({ title, onClose, size = "md", children }: ModalProps) {
 
   useEffect(() => {
     onCloseRef.current = onClose;
+    returnToRef.current = returnTo;
   });
 
   useEffect(() => {
@@ -65,7 +70,9 @@ export function Modal({ title, onClose, size = "md", children }: ModalProps) {
     if (!dialog?.contains(document.activeElement)) (first ?? dialog)?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
-      opener?.focus?.();
+      // Safari leaves the focus on the page when a button is clicked.
+      const kept = opener?.isConnected && opener !== document.body;
+      ((!kept && returnToRef.current?.()) || opener)?.focus?.();
     };
   }, [mounted, opener]);
 

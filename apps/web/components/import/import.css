@@ -405,6 +405,9 @@
 .imp-actions .dbk-btn--accent {
   flex: 1 1 150px;
 }
+.imp-refusal {
+  scroll-margin-block: 16px;
+}
 .imp-error {
   margin: 0;
   color: var(--danger);

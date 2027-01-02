@@ -32,6 +32,7 @@ export {
   ENTRY_WORDS,
   placeOf,
   playsAt,
+  offMapNote,
   presenterOf,
   type StagePlace,
   eveningSource,

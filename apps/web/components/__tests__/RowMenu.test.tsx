@@ -571,7 +571,20 @@ describe('a RowMenu that is off', () => {
     rerender(row(true));
     assert.ok(!queryByRole('dialog'));
     assert.ok(!queryByRole('button', { name: /More actions/ }));
+    assert.ok(document.activeElement === getByRole('link', { name: 'row' }), 'its button is gone, so the row has the focus');
     rerender(row(false));
     assert.ok(!queryByRole('dialog'));
+  });
+
+  it('hands the focus of an open menu to the row', () => {
+    stubInput(true);
+    const { getByRole, getByText, queryByRole, rerender } = render(row(false));
+    const link = getByText('row');
+    link.focus();
+    fireEvent.keyDown(link, { key: 'ArrowDown' });
+    assert.ok(getByRole('menu').contains(document.activeElement));
+    rerender(row(true));
+    assert.ok(!queryByRole('menu'));
+    assert.ok(document.activeElement === link);
   });
 });

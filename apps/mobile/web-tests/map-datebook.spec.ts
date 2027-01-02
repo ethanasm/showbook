@@ -177,9 +177,9 @@ const SIZES = {
 
 type SizeName = keyof typeof SIZES;
 
-async function openMap(page: Page, size: SizeName): Promise<void> {
+async function openMap(page: Page, size: SizeName, overrides: Record<string, unknown> = {}): Promise<void> {
   await page.setViewportSize(SIZES[size]);
-  await seedMap(page);
+  await seedMap(page, overrides);
   await page.goto('/(tabs)/map');
   await expect(page.getByLabel('map marker').first()).toBeVisible({ timeout: 15_000 });
 }
@@ -306,6 +306,27 @@ for (const size of Object.keys(SIZES) as SizeName[]) {
       await expect(inspector.getByRole('button', { name: /^All venues \(/ })).toBeVisible();
       await expect(inspector.getByText('Venues', { exact: true })).toBeVisible();
     });
+  });
+}
+
+for (const size of ['phone', 'tablet'] as const) {
+  test(`a show on another stage is named and not pinned, at ${size}`, async ({ page }) => {
+    const offsite = {
+      ...show('s11', CASTRO, 'theatre', 1, 'Perfect Daughter', 'GA', null),
+      // What the server sends: no coordinates for a show that has a place.
+      venue: { ...CASTRO, id: 'v-sfp', name: 'San Francisco Playhouse', latitude: null, longitude: null },
+      place: { name: 'Creativity Theater', address: '221 4th Street' },
+    };
+    await openMap(page, size, { 'shows.listForMap': [...MAP_SHOWS, offsite] });
+    await expect(page.getByTestId('map-off')).toHaveCount(0);
+    await page.getByRole('button', { name: /^Upcoming \(3\)/ }).click();
+    await expect(page.getByText(/^2 venues$/)).toBeVisible();
+    const note = page.getByTestId('map-off');
+    await expect(note).toHaveText('Perfect Daughter is at Creativity Theater, which isn’t on the map.');
+    await expectNoHorizontalOverflow(page);
+    if (process.env.MAP_SHOTS_DIR) await page.screenshot({ path: `${process.env.MAP_SHOTS_DIR}/app-${size}.png` });
+    await note.click();
+    await expect(page).toHaveURL(/\/show\/s11/);
   });
 }
 

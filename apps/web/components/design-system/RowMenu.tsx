@@ -116,9 +116,14 @@ export function RowMenu({ label, items, quiet = false, off = false, children }: 
   // Switched off with something open: it doesn't come back by itself later.
   useEffect(() => {
     if (!off) return;
+    // The menu took its focus with it. The sheet hands its own back.
+    if ((context || keyboard) && document.activeElement === document.body) {
+      rowTarget()?.focus({ preventScroll: true });
+    }
     setContext(null);
     setKeyboard(false);
     setSheet(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what was open when it switched
   }, [off]);
 
   // The row target announces its menu. Menu items stay out of the Tab
@@ -327,7 +332,7 @@ export function RowMenu({ label, items, quiet = false, off = false, children }: 
         </button>
       )}
       {sheet && !off && (
-        <Modal title={label} onClose={() => setSheet(false)}>
+        <Modal title={label} onClose={() => setSheet(false)} returnTo={rowTarget}>
           <div role="menu" aria-label={`Actions for ${label}`} className="dbk-sheet-list">
             {renderItems(false)}
           </div>
