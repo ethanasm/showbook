@@ -40,6 +40,8 @@ export async function assertSavedOnce(persona, expected) {
 
 /** A notification as the product will queue it. Its id. */
 export async function queuePushFor(persona, showId) {
+  // Or it could wait for the morning, wherever the test runs.
+  await sql`UPDATE user_preferences SET quiet_start = '00:00', quiet_end = '00:00' WHERE user_id = ${persona.id}`;
   const [row] = await sql`
     INSERT INTO push_notifications (user_id, show_id, kind, dedupe_key, send_at, expires_at)
     VALUES (${persona.id}, ${showId}, 'show_changed', ${crypto.randomUUID()}, now() - interval '1 second', now() + interval '1 hour')

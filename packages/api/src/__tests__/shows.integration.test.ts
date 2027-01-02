@@ -720,6 +720,76 @@ describe('shows router', () => {
     await db.delete(shows).where(eq(shows.id, showId));
   });
 
+  it('a save repeated after a lost answer writes only what was changed here', async () => {
+    const caller = callerFor(USER);
+    const first = {
+      kind: 'comedy' as const,
+      headliner: { name: `${PREFIX} Retry Comic` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-09-17',
+      seat: 'GA',
+      pricePaid: '40',
+      ticketCount: 1,
+      hasTickets: true,
+      notes: 'Meet at the lobby',
+      sourceRefs: { startTime: '19:30' },
+    };
+    const { id: showId } = (await caller.shows.create(first))!;
+    const read = async () => (await caller.shows.detail({ showId }))!;
+    // The other device: a newer note, and another act.
+    await caller.shows.update({ showId, ...first, sourceRefs: undefined, notes: 'Meet at the side door', performers: [
+      { name: `${PREFIX} Opener`, role: 'support', sortOrder: 1 },
+    ] });
+    const elsewhere = await read();
+
+    // Only the seat was changed here.
+    const seat = await caller.shows.update({ showId, ...first, seat: 'FLOOR', sent: [first] });
+    assert.deepEqual(seat!.keptNewer, []);
+    let stored = await read();
+    assert.equal(stored.seat, 'FLOOR');
+    assert.equal(stored.notes, 'Meet at the side door');
+    assert.equal(stored.showPerformers.length, 2);
+    assert.equal(stored.state, 'ticketed');
+    assert.deepEqual(stored.sourceRefs, elsewhere.sourceRefs);
+
+    // Both changed the note and the lineup: the other device's stay, and we say so.
+    const clash = await caller.shows.update({
+      showId, ...first, seat: 'FLOOR', notes: 'Meet outside', headliner: { name: `${PREFIX} Someone Else` },
+      pricePaid: undefined, sent: [first, { ...first, seat: 'FLOOR' }],
+    });
+    assert.deepEqual(clash!.keptNewer, ['lineup', 'notes']);
+    stored = await read();
+    assert.equal(stored.notes, 'Meet at the side door');
+    assert.equal(stored.showPerformers.length, 2);
+    assert.equal(stored.pricePaid, null, 'a field cleared here is cleared');
+
+    // Moving the night keeps the newer note, and its own start goes with it.
+    await caller.shows.update({
+      showId, ...first, seat: 'FLOOR', pricePaid: undefined, date: '2099-09-18', sourceRefs: { startTime: '21:00' },
+      venue: { name: `${PREFIX} Other Room`, city: 'NYC' }, sent: [first, { ...first, seat: 'FLOOR', pricePaid: undefined }],
+    });
+    stored = await read();
+    assert.equal(stored.date, '2099-09-18');
+    assert.deepEqual(stored.sourceRefs, { startTime: '21:00' });
+    assert.equal(stored.venue.name, `${PREFIX} Other Room`);
+    assert.equal(stored.notes, 'Meet at the side door');
+
+    // No night and no tickets here, but a newer seat there: a show without a
+    // date can't have one, so the date stays too.
+    const moved = {
+      ...first, seat: 'FLOOR', pricePaid: undefined, date: '2099-09-18', sourceRefs: { startTime: '21:00' },
+      venue: { name: `${PREFIX} Other Room`, city: 'NYC' },
+    };
+    await caller.shows.update({ showId, ...moved, sourceRefs: undefined, seat: 'BOX 2' });
+    const undated = await caller.shows.update({
+      showId, ...moved, date: null, seat: undefined, hasTickets: false, sourceRefs: {}, sent: [moved],
+    });
+    assert.deepEqual(undated!.keptNewer, ['seat', 'date']);
+    stored = await read();
+    assert.deepEqual([stored.date, stored.seat, stored.state], ['2099-09-18', 'BOX 2', 'ticketed']);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
   it('files a ticket from an older app’s Gmail import as ticketed', async () => {
     const created = await callerFor(USER).shows.create({
       kind: 'concert',

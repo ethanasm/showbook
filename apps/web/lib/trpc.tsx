@@ -29,12 +29,15 @@ function getBaseUrl() {
 // `dailyLimitToast: false` silences only the "daily limit reached" toast,
 // for mutations whose screen shows the DailyLimitNotice itself; their
 // other errors still toast.
+// `inlineError: true` is for a mutation whose screen shows its failures
+// itself: no generic error toast, but the demo and daily-limit ones stay.
 declare module '@tanstack/react-query' {
   interface Register {
     mutationMeta: {
       successToast?: string;
       errorToast?: string | false;
       dailyLimitToast?: false;
+      inlineError?: boolean;
     };
   }
 }
@@ -51,6 +54,11 @@ function defaultErrorMessage(err: unknown): string {
   return 'Something went wrong';
 }
 
+/** One error at a time per procedure. */
+function errorToastId(key: readonly unknown[] | undefined): string {
+  return `error-${JSON.stringify(key ?? [])}`;
+}
+
 export function TRPCProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [queryClient] = useState(
@@ -65,6 +73,8 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
         }),
         mutationCache: new MutationCache({
           onSuccess: (_data, _vars, _ctx, mutation) => {
+            // It worked this time, so the last failure is out of date.
+            toast.dismiss(errorToastId(mutation.options.mutationKey));
             const msg = mutation.meta?.successToast;
             if (typeof msg === 'string' && msg.length > 0) {
               toast.success(msg);
@@ -97,10 +107,11 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
               });
               return;
             }
+            if (mutation.meta?.inlineError) return;
             const msg = typeof override === 'string' && override.length > 0
               ? override
               : defaultErrorMessage(err);
-            toast.error(msg);
+            toast.error(msg, { id: errorToastId(mutation.options.mutationKey) });
           },
         }),
         defaultOptions: {

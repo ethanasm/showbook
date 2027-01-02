@@ -20,6 +20,7 @@ import {
 } from "@showbook/shared";
 import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
+import { keptNewerMessage } from "@/lib/kept-newer";
 import { trpc } from "@/lib/trpc";
 import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
 import { usePlaceSearch } from "@/lib/usePlaceSearch";
@@ -52,6 +53,7 @@ export type ImportedFrom = "Ticketmaster" | "your PDF ticket" | "Gmail";
 
 /** How long a chat-filled field stays highlighted. */
 const FILLED_HIGHLIGHT_MS = 2000;
+const GEOCODE_WAIT_MS = 3000;
 
 /**
  * A client-generated UUID for a new show. `shows.create` accepts an optional
@@ -292,11 +294,15 @@ export function useAddShowForm() {
   // subsequent add on the same mounted form gets a fresh id.
   const pendingShowIdRef = useRef<string | null>(null);
 
-  // What the last create sent when no answer came back. The server may have
-  // saved that, so a later Save has to land whatever was typed since.
-  const unansweredRef = useRef<string | null>(null);
+  // What was sent when no answer came back. The server may have saved any of
+  // it, so a later Save has to land whatever was typed since.
+  const unansweredRef = useRef<string[]>([]);
+  // From the press of Save, which looks the venue up before it sends anything.
+  const submittingRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const createShow = trpc.shows.create.useMutation({
+    meta: { inlineError: true },
     onSuccess: (data) => {
       utils.shows.invalidate();
       invalidateSidebarCounts();
@@ -341,7 +347,7 @@ export function useAddShowForm() {
     },
   });
   const updateShow = trpc.shows.update.useMutation({
-    meta: { successToast: "Show updated" },
+    meta: { inlineError: true, successToast: "Show updated" },
     onSuccess: () => {
       utils.shows.invalidate();
       invalidateSidebarCounts();
@@ -902,15 +908,23 @@ export function useAddShowForm() {
       ];
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
     try {
       let venueToSave = { ...venue };
 
       if (venueToSave.lat == null && venueToSave.name && venueToSave.city) {
         try {
-          const geo = await utils.enrichment.geocodeVenue.fetch({
-            venueName: venueToSave.name,
-            city: venueToSave.city,
-          });
+          // The server looks it up again when it has to, so a slow answer
+          // isn't worth holding the save for.
+          const geo = await Promise.race([
+            utils.enrichment.geocodeVenue.fetch({
+              venueName: venueToSave.name,
+              city: venueToSave.city,
+            }),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), GEOCODE_WAIT_MS)),
+          ]);
           if (geo) {
             venueToSave = {
               ...venueToSave,
@@ -974,21 +988,27 @@ export function useAddShowForm() {
         const sent = JSON.stringify(sending);
         // Same id every time, so this finds the show if it was saved after all
         // and makes it if it wasn't.
-        const created = await createShow.mutateAsync(sending).catch((err) => {
-          if (isSaveUnanswered(err)) unansweredRef.current ??= sent;
+        const noteUnanswered = (err: unknown): never => {
+          if (isSaveUnanswered(err) && !unansweredRef.current.includes(sent)) {
+            unansweredRef.current = [...unansweredRef.current, sent].slice(-10);
+          }
           throw err;
-        });
-        if (created && unansweredRef.current && unansweredRef.current !== sent) {
-          // It may be the first version that was saved, so replace all of it.
-          await updateShow.mutateAsync({
-            showId: created.id,
-            ...payload,
-            date: undated ? null : date,
-            hasTickets: payload.hasTickets ?? false,
-            sourceRefs: sourceRefs ?? {},
-          });
+        };
+        const created = await createShow.mutateAsync(sending).catch(noteUnanswered);
+        if (created && unansweredRef.current.some((earlier) => earlier !== sent)) {
+          // An earlier version may be what was saved, and the show may have been
+          // edited on another device since. The server writes what changed here.
+          const merged = await updateShow
+            .mutateAsync({
+              ...sending,
+              showId: created.id,
+              hasTickets: payload.hasTickets ?? false,
+              sent: unansweredRef.current.map((earlier) => JSON.parse(earlier) as typeof sending),
+            })
+            .catch(noteUnanswered);
+          if (merged?.keptNewer.length) toast.info(keptNewerMessage(merged.keptNewer));
         }
-        unansweredRef.current = null;
+        unansweredRef.current = [];
         if (!created) {
           router.push("/home");
           return;
@@ -1015,6 +1035,9 @@ export function useAddShowForm() {
     } catch {
       // Error is surfaced via mutation isError in the UI
       media.setMediaUploadStatus(null);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   }, [
     kind,
@@ -1377,6 +1400,7 @@ export function useAddShowForm() {
     venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
     createShow, updateShow,
+    submitting,
     saveErrorCause: createShow.error ?? updateShow.error,
     askAi, aiConsentModal,
     extractCast, extractFromPdf,

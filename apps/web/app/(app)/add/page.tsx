@@ -98,7 +98,7 @@ export default function AddPage() {
     venueSearch, localVenueSearch,
     venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
-    createShow, updateShow, saveErrorCause,
+    submitting, saveErrorCause,
     askAi, aiConsentModal,
     extractCast,
     parseChat,
@@ -172,7 +172,7 @@ export default function AddPage() {
   const [editingDate, setEditingDate] = useState<"date" | "endDate" | null>(null);
   const shownDateError = editingDate === "date" ? null : dateError;
   const shownEndDateError = editingDate === "endDate" ? null : endDateError;
-  const saving = createShow.isPending || updateShow.isPending;
+  const saving = submitting && !media.mediaUploadStatus;
   const uploading = Boolean(media.mediaUploadStatus);
 
   // Adding is two screens: the show, then the ticket and notes. Editing is one.
@@ -1104,7 +1104,7 @@ export default function AddPage() {
           </span>
           <MediaUploadSection
             media={media}
-            disabled={createShow.isPending}
+            disabled={saving}
             lineupNames={[
               ...(headliner.name ? [headliner.name] : []),
               ...performers.map((p) => p.name).filter(Boolean),

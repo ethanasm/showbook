@@ -127,6 +127,51 @@ test('00B what is typed after a lost reply is saved by the next try', async ({ b
   expect(stored.id).toBe(committed.id);
 });
 
+test('00B a retry leaves what another device changed since', async ({ browser, baseURL }) => {
+  test.slow();
+  const unconfirmed = async () => {
+    await setFault('drop-ack', 'shows.create');
+    const show = comedyNight();
+    const page = await signIn(browser, baseURL!);
+    await typeShow(page, show);
+    await page.getByTestId('add-have-tickets').check();
+    await page.locator('#add-seat').fill('GA');
+    await save(page);
+    await expect(page.getByText('Save unconfirmed')).toBeVisible();
+    await expect(page.locator('[data-sonner-toast]'), 'the form says it, once').toHaveCount(0);
+    const { id } = await assertSavedOnce(free, { ...show, state: 'ticketed', seat: 'GA' });
+
+    // A newer note, from another device, while that form is still open.
+    const newer = `Meet at the side door, ${show.headliner}`;
+    const desktop = await signIn(browser, baseURL!);
+    await desktop.goto(`/shows/${id}`);
+    await desktop.getByRole('tab', { name: 'Notes' }).click();
+    await desktop.getByRole('textbox', { name: 'Show notes' }).fill(newer);
+    await expect.poll(async () => (await storedShows(free)).find((s) => s.id === id)?.notes).toBe(newer);
+    return { show: { ...show, notes: newer, state: 'ticketed' }, page, id };
+  };
+
+  // Nothing changed here.
+  const control = await unconfirmed();
+  await save(control.page);
+  await savedPage(control.page);
+  expect((await assertSavedOnce(free, { ...control.show, seat: 'GA' })).id).toBe(control.id);
+
+  // Only the seat changed here.
+  const seat = await unconfirmed();
+  await seat.page.locator('#add-seat').fill('FLOOR');
+  await save(seat.page);
+  await savedPage(seat.page);
+  expect((await assertSavedOnce(free, { ...seat.show, seat: 'FLOOR' })).id).toBe(seat.id);
+
+  // The note changed in both places: the newer one stays, and the page says so.
+  const clash = await unconfirmed();
+  await clash.page.locator('#add-notes').fill('Meet outside');
+  await save(clash.page);
+  await expect(clash.page.getByText('We kept the newer note from your other device')).toBeVisible();
+  await assertSavedOnce(free, { ...clash.show, seat: 'GA' });
+});
+
 test('00B a changed answer about the night or the ticket also lands', async ({ browser, baseURL }) => {
   test.slow();
   const ticketed = async () => {

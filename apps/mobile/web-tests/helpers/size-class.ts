@@ -1,3 +1,4 @@
+import { openLineup } from '../add-helpers';
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
   contentMaxWidth,
@@ -195,8 +196,18 @@ export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
   // react-native-maps is swapped for web-shims/react-native-maps.js, which
   // renders a placeholder `map-view`; the chrome around it is real.
   { name: 'map', path: '/map', screen: 'M10', shell: 'tabs', ready: testId('map-view') },
-  { name: 'add', path: '/add', screen: 'M11', cap: 'form', shell: 'tabs', ready: text(/support acts/i) },
-  { name: 'add-form', path: '/add/form', screen: 'M11', cap: 'form', shell: 'stack', ready: text(/support acts/i) },
+  { name: 'add', path: '/add', screen: 'M11', cap: 'form', shell: 'tabs', ready: testId('title-input') },
+  { name: 'add-form', path: '/add/form', screen: 'M11', cap: 'form', shell: 'stack', ready: testId('title-input') },
+  // The second step, with the lineup open: the tallest Add gets.
+  {
+    name: 'add-ticket-step',
+    path: '/add/form',
+    screen: 'M11',
+    cap: 'form',
+    shell: 'stack',
+    ready: testId('title-input'),
+    after: openLineup,
+  },
   { name: 'festival-poster', path: '/add/festival-poster', screen: 'M12', cap: 'form', shell: 'stack', ready: text(/Read a poster, get the lineup/i) },
   { name: 'me', path: '/me', screen: 'M13', cap: 'form', shell: 'stack', ready: text(/your stuff/i) },
   // admin.amIAdmin is stubbed false, so the operator gate renders.

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FORM_SHEET_WIDTH } from '../../lib/responsive';
 import { UPCOMING_SHOW } from './fixtures';
+import { openLineup } from '../add-helpers';
 import { knownCaseFailure } from './size-class-fixme';
 import { openRoute, settle, SIZE_CLASS_ROUTES, type Box, type Screen } from './size-class';
 import { IPAD_11_LANDSCAPE, IPAD_11_PORTRAIT } from './viewports';
@@ -82,9 +83,10 @@ export const ROTATION_CASES: RotationCase[] = [
     },
   ),
   rotationCase('rotation-discover-sheet', 'discover', (page) => page.getByText('The Midnight').first().click()),
-  // Task 4.6: Add is two columns on tablet (form + preview). Add a blank
-  // lineup row and open its More sheet.
+  // Task 4.6: Add is two columns on tablet (form + preview). Get to the
+  // ticket step, add a blank lineup row and open its More sheet.
   rotationCase('rotation-add-lineup-sheet', 'add', async (page) => {
+    await openLineup(page);
     await page.getByTestId('lineup-editor-add').click();
     await openSheet('More actions for this artist')(page);
   }),
