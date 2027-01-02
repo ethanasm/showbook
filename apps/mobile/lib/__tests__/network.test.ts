@@ -752,7 +752,8 @@ describe('OfflineSyncProvider syncing', () => {
     assert.equal(t.sync().entries.length, 1);
     await TestRenderer.act(async () => t.sync().retry());
     await settle();
-    assert.deepEqual([sent, refreshed], [['a'], 0]);
+    // The screen showed it as saved, so what the server has is read again.
+    assert.deepEqual([sent, refreshed], [['a'], 1]);
     renderer.unmount();
   });
 

@@ -36,7 +36,7 @@ import { CACHE_DEFAULTS, savedCopy } from '@/lib/cache';
 import { useQueryClient } from '@tanstack/react-query';
 import { saveOrQueue } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
-import { useOfflineSync } from '@/lib/network';
+import { useOfflineSync, type PendingWrite } from '@/lib/network';
 import { useAuth } from '@/lib/auth';
 import { showCoverImageSource } from '@/lib/images';
 import { ArrowLeft, MoreHorizontal, RefreshCw, WifiOff } from '@/lib/icons';
@@ -141,6 +141,17 @@ export interface ShowDetailTabsViewProps {
   onBack?: () => void;
 }
 
+/** The show with each waiting edit of doors and entry on top of the last, as the server will take them. */
+function withWaiting(saved: ShowDetail, entries: readonly PendingWrite[]) {
+  const waiting = entries.filter((w) => !w.refused && (w.payload as { showId?: string } | null)?.showId === saved.id);
+  return {
+    show: waiting
+      .filter((w) => w.mutation === 'shows.setPlan')
+      .reduce((was, w) => withPlan(was, planOf(w.payload), w.createdAt), saved),
+    pendingNote: waiting.filter((w) => w.mutation === 'shows.setNotes').at(-1),
+  };
+}
+
 export function ShowDetailTabsView({
   show: saved,
   initialTab,
@@ -165,12 +176,8 @@ export function ShowDetailTabsView({
   const { showToast } = useFeedback();
   // A change still waiting to sync wins over the server's copy, which a
   // refetch may have put back on screen.
-  const waiting = useOfflineSync().entries.filter(
-    (w) => !w.refused && (w.payload as { showId?: string } | null)?.showId === saved.id,
-  );
-  const pendingPlan = waiting.filter((w) => w.mutation === 'shows.setPlan').at(-1);
-  const pendingNote = waiting.filter((w) => w.mutation === 'shows.setNotes').at(-1);
-  const show: ShowDetail = pendingPlan ? withPlan(saved, planOf(pendingPlan.payload), pendingPlan.createdAt) : saved;
+  const { entries } = useOfflineSync();
+  const { show, pendingNote } = React.useMemo(() => withWaiting(saved, entries), [saved, entries]);
   const notes = pendingNote ? (pendingNote.payload as { notes: string | null }).notes : show.notes;
 
   const schedule = useShowSchedule(saved.id)?.status ?? show.schedule;
