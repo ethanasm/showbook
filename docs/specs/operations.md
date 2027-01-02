@@ -460,7 +460,8 @@ leaks, that's an account-takeover-class incident.
 
 Migration `0027_admin_query_role.sql` adds a dedicated `showbook_query` role
 with SELECT on public tables only, with explicit REVOKE on the three auth
-tables above. Wire the endpoint up to it as a one-time post-migration step:
+tables above. Migration `0096` does the same for `calendar_feeds`, whose tokens
+open a private calendar. Wire the endpoint up to it as a one-time post-migration step:
 
 ```bash
 # On the prod host, after `pnpm prod:db:migrate` has run 0027 (the role exists
@@ -474,6 +475,17 @@ docker compose -f infra/docker-compose.prod.yml -p showbook-prod exec -T db \
 # Then add to .env.prod and restart:
 echo "ADMIN_QUERY_DATABASE_URL=postgresql://showbook_query:$PASSWORD@db:5432/showbook_prod" >> .env.prod
 pnpm prod:up
+```
+
+**On a server restored from a dump the role is missing**, because a dump has no
+roles. Migrations that already ran don't run again, so make it by hand before the
+step above, and take back every table a later migration took from it:
+
+```bash
+PSQL="docker compose -f infra/docker-compose.prod.yml -p showbook-prod exec -T db \
+  psql -v ON_ERROR_STOP=1 --single-transaction -U showbook_prod -d showbook_prod"
+{ cat packages/db/drizzle/0027_admin_query_role.sql
+  echo 'REVOKE ALL ON calendar_feeds FROM showbook_query;'; } | $PSQL
 ```
 
 The endpoint prefers `ADMIN_QUERY_DATABASE_URL` when set and falls back to
