@@ -1,11 +1,11 @@
 import { mutate } from './helpers/fake-apple';
-import { discoverAction } from './helpers/discover';
+import { discoverAction, openFilters, searchDiscover } from './helpers/discover';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
 import { gotoSettled } from './helpers/streaming';
 
-// The one-feed Discover page: filter chips over a single list, a reason chip
-// and "New" marker per row, and follow management in the Following panel.
+// The one-feed Discover page: one Filters button over a single list, a "New"
+// marker per row, why a show is listed, and follow management in the Following panel.
 //
 // Seed (worker user): follows Madison Square Garden, Brooklyn Steel, The
 // Beacon Theatre and Radio City; regions New York + Brooklyn; no artists.
@@ -37,32 +37,28 @@ test.describe('Discover one feed', () => {
     await loginAndSeedAsWorker(page);
   });
 
-  test('shows filter chips, no tabs, and daily-digest copy', async ({ page }) => {
+  test('puts every filter behind one button, with no tabs, and says when the digest goes out', async ({ page }) => {
     await openDiscover(page);
-    for (const [key, name] of [
-      ['all', /^All/],
-      ['new', /^New/],
-      ['venues', 'Filter by venue'],
-      ['artists', 'Filter by artist'],
-      ['regions', 'Filter by region'],
-    ] as const) {
-      await expect(page.getByTestId(`discover-filter-${key}`)).toHaveAccessibleName(name);
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters');
+    const panel = await openFilters(page);
+    await expect(panel.getByRole('checkbox', { name: /^New/ })).not.toBeChecked();
+    for (const name of [/^Venue/, /^Artist/, /^Region/]) {
+      await expect(panel.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false');
     }
-    await expect(page.getByTestId('discover-filter-all')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByText(/daily digest · 08:00 ET/).first()).toBeVisible();
+    await expect(page.getByText(/daily digest · 08:00 ET/).first()).toBeAttached();
     await expect(page.getByText(/weekly Monday digest/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Followed venues/i })).toHaveCount(0);
   });
 
-  test('All mixes followed-venue and nearby rows, each with a reason chip', async ({ page }) => {
+  test('All mixes followed-venue and nearby rows, each with its reason', async ({ page }) => {
     await openDiscover(page);
     const rows = page.locator('.discover-row');
     await expect(rows.filter({ hasText: 'Bon Iver' })).toContainText('Venue you follow');
     // Mitski plays Irving Plaza: not followed, inside the New York region.
     await expect(rows.filter({ hasText: 'Mitski' })).toContainText('Near you');
     // The venue is on the row now that per-venue sections are gone. Below
-    // 900px the whole row links to the artist page, so the venue link lives in the
-    // row menu ("Go to venue", covered by discover-layout.spec.ts).
+    // 900px the whole row opens its details, which have the venue link ("Go to
+    // venue", covered by discover-layout.spec.ts).
     const venueCell = rows.filter({ hasText: 'Bon Iver' }).locator('.discover-row__venue-cell');
     if ((page.viewportSize()?.width ?? 1440) >= 900) {
       await expect(venueCell.locator('a')).toHaveAttribute('href', /^\/venues\//);
@@ -84,7 +80,7 @@ test.describe('Discover one feed', () => {
 
   test('the Region menu narrows the feed, followed venues included', async ({ page }) => {
     await openDiscover(page);
-    await page.getByTestId('discover-filter-regions').click();
+    await openFilters(page, 'regions');
     await page.getByTestId('discover-option-regions-any').click();
     await expect(page).toHaveURL(/[?&]region=any/);
     await expect(page.locator('.discover-row', { hasText: 'Mitski' })).toBeVisible();
@@ -95,9 +91,9 @@ test.describe('Discover one feed', () => {
 
   test('the Venue menu picks one venue, then several, and keeps the URL in step', async ({ page }) => {
     await openDiscover(page);
-    const chip = page.getByTestId('discover-filter-venues');
-    await chip.click();
-    const menu = page.getByTestId('discover-menu-venues');
+    const button = page.getByTestId('discover-filters');
+    const chosen = page.getByTestId('discover-filter-venues');
+    const menu = await openFilters(page, 'venues');
     await expect(menu).toBeVisible();
 
     // Every followed venue is listed; the search narrows the menu only.
@@ -106,12 +102,12 @@ test.describe('Discover one feed', () => {
     await expect(menu.getByRole('checkbox')).toHaveCount(1);
     const msg = menu.getByRole('checkbox', { name: /Madison Square Garden/ });
     await msg.check();
-    await expect(chip).toHaveText('Madison Square Garden');
+    await expect(chosen).toContainText('Madison Square Garden');
     await expect(page).toHaveURL(/[?&]venue=[0-9a-f-]{36}$/);
 
     await menu.getByPlaceholder('Find a venue you follow').fill('');
     await menu.getByRole('checkbox', { name: /Beacon Theatre/ }).check();
-    await expect(chip).toHaveText('2 venues');
+    await expect(chosen).toContainText('2 venues');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
 
@@ -124,17 +120,21 @@ test.describe('Discover one feed', () => {
 
     // The link reopens the same list.
     await gotoSettled(page, page.url());
-    await expect(chip).toHaveText('2 venues');
+    await expect(button).toHaveText('Filters1');
     await expect(page.locator('.discover-row')).toHaveCount(venues.length);
 
+    await openFilters(page);
+    await expect(chosen).toContainText('2 venues');
     await page.getByTestId('discover-filter-venues-clear').click();
-    await expect(chip).toHaveText('Venue');
+    await expect(chosen).toContainText('All');
+    await expect(button).toHaveText('Filters');
     await expect(page).not.toHaveURL(/[?&]venue=/);
     await expect(page.getByTestId('discover-summary')).toHaveCount(0);
   });
 
-  test('New combines with a menu, and All clears everything', async ({ page }) => {
+  test('New combines with a list, and Clear all clears everything', async ({ page }) => {
     await openDiscover(page);
+    await openFilters(page);
     await page.getByTestId('discover-filter-new').click();
     await expect(page).toHaveURL(/[?&]tab=new/);
     const rows = page.locator('.discover-row');
@@ -142,33 +142,35 @@ test.describe('Discover one feed', () => {
     expect(rowCount).toBeGreaterThan(0);
     await expect(rows.getByTestId('discover-row-new')).toHaveCount(rowCount);
 
-    await page.getByTestId('discover-filter-venues').click();
+    await openFilters(page, 'venues');
     await page.getByTestId('discover-option-venues-any').click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('discover-filter-new')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters2');
     await expect(page.getByTestId('discover-summary')).toContainText('at venues you follow');
 
     await page.getByTestId('discover-filter-all').click();
-    await expect(page.getByTestId('discover-filter-all')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('discover-filter-new')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters');
+    await expect(page.getByTestId('discover-filter-new').getByRole('checkbox')).not.toBeChecked();
     await expect(page).not.toHaveURL(/[?&](tab|venue)=/);
   });
 
   test('old ?tab= links land on the matching filter', async ({ page }) => {
-    await openDiscover(page, '/discover?tab=digest');
-    await expect(page.getByTestId('discover-filter-new')).toHaveAttribute('aria-pressed', 'true');
-    await openDiscover(page, '/discover?tab=regions');
-    await expect(page.getByTestId('discover-filter-regions')).toHaveText('My regions');
-    await openDiscover(page, '/discover?tab=venues');
-    await expect(page.getByTestId('discover-filter-venues')).toHaveText('My venues');
+    for (const [tab, summary] of [
+      ['digest', /^\d+ new show/],
+      ['regions', /near you|regions you follow/],
+      ['venues', /at venues you follow/],
+    ] as const) {
+      await openDiscover(page, `/discover?tab=${tab}`);
+      await expect(page.getByTestId('discover-filters')).toHaveText('Filters1');
+      await expect(page.getByTestId('discover-summary')).toContainText(summary);
+    }
   });
 
   test('search still filters the feed', async ({ page }) => {
     await openDiscover(page);
-    await page.getByTestId('discover-search-input').fill('Mitski');
+    await searchDiscover(page, 'Mitski');
     await expect(page.locator('.discover-row')).toHaveCount(1);
-    await page.getByTestId('discover-search-input').fill('zzzz-no-such-show');
-    await expect(page.getByText(/No announcements match/)).toBeVisible();
+    await searchDiscover(page, 'zzzz-no-such-show');
+    await expect(page.getByRole('button', { name: 'Search all of Showbook' })).toBeVisible();
   });
 
   test('Following panel lists venues, artists and regions with limits', async ({ page }) => {

@@ -1079,7 +1079,7 @@ export default function MapView() {
     } else if (mode === "upcoming") {
       emptyHint = {
         title: "No upcoming shows to map",
-        body: "Shows you saved or have tickets for land here.",
+        body: "Shows you’re watching or have tickets for land here.",
       };
     } else {
       emptyHint = {

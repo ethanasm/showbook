@@ -71,6 +71,7 @@ export { default as RefreshCw } from 'lucide-react-native/icons/refresh-cw';
 export { default as Search } from 'lucide-react-native/icons/search';
 export { default as Shield } from 'lucide-react-native/icons/shield';
 export { default as ShieldCheck } from 'lucide-react-native/icons/shield-check';
+export { default as SlidersHorizontal } from 'lucide-react-native/icons/sliders-horizontal';
 export { default as Smile } from 'lucide-react-native/icons/face-slightly-smiling';
 export { default as Sparkles } from 'lucide-react-native/icons/sparkles';
 export { default as Star } from 'lucide-react-native/icons/star';

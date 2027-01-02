@@ -432,7 +432,7 @@ export function addPreview(
   } else if (timing === 'upcoming') {
     const ticketed =
       hasTickets || values.seat.trim().length > 0 || values.pricePaid.trim().length > 0;
-    if (!ticketed) detail.push('saved');
+    if (!ticketed) detail.push('watching');
     // One ticket is the default, so only a group buy is worth a number.
     else detail.push(count > 1 ? `have ${count} tickets` : 'have tickets');
   }

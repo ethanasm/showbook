@@ -164,6 +164,7 @@ async function follow(
   page: import('@playwright/test').Page,
   kind: 'venues' | 'artists' | 'regions',
 ): Promise<void> {
+  await page.getByTestId('discover-filters').click();
   await page.getByTestId(`discover-filter-${kind}`).click();
   await page.getByTestId(`discover-follow-${kind}`).click();
   // The follow search opens once the menu has gone.
@@ -190,7 +191,7 @@ test.describe('mobile web — discover add filters to the new follow', () => {
     await expect(result).toBeVisible({ timeout: 5_000 });
     await result.click();
 
-    await expect(page.getByTestId('discover-filter-venues')).toHaveText('Mercury Lounge', { timeout: 5_000 });
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters1', { timeout: 5_000 });
     await expect(page.getByText(/^No upcoming shows at Mercury Lounge/)).toBeVisible();
     await expect(page.getByText('Base Venue Headliner')).toHaveCount(0);
   });
@@ -208,7 +209,7 @@ test.describe('mobile web — discover add filters to the new follow', () => {
     await expect(result).toBeVisible({ timeout: 5_000 });
     await result.click();
 
-    await expect(page.getByTestId('discover-filter-artists')).toHaveText('Radiohead', { timeout: 5_000 });
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters1', { timeout: 5_000 });
     await expect(page.getByText(/^No upcoming shows with Radiohead/)).toBeVisible();
     await expect(page.getByTestId('discover-row-fa-2')).toHaveCount(0);
   });
@@ -230,7 +231,7 @@ test.describe('mobile web — discover add filters to the new follow', () => {
     await expect(submit).toBeEnabled({ timeout: 5_000 });
     await submit.click();
 
-    await expect(page.getByTestId('discover-filter-regions')).toHaveText('Hoboken', { timeout: 5_000 });
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters1', { timeout: 5_000 });
     await expect(page.getByText(/^No upcoming shows near Hoboken/)).toBeVisible();
     await expect(page.getByText('Base Region Headliner')).toHaveCount(0);
   });

@@ -122,6 +122,7 @@ test.describe('mobile web — discover follow caps', () => {
 
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
+    await page.getByTestId('discover-filters').click();
     await page.getByTestId('discover-filter-venues').click();
     await page.getByTestId('discover-follow-venues').click();
     await page.waitForTimeout(600);
@@ -142,6 +143,7 @@ test.describe('mobile web — discover follow caps', () => {
 
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
+    await page.getByTestId('discover-filters').click();
     await page.getByTestId('discover-filter-artists').click();
     await page.getByTestId('discover-follow-artists').click();
     await page.waitForTimeout(600);

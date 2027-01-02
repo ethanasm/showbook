@@ -636,7 +636,7 @@ describe('discoverRouter (with mocked db)', () => {
       const result = await caller().call((c) =>
         c.unwatchlist({ announcementId: '11111111-1111-4111-8111-111111111111' }),
       );
-      assert.deepEqual(result, { success: true });
+      assert.deepEqual(result, { success: true, restorable: true });
     });
   });
 });

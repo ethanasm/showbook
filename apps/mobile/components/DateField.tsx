@@ -122,7 +122,8 @@ export function DateField({
   );
 }
 
-function DatePickerSheet({
+/** The calendar on its own, for a screen that only needs a day picked. */
+export function DatePickerSheet({
   open,
   title,
   value,

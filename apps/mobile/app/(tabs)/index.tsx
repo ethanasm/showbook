@@ -317,7 +317,7 @@ export default function HomeScreen(): React.JSX.Element {
 
   const wishlistSection =
     sections.wishlist.length > 0 ? (
-      <Section testID="home-section-wishlist" title="Saved, no date yet" compact={compact}>
+      <Section testID="home-section-wishlist" title="Watching, no date yet" compact={compact}>
         {sections.wishlist.map(renderRow)}
       </Section>
     ) : null;
@@ -331,7 +331,7 @@ export default function HomeScreen(): React.JSX.Element {
       <EmptyState
         icon={<Calendar size={40} color={colors.faint} strokeWidth={1.5} />}
         title="Nothing on deck"
-        subtitle="Add a show, or save one in Discover, to see it here."
+        subtitle="Add a show, or watch one in Discover, to see it here."
       />
     ) : null;
 

@@ -8,10 +8,10 @@ import { Modal } from "@/components/design-system/Modal";
 import { trpc } from "@/lib/trpc";
 
 /**
- * Which performance of a run to save: every one still to come, in the
+ * Which performance of a run to watch: every one still to come, in the
  * venue's own time, as small tiles under their month, so that a long run
  * fits on one screen. A matinee and that evening's show are two tiles.
- * Closing it saves nothing. It stays open until the server has confirmed.
+ * Closing it changes nothing. It stays open until the server has confirmed.
  */
 export function PerformanceChooser({
   announcementId,
@@ -57,7 +57,7 @@ export function PerformanceChooser({
     <div className="discover-performances-root" onContextMenu={(e) => e.stopPropagation()} onFocus={(e) => e.stopPropagation()}>
       <Modal title={title} onClose={onClose} size="sm">
         <p className="discover-performances__hint">
-          {isWatching ? "Change the performance you saved." : "Which performance?"} Times are the venue&rsquo;s.
+          {isWatching ? "Change the performance you’re watching." : "Which performance?"} Times are the venue&rsquo;s.
         </p>
         {error && (
           <p role="alert" className="discover-performances__error">
@@ -70,7 +70,7 @@ export function PerformanceChooser({
           </p>
         ) : query.isError ? (
           <p role="alert" className="discover-performances__error">
-            Couldn&rsquo;t load the performances. Close this and try again, or save without one.
+            Couldn&rsquo;t load the performances. Close this and try again, or watch without one.
           </p>
         ) : null}
         <div ref={listRef} className="discover-performances">
@@ -116,11 +116,11 @@ export function PerformanceChooser({
               icon={undecided ? <Check aria-hidden="true" /> : undefined}
               onClick={() => !isPending && (undecided ? onClose() : onChoose(null))}
             >
-              {undecided ? "Saved without a date" : "Save without a date"}
+              {undecided ? "Watching without a date" : "Watch without a date"}
             </Button>
             {isWatching && (
               <Button variant="danger" aria-disabled={isPending} onClick={() => !isPending && onRemove()}>
-                Remove from Saved
+                Stop watching
               </Button>
             )}
           </div>

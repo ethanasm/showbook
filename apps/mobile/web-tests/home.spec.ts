@@ -234,7 +234,7 @@ for (const vp of VIEWPORTS) {
       // Section links, with their original accessibility labels.
       await expect(page.getByRole('link', { name: 'See all upcoming shows' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'See all past shows' })).toBeVisible();
-      await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Watching', { exact: true }).first()).toBeVisible();
     });
 
     test('a row opens its show', async ({ page }) => {

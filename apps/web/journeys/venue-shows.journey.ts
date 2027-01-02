@@ -33,8 +33,8 @@ async function signIn(browser: Browser, baseURL: string): Promise<Page> {
 
 // For a moment React also keeps a hidden copy of the streamed list.
 const rowOf = (page: Page, title: string) => page.locator('.discover-row:visible', { hasText: title });
-const saveButton = (page: Page, title: string) =>
-  rowOf(page, title).getByRole('button', { name: /save/i });
+const watchButton = (page: Page, title: string) =>
+  rowOf(page, title).getByRole('button', { name: /watch/i });
 
 test.afterEach(() => setFault('none', ''));
 
@@ -57,7 +57,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   await expect(row).toContainText('Julia Morgan Theater');
 
   // Opening and closing the list saves nothing.
-  const button = saveButton(page, title);
+  const button = watchButton(page, title);
   await button.click();
   const chooser = page.getByRole('dialog', { name: title });
   const evening = chooser.getByTestId(`performance-${twoShows}-19:00`);
@@ -77,7 +77,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
 
   await evening.click();
   await expect(chooser).toHaveCount(0);
-  await expect(button).toContainText('Saved');
+  await expect(button).toContainText('Watching');
   const [saved, ...others] = await savedPerformances(user, title);
   expect(others).toHaveLength(0);
   expect(saved).toMatchObject({ state: 'watching', date: twoShows, day: twoShows, time: '19:00' });
@@ -86,7 +86,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   await fresh.goto(`/shows/${saved!.id}`);
   await expect(fresh.locator('.sd-ticket__strong').first()).toContainText('7 PM');
   await fresh.goto('/discover');
-  await saveButton(fresh, title).click();
+  await watchButton(fresh, title).click();
   await expect(fresh.getByRole('dialog').getByRole('button', { pressed: true })).toContainText(
     `${groupByMonth([{ localDate: twoShows }], today.slice(0, 4))[0]!.performances[0]!.day} 7 PM`,
   );

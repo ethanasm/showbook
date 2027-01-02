@@ -10,14 +10,14 @@ export type ShowState = (typeof ShowState)[keyof typeof ShowState];
  * The stored values stay `watching` / `ticketed` / `past`.
  */
 export const SHOW_STATE_LABELS: Record<ShowState, string> = {
-  watching: 'Saved',
+  watching: 'Watching',
   ticketed: 'Have tickets',
   past: 'Went',
 };
 
 /** The matching verbs, for the buttons and menu items that set a status. */
 export const SHOW_STATE_ACTIONS: Record<ShowState, string> = {
-  watching: 'Save',
+  watching: 'Watch',
   ticketed: 'I have tickets',
   past: 'I went',
 };

@@ -8,12 +8,17 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { ChevronDown, Plus, Search, X } from "lucide-react";
+import { ChevronDown, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import {
+  EMPTY_SELECTION,
   FACET_COPY,
+  FACET_KEYS,
+  activeFilterCount,
   facetChipLabel,
+  isEmptySelection,
   matchesSearchQuery,
   toggleFacetId,
+  type DiscoverSelection,
   type Facet,
   type FacetKey,
 } from "@showbook/shared";
@@ -35,74 +40,60 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 /** Gap between the popover and the edges of the space it can use. */
 const EDGE = 12;
 
+type Menu = { any: number; options: readonly FilterOption[] };
+
 /**
- * One Discover filter: a chip that names what it filters by, and a
- * searchable list of what the user follows. Picks apply as they are ticked.
- * The list is a popover under the chip, or a sheet on compact widths, where
- * the chip row scrolls sideways and would clip a popover.
+ * Every Discover filter behind one button, which counts the ones in use: New,
+ * and a list of the venues, artists and regions the user follows. Picks apply
+ * as they are ticked. A popover under the button, or a sheet on compact widths.
  */
-export function FilterMenu({
-  facet,
-  value,
-  options,
-  anyCount,
+export function Filters({
+  selection,
+  menus,
+  newCount,
   showCounts,
   sheet,
   resultCount,
   onChange,
   onFollow,
 }: {
-  facet: FacetKey;
-  value: Facet;
-  options: readonly FilterOption[];
-  anyCount: number;
+  selection: DiscoverSelection;
+  menus: Record<FacetKey, Menu>;
+  newCount: number;
   showCounts: boolean;
   sheet: boolean;
-  /** Shows left with every filter applied, for the sheet's button. */
+  /** Shows left with every filter applied. */
   resultCount: number;
-  onChange: (next: Facet) => void;
+  onChange: (next: DiscoverSelection) => void;
   /** Opens the place to follow another one. */
-  onFollow: () => void;
+  onFollow: (facet: FacetKey) => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const chipRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const popId = useId();
-  const copy = FACET_COPY[facet];
-  const on = value !== null;
-  const label = facetChipLabel(facet, value, (_, id) => options.find((o) => o.id === id)?.label);
+  const active = activeFilterCount(selection);
 
   const close = (refocus: boolean) => {
     setOpen(false);
-    if (refocus) chipRef.current?.focus({ preventScroll: true });
+    if (refocus) buttonRef.current?.focus({ preventScroll: true });
   };
 
-  // Keep the popover inside the window: slide it left when the chip sits
-  // near the right edge, and cap its height at what is left below the chip.
+  // No taller than what is left of the window below the button.
   useIsoLayoutEffect(() => {
     if (!open || sheet) return;
     const place = () => {
-      const root = rootRef.current;
+      const button = rootRef.current;
       const pop = popRef.current;
-      if (!root || !pop) return;
-      const chip = root.getBoundingClientRect();
-      const right = document.documentElement.clientWidth - EDGE;
-      pop.style.left = `${Math.min(0, right - (chip.left + pop.offsetWidth))}px`;
-      pop.style.maxHeight = `${Math.max(240, window.innerHeight - chip.bottom - 8 - EDGE)}px`;
+      if (!button || !pop) return;
+      const { bottom } = button.getBoundingClientRect();
+      pop.style.maxHeight = `${Math.max(240, window.innerHeight - bottom - 8 - EDGE)}px`;
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [open, sheet]);
-
-  // The chip row scrolls sideways on compact widths. A pick widens the chip,
-  // so bring all of it back into view, the clear button included.
-  useEffect(() => {
-    if (sheet && on && !open) {
-      rootRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    }
-  }, [sheet, on, open, label]);
 
   useEffect(() => {
     if (!open || sheet) return;
@@ -114,18 +105,19 @@ export function FilterMenu({
   }, [open, sheet]);
 
   const body = (
-    <FilterMenuBody
-      facet={facet}
-      value={value}
-      options={options}
-      anyCount={anyCount}
+    <FiltersBody
+      selection={selection}
+      menus={menus}
+      newCount={newCount}
       showCounts={showCounts}
       sheet={sheet}
+      resultCount={resultCount}
       onChange={onChange}
-      onFollow={() => {
+      onFollow={(facet) => {
         setOpen(false);
-        onFollow();
+        onFollow(facet);
       }}
+      onDone={() => close(true)}
     />
   );
 
@@ -145,65 +137,161 @@ export function FilterMenu({
         if (!sheet && next instanceof Node && !e.currentTarget.contains(next)) setOpen(false);
       }}
     >
-      <div className={`dbk-chip discover-menu__chip${on ? " dbk-chip--on" : ""}`}>
-        <button
-          ref={chipRef}
-          type="button"
-          className="discover-menu__trigger"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open && !sheet ? popId : undefined}
-          aria-label={on ? `${copy.chip} filter: ${label}` : `Filter by ${copy.one}`}
-          title={on ? label : undefined}
-          data-testid={`discover-filter-${facet}`}
-          onClick={() => setOpen((prev) => !prev)}
-        >
-          <span className="discover-menu__label">{label}</span>
-          <ChevronDown aria-hidden="true" className="discover-menu__chevron" />
-        </button>
-        {on && (
-          <button
-            type="button"
-            className="discover-menu__clear"
-            aria-label={`Clear ${copy.one} filter`}
-            data-testid={`discover-filter-${facet}-clear`}
-            onClick={() => {
-              onChange(null);
-              close(true);
-            }}
-          >
-            <X aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="discover-filters-btn"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open && !sheet ? popId : undefined}
+        aria-label={active > 0 ? `Filters, ${active} on` : undefined}
+        data-testid="discover-filters"
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <SlidersHorizontal aria-hidden="true" />
+        Filters
+        {active > 0 && <span className="discover-filters-btn__count">{active}</span>}
+      </button>
 
       {open && !sheet && (
         <div
           ref={popRef}
           id={popId}
           role="dialog"
-          aria-label={`Filter by ${copy.one}`}
+          aria-label="Filters"
           className="discover-menu__pop"
-          data-testid={`discover-menu-${facet}`}
+          data-testid="discover-filters-panel"
         >
           {body}
         </div>
       )}
       {open && sheet && (
-        <Modal title={`Filter by ${copy.one}`} onClose={() => setOpen(false)}>
-          <div className="discover-menu__sheet" data-testid={`discover-menu-${facet}`}>
+        <Modal title="Filters" onClose={() => setOpen(false)}>
+          <div className="discover-menu__sheet" data-testid="discover-filters-panel">
             {body}
-            <div className="discover-menu__done">
-              <Button variant="ink" onClick={() => setOpen(false)}>
-                {showCounts
-                  ? `Show ${resultCount} ${resultCount === 1 ? "show" : "shows"}`
-                  : "Done"}
-              </Button>
-            </div>
           </div>
         </Modal>
       )}
     </div>
+  );
+}
+
+function FiltersBody({
+  selection,
+  menus,
+  newCount,
+  showCounts,
+  sheet,
+  resultCount,
+  onChange,
+  onFollow,
+  onDone,
+}: {
+  selection: DiscoverSelection;
+  menus: Record<FacetKey, Menu>;
+  newCount: number;
+  showCounts: boolean;
+  sheet: boolean;
+  resultCount: number;
+  onChange: (next: DiscoverSelection) => void;
+  onFollow: (facet: FacetKey) => void;
+  onDone: () => void;
+}) {
+  const [openFacet, setOpenFacet] = useState<FacetKey | null>(null);
+  const firstRef = useRef<HTMLDivElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    firstRef.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <>
+      <div className="discover-facets" ref={firstRef}>
+        <FilterRow
+          label="New"
+          detail="From today’s daily digest"
+          count={showCounts ? newCount : null}
+          checked={selection.newOnly}
+          testId="discover-filter-new"
+          onToggle={() => onChange({ ...selection, newOnly: !selection.newOnly })}
+        />
+        {FACET_KEYS.map((facet) => {
+          const copy = FACET_COPY[facet];
+          const value = selection[facet];
+          const { options, any } = menus[facet];
+          const expanded = openFacet === facet;
+          const set = (next: Facet) => onChange({ ...selection, [facet]: next });
+          return (
+            <div key={facet} className="discover-facet">
+              <div className="discover-facet__head">
+                <button
+                  type="button"
+                  className="discover-facet__toggle"
+                  aria-expanded={expanded}
+                  data-testid={`discover-filter-${facet}`}
+                  onClick={() => setOpenFacet(expanded ? null : facet)}
+                >
+                  <span className="discover-facet__name">{copy.chip}</span>{" "}
+                  <span className="discover-facet__value">
+                    {value === null
+                      ? "All"
+                      : facetChipLabel(facet, value, (_, id) => options.find((o) => o.id === id)?.label)}
+                  </span>
+                  <ChevronDown aria-hidden="true" className="discover-facet__chevron" />
+                </button>
+                {value !== null && (
+                  <button
+                    type="button"
+                    className="discover-facet__clear"
+                    aria-label={`Clear ${copy.one} filter`}
+                    data-testid={`discover-filter-${facet}-clear`}
+                    onClick={(e) => {
+                      // This button goes away with the filter.
+                      e.currentTarget.parentElement?.querySelector("button")?.focus();
+                      set(null);
+                    }}
+                  >
+                    <X aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              {expanded && (
+                <div data-testid={`discover-menu-${facet}`}>
+                  <FilterMenuBody
+                    facet={facet}
+                    value={value}
+                    options={options}
+                    anyCount={any}
+                    showCounts={showCounts}
+                    sheet={sheet}
+                    onChange={set}
+                    onFollow={() => onFollow(facet)}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="discover-menu__done" ref={footRef}>
+        {!isEmptySelection(selection) && (
+          <Button
+            variant="soft"
+            data-testid="discover-filter-all"
+            onClick={() => {
+              // This button goes away with the last filter.
+              footRef.current?.querySelector<HTMLElement>("button:last-child")?.focus();
+              onChange(EMPTY_SELECTION);
+            }}
+          >
+            Clear all
+          </Button>
+        )}
+        <Button variant="ink" onClick={onDone} data-testid="discover-filters-done">
+          {showCounts ? `Show ${resultCount} ${resultCount === 1 ? "show" : "shows"}` : "Done"}
+        </Button>
+      </div>
+    </>
   );
 }
 
