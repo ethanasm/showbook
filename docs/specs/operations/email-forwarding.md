@@ -244,8 +244,8 @@ Fallback, in order of preference:
 
 ## News about a show
 
-Off unless `EMAIL_UPDATES=on` is set, and it shouldn't be yet (see the end of
-this section).
+Off unless `EMAIL_UPDATES=on` is set. The end of this section says what to check
+first.
 
 `packages/api/src/inbound-email/update.ts` reads forwarded mail that isn't a
 ticket: a presale or sale with its code, a venue's instructions, or a
