@@ -11,7 +11,7 @@ const B = 'bb'.repeat(32);
  * The iPhone's own code, with Apple played by the test. Its packages don't
  * load in Node, so it is loaded by hand.
  */
-function iphone() {
+function iphone(build: { environment: string | null; release: number } = { environment: null, release: 5 }) {
   let hear: ((event: { data: string }) => void) | undefined;
   let issued: string | null = null;
   const waiting: ((token: { data: string }) => void)[] = [];
@@ -21,7 +21,11 @@ function iphone() {
     for (const answer of waiting.splice(0)) answer({ data });
   };
   const packages: Record<string, unknown> = {
-    'expo-application': {},
+    'expo-application': {
+      ApplicationReleaseType: { SIMULATOR: 1 },
+      getIosPushNotificationServiceEnvironmentAsync: async () => build.environment,
+      getIosApplicationReleaseTypeAsync: async () => build.release,
+    },
     'expo-notifications': {
       setNotificationHandler: () => undefined,
       addPushTokenListener: (fn: typeof hear) => ((hear = fn), { remove: () => (hear = undefined) }),
@@ -40,6 +44,14 @@ function iphone() {
   const stop = made.pushNative.onAddress((token) => heard.push(token));
   return { native: made.pushNative, give, forget: () => (issued = null), heard, stop };
 }
+
+test('only development builds and the simulator use the test side of Apple', async () => {
+  const sandbox = (environment: string | null, release: number) => iphone({ environment, release }).native.sandbox();
+  assert.equal(await sandbox(null, 5), false, 'TestFlight and the App Store');
+  assert.equal(await sandbox('production', 4), false, 'ad hoc');
+  assert.equal(await sandbox('development', 3), true, 'development');
+  assert.equal(await sandbox(null, 1), true, 'simulator');
+});
 
 test('an address that comes in time is handed over once', async () => {
   const { native, give, heard } = iphone();

@@ -144,6 +144,17 @@ test('one that iOS ended but still shows goes away when the app is next open, an
   assert.deepEqual([calls.at(-1), ios.ended], ['clear', false]);
 });
 
+test('one that cannot be cleared is reported, and holds nothing up', async () => {
+  const { session, ios, kept, native } = phone();
+  native.clearEnded = async () => {
+    throw new Error('busy');
+  };
+  await assert.rejects(session.sync(plan('a')), /busy/);
+  assert.deepEqual([session.now().state, ios.on], ['on', true]);
+  await assert.rejects(session.leave(), /busy/);
+  assert.deepEqual([ios.on, kept], [false, {}]);
+});
+
 test('signing out tries twice, and forgets the person either way', async () => {
   for (const failures of [1, 2]) {
     const { session, ios, kept, native } = phone();

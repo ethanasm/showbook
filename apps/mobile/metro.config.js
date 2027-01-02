@@ -61,6 +61,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (platform === 'web' && Object.prototype.hasOwnProperty.call(WEB_SHIMS, moduleName)) {
     return { type: 'sourceFile', filePath: WEB_SHIMS[moduleName] };
   }
+  // Here only for the iPhone's Live Activity, and its native half is left out
+  // on Android (package.json). expo-router loads it there when it finds it.
+  if (platform === 'android' && /^@expo\/ui(\/|$)/.test(moduleName)) {
+    throw new Error(`${moduleName} is not part of the Android app.`);
+  }
   // Our own file, so it is matched by how it is imported.
   if (platform === 'web' && moduleName === './native' && context.originModulePath.includes('/lib/live-activity/')) {
     return { type: 'sourceFile', filePath: path.resolve(projectRoot, 'web-shims/live-activity-native.js') };

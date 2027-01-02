@@ -342,30 +342,11 @@ bundle ID is registered to a Showbook app record, it can't be reused.
 
 ## Part 1 — Run on your own iPhone (dev)
 
-You have two options. Pick (B) if you ever want to test push
-notifications, deep linking from outside Expo Go, or anything that needs
-custom native code; pick (A) for a 60-second smoke test.
+Expo Go no longer works on an iPhone: since 0.13.0 the app needs native code
+Expo Go doesn't have (`expo-widgets`, for the lock screen show). A development
+build from before 0.13.0 doesn't start either, so make a new one.
 
-### Option A — Expo Go (fastest, limited)
-
-Expo Go is Apple's hosted Expo runtime; it runs your JS bundle inside
-their pre-built shell. Caveat: any native module we add that Expo Go
-doesn't ship will silently no-op. Fine for UI work, not fine for auth
-end-to-end.
-
-1. Install **Expo Go** from the App Store on your iPhone.
-2. Make sure your phone and laptop are on the same Wi-Fi (or use
-   `--tunnel`).
-3. From the repo root:
-   ```bash
-   pnpm --filter mobile start
-   # or, if Wi-Fi is flaky / you're tethered:
-   pnpm --filter mobile exec expo start --tunnel
-   ```
-4. Scan the QR code in the terminal with the iPhone Camera app. It will
-   open Expo Go and load the bundle.
-
-### Option B — Dev client on a physical device (recommended)
+### Dev client on a physical device
 
 A dev client is a custom build of the app that includes our exact native
 modules, but loads JS over the Metro bundler the same way Expo Go does.

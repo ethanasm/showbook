@@ -4,3 +4,4 @@ apps/mobile/react-native.config.js
 apps/mobile/eas.json
 apps/mobile/modules/
 apps/mobile/assets/
+patches/

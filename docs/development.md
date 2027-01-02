@@ -149,7 +149,6 @@ via the `POST /api/auth/mobile-token` bridge, then talks to the same
 pnpm mobile:start       # Metro bundler for the development client
 pnpm mobile:ios         # build + install iOS development client
 pnpm mobile:android     # build + install Android development client
-pnpm mobile:ios:go      # Expo Go only; Google sign-in will not work
 pnpm mobile:android:go  # Expo Go only; Google sign-in will not work
 pnpm mobile:typecheck
 pnpm mobile:lint

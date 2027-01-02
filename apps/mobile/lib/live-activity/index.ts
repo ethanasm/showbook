@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { liveActivityNative } from './native';
 import { createLiveSession, type LiveNow } from './session';
 
-/** Null where there is no Live Activity: Android, iPad, and every build without the native code. */
+/** Null where there is no Live Activity: Android and iPad. */
 export const liveSession = liveActivityNative && createLiveSession(liveActivityNative, SecureStore);
 
 const NOTHING: LiveNow = { state: 'none', plan: null, hidden: null };

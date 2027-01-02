@@ -53,7 +53,13 @@ export function createLiveSession(native: LiveActivityNative, store: Store) {
   };
 
   async function apply(plan: LiveActivityPlan | null, again: boolean): Promise<void> {
-    await native.clearEnded();
+    // One that can't be cleared doesn't hold up the rest, and is still reported.
+    const [cleared] = await Promise.allSettled([native.clearEnded()]);
+    await place(plan, again);
+    if (cleared.status === 'rejected') throw cleared.reason;
+  }
+
+  async function place(plan: LiveActivityPlan | null, again: boolean): Promise<void> {
     if (!plan) {
       shown = null;
       if (native.running()) {

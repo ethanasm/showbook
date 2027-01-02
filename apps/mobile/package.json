@@ -9,7 +9,6 @@
     "start:go": "expo start",
     "ios": "node ../../scripts/trust-ios-localhost-cert.mjs && expo run:ios",
     "ios:dev": "node ../../scripts/trust-ios-localhost-cert.mjs && expo run:ios",
-    "ios:go": "expo start --ios",
     "android": "expo run:android",
     "android:dev": "expo run:android",
     "android:go": "expo start --android",
@@ -98,6 +97,7 @@
     "autolinking": {
       "android": {
         "exclude": [
+          "@expo/ui",
           "expo-notifications",
           "expo-widgets"
         ]
