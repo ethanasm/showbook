@@ -4,14 +4,6 @@
  */
 import type { TagTone } from "@/components/design-system/Tag";
 
-/** Names the external catalogues a row is linked to, as plain text. */
-export function linkedSources(
-  sources: Array<[label: string, linked: boolean]>,
-): string {
-  const on = sources.filter(([, linked]) => linked).map(([label]) => label);
-  return on.length > 0 ? on.join(", ") : "Not linked";
-}
-
 export interface ActivityPart {
   text: string;
   upcoming: boolean;

@@ -554,12 +554,12 @@
   position: relative;
 }
 
-/* Venue card: name across the top, then the counts and the links. */
+/* Venue card: name across the top, then the counts. */
 .cat-row--venue {
   grid-template-columns: auto auto minmax(0, 1fr);
   grid-template-areas:
     "main main main"
-    "past up linked";
+    "past up .";
 }
 .cat-row--venue .cat-row__state {
   display: none;
@@ -569,11 +569,6 @@
 }
 .cat-row--venue .cat-row__up {
   grid-area: up;
-}
-.cat-row--venue .cat-row__linked {
-  grid-area: linked;
-  justify-self: end;
-  text-align: right;
 }
 
 /* Artist card: name, then activity and dates beside the follow toggle. */
@@ -680,21 +675,17 @@
   .cat-list .dbk-rm--more .cat-row__main {
     padding-right: 0;
   }
-  /* Name and Linked split the slack, so State sits near the name instead of
-     drifting right. State fits a full name like "Massachusetts"; Past and
-     Upcoming are sized to their headers so the gaps between values match. */
+  /* Every data column takes a share of the slack, so the numbers don't bunch up at
+     the right edge of a wide screen. The minimums fit a full state name like
+     "Massachusetts" and the Past and Upcoming headers. */
   .cat-th--venue,
   .cat-row--venue {
-    grid-template-columns: minmax(0, 1.5fr) 132px 72px 80px minmax(0, 1fr) 44px;
-    grid-template-areas: "main state past up linked actions";
+    grid-template-columns: minmax(0, 2.4fr) minmax(132px, 1fr) minmax(72px, 0.6fr) minmax(80px, 0.6fr) 44px;
+    grid-template-areas: "main state past up actions";
   }
   .cat-row--venue .cat-row__state {
     display: block;
     grid-area: state;
-  }
-  .cat-row--venue .cat-row__linked {
-    justify-self: start;
-    text-align: left;
   }
   .cat-th--artist,
   .cat-row--artist {

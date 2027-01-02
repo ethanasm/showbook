@@ -71,25 +71,17 @@ test.describe('Venues list page', () => {
     await expect(cityHeader).toHaveAttribute('data-sort-active', 'asc');
   });
 
-  test('linked sources reflect Ticketmaster state', async ({ page }) => {
-    // The old TM / Places icons are plain text now ("Ticketmaster, Places"
-    // or "Not linked") and show at every width class.
+  test('leaves out which data sources a venue is linked to', async ({ page }) => {
+    // That is upkeep detail. It stays on the venue's own page, under Links.
     await gotoVenues(page);
 
-    // Madison Square Garden has a TM ID seeded; Brooklyn Steel does not.
-    const msgLinked = page
-      .getByTestId('venue-row')
-      .filter({ hasText: 'Madison Square Garden' })
-      .getByTestId('venue-linked');
-    const bsLinked = page
-      .getByTestId('venue-row')
-      .filter({ hasText: 'Brooklyn Steel' })
-      .getByTestId('venue-linked');
-
-    await expect(msgLinked).toHaveAttribute('data-tm-linked', 'true');
-    await expect(msgLinked).toContainText('Ticketmaster');
-    await expect(bsLinked).toHaveAttribute('data-tm-linked', 'false');
-    await expect(bsLinked).not.toContainText('Ticketmaster');
+    // Madison Square Garden is seeded with a Ticketmaster and a Places ID.
+    const msg = page.getByTestId('venue-row').filter({ hasText: 'Madison Square Garden' });
+    await expect(msg).toBeVisible();
+    await expect(msg).not.toContainText('Ticketmaster');
+    await expect(msg).not.toContainText('Places');
+    await expect(page.getByText('Linked', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('venues-list')).not.toContainText('Not linked');
   });
 
   test('renders venue photo via the /api/venue-photo proxy', async ({ page }) => {
