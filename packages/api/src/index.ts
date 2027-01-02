@@ -523,3 +523,8 @@ export {
   RECIPIENT_HEADER,
 } from './inbound-email/signature';
 export { startAppMetrics } from './app-metrics';
+export { scheduleChangesOn } from './schedule/night';
+export { changeSchedule, followsChanges, holdShow } from './schedule/changes';
+export { applyEmailChange, type EmailChangeResult } from './schedule/email';
+export { queueDueScheduleReminders } from './schedule/reminders';
+export { readFeed } from './schedule/calendar';

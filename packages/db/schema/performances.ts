@@ -32,6 +32,8 @@ export const performances = pgTable(
     sourceId: text('source_id').notNull(),
     /** Its status in the source's own word. Ticketmaster's `offsale` doesn't mean sold out. */
     sourceStatus: text('source_status'),
+    /** The source's id for where it is played, which says whether that changed. */
+    sourceVenueId: text('source_venue_id'),
     /** Where this one performance is sold, on the official site. */
     ticketUrl: text('ticket_url'),
     /** Goes up by one when the date, time, end or status changes. */

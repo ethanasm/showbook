@@ -15,12 +15,12 @@
  */
 
 import { and, eq, inArray, isNotNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { performances, shows, showPasses, users, venues, type Database } from '@showbook/db';
+import { performances, shows, showPasses, showSchedules, users, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { isDemoUserId, needsSubscription } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
 import type { CostActor } from './cost-actor';
-import { passEndsAt } from './show-pass-time';
+import { passEndsAt, passSchedule } from './show-pass-time';
 import { getSubscriptionAccess } from './subscription';
 
 const log = child({ component: 'api.access' });
@@ -42,16 +42,19 @@ async function runningPasses(db: Db, now: Date, userId?: string) {
       ticketedAt: showPasses.ticketedAt,
       lastDay: showPasses.lastDay,
       state: shows.state,
+      date: shows.date,
       venueZone: venues.timeZone,
+      schedule: showSchedules,
       performance: performances,
     })
     .from(showPasses)
     .innerJoin(shows, and(eq(shows.id, showPasses.showId), eq(shows.userId, showPasses.userId)))
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .where(and(isNotNull(showPasses.claimedAt), userId ? eq(showPasses.userId, userId) : undefined));
   return rows.flatMap((row) => {
-    const endsAt = passEndsAt(row);
+    const endsAt = passEndsAt({ ...row, performance: passSchedule(row) });
     return endsAt && endsAt <= now ? [] : [{ userId: row.userId, showId: row.showId, venueId: row.venueId, endsAt }];
   });
 }

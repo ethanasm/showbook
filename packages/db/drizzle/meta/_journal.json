@@ -645,6 +645,13 @@
       "when": 1798845600000,
       "tag": "0091_email_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0093_schedule_changes",
+      "breakpoints": true
     }
   ]
 }

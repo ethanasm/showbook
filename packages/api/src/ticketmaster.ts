@@ -714,6 +714,8 @@ export interface TmListing {
   status: 'scheduled' | 'postponed' | 'cancelled';
   sourceStatus: string | null;
   ticketUrl: string | null;
+  /** Where it is played now, with Ticketmaster's id for it. */
+  venue: TMVenue | null;
   /** Null when the answer said nothing about sales, which isn't the same as none. */
   sales: SaleInput[] | null;
 }
@@ -763,6 +765,7 @@ export function readTmListing(event: TMEvent): TmListing | null {
     sourceStatus: code,
     // The other links are resale ones that don't open.
     ticketUrl: isPrimaryEventUrl(event.url) ? event.url! : null,
+    venue: event._embedded?.venues?.[0] ?? null,
     sales: sales
       ? [
           ...(sales.public ? [window('public', sales.public, sales.public.startTBD || sales.public.startTBA)] : []),

@@ -10,7 +10,7 @@
 
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { performances, showPasses, showPassUses, shows, venues, type Database } from '@showbook/db';
+import { performances, showPasses, showPassUses, shows, showSchedules, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { addDays, formatClockTime, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
@@ -18,7 +18,7 @@ import { runForTarget } from './cost-actor';
 import { enqueueSetlistCorpusFill } from './job-queue';
 import { lastShowDaySql } from './last-show-day';
 import { resolvePerformerMbid } from './setlist-lookup';
-import { passEndLabel, passEndsAt, type PassClock } from './show-pass-time';
+import { passEndLabel, passEndsAt, passSchedule, type PassClock } from './show-pass-time';
 import { cleanTime } from './ticket-match';
 import { loadVenueNameOverrides } from './venue-names';
 
@@ -36,15 +36,18 @@ async function loadClock(db: Pick<Database, 'select'>, userId: string, showId: s
       ticketedAt: showPasses.ticketedAt,
       lastDay: sql<string | null>`coalesce(${showPasses.lastDay}, ${lastShowDaySql()})`,
       state: shows.state,
+      date: shows.date,
       venueZone: venues.timeZone,
+      schedule: showSchedules,
       performance: performances,
     })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
     .where(and(eq(shows.id, showId), eq(shows.userId, userId)));
-  return row ?? null;
+  return row ? { ...row, performance: passSchedule(row) } : null;
 }
 
 /** Enough to choose from. The ones soonest come first. */
@@ -74,11 +77,13 @@ export async function passShows(
       showLastDay: lastShowDaySql(),
       state: shows.state,
       venueZone: venues.timeZone,
+      schedule: showSchedules,
       performance: performances,
     })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
     .where(
       and(
@@ -96,9 +101,9 @@ export async function passShows(
     .limit(MOST_SHOWS);
 
   const open = rows.flatMap((row) => {
-    const clock: PassClock = { ...row, ticketedAt: row.ticketedAt ?? (row.state === 'watching' ? null : now) };
+    const clock: PassClock = { ...row, performance: passSchedule(row), ticketedAt: row.ticketedAt ?? (row.state === 'watching' ? null : now) };
     const endsAt = passEndsAt(clock);
-    if (!showId && (!endsAt || endsAt <= now || row.performance?.status === 'cancelled')) return [];
+    if (!showId && (!endsAt || endsAt <= now || clock.performance?.status === 'cancelled')) return [];
     return [{ row, clock }];
   });
   if (open.length === 0) return [];

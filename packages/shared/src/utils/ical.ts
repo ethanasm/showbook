@@ -3,13 +3,17 @@ export interface IcsEvent {
   summary: string;
   /**
    * Either whole days (YYYY-MM-DD; `endDate` is the last day and defaults to
-   * `startDate`) or two instants. Shows have no stored start time, so they
-   * are always whole days; a ticket sale does have one.
+   * `startDate`) or two instants.
    */
   when: { startDate: string; endDate?: string | null } | { start: Date; end: Date };
   location?: string;
   description?: string;
   url?: string;
+  /**
+   * For a calendar that is read again: a copy with a higher `sequence` takes
+   * the place of the one before. `changedAt` is when it went up.
+   */
+  revision?: { sequence: number; changedAt: Date; status: 'confirmed' | 'tentative' | 'cancelled' };
 }
 
 function pad(n: number): string {
@@ -60,7 +64,7 @@ function prop(name: string, value: string): string {
   return foldLine(`${name}:${value}`);
 }
 
-export function buildIcs(events: IcsEvent[]): string {
+export function buildIcs(events: IcsEvent[], calendar?: { name: string; refreshHours: number }): string {
   const out: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -68,6 +72,11 @@ export function buildIcs(events: IcsEvent[]): string {
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];
+  if (calendar) {
+    out.push(prop('X-WR-CALNAME', escapeText(calendar.name)));
+    // A wish. Each calendar app keeps its own schedule.
+    out.push(`REFRESH-INTERVAL;VALUE=DURATION:PT${calendar.refreshHours}H`, `X-PUBLISHED-TTL:PT${calendar.refreshHours}H`);
+  }
   const now = new Date();
   for (const ev of events) {
     out.push('BEGIN:VEVENT');
@@ -87,6 +96,11 @@ export function buildIcs(events: IcsEvent[]): string {
     if (ev.location) out.push(prop('LOCATION', escapeText(ev.location)));
     if (ev.description) out.push(prop('DESCRIPTION', escapeText(ev.description)));
     if (ev.url) out.push(prop('URL', ev.url));
+    if (ev.revision) {
+      const { sequence, changedAt, status } = ev.revision;
+      out.push(`SEQUENCE:${sequence}`, prop('LAST-MODIFIED', formatUtc(changedAt)), `STATUS:${status.toUpperCase()}`);
+      if (status !== 'confirmed') out.push('TRANSP:TRANSPARENT');
+    }
     out.push('END:VEVENT');
   }
   out.push('END:VCALENDAR');

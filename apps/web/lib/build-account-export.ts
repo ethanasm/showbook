@@ -20,6 +20,9 @@ import {
   pushNotifications,
   performanceSales,
   saleReminders,
+  calendarFeeds,
+  showChanges,
+  showSchedules,
   showPasses,
   showPassUses,
   shows,
@@ -330,6 +333,50 @@ export async function buildAccountExport(userId: string) {
     .where(eq(shows.userId, userId))
     .orderBy(saleReminders.createdAt);
 
+  const scheduleChanges = await db
+    .select({
+      showId: showChanges.showId,
+      change: showChanges.kind,
+      source: showChanges.source,
+      fromStatus: showChanges.fromStatus,
+      fromDate: showChanges.fromDate,
+      fromTime: showChanges.fromTime,
+      fromVenueId: showChanges.fromVenueId,
+      toDate: showChanges.toDate,
+      toTime: showChanges.toTime,
+      toVenueId: showChanges.toVenueId,
+      timeZone: showChanges.timeZone,
+      checkedAt: showChanges.checkedAt,
+      acknowledgedAt: showChanges.seenAt,
+    })
+    .from(showChanges)
+    .innerJoin(shows, eq(shows.id, showChanges.showId))
+    .where(eq(shows.userId, userId))
+    .orderBy(showChanges.createdAt);
+  const showDetails = await db
+    .select({
+      showId: showSchedules.showId,
+      date: showSchedules.forDate,
+      status: showSchedules.status,
+      startTime: showSchedules.startTime,
+      timeZone: showSchedules.timeZone,
+      refundDeadline: showSchedules.refundDate,
+      refundTime: showSchedules.refundTime,
+      refundZone: showSchedules.refundZone,
+      refundLink: showSchedules.refundUrl,
+      refundReminder: showSchedules.refundReminder,
+      checkDeliveryOn: showSchedules.deliveryDate,
+      inCalendarSince: showSchedules.calendarChangedAt,
+    })
+    .from(showSchedules)
+    .innerJoin(shows, eq(shows.id, showSchedules.showId))
+    .where(eq(shows.userId, userId));
+  // The address is a key, so the file only says that there is one.
+  const [privateCalendar] = await db
+    .select({ createdAt: calendarFeeds.createdAt })
+    .from(calendarFeeds)
+    .where(eq(calendarFeeds.userId, userId));
+
   // Everything above names venues and artists by id, so include those rows:
   // the file has to make sense on its own.
   const venueIds = unique([
@@ -338,6 +385,7 @@ export async function buildAccountExport(userId: string) {
     venueNames,
     newForYou,
     showAnnouncements,
+    scheduleChanges.flatMap((c) => [{ venueId: c.fromVenueId }, { venueId: c.toVenueId }]),
   ].flatMap((rows) => rows.map((r) => r.venueId)));
   // How the operator has the venue's website read, and who took its photo, are
   // not about the user.
@@ -396,6 +444,9 @@ export async function buildAccountExport(userId: string) {
     ...(pass ? { showPass: { ...pass, reads: passReads } } : {}),
     ...(phones.length + notifications.length > 0 ? { phones, notifications } : {}),
     ...(ticketSaleReminders.length > 0 ? { ticketSaleReminders } : {}),
+    ...(scheduleChanges.length > 0 ? { scheduleChanges } : {}),
+    ...(showDetails.length > 0 ? { showDetails } : {}),
+    ...(privateCalendar ? { privateCalendar } : {}),
     emailForwarding: forwarding
       ? {
           address: inbound ? forwardingAddress(forwarding.token, inbound) : null,

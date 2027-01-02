@@ -35,6 +35,7 @@ export {
   isVenuePlaceholder,
 } from './format';
 export { buildIcs, slugifyForFilename, type IcsEvent } from './ical';
+export { resaleSearches, type ResaleSearch } from './resale';
 export { isUpcomingDateHint, tmDateWindow } from './chat-tm-match';
 export {
   deriveFollowSuggestions,

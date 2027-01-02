@@ -6,6 +6,7 @@ import {
   shows,
   showPerformers,
   performances,
+  showSchedules,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -642,7 +643,15 @@ export const showsRouter = router({
             .from(performances)
             .where(eq(performances.id, show.performanceId))
         : [];
-      const showTime = performance?.localDate === show.date ? performance?.localTime?.slice(0, 5) : null;
+      // A change can have given it a start of its own.
+      const [changed] = show.date
+        ? await ctx.db
+            .select({ time: showSchedules.startTime })
+            .from(showSchedules)
+            .where(and(eq(showSchedules.showId, show.id), eq(showSchedules.forDate, show.date)))
+        : [];
+      const listedTime = performance?.localDate === show.date ? performance?.localTime : null;
+      const showTime = (changed?.time ?? listedTime)?.slice(0, 5);
       return { ...resolved, showTime: showTime ?? null };
     }),
 

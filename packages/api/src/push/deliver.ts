@@ -24,6 +24,7 @@ import {
 import { child } from '@showbook/observability';
 import { covers, getAccess } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
+import { scheduleReminderStands } from '../schedule/reminders';
 import { reminderStands } from '../show-sales';
 import type { PushMessage, PushResult } from './apns';
 
@@ -35,6 +36,8 @@ const WORDS: Record<PushKind, { title: string; body: string }> = {
   sale_soon: { title: 'Tickets go on sale soon', body: 'For a show you’re watching. Open Showbook for the details.' },
   show_changed: { title: 'A show changed', body: 'One of your shows has a new date or time. Open Showbook to see it.' },
   show_cancelled: { title: 'A show was cancelled', body: 'Open Showbook to see which one.' },
+  refund_soon: { title: 'A refund deadline is close', body: 'For one of your shows. Open Showbook for the details.' },
+  delivery_check: { title: 'Check on your tickets', body: 'You asked to be reminded about a delivery. Open Showbook to see it.' },
 };
 
 const MAX_ATTEMPTS = 5;
@@ -84,17 +87,24 @@ async function staleBecause(
 ): Promise<string | null> {
   if (due.expiresAt <= now) return 'expired';
   const [current] = await db
-    .select({ state: shows.state, wants: userPreferences.pushNotifications, performance: performances })
+    .select({ state: shows.state, ticketStatus: shows.ticketStatus, wants: userPreferences.pushNotifications, performance: performances })
     .from(shows)
     .leftJoin(performances, eq(performances.id, shows.performanceId))
     .leftJoin(userPreferences, eq(userPreferences.userId, shows.userId))
     .where(and(eq(shows.id, due.showId), eq(shows.userId, due.userId)));
-  if (!current || current.state === 'past') return 'show_over';
+  if (!current) return 'show_over';
   if (current.wants === false) return 'opted_out';
+  // These follow what the person set and not the listing. A refund can be due
+  // after a cancelled show's night, and after its pass was given back.
+  if (due.kind === 'refund_soon' || due.kind === 'delivery_check') {
+    return (await scheduleReminderStands(db, due.showId, due.kind, due.expiresAt)) ? null : 'superseded';
+  }
+  if (current.state === 'past') return 'show_over';
   // Another performance was picked, or its schedule moved since.
   if ((current.performance?.id ?? null) !== due.performanceId) return 'superseded';
   if (due.performanceRevision !== (current.performance?.revision ?? null)) return 'superseded';
-  const cancelled = current.performance?.status === 'cancelled';
+  // A show from a listing isn't tied to its performance, and then it says so itself.
+  const cancelled = (current.performance?.status ?? current.ticketStatus) === 'cancelled';
   if (cancelled !== (due.kind === 'show_cancelled')) return 'superseded';
   // A ticket in hand makes its sale old news.
   if (due.kind === 'sale_soon' && current.state !== 'watching') return 'has_ticket';

@@ -1,4 +1,4 @@
-import type { performances, shows } from '@showbook/db';
+import type { performances, shows, showSchedules } from '@showbook/db';
 import { addDays, formatClockTime, formatPerformanceDay, instantInZone, isTimeZone } from '@showbook/shared';
 
 export interface PassClock {
@@ -9,6 +9,31 @@ export interface PassClock {
   state: (typeof shows.$inferSelect)['state'];
   venueZone: string | null;
   performance: Pick<typeof performances.$inferSelect, 'localDate' | 'startsAt' | 'endsAt' | 'timeZone' | 'status'> | null;
+}
+
+/**
+ * The schedule a pass follows: what a change gave the show, which can come from
+ * an email or a listing that isn't tied to it, else its performance.
+ */
+export function passSchedule({
+  date,
+  schedule,
+  performance,
+}: {
+  date: string | null;
+  schedule: Pick<typeof showSchedules.$inferSelect, 'forDate' | 'status' | 'startTime' | 'timeZone'> | null;
+  performance: PassClock['performance'];
+}): PassClock['performance'] {
+  if (!schedule?.forDate) return performance;
+  const { forDate, startTime, timeZone } = schedule;
+  return {
+    localDate: forDate,
+    startsAt: startTime && isTimeZone(timeZone) ? instantInZone(forDate, startTime, timeZone) : null,
+    endsAt: performance?.localDate === forDate ? performance.endsAt : null,
+    timeZone,
+    // Somebody who picked a new date by hand isn't waiting for one.
+    status: schedule.status === 'postponed' && forDate !== date ? 'scheduled' : schedule.status,
+  };
 }
 
 const zoneOf = ({ performance, venueZone }: Pick<PassClock, 'performance' | 'venueZone'>) =>

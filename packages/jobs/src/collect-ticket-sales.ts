@@ -1,5 +1,5 @@
 import { announcements, db, eq, performances, and, venues } from '@showbook/db';
-import { LISTING_PREFIX, readTmListing, recordPerformance, recordSales, type TMEvent, type TmListing } from '@showbook/api';
+import { LISTING_PREFIX, matchOrCreateVenue, readTmListing, recordPerformance, recordSales, scheduleChangesOn, type TMEvent, type TmListing } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { isNull, notLike, or } from 'drizzle-orm';
 import type { EventRun } from './run-grouping';
@@ -144,11 +144,40 @@ export class TicketSales {
     this.failed++;
   }
 
+  /**
+   * Where an event we know was moved to. The announcement keeps the venue it
+   * was found at, and Ticketmaster has several ids for the rooms of one place,
+   * so it moved only when it names another id than last time and another name.
+   */
+  private async newVenue({ eventId, venue }: TmListing): Promise<string | null> {
+    if (!scheduleChangesOn() || !venue?.id || !venue.name?.trim() || !venue.city?.name) return null;
+    const [known] = await db
+      .select({ sourceVenueId: performances.sourceVenueId, name: venues.name })
+      .from(performances)
+      .innerJoin(venues, eq(venues.id, performances.venueId))
+      .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)));
+    if (!known?.sourceVenueId || known.sourceVenueId === venue.id) return null;
+    if (known.name.toLowerCase() === venue.name.trim().toLowerCase()) return null;
+    const { latitude, longitude } = venue.location ?? {};
+    const match = await matchOrCreateVenue({
+      name: venue.name,
+      city: venue.city.name,
+      stateRegion: venue.state?.name,
+      country: venue.country?.countryCode,
+      tmVenueId: venue.id,
+      ...(latitude && longitude && { lat: Number(latitude), lng: Number(longitude) }),
+      deferPlacesForUser: true,
+    });
+    return match.venue.id;
+  }
+
   /** Null when a later answer is stored already: the nightly run keeps its answers until its end. */
-  private storeOne(
-    { eventId, sales, fetchedAt, dateSettled, ...listing }: TmListing & { fetchedAt: Date },
+  private async storeOne(
+    { fetchedAt, ...read }: TmListing & { fetchedAt: Date },
     announcement: { id: string; venueId: string; timeZone: string | null },
   ) {
+    const movedTo = await this.newVenue(read);
+    const { eventId, sales, dateSettled, venue, ...listing } = read;
     return db.transaction(async (tx) => {
       const [known] = await tx
         .select({
@@ -156,6 +185,8 @@ export class TicketSales {
           localDate: performances.localDate,
           localTime: performances.localTime,
           endsAt: performances.endsAt,
+          venueId: performances.venueId,
+          sourceVenueId: performances.sourceVenueId,
         })
         .from(performances)
         .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)))
@@ -167,7 +198,9 @@ export class TicketSales {
         ...(known && !dateSettled && { localDate: known.localDate, localTime: known.localTime, endsAt: known.endsAt }),
         source: 'ticketmaster',
         sourceId: eventId,
-        venueId: announcement.venueId,
+        // Once it is known to have moved, the announcement no longer says where it is.
+        venueId: movedTo ?? (known?.sourceVenueId ? known.venueId : announcement.venueId),
+        sourceVenueId: venue?.id ?? null,
         announcementId: announcement.id,
         timeZone: listing.timeZone ?? announcement.timeZone,
         seenAt: fetchedAt,

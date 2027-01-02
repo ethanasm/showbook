@@ -1,5 +1,5 @@
 import { announcements, db, showAnnouncementLinks, shows } from '@showbook/db';
-import type { TMEvent } from '@showbook/api';
+import { changeSchedule, followsChanges, holdShow, scheduleChangesOn, type TMEvent } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { and, eq } from 'drizzle-orm';
 
@@ -8,6 +8,8 @@ const log = child({ component: 'discover-ingest' });
 /** The night a Ticketmaster event is listed for. */
 export interface ListedNight {
   date: string;
+  /** HH:MM at the venue, if it is settled. */
+  time?: string | null;
   /** Ticketmaster says this event was moved to its date. */
   rescheduled: boolean;
   /**
@@ -46,6 +48,7 @@ export function listedNight(event: TMEvent | undefined): ListedNight | null {
   if (!start?.localDate || !/^\d{4}-\d{2}-\d{2}$/.test(start.localDate)) return null;
   return {
     date: start.localDate,
+    time: start.timeTBA || start.noSpecificTime ? null : (start.localTime?.slice(0, 5) ?? null),
     rescheduled: status === 'rescheduled',
     settled: !start.dateTBA && !start.dateTBD && status !== 'postponed',
   };
@@ -78,7 +81,8 @@ export class MovedDates {
       const change = isSingle ? singleNight(entry) : run(entry, this.today);
       if (!change) continue;
       try {
-        await move(row, change);
+        const times = new Set(nights.filter((n) => n.date === change.moved?.to && n.time).map((n) => n.time!));
+        await move(row, change, times.size === 1 ? [...times][0]! : null);
       } catch (err) {
         log.error(
           { err, event: 'discover.ingest.dates_change_failed', announcementId: row.id },
@@ -145,7 +149,7 @@ function addDays(date: string, days: number): string {
  * move too while they still have the old date, because the nightly job deletes
  * a watched show once its date has passed. Tickets are left alone.
  */
-async function move(row: AnnouncementNights, { dates, moved }: Change): Promise<void> {
+async function move(row: AnnouncementNights, { dates, moved }: Change, time: string | null): Promise<void> {
   const before = nightsOf(row);
   const first = dates[0]!;
   const last = dates[dates.length - 1]!;
@@ -163,7 +167,7 @@ async function move(row: AnnouncementNights, { dates, moved }: Change): Promise<
     const from = festival ? oldFirst : moved?.from;
     if (!from || (festival && dates.includes(oldFirst) && dates.includes(oldLast))) return;
     const watched = await tx
-      .select({ id: shows.id, endDate: shows.endDate })
+      .select({ id: shows.id, endDate: shows.endDate, userId: shows.userId, venueId: shows.venueId })
       .from(shows)
       .innerJoin(showAnnouncementLinks, eq(showAnnouncementLinks.showId, shows.id))
       .where(
@@ -174,6 +178,17 @@ async function move(row: AnnouncementNights, { dates, moved }: Change): Promise<
         ),
       );
     for (const show of watched) {
+      if (scheduleChangesOn() && !festival && (await followsChanges(tx, show))) {
+        const held = await holdShow(tx, show.id);
+        if (!held) continue;
+        await changeSchedule(tx, held, {
+          to: { status: 'scheduled', date: moved!.to, time, timeZone: null },
+          source: 'seller',
+          checkedAt: new Date(),
+        });
+        watchers++;
+        continue;
+      }
       const to = festival ? first : moved!.to;
       let endDate = show.endDate;
       if (endDate && festival && endDate === oldLast && before.length > 1) endDate = last;
