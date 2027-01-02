@@ -137,7 +137,11 @@ describe('alert settings', () => {
     const showId = fakeUuid(PREFIX, 'show');
     await createTestShow({ id: showId, userId: mine.id, venueId: venue(1), state: 'watching', date: '2031-08-10' });
     await assert.rejects(other.api.alerts.muteShow({ showId, muted: true }), { code: 'NOT_FOUND' });
+    const seen = async (who: typeof mine) => (await who.api.alerts.get({ showId }))!.show;
+    assert.deepEqual(await seen(mine), { id: showId, title: `${PREFIX} Hall 1`, muted: false });
+    assert.equal(await seen(other), null);
     await mine.api.alerts.muteShow({ showId, muted: true });
+    assert.equal((await seen(mine))!.muted, true);
     assert.equal((await db.select().from(shows).where(eq(shows.id, showId)))[0]!.alertsMuted, true);
   });
 });
