@@ -428,8 +428,13 @@ export async function readStorePlans(
     stores: subscriptions
       .map((sub) => ({ store: sub.store, state: subscriptionState(sub, now), endsAt: sub.expiresAt.toISOString() }))
       .filter(({ state }) => state !== 'ended'),
+    // Worth saying for a month, then the page goes back to the renewal date.
     webRefunded: subscriptions.some(
-      (sub) => sub.store === 'stripe' && sub.refundedIds.length > 0 && hasEnded(sub, now),
+      (sub) =>
+        sub.store === 'stripe' &&
+        sub.refundedIds.length > 0 &&
+        hasEnded(sub, now) &&
+        sub.expiresAt.getTime() > now.getTime() - 30 * 86_400_000,
     ),
   };
 }
