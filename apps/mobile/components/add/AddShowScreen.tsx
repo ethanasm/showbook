@@ -574,27 +574,11 @@ export function AddShowScreen({
 
   return (
     <View
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1, backgroundColor: colors.bg, paddingTop: importOpen ? 0 : insets.top }}
       onLayout={onRootLayout}
       testID="add-screen"
     >
       <FollowLimitSheet />
-      {importOpen ? (
-        <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
-          <ImportList
-            draft={preview}
-            onClose={() => setImportOpen(false)}
-            onWallet={() => setWalletSheetOpen(true)}
-            onEvent={(event) => {
-              const message = onPickMatch(event);
-              setImportOpen(false);
-              showToast({ kind: 'success', text: message });
-            }}
-          />
-        </TabBarSafeArea>
-      ) : null}
-      {/* Hidden and not gone: the chat and the scroll position are kept. */}
-      <View style={[styles.fill, { paddingTop: insets.top }, importOpen && styles.hidden]}>
       <View
         onLayout={keyboard.onHeaderLayout}
         style={[
@@ -603,6 +587,7 @@ export function AddShowScreen({
           // much so the title lines up with the 640 form column below.
           { maxWidth: layout === 'medium' ? FORM_COLUMN + TOPBAR_INSET * 2 : columnMax },
           layout === 'tablet' && styles.headerWrapTablet,
+          importOpen && styles.hidden,
         ]}
       >
         {step === 2 ? (
@@ -641,6 +626,8 @@ export function AddShowScreen({
         />
       </View>
 
+      {/* Hidden and not gone under the import list: the chat and the scroll position are kept. */}
+      <View style={[styles.fill, importOpen && styles.hidden]}>
       {/* The modal covers the bar and pads its own inset (bottomInset above). */}
       <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
         <KeyboardAvoidingView
@@ -688,6 +675,21 @@ export function AddShowScreen({
         </KeyboardAvoidingView>
       </TabBarSafeArea>
       </View>
+
+      {importOpen ? (
+        <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
+          <ImportList
+            draft={preview}
+            onClose={() => setImportOpen(false)}
+            onWallet={() => setWalletSheetOpen(true)}
+            onEvent={(event) => {
+              const message = onPickMatch(event);
+              setImportOpen(false);
+              showToast({ kind: 'success', text: message });
+            }}
+          />
+        </TabBarSafeArea>
+      ) : null}
 
       <FestivalPosterHowToSheet open={posterSheetOpen} onClose={() => setPosterSheetOpen(false)} />
       <PlaybillExtractSheet

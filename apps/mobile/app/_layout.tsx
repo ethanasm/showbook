@@ -145,9 +145,9 @@ export default function RootLayout(): React.JSX.Element {
                           <ForwardedTicketsBanner />
                           <DemoBanner />
                           <SubscriptionGate />
+                          <LiveActivityBridge />
                           <WalletShareBridge />
                           <PushBridge />
-                          <LiveActivityBridge />
                           <RootFollowLimitSheet />
                           {/*
                            * Root <Stack>: see RootStack below. The banners
