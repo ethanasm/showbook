@@ -25,6 +25,7 @@ import {
   savedCopyLine,
   type PerformerSetlistsMap,
   type ShowClock,
+  type StagePlace,
   type ShowLike,
   countsAsSeen,
   runRange,
@@ -86,6 +87,7 @@ interface ShowDetailTabsViewProps {
     setlists: unknown;
     coverImageUrl: string | null;
     notes: string | null;
+    place?: StagePlace | null;
     venue: {
       id: string;
       name: string;
@@ -485,9 +487,11 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
       venue={{
         id: show.venue.id,
         name: show.venue.name,
-        // The map leaves out shows with no date.
+        // The map leaves out shows with no date, and its pin is the
+        // venue's own building, which another stage isn't in.
         hasCoords:
           show.date !== null &&
+          !show.place &&
           show.venue.latitude != null && show.venue.longitude != null,
       }}
       mediaCount={mediaCount}

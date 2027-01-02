@@ -59,8 +59,9 @@ export const listShowsTool = defineTool({
   description:
     "List the user's shows with filters. state: past = attended (the logbook), " +
     'ticketed = upcoming with tickets, watching = upcoming without tickets. ' +
-    'text matches headliner, support, cast, production, tour, venue and the ' +
+    'text matches headliner, support, cast, production, tour, venue, stage and the ' +
     "user's own notes (use it for questions like \"the rainy show with Sam\"). " +
+    'playsAt, when present, is the building the show is really in; venue is then only its presenter. ' +
     'Results are newest first unless order is "asc". Use show_stats for counts ' +
     'and rankings instead of counting rows yourself.',
   input: z.object({
@@ -99,6 +100,7 @@ export const listShowsTool = defineTool({
           row.tourName,
           row.notes,
           row.venue?.name,
+          row.place?.name,
           ...performerNames(row),
         ]
           .filter(Boolean)
@@ -123,6 +125,7 @@ export const getShowTool = defineTool({
   title: 'Show details',
   description:
     'Everything about one of the user\'s shows: lineup, venue, seat, price, full notes, ' +
+    'where it really plays when that is another building than the venue\'s (playsAt), ' +
     'and the setlist when one is recorded (setlists is keyed by performer id).',
   input: z.object({ showId: z.string().uuid() }),
   write: false,

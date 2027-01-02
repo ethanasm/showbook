@@ -147,11 +147,16 @@ describe('a theatre that names only its runs', () => {
     const evening = await api().shows.detail({ showId: show.id });
     assert.deepEqual([evening.date, evening.showTime, evening.place], ['2027-03-06', '19:30', place]);
     assert.deepEqual((await api().shows.list({})).find((s) => s.id === show.id)!.place, place, 'the lists know the stage too');
+    const found = (await api().search.global({ query: 'creativity' })).shows;
+    assert.deepEqual(found.map((s) => [s.id, s.venueName]), [[show.id, 'Creativity Theater']], 'search finds it by its stage and says so');
+    assert.deepEqual((await api().search.global({ query: 'pilot theatre daughter' })).shows.map((s) => s.id), [show.id]);
+    assert.deepEqual((await api().venues.userShows({ venueId: show.venueId })).find((s) => s.id === show.id)!.place, place);
 
     process.env.SCHEDULE_CHANGES = 'on';
     await db.update(shows).set({ state: 'ticketed' }).where(eq(shows.id, show.id));
     const { url } = await api().schedule.subscribe();
     const calendar = (await readFeed(db, /([a-z2-7]{24})\.ics$/.exec(url)![1]!, NOW))!.replace(/\r\n /g, '');
+    assert.match(calendar, /^SUMMARY:Pilot Daughter @ Creativity Theater/m);
     assert.match(calendar, /^LOCATION:Creativity Theater\\, 221 4th Street\\, San Francisco\\, CA/m);
 
     await api().shows.update({

@@ -113,6 +113,14 @@ export function RowMenu({ label, items, quiet = false, off = false, children }: 
     setSheet(false);
   }
 
+  // Switched off with something open: it doesn't come back by itself later.
+  useEffect(() => {
+    if (!off) return;
+    setContext(null);
+    setKeyboard(false);
+    setSheet(false);
+  }, [off]);
+
   // The row target announces its menu. Menu items stay out of the Tab
   // order (tabIndex -1), so ArrowDown, the context-menu key or Shift+F10
   // on the row is the keyboard way in.

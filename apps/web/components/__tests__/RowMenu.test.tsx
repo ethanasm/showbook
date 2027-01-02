@@ -540,3 +540,38 @@ describe('a quiet RowMenu', () => {
     assert.ok(within(getByRole('dialog')).getByText('Edit'));
   });
 });
+
+describe('a RowMenu that is off', () => {
+  const row = (off: boolean) => (
+    <RowMenu label="Phoebe" off={off} items={items([])}>
+      <a href="#row">row</a>
+    </RowMenu>
+  );
+
+  it('opens from nothing, and its row stays the same element', () => {
+    stubInput(true);
+    const { container, getByText, queryByRole, rerender } = render(row(true));
+    const link = getByText('row');
+    fireEvent.mouseEnter(container.firstElementChild!);
+    fireEvent.contextMenu(link, { clientX: 20, clientY: 20 });
+    fireEvent.keyDown(link, { key: 'ArrowDown' });
+    assert.ok(!queryByRole('menu'));
+    assert.equal(link.getAttribute('aria-haspopup'), null);
+    rerender(row(false));
+    assert.ok(getByText('row') === link);
+    fireEvent.contextMenu(link, { clientX: 20, clientY: 20 });
+    assert.ok(queryByRole('menu'));
+  });
+
+  it('closes an open sheet, which does not come back by itself', () => {
+    stubInput(false);
+    const { getByRole, queryByRole, rerender } = render(row(false));
+    fireEvent.click(getByRole('button', { name: 'More actions for Phoebe' }));
+    assert.ok(getByRole('dialog'));
+    rerender(row(true));
+    assert.ok(!queryByRole('dialog'));
+    assert.ok(!queryByRole('button', { name: /More actions/ }));
+    rerender(row(false));
+    assert.ok(!queryByRole('dialog'));
+  });
+});

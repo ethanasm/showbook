@@ -23,6 +23,7 @@ import { assertUnderFollowCap } from '../follow-caps';
 import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { InputMaxLength } from '@showbook/shared';
 import { child } from '@showbook/observability';
+import { placesOf } from '../show-clock';
 import { showsCounted, wasThere } from '../was-there';
 
 const log = child({ component: 'api.performers' });
@@ -517,7 +518,8 @@ export const performersRouter = router({
           },
         },
       });
-      return withoutOldDates(ctx.db, userId, rows);
+      const [listed, places] = await Promise.all([withoutOldDates(ctx.db, userId, rows), placesOf(ctx.db, ids)]);
+      return listed.map((s) => ({ ...s, place: places.get(s.id) ?? null }));
     }),
 
   /**

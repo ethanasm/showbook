@@ -21,6 +21,10 @@ function reset(results: unknown[][]) {
   SCRIPT.updateCalls = 0;
 }
 
+/** Shows on another stage, and where the email said each show is. */
+const PLACES = new Map<string, { name: string; address: string }>();
+const WHERE: { rendered: string[] } = { rendered: [] };
+
 const TILES: { rendered: boolean[] } = { rendered: [] };
 
 function chainSelect() {
@@ -156,13 +160,15 @@ mock.module('@showbook/api', {
     }),
     canUseApp: async (_db: unknown, userId: string) => userId !== 'locked',
     showAlertsOn: () => false,
+    placesOf: async () => PLACES,
     noticesSince: async () => ({ notices: [], more: false }),
   },
 });
 
 mock.module('@showbook/emails', {
   namedExports: {
-    renderDailyDigest: async (props: { preamble?: string | null; todayShows?: { predictedSetlistTile: object | null }[] }) => {
+    renderDailyDigest: async (props: { preamble?: string | null; todayShows?: { venueName: string; predictedSetlistTile: object | null }[]; upcomingShows?: { venueName: string }[] }) => {
+      WHERE.rendered = [...(props.todayShows ?? []), ...(props.upcomingShows ?? [])].map((show) => show.venueName);
       PREAMBLE.rendered = props.preamble;
       TILES.rendered = (props.todayShows ?? []).map((show) => show.predictedSetlistTile !== null);
       return '<html>digest</html>';
@@ -181,6 +187,7 @@ before(async () => {
 });
 
 beforeEach(() => {
+  PLACES.clear();
   EMAILS_COUNTED.length = 0;
   PREAMBLE.calls = 0;
   PREAMBLE.rendered = undefined;
@@ -333,6 +340,27 @@ describe('runDailyDigest', () => {
     assert.equal(result.skipped, 1);
     assert.equal(resendMock.calls.length, 0);
     void todayStr;
+  });
+
+  it('names the stage a show is on, today and later, not who presents it', async () => {
+    PLACES.set('s1', { name: 'Creativity Theater', address: '221 4th Street' });
+    PLACES.set('s2', { name: 'Creativity Theater', address: '221 4th Street' });
+    const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    const later = new Date(today);
+    later.setDate(later.getDate() + 2);
+    const day = (d: Date) => d.toISOString().split('T')[0]!;
+    reset([
+      [], // allRecentAnnouncements
+      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [], [], [], // venueRows, performerRows, activeRegionRows
+      [{ id: 's1', date: day(today), venueName: 'Playhouse', seat: null }], // todayRows
+      [{ id: 's1', kind: 'theatre', productionName: 'Tonight' }],
+      [], // who predicts tonight's setlist
+      [{ id: 's2', date: day(later), venueName: 'Playhouse' }, { id: 's3', date: day(later), venueName: 'Playhouse' }], // upcomingRows
+      [{ id: 's2', kind: 'theatre', productionName: 'Later' }, { id: 's3', kind: 'theatre', productionName: 'In house' }],
+    ]);
+    assert.equal((await runDailyDigest({ resend: fakeResend })).sent, 1);
+    assert.deepEqual(WHERE.rendered, ['Creativity Theater', 'Creativity Theater', 'Playhouse']);
   });
 
   it('uses theatre productionName as headliner', async () => {

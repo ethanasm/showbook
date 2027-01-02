@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { formatPerformanceDay, getHeadliner, resaleSearches } from '@showbook/shared';
+import { formatPerformanceDay, getHeadliner, playsAt, resaleSearches } from '@showbook/shared';
 import { ArrowUpRight } from '@/lib/icons';
 import { useFeedback } from '@/lib/feedback';
 import { useTheme } from '@/lib/theme';
@@ -25,7 +25,7 @@ export function CheckResale({ showId }: { showId: string }): React.JSX.Element {
           <View style={styles.head}>
             <CardTitle>{title}</CardTitle>
             <CardText small>
-              {[show.venue.name, show.venue.city, show.date ? formatPerformanceDay(show.date, '') : 'Date pending']
+              {[playsAt(show), show.venue.city, show.date ? formatPerformanceDay(show.date, '') : 'Date pending']
                 .filter(Boolean)
                 .join(' · ')}
             </CardText>

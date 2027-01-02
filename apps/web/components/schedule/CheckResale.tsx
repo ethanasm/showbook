@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { formatPerformanceDay, getHeadliner, resaleSearches } from "@showbook/shared";
+import { formatPerformanceDay, getHeadliner, playsAt, resaleSearches } from "@showbook/shared";
 import { Button, QueryBoundary } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 import { SmallPage, TileRow } from "./parts";
@@ -20,7 +20,7 @@ export function CheckResale({ showId }: { showId: string }) {
               <div className="sch-head">
                 <h2>{title}</h2>
                 <p className="sch-small">
-                  {[show.venue.name, show.venue.city, show.date ? formatPerformanceDay(show.date, "") : "Date pending"]
+                  {[playsAt(show), show.venue.city, show.date ? formatPerformanceDay(show.date, "") : "Date pending"]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>

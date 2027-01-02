@@ -153,7 +153,7 @@ test('before the night: the seat, the days left and the tickets', async ({ page 
 });
 
 test('a show on another stage is named by it, with who presents it beside it', async ({ page }) => {
-  await open(page, { ...show(), place: { name: 'Creativity Theater', address: '221 4th Street' } }, WEEK_BEFORE);
+  await open(page, show({ place: { name: 'Creativity Theater', address: '221 4th Street' } }), WEEK_BEFORE);
   const hero = page.getByTestId('show-hero');
   await expect(hero).toContainText('Creativity Theater · ');
   await expect(hero.getByTestId('show-presenter')).toHaveText(`Presented by ${show().venue.name}`);

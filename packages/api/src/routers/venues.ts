@@ -36,6 +36,7 @@ import { withListings } from '../venue-listings';
 import { showAlertsOn } from '../show-alerts';
 import { suggestListing, venueCoverage } from '../venue-coverage';
 import { child } from '@showbook/observability';
+import { placesOf } from '../show-clock';
 import { showsCounted, wasThere } from '../was-there';
 
 const log = child({ component: 'api.venues' });
@@ -681,7 +682,8 @@ export const venuesRouter = router({
           },
         },
       });
-      return withoutOldDates(ctx.db, userId, rows);
+      const [listed, places] = await Promise.all([withoutOldDates(ctx.db, userId, rows), placesOf(ctx.db, rows.map((s) => s.id))]);
+      return listed.map((s) => ({ ...s, place: places.get(s.id) ?? null }));
     }),
 
 });

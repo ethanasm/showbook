@@ -215,6 +215,7 @@ test('01D 01B a run on another stage has no date until one is typed, and keeps i
   await expect(hero.getByRole('link', { name: 'San Francisco Playhouse' })).toHaveAttribute('href', `/venues/${venueId}`);
   await expect(main.getByTestId('venue-row')).toContainText('Presenter');
   await shoot(fresh, 'room-show');
+  expect(await calendar()).toContain(`SUMMARY:${title} @ Creativity Theater`);
   expect(await calendar()).toContain('LOCATION:Creativity Theater\\, 221 4th Street\\, San Francisco');
 
   // Moved by hand: the old stage goes with the old venue.

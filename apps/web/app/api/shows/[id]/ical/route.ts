@@ -47,8 +47,9 @@ async function handleGet(
     headlinerSP?.performer.name ||
     'Show';
 
+  const where = placeOf(show.venue, (await placesOf(db, [show.id])).get(show.id)).name;
   const venueLine = [
-    placeOf(show.venue, (await placesOf(db, [show.id])).get(show.id)).name,
+    where,
     show.venue.city,
     show.venue.stateRegion ?? show.venue.country,
   ]
@@ -68,7 +69,7 @@ async function handleGet(
   const ics = buildIcs([
     {
       uid: `show-${show.id}@showbook`,
-      summary: `${title} @ ${show.venue.name}`,
+      summary: `${title} @ ${where}`,
       when: {
         startDate: show.date,
         // Only a festival's end date is days you attend; a theatre run's isn't.
