@@ -70,7 +70,11 @@ describe('homeSections', () => {
       const at2 = (iso: string) => homeSections(shows, at(iso));
       assert.deepEqual([at2('2027-02-20T20:00:00Z').hero?.show.id, ids(at2('2027-02-20T20:00:00Z').upcoming)], ['early', ['late']]);
       assert.equal(at2('2027-02-20T23:00:00Z').hero?.show.id, 'early', 'an hour in');
-      assert.equal(at2('2027-02-21T01:30:00Z').hero?.show.id, 'late', 'nobody said when the matinee ends');
+      assert.deepEqual([at2('2027-02-21T01:30:00Z').hero?.show.id, ids(at2('2027-02-21T01:30:00Z').upcoming)], ['late', []], 'nobody said when the matinee ends');
+      assert.equal(at2('2027-02-21T09:00:00Z').hero?.show.id, 'late', 'still the last one once both are done');
+      const ended = shows.map((s) => ({ ...s, clock: { ...s.clock!, endsAt: new Date(Date.parse(String(s.clock!.startsAt)) + 2 * 3_600_000).toISOString() } }));
+      assert.equal(homeSections(ended, at('2027-02-21T09:00:00Z')).hero?.show.id, 'late', 'with known ends too');
+      assert.equal(homeSections(shows.map((s) => ({ ...s, state: 'past' as const })), at('2027-02-21T09:00:00Z')).hero?.show.id, 'late', 'and marked as attended');
       // The same a day ahead.
       assert.deepEqual([at2('2027-02-19T20:00:00Z').hero?.show.id, ids(at2('2027-02-19T20:00:00Z').upcoming)], ['early', ['late']]);
     }

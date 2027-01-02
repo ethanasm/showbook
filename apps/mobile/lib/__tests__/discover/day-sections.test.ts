@@ -126,10 +126,10 @@ describe('row text', () => {
       tone: 'accent',
       detail: 'on sale Dec 14',
     });
-    assert.equal(
-      rowStatusLine(row({ onSaleStatus: 'announced', onSaleDate: new Date(2026, 11, 20) })).detail,
-      'on sale Dec 20',
-    );
+    // 5 PM at a venue in Los Angeles, wherever the phone is.
+    const evening = { onSaleStatus: 'announced', onSaleDate: new Date('2026-12-21T01:00:00Z') } as const;
+    assert.equal(rowStatusLine(row({ ...evening, timeZone: 'America/Los_Angeles' })).detail, 'on sale Dec 20');
+    assert.equal(rowStatusLine(row({ ...evening, timeZone: 'Europe/London' })).detail, 'on sale Dec 21');
     assert.equal(
       rowStatusLine(row({ onSaleStatus: 'announced', onSaleDate: new Date('nope') })).detail,
       '',

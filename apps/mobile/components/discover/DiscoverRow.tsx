@@ -236,6 +236,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         ticketUrl={item.ticketUrl}
         header={announcementSheetHeader({
           ...item,
+          timeZone: item.timeZone ?? item.venue.timeZone,
           title,
           kind,
           venueName: item.venue.name,

@@ -66,7 +66,7 @@ export function UpcomingRow({
   place: { name: string | null | undefined; city?: string | null };
   /**
    * The announcement's status line ("On sale with Cindy", from
-   * `announcementStatusText`), spoken after the place, as on DiscoverRow.
+   * `announcementStatusText`), spoken after the place.
    */
   status?: string;
   /** The inline Watch button; omitted for kinds that can't be watched. */

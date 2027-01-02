@@ -71,6 +71,8 @@ export interface AnnouncementSheetHeaderInput<K extends string> {
   /** Feeds without an on-sale status (the map) get the date alone. */
   onSaleStatus?: string | null;
   onSaleDate?: string | Date | null;
+  /** The venue's. */
+  timeZone?: string | null;
 }
 
 export interface AnnouncementSheetHeaderOut<K extends string> {
@@ -102,6 +104,7 @@ export function announcementSheetHeader<K extends string>(
       // doesn't claim a sale state the feed never gave.
       onSaleStatus: status ?? 'announced',
       onSaleDate: status ? input.onSaleDate : null,
+      timeZone: input.timeZone,
     }),
     kind: input.kind,
     date: input.showDate,

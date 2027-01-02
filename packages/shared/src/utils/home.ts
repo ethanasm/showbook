@@ -60,24 +60,26 @@ export function homeSections<T extends HomeShow>(shows: readonly T[], now: numbe
     // Over by the venue's clock, whatever the nightly job has done by then.
     .map((row) => (row.night.phase === 'past' && row.show.state !== 'past' ? { ...row, show: { ...row.show, state: 'past' } as T } : row));
 
-  // Today's show has the ticket until it is over, the earliest first. One that
-  // has ended, has probably ended (its start was hours ago), or is
+  // Today's show has the ticket until it is over, the earliest first, or the
+  // latest once they all are. One that has ended, has probably ended (its start was hours ago), or is
   // marked as attended, makes way for another on the same date, but not for
   // the next day's once it is past midnight. A festival marked as attended
   // counts from its last day, so tonight's concert goes first.
-  const order = ({ show, night }: (typeof rows)[number]) =>
-    show.state === 'past'
-      ? `${lastShowDay(show.date!, show.endDate)}c`
-      : `${show.date}${night.phase === 'wrap' || likelyDone(show, now) ? 'b' : 'a'}${startKey(show)}`;
+  const done = ({ show, night }: (typeof rows)[number]) => night.phase === 'wrap' || likelyDone(show, now);
+  const order = (row: (typeof rows)[number]) =>
+    row.show.state === 'past' ? `${lastShowDay(row.show.date!, row.show.endDate)}c` : `${row.show.date}${done(row) ? 'b' : 'a'}`;
   const today = rows
     .filter(({ show, night }) =>
       night.phase === 'past' ? attendedToday(show, now) : ['today', 'live', 'wrap'].includes(night.phase),
     )
-    .sort((a, b) => ascending(order(a), order(b)))[0];
+    .sort((a, b) => {
+      const starts = ascending(startKey(a.show), startKey(b.show));
+      return ascending(order(a), order(b)) || (order(a).endsWith('a') ? starts : -starts);
+    })[0];
 
   const dated = rows.filter((row) => row.show.date !== null && row !== today && row.night.phase !== 'postponed');
   const ahead = dated
-    .filter(({ show }) => show.state !== 'past' && !isOver(show, now))
+    .filter((row) => row.show.state !== 'past' && !isOver(row.show, now))
     .sort((a, b) => ascending(startKey(a.show), startKey(b.show)));
   const hero = today ?? ahead[0] ?? null;
 
@@ -92,7 +94,7 @@ export function homeSections<T extends HomeShow>(shows: readonly T[], now: numbe
           : word === 'Today'
             ? 'Today'
             : 'Tonight',
-    upcoming: ahead.filter((row) => row !== hero).slice(0, SECTION_SIZE).map((row) => row.show),
+    upcoming: ahead.filter((row) => row !== hero && !done(row)).slice(0, SECTION_SIZE).map((row) => row.show),
     recent: dated
       .filter(({ show }) => show.state === 'past')
       .sort((a, b) => ascending(b.show.date!, a.show.date!))

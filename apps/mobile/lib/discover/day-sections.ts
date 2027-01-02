@@ -4,7 +4,7 @@
  * feed's own sections and rows are in `packages/shared/src/discover-sections.ts`.
  */
 
-import { performanceCount } from '@showbook/shared';
+import { onSaleDay, performanceCount } from '@showbook/shared';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = [
@@ -87,6 +87,8 @@ export interface RowTextInput extends DayKeyInput {
   onSaleDate?: string | Date | null;
   support?: string[] | null;
   performanceDates?: string[] | null;
+  /** The venue's, for the day a sale opens. */
+  timeZone?: string | null;
   /** Only for a production read from the venue's own website. */
   listing?: { performances: number; room: string | null };
   kind: string;
@@ -99,12 +101,9 @@ export interface RowStatusLine {
   detail: string;
 }
 
-function onSaleDay(value: string | Date | null | undefined): string {
-  if (!value) return '';
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? '' : formatShortDay(localIsoDay(value));
-  }
-  return formatShortDay(value);
+function saleLabel({ onSaleDate, timeZone }: RowTextInput): string {
+  const day = onSaleDate ? onSaleDay(onSaleDate, timeZone) : null;
+  return day ? formatShortDay(day) : '';
 }
 
 /** True for a multi-night run (start and end both set and different). */
@@ -129,7 +128,7 @@ export function rowStatusLine(item: RowTextInput): RowStatusLine {
   } else if (item.support && item.support.length > 0) {
     detail = `with ${item.support.join(', ')}`;
   } else if (item.onSaleStatus === 'presale' || item.onSaleStatus === 'announced') {
-    const day = onSaleDay(item.onSaleDate);
+    const day = saleLabel(item);
     if (day) detail = `on sale ${day}`;
   }
   return { status, tone, detail };
@@ -172,7 +171,7 @@ export function sheetDateLine(item: RowTextInput): string {
   const day = date
     ? `${WEEKDAYS[date.getDay()]!.slice(0, 3)}, ${formatShortDay(item.showDate)}`
     : 'Date to be announced';
-  const sale = onSaleDay(item.onSaleDate);
+  const sale = saleLabel(item);
   if (!sale) return day;
   if (item.onSaleStatus === 'on_sale') return `${day}, on sale since ${sale}`;
   if (item.onSaleStatus === 'presale' || item.onSaleStatus === 'announced') {
