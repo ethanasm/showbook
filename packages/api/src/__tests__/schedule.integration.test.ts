@@ -368,6 +368,21 @@ describe('a change somebody forwarded', () => {
     assert.equal(await t.push(), 0, 'they told us, so nobody tells them');
   });
 
+  it('gives the show page its evening, and a start its owner corrects stays', async () => {
+    const t = await setUp('evening');
+    const api = callerFor(t.userId).shows;
+    await db.update(shows).set({ performanceId: null }).where(eq(shows.id, t.showId));
+    await applyEmailChange(db, t.userId, await forward(t.userId, t.showId, 'a', change({ new_date: '2031-03-20', new_time: '20:30' })));
+    const evening = await api.detail({ showId: t.showId });
+    assert.deepEqual([evening.date, evening.clock?.start, evening.clock?.zone, evening.schedule], ['2031-03-20', '20:30', 'PT', null]);
+    const plan = { showId: t.showId, doors: null, ends: null, entrance: null, entryNotes: null };
+    assert.equal((await api.setPlan({ ...plan, forDate: '2031-03-20', start: '21:00' })).clock?.start, '21:00');
+    await applyEmailChange(db, t.userId, await forward(t.userId, t.showId, 'b', change({ date: '2031-03-20', change: 'postponed' })));
+    assert.equal((await api.detail({ showId: t.showId })).schedule, 'postponed');
+    process.env.SCHEDULE_CHANGES = 'off';
+    assert.equal((await api.detail({ showId: t.showId })).schedule, null);
+  });
+
   it("can't reach another account's show", async () => {
     const t = await setUp('victim');
     const other = await person('thief');

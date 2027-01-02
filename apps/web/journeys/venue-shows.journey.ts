@@ -84,7 +84,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
 
   const fresh = await signIn(browser, baseURL!);
   await fresh.goto(`/shows/${saved!.id}`);
-  await expect(fresh.locator('.sd-ticket__strong').first()).toContainText('7 PM');
+  await expect(fresh.getByTestId('show-hero')).toContainText('7 PM');
   await fresh.goto('/discover');
   await watchButton(fresh, title).click();
   await expect(fresh.getByRole('dialog').getByRole('button', { pressed: true })).toContainText(

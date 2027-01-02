@@ -226,7 +226,8 @@ describe('showsRouter (unit)', () => {
 
     it('returns the show when found', async () => {
       const show = { id: SHOW_ID, kind: 'concert' };
-      const db = makeFakeDb();
+      // No saved plan.
+      const db = makeFakeDb({ selectResults: [[]] });
       (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
         shows: { findFirst: async () => show } as never,
       };

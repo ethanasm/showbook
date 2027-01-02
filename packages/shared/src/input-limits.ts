@@ -40,6 +40,10 @@ export const InputMaxLength = {
   seat: 100,
   /** Per-show personal notes (`shows.notes`). */
   notes: 5000,
+  /** Which door to use (`show_plans.entrance`). */
+  entrance: 120,
+  /** Bag rules and the like (`show_plans.entry_notes`). */
+  entryNotes: 1000,
   /** Saved Discover region city label (`user_regions.city_name`). */
   regionCity: 200,
   /** A single setlist song title (stored in `shows.setlists` jsonb). */

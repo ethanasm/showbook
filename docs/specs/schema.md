@@ -121,6 +121,22 @@ Three states. Watching shows auto-delete on expiry.
 
 ---
 
+## Show plan
+
+What someone wrote down about getting in to one of their shows, in `show_plans`: one row per show at most, deleted with it. All of it is optional and nothing is filled in for them.
+
+| Field | Type | Notes |
+|---|---|---|
+| `show_id` | uuid | Primary key, and the Show it belongs to |
+| `for_date` | date | The show's date when the times were saved. They count only while the show is still on that day |
+| `doors_time`, `ends_time` | time | On the venue's clock |
+| `entrance`, `entry_notes` | text | "North gate", "Clear bags only" |
+| `updated_at` | timestamp | |
+
+`showClock` in `packages/api/src/show-clock.ts` puts a show's evening together: the start comes from its listing, else from the ticket or its owner (`source_refs.startTime`); the end from the plan, else the listing. Every screen decides what to show from the result with `showNight` (`packages/shared/src/utils/show-night.ts`).
+
+---
+
 ## Performer
 
 Unified entity for anyone who appears in a show — headliner, support act, theatre cast member. The term "performer" avoids the ambiguity of "artist" (which implies musicians only).

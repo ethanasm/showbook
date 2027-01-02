@@ -20,8 +20,14 @@ async function openOnTheNight(page: Page, answer: (state: string) => { status: n
     await route.fulfill({ status, json: batch ? [json] : json });
   });
   await page.goto(`/show/${UPCOMING_ID}`);
-  await expect(page.getByTestId('action-mark-went')).toBeVisible({ timeout: 15_000 });
+  await openOptions(page);
   return sent;
+}
+
+/** "I went" is in the show's options. */
+async function openOptions(page: Page) {
+  await page.getByTestId('show-detail-more').click({ timeout: 15_000 });
+  await expect(page.getByTestId('action-mark-went')).toBeVisible();
 }
 
 test('marks the show once and Undo takes it back', async ({ page }) => {
@@ -48,7 +54,7 @@ test('a refusal is shown, with no Undo and nothing left to sync', async ({ page 
   await page.getByTestId('action-mark-went').click();
   await expect(page.getByText(message)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
-  await expect(page.getByTestId('action-mark-went')).toBeVisible();
+  await openOptions(page);
 });
 
 test('offline it is kept for later, and Undo still works', async ({ page }) => {
@@ -56,11 +62,12 @@ test('offline it is kept for later, and Undo still works', async ({ page }) => {
   await stubShowDetail(page);
   await page.route('**/api/trpc/shows.updateState**', (route) => route.abort());
   await page.goto(`/show/${UPCOMING_ID}`);
+  await openOptions(page);
   await page.getByTestId('action-mark-went').click();
   await expect(page.getByText(/^Marked as Went\. .*back online/)).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText(/^Back to Have tickets\. .*back online/)).toBeVisible();
-  await expect(page.getByTestId('action-mark-went')).toBeVisible();
+  await openOptions(page);
 });
 
 test('from an artist page the rows follow, and each show keeps its own Undo', async ({ page }) => {

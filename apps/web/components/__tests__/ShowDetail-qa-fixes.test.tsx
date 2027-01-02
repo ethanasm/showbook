@@ -2,7 +2,7 @@
  * Regression tests for QA fixes:
  * - Non-music shows (comedy, theatre) omit Apple Music / Spotify Fan loyalty and
  *   music playlist stubs, while past concerts keep them.
- * - Demo show actions (Mark sold out, Delete) invoke `.mutate` rather than
+ * - Demo show actions (Mark cancelled, Delete) invoke `.mutate` rather than
  *   unhandled `void mutateAsync`, avoiding uncaught pageerrors.
  * - LivePreview omits negative prices and out-of-range dates, and preserves full
  *   artist text in `title` while clamping visually.
@@ -138,6 +138,9 @@ function makeShow(kind: 'concert' | 'comedy' | 'theatre' | 'festival', state: 'p
     ticketStatus: null,
     date: state === 'past' ? '2024-06-15' : '2099-06-15',
     endDate: null,
+    clock: null,
+    plan: null,
+    listing: null,
     ticketUrl: null,
     seat: null,
     pricePaid: null,
@@ -179,15 +182,14 @@ describe('ShowDetailTabsView non-music gating and demo error handling', () => {
     assert.ok(concert.getByText(/Connect Apple Music/i));
   });
 
-  it('uses .mutate (not unhandled mutateAsync) for Mark sold out and Delete', () => {
+  it('uses .mutate (not unhandled mutateAsync) for Mark cancelled and Delete', () => {
     const view = render(<ShowDetailTabsView show={makeShow('concert', 'ticketed')} />);
-    // In jsdom default compact mode, secondary actions live inside the More sheet.
     fireEvent.click(view.getByTestId('show-actions-more'));
-    fireEvent.click(view.getByTestId('action-mark-sold-out'));
+    fireEvent.click(view.getByTestId('action-mark-cancelled'));
     assert.equal(mutateTicketStatusCalls.length, 1);
     assert.deepEqual(mutateTicketStatusCalls[0], {
       showId: '00000000-0000-4000-8000-000000000001',
-      status: 'sold_out',
+      status: 'cancelled',
     });
 
     fireEvent.click(view.getByTestId('show-actions-more'));

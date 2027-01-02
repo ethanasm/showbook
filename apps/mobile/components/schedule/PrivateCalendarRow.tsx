@@ -2,6 +2,7 @@ import React from 'react';
 import { useRouter } from 'expo-router';
 import { CalendarDays } from '@/lib/icons';
 import { trpc } from '@/lib/trpc';
+import { ShowRowLink } from '../show-page/cards';
 import { TileRow } from './parts';
 import { useShowSchedule } from './useShowSchedule';
 
@@ -11,10 +12,10 @@ export function PrivateCalendarRow({ showId }: { showId: string }): React.JSX.El
   const calendar = useShowSchedule(showId)?.calendar;
   if (!calendar) return null;
   return (
-    <TileRow
+    <ShowRowLink
       icon={CalendarDays}
-      label="Private calendar"
-      detail={calendar.label}
+      title="Private calendar"
+      sub={calendar.label}
       onPress={() => router.push(`/show/${showId}/calendar`)}
       testID="private-calendar-row"
     />

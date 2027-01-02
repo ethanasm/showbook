@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowUpRight, Bell, CalendarDays, Check, ClockAlert, MapPin, Ticket } from '@/lib/icons';
 import { useFeedback } from '@/lib/feedback';
@@ -13,11 +13,11 @@ import { trpc } from '@/lib/trpc';
 import { Card, CardButton, CardText, CardTitle, Note, PHONE_ONLY, TextAction, useOpenUrl } from './parts';
 import { useScheduleSave, useShowSchedule, type ShowSchedule } from './useShowSchedule';
 
-export function ScheduleChange({ showId, style }: { showId: string; style?: StyleProp<ViewStyle> }): React.JSX.Element | null {
+export function ScheduleChange({ showId }: { showId: string }): React.JSX.Element | null {
   const schedule = useShowSchedule(showId);
   if (!schedule || (!schedule.change && !schedule.refund)) return null;
   return (
-    <View style={[styles.stack, style]}>
+    <View style={styles.stack}>
       {schedule.change ? <ChangeCard showId={showId} change={schedule.change} conflict={schedule.conflict} /> : null}
       {schedule.refund ? <RefundCard showId={showId} refund={schedule.refund} hasPhone={schedule.hasPhone} /> : null}
     </View>

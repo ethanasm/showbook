@@ -33,6 +33,7 @@ export {
   invalidateDiscoverFeeds,
   patchShowsLists,
 } from './invalidate';
+export { readAt } from './readAt';
 export {
   warmCacheForOfflineUse,
   stopWarmups,

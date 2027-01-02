@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
@@ -9,40 +9,34 @@ import {
   usePreviewPlayer,
 } from "@/lib/preview-player";
 import { initFullTrackDriver } from "@/lib/spotify-playback";
-import { stateTransition } from "@/lib/show-state";
 import { useMarkWent } from "@/lib/useMarkWent";
 import { useAccountAccess } from "@/lib/useAccountAccess";
-import {
-  formatClockTime,
-  formatDateRangeLong,
-  formatDateMedium,
-  effectiveShowState,
-  hasShowDayArrived,
-  showDaysAway,
-  showDayWord,
-  SHOW_STATE_LABELS,
-  resolveShowSetlistsMap,
-  type PerformerSetlistsMap,
-} from "@showbook/shared";
+import { useNow, type CopyState } from "@showbook/shared/hooks";
 import {
   getHeadliner,
   getHeadlinerId,
   isProductionShow,
+  resolveShowSetlistsMap,
+  SHOW_STATE_ACTIONS,
+  showDayArrived,
+  showNight,
+  savedCopyLine,
+  type PerformerSetlistsMap,
+  type ShowClock,
   type ShowLike,
 } from "@showbook/shared";
-import { isVenuePlaceholder } from "@showbook/shared";
 import {
   buildActualSongsFromSetlist,
   buildFestivalLineupEntries,
   countFestivalActualSongs,
+  getHeadlinerImageUrl,
 } from "@/lib/show-accessors";
 import { MediaSection } from "@/components/media";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
-import { Ticket } from "@/components/design-system";
-import { KIND_LABELS } from "@/lib/kind-icons";
+import { ArrowLeft, ArrowUpRight, MoreHorizontal, RefreshCw, WifiOff } from "lucide-react";
+import { Button } from "@/components/design-system";
+import { PlanModal, ShowHero, ShowMenu, TicketModal, type ShowEvening } from "@/components/show-page";
 import { ShowTabs } from "./ShowTabs";
-import { ShowPassCard } from "@/components/ShowPassCard";
 import { OverviewTab, type OverviewLineupEntry } from "./OverviewTab";
 import { DeleteShowConfirmModal } from "./DeleteShowConfirmModal";
 import { SetlistTab, SetlistTabComingSoon, type ActualSong } from "./SetlistTab";
@@ -57,8 +51,7 @@ import { FanLoyaltyRings } from "./FanLoyaltyRing";
 import { PrimingStat } from "./PrimingStat";
 import "./show-tabs.css";
 import { useTrackTabView } from "./use-track-tab-view";
-import { computeShowTabBadges, isHypePlaylistVisible, type ShowTabKey } from "./types";
-import type { StatCell } from "./StatRow";
+import { isHypePlaylistVisible, type ShowTabKey } from "./types";
 
 interface ShowDetailTabsViewProps {
   // The show payload is whatever `shows.detail` returns — typed loosely
@@ -72,8 +65,9 @@ interface ShowDetailTabsViewProps {
     ticketStatus?: "sold_out" | "cancelled" | null;
     date: string | null;
     endDate: string | null;
-    /** HH:MM at the venue, once a listed performance was chosen. */
-    showTime?: string | null;
+    clock: ShowClock | null;
+    plan: ShowEvening["plan"];
+    listing: ShowEvening["listing"];
     ticketUrl: string | null;
     seat: string | null;
     pricePaid: string | null;
@@ -91,6 +85,7 @@ interface ShowDetailTabsViewProps {
       stateRegion?: string | null;
       latitude?: number | null;
       longitude?: number | null;
+      googlePlaceId?: string | null;
     };
     showPerformers: Array<{
       role: "headliner" | "support" | "cast";
@@ -99,6 +94,10 @@ interface ShowDetailTabsViewProps {
       performer: { id: string; name: string; imageUrl?: string | null };
     }>;
   };
+  /** When this copy came from the server. */
+  savedAt?: number;
+  /** Whether it may be out of date (`useCatchUp`). */
+  copy?: CopyState;
 }
 
 /**
@@ -115,19 +114,32 @@ export function ShowDetailTabsView(props: ShowDetailTabsViewProps) {
   );
 }
 
-function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
+function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetailTabsViewProps) {
   // The playlist cards and library stats need a music service.
   const access = useAccountAccess();
   const musicEnabled = access.spotify || access.appleMusic;
   const router = useRouter();
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
-  // Effective state: a ticketed show reads as past once its last day is
-  // over, without waiting for the nightly DB transition. Uploads open
-  // earlier: all day from the first day, since no start time is stored.
-  const isPast =
-    effectiveShowState(show.state, show.endDate ?? show.date) === "past";
-  const canUploadMedia = isPast || hasShowDayArrived(show.date ?? show.endDate);
+  const now = useNow();
+  const night = showNight(show, now);
+  // A ticketed show reads as past once its night is over, without waiting for
+  // the nightly job. Uploads open earlier: all day from the first day.
+  const isPast = night.phase === "past";
+  const dayArrived = showDayArrived(show, now);
+  const canUploadMedia = isPast || dayArrived;
+  const [open, setOpen] = useState<"menu" | "plan" | "ticket" | null>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  // A dialog opened from the menu hands focus back to a row that has gone.
+  const refocus = useCallback(() => {
+    setTimeout(() => {
+      if (document.activeElement === document.body) moreRef.current?.focus();
+    });
+  }, []);
+  const close = useCallback(() => {
+    setOpen(null);
+    refocus();
+  }, [refocus]);
   const isFestival = show.kind === "festival";
 
   // Drives the delete-confirmation popup. Replaces the old
@@ -219,6 +231,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       // Keep the user on the page so they can retry; the modal closed
       // optimistically on confirm, so just drop the in-flight flag.
       setConfirmingDelete(false);
+      refocus();
     },
   });
 
@@ -281,30 +294,6 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     [festivalLineupSetlists, isFestival, isPast],
   );
 
-  // Stat row cells. Order mirrors the design handoff: VENUE / SEAT /
-  // (PAID | ON STAGE) / (DOORS | DROVE).
-  const cells: StatCell[] = useMemo(() => {
-    const venueLabel = show.venue.name;
-    const venueSub = isVenuePlaceholder(show.venue.city) ? undefined : show.venue.city;
-    const seatLabel = show.seat ?? "—";
-    const seatSub =
-      show.ticketCount > 1 ? `${show.ticketCount} tickets` : "1 ticket";
-    const priceLabel = show.pricePaid
-      ? `$${parseFloat(show.pricePaid).toFixed(0)}`
-      : "—";
-    const priceSub =
-      show.pricePaid && show.ticketCount > 1
-        ? `$${(parseFloat(show.pricePaid) / show.ticketCount).toFixed(0)}/ea`
-        : "";
-    const stateLabel = SHOW_STATE_LABELS[isPast ? "past" : show.state];
-    return [
-      { label: "Venue", value: venueLabel, sub: venueSub, href: `/venues/${show.venue.id}` },
-      { label: "Seat", value: seatLabel, sub: seatSub },
-      { label: "Paid", value: priceLabel, sub: priceSub || undefined },
-      { label: "State", value: stateLabel },
-    ];
-  }, [isPast, show]);
-
   const lineupEntries: OverviewLineupEntry[] = useMemo(() => {
     return [...show.showPerformers]
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -317,69 +306,10 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       }));
   }, [show.showPerformers]);
 
-  // For festivals, reduce the lineup predictions to the headliner's
-  // confidence (single number for the tab-bar badge). Falls back to
-  // null when the headliner entry didn't produce a hot prediction.
-  const festivalHeadlinerConfidence: number | null = useMemo(() => {
-    if (!isFestival || isPast) return null;
-    const entries = festivalPredictionsQuery.data?.entries;
-    if (!entries || entries.length === 0) return null;
-    const headlinerEntry = entries.find((e) => e.role === "headliner");
-    const p = headlinerEntry?.prediction;
-    if (!p) return null;
-    if (
-      p.style === "stable" ||
-      p.style === "rotating" ||
-      p.style === "theatrical" ||
-      p.style === "improvised"
-    ) {
-      return (p as { confidence: number }).confidence;
-    }
-    return null;
-  }, [festivalPredictionsQuery.data, isFestival, isPast]);
-
-  const badges = useMemo(
-    () =>
-      computeShowTabBadges({
-        isPast,
-        // Only show a confidence badge for hot predictions. Cold state
-        // carries `confidence: 0`, which the badge formula would
-        // otherwise render as "0%" — a misleading value when we
-        // really mean "no prediction available yet". Phase 6 adds
-        // theatrical + improvised — both report confidence as a
-        // calibrated number so we surface them too.
-        predictionConfidence: isFestival
-          ? festivalHeadlinerConfidence
-          : predictionQuery.data &&
-              (predictionQuery.data.style === "stable" ||
-                predictionQuery.data.style === "rotating" ||
-                predictionQuery.data.style === "theatrical" ||
-                predictionQuery.data.style === "improvised")
-            ? predictionQuery.data.confidence
-            : null,
-        actualSongCount: isFestival ? festivalActualSongCount : actualSongCount,
-        mediaCount,
-        notesTrimmedLength: (show.notes ?? "").trim().length,
-      }),
-    [
-      actualSongCount,
-      festivalActualSongCount,
-      festivalHeadlinerConfidence,
-      isFestival,
-      isPast,
-      mediaCount,
-      predictionQuery.data,
-      show.notes,
-    ],
-  );
-
   const headlinerName = getHeadliner(show);
   const trackTabView = useTrackTabView({ showId: show.id, isPast });
 
   const { markWent } = useMarkWent();
-  const handleEdit = useCallback(() => {
-    router.push(`/add?editId=${show.id}`);
-  }, [router, show.id]);
   const handleDelete = useCallback(() => {
     setConfirmingDelete(true);
   }, []);
@@ -388,7 +318,8 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   }, [deleteShow, show.id]);
   const handleCancelDelete = useCallback(() => {
     setConfirmingDelete(false);
-  }, []);
+    refocus();
+  }, [refocus]);
   const handleSaveNotes = useCallback(
     async (next: string) => {
       await setNotes.mutateAsync({ showId: show.id, notes: next });
@@ -414,14 +345,14 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     name: entry.name,
   }));
 
-  // Music-layer slot for the Overview tab. Only rendered when the
-  // FanLoyaltyRing is going to mount — past concerts and festivals.
-  // Comedy, theatre, film, and unknown shows do not have song setlists,
-  // so they omit the music-library loyalty prompt.
+  // Comedy, theatre and film have no song setlists, so no fan loyalty either.
   const isMusicKind = show.kind === "concert" || show.kind === "festival";
-  const musicLayerPlaceholder =
+  const music =
     isPast && musicEnabled && isMusicKind ? (
-      <FanLoyaltyRings showId={show.id} />
+      <>
+        <PrimingStat showId={show.id} />
+        <FanLoyaltyRings showId={show.id} />
+      </>
     ) : null;
 
   const showLikeForGate: ShowLike = show;
@@ -501,28 +432,19 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     />
   );
 
+  const headlinerId = getHeadlinerId(show);
+  const artistHref = !isProduction && !isFestival && headlinerId ? `/artists/${headlinerId}` : undefined;
   const overviewPanel = (
     <OverviewTab
-      showId={show.id}
-      isPast={isPast}
-      state={show.state}
-      kind={show.kind}
-      cells={cells}
-      lineup={lineupEntries}
-      lineupLabel={show.kind === "theatre" ? "Cast" : "Lineup"}
-      onMarkWent={
-        stateTransition(show)?.target === "past" ? () => markWent(show.id) : undefined
-      }
-      ticketUrl={show.ticketUrl}
-      onEdit={handleEdit}
-      onAddToCalendarHref={`/api/shows/${show.id}/ical`}
-      onDelete={handleDelete}
-      ticketStatus={show.ticketStatus ?? null}
-      onToggleTicketStatus={handleToggleTicketStatus}
-      musicLayerPlaceholder={musicLayerPlaceholder}
-      passCard={
-        <ShowPassCard showId={show.id} date={show.date ?? null} over={isPast || show.ticketStatus === "cancelled"} />
-      }
+      show={show}
+      night={night}
+      now={now}
+      note={(unsavedNotes ?? show.notes ?? "").trim()}
+      lineup={lineupEntries.length === 1 && artistHref ? [] : lineupEntries}
+      songs={isMusicKind ? actualSongs.map((song) => song.title) : []}
+      music={music}
+      onEditTicket={() => setOpen("ticket")}
+      onEditPlan={() => setOpen("plan")}
     />
   );
 
@@ -570,7 +492,24 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     />
   );
 
-  // The ticket is the page header; the tabs and their panels follow.
+  const went = show.state === "ticketed" && dayArrived ? () => markWent(show.id) : undefined;
+  const upcoming = show.state === "ticketed" && (night.phase === "ahead" || night.look === "night");
+
+  // The one thing to do next, on the ticket's stub.
+  const stubAction =
+    night.phase === "wrap" ? (
+      <Button onClick={went}>{SHOW_STATE_ACTIONS.past}</Button>
+    ) : !upcoming ? null : show.ticketUrl ? (
+      <Button href={show.ticketUrl} target="_blank" rel="noopener noreferrer" data-testid="action-open-tickets">
+        Open tickets
+        <ArrowUpRight size={18} aria-hidden="true" />
+      </Button>
+    ) : !show.seat ? (
+      <Button onClick={() => setOpen("ticket")} data-testid="action-add-ticket-details">
+        Add ticket details
+      </Button>
+    ) : null;
+
   return (
     <div className="sd-page" data-testid="show-detail-page">
       <FullTrackDriverMount />
@@ -582,17 +521,57 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
           onCancel={handleCancelDelete}
         />
       )}
-      <Link
-        href={isPast ? "/shows?view=past" : "/shows"}
-        className="sd-back"
-      >
-        <ChevronLeft size={18} aria-hidden="true" />
-        Shows
-      </Link>
-      <ShowTicketHeader show={show} showPrimingStat={isPast && isMusicKind} />
+      {open === "plan" && <PlanModal show={show} onClose={close} />}
+      {open === "ticket" && <TicketModal show={show} onClose={close} />}
+      {open === "menu" && (
+        <ShowMenu
+          show={show}
+          artist={artistHref ? { href: artistHref, name: headlinerName } : null}
+          over={isPast}
+          onClose={close}
+          onPlan={show.date && !isPast ? () => setOpen("plan") : undefined}
+          onTicket={show.state === "watching" ? () => setOpen("ticket") : undefined}
+          onWent={went}
+          onTicketStatus={isPast ? undefined : handleToggleTicketStatus}
+          onDelete={handleDelete}
+        />
+      )}
+      <div className="sp-top">
+        <Link href={isPast ? "/shows?view=past" : "/shows"} className="sd-back">
+          <ArrowLeft size={18} aria-hidden="true" />
+          Shows
+        </Link>
+        <button
+          type="button"
+          className="sp-more"
+          ref={moreRef}
+          aria-label="Show options"
+          aria-haspopup="dialog"
+          onClick={() => setOpen("menu")}
+          data-testid="show-actions-more"
+        >
+          <MoreHorizontal size={20} aria-hidden="true" />
+        </button>
+      </div>
+      {copy !== "current" && (
+        <div className="sp-strip" role="status" data-testid="offline-strip">
+          {copy === "offline" ? <WifiOff size={18} aria-hidden="true" /> : <RefreshCw size={18} aria-hidden="true" />}
+          <b>{savedCopyLine(savedAt, copy, show, now)}</b>
+        </div>
+      )}
+      <header data-testid="show-tabs-header">
+        <ShowHero
+          show={show}
+          night={night}
+          title={headlinerName}
+          titleHref={artistHref}
+          photo={getHeadlinerImageUrl(show)}
+          offline={copy === "offline"}
+          action={stubAction}
+        />
+      </header>
       <ShowTabs
         showId={show.id}
-        badges={badges}
         panels={{
           overview: overviewPanel,
           setlist: setlistPanel,
@@ -659,123 +638,4 @@ function FullTrackDriverMount() {
   }, [player, spotifyStatus.data, utils.spotify.playbackToken]);
 
   return null;
-}
-
-function ShowTicketHeader({
-  show,
-  showPrimingStat = false,
-}: {
-  show: ShowDetailTabsViewProps["show"];
-  showPrimingStat?: boolean;
-}) {
-  const isPast =
-    effectiveShowState(show.state, show.endDate ?? show.date) === "past";
-  const headlinerName = getHeadliner(show);
-  const dateLabel = show.date
-    ? formatDateRangeLong(show.date, show.endDate)
-    : "Date TBD";
-  const days = showDaysAway(show.date);
-  const kindLabel =
-    (KIND_LABELS as Record<string, string>)[show.kind] ?? show.kind;
-  const stateTag = isPast ? (
-    <span className="sd-ticket__tag" data-testid="went-badge">
-      Went
-    </span>
-  ) : (
-    <span className="sd-ticket__tag">
-      {SHOW_STATE_LABELS[show.state]}
-    </span>
-  );
-  const place = [
-    isVenuePlaceholder(show.venue.city) ? null : show.venue.city,
-    show.venue.stateRegion ?? null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-
-  let stub: React.ReactNode;
-  if (isPast) {
-    stub = (
-      <div className="sd-ticket__stub">
-        <span className="sd-ticket__big">Went</span>
-        {showPrimingStat && <PrimingStat showId={show.id} />}
-      </div>
-    );
-  } else if (days === null) {
-    stub = (
-      <div className="sd-ticket__stub">
-        <span className="sd-ticket__big">TBD</span>
-        <span className="sd-ticket__stub-label">date to come</span>
-      </div>
-    );
-  } else if (days === 0) {
-    stub = (
-      <div className="sd-ticket__stub">
-        <span className="sd-ticket__big">{showDayWord()}</span>
-      </div>
-    );
-  } else if (days < 0) {
-    // A multi-night run or festival that started but hasn't ended yet.
-    stub = (
-      <div className="sd-ticket__stub">
-        <span className="sd-ticket__big">On now</span>
-        {show.endDate && (
-          <span className="sd-ticket__stub-label">
-            until {formatDateMedium(show.endDate)}
-          </span>
-        )}
-      </div>
-    );
-  } else {
-    stub = (
-      <div className="sd-ticket__stub" data-testid="show-countdown">
-        <span className="sd-ticket__big">{days}</span>
-        <span className="sd-ticket__stub-label">
-          day{days === 1 ? "" : "s"} to go
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <header data-testid="show-tabs-header">
-      <Ticket stub={stub} stubWidth={220}>
-        <div className="sd-ticket__tags">
-          <span className="sd-ticket__tag">{kindLabel}</span>
-          {stateTag}
-          {show.ticketStatus ? (
-            <span
-              className="sd-ticket__tag"
-              data-testid={`ticket-status-${show.ticketStatus}`}
-            >
-              {show.ticketStatus === "sold_out" ? "Sold out" : "Cancelled"}
-            </span>
-          ) : null}
-        </div>
-        <h1 className="sd-ticket__title display-title">{headlinerName}</h1>
-        <div className="sd-ticket__meta">
-          <div>
-            <div className="sd-ticket__strong">
-              {[dateLabel, formatClockTime(show.showTime)].filter(Boolean).join(" · ")}
-            </div>
-          </div>
-          <div>
-            <Link
-              href={`/venues/${show.venue.id}`}
-              className="sd-ticket__link"
-            >
-              {show.venue.name}
-            </Link>
-            {place && <div className="sd-ticket__soft">{place}</div>}
-          </div>
-          {show.tourName && (
-            <div>
-              <div className="sd-ticket__strong">{show.tourName}</div>
-              <div className="sd-ticket__soft">Tour</div>
-            </div>
-          )}
-        </div>
-      </Ticket>
-    </header>
-  );
 }

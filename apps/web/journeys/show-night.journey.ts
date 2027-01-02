@@ -1,0 +1,158 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+// By path: loaded as `@showbook/shared` from a module, its names don't resolve.
+import { todayInTimeZone } from '../../../packages/shared/src/utils/add-show-timing';
+import { addDays, instantInZone } from '../../../packages/shared/src/utils/venue-time';
+import { storedPlans, storedShows } from './observe.mjs';
+import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
+import { setClock, setFault } from './stack.mjs';
+
+/** 03A to 03C: what someone saves for the night is there on the night. */
+
+const user = PERSONAS.pro_user;
+const LA = 'America/Los_Angeles';
+/** Server and browser both move, so days and "today" agree. */
+const night = addDays(todayInTimeZone(LA), 3);
+
+test.afterEach(async () => {
+  await setFault('none', '');
+  await setClock(0);
+});
+
+async function signIn(browser: Browser, baseURL: string, { persona = user, at }: { persona?: typeof user; at?: Date } = {}): Promise<Page> {
+  const context = await browser.newContext({ baseURL });
+  await context.addCookies([
+    { name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  const page = await context.newPage();
+  if (at) await page.clock.install({ time: at });
+  return page;
+}
+
+async function ticketFor(page: Page): Promise<string> {
+  const id = randomUUID();
+  const answer = await page.request.post('/api/trpc/shows.create', {
+    data: {
+      json: {
+        id,
+        kind: 'comedy',
+        headliner: { name: `Night ${id.slice(0, 8)}` },
+        venue: { name: `Night Room ${id.slice(0, 8)}`, city: 'Los Angeles', country: 'US', lat: 34.05, lng: -118.24 },
+        date: night,
+        hasTickets: true,
+        seat: 'Row C Seat 4',
+      },
+    },
+  });
+  expect(answer.status(), await answer.text()).toBe(200);
+  return id;
+}
+
+const openPlan = async (page: Page) => {
+  await page.getByTestId('show-actions-more').click();
+  await page.getByTestId('action-plan').click();
+  return page.getByTestId('plan-form');
+};
+
+test('doors and entry survive a refused save, a lost reply and a new sign-in', async ({ browser, baseURL }) => {
+  const page = await signIn(browser, baseURL!);
+  const id = await ticketFor(page);
+  await page.goto(`/shows/${id}`);
+  await expect(page.getByTestId('show-hero')).toHaveAttribute('data-look', 'daily');
+
+  const form = await openPlan(page);
+  await form.getByLabel('Doors').fill('19:00');
+  await form.getByLabel('Start').fill('20:00');
+  await form.getByLabel('Ends').fill('22:30');
+  await form.getByLabel('Entrance').fill('North gate');
+  await form.getByLabel('Entry notes').fill('Clear bags only');
+
+  // Refused: nothing stored, everything still typed.
+  await setFault('reject', 'shows.setPlan');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toContainText('still here');
+  expect(await storedPlans(id)).toHaveLength(0);
+  await expect(form.getByLabel('Entrance')).toHaveValue('North gate');
+
+  // Stored, but the answer got lost: trying again leaves one plan.
+  await setFault('drop-ack', 'shows.setPlan');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toHaveCount(0);
+  expect((await storedPlans(id)).map((row) => ({ ...row }))).toEqual([
+    { doors: '19:00:00', ends: '22:30:00', entrance: 'North gate', entry_notes: 'Clear bags only', for_date: night },
+  ]);
+
+  // On the night, in another browser: the show-day page, by the venue's clock.
+  const at = instantInZone(night, '17:00', LA);
+  await setClock(`${at.getTime() - Date.now()}ms`);
+  const later = await signIn(browser, baseURL!, { at });
+  await later.goto(`/shows/${id}`);
+  const hero = later.getByTestId('show-hero');
+  await expect(hero).toContainText('Tonight');
+  await expect(hero).toContainText('Row C Seat 4');
+  await expect(hero).toContainText('Doors 7 PM');
+  await expect(later.getByTestId('show-stub')).toContainText(/2h|1h 59m/);
+  const evening = later.getByTestId('evening-card');
+  await expect(evening).toContainText('North gate');
+  await expect(evening).toContainText('10:30 PM');
+  await expect(evening).toContainText('Clear bags only');
+
+  // The website is opened before going in and the connection drops.
+  await later.context().setOffline(true);
+  await expect(later.getByTestId('offline-strip')).toContainText('Plan saved at');
+  await expect(hero).toContainText('Bring your official ticket');
+  await expect(evening).toContainText('North gate');
+
+  // Meanwhile another browser changes the way in. Back within seconds, or after
+  // a first try that failed, the page catches up without a reload.
+  const change = async (doors: string, entrance: string) => {
+    const plan = { showId: id, start: '20:00', doors, ends: '22:30', entrance, entryNotes: 'Bring photo ID' };
+    expect((await page.request.post('/api/trpc/shows.setPlan', { data: { json: plan } })).status()).toBe(200);
+  };
+  await change('18:30', 'South gate');
+  await later.context().setOffline(false);
+  await expect(evening).toContainText('South gate');
+  await expect(evening).toContainText('Bring photo ID');
+  await expect(hero).toContainText('Doors 6:30 PM');
+  await expect(later.getByTestId('show-stub')).toContainText(/1h (30|29)m/);
+  await expect(later.getByTestId('offline-strip')).toHaveCount(0);
+
+  await later.context().setOffline(true);
+  await expect(later.getByTestId('offline-strip')).toContainText('Offline');
+  await change('18:45', 'East gate');
+  await later.route('**/api/trpc/**shows.detail**', (route) => route.abort());
+  await later.context().setOffline(false);
+  await expect(later.getByTestId('offline-strip')).toContainText('Checking for changes');
+  await later.unroute('**/api/trpc/**shows.detail**');
+  await expect(evening).toContainText('East gate', { timeout: 30_000 });
+  await expect(hero).toContainText('Doors 6:45 PM');
+  await expect(later.getByTestId('offline-strip')).toHaveCount(0);
+
+  // Afterwards it is an archive ticket, not a show still to come.
+  const after = instantInZone(addDays(night, 1), '09:00', LA);
+  await setClock(`${after.getTime() - Date.now()}ms`);
+  const morning = await signIn(browser, baseURL!, { at: after });
+  await morning.goto(`/shows/${id}`);
+  await expect(morning.getByTestId('show-hero')).toHaveAttribute('data-look', 'archive');
+});
+
+test('a plan is the owner’s alone, and goes with the show', async ({ browser, baseURL }) => {
+  const page = await signIn(browser, baseURL!);
+  const id = await ticketFor(page);
+  const plan = { showId: id, doors: '18:30', ends: null, entrance: 'Side door', entryNotes: null };
+  const save = (from: Page) => from.request.post('/api/trpc/shows.setPlan', { data: { json: plan } });
+
+  const other = await signIn(browser, baseURL!, { persona: PERSONAS.other_user });
+  expect((await save(other)).status()).toBe(404);
+  expect(await storedPlans(id)).toHaveLength(0);
+  expect((await save(page)).status()).toBe(200);
+  expect(await storedPlans(id)).toHaveLength(1);
+
+  const gone = await page.request.post('/api/trpc/shows.delete', { data: { json: { showId: id } } });
+  expect(gone.status(), await gone.text()).toBe(200);
+  expect((await storedShows(user)).some((show) => show.id === id)).toBe(false);
+  expect(await storedPlans(id)).toHaveLength(0);
+});

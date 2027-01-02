@@ -10,14 +10,15 @@
  */
 
 import React from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { TICKET_COUNT_MAX } from '@showbook/shared';
+import { InputMaxLength, SHOW_STATE_ACTIONS, TICKET_COUNT_MAX } from '@showbook/shared';
 
 import { Sheet } from './Sheet';
+import { SheetField } from './SheetField';
 import { Button } from './design-system';
 import { useTheme } from '@/lib/theme';
-import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
@@ -29,6 +30,8 @@ export interface MarkTicketedSheetProps {
   open: boolean;
   onClose: () => void;
   showId: string;
+  /** The tickets are already on the show, and this corrects them. */
+  held?: boolean;
   initialSeat?: string | null;
   initialPrice?: string | null;
   initialTicketCount?: number | null;
@@ -38,6 +41,7 @@ export function MarkTicketedSheet({
   open,
   onClose,
   showId,
+  held = false,
   initialSeat,
   initialPrice,
   initialTicketCount,
@@ -86,16 +90,17 @@ export function MarkTicketedSheet({
     const payload: {
       showId: string;
       newState: 'ticketed';
-      seat?: string;
-      pricePaid?: string;
+      seat?: string | null;
+      pricePaid?: string | null;
       ticketCount: number;
     } = {
       showId,
       newState: 'ticketed' as const,
       ticketCount: ticketCountValue,
     };
-    if (trimmedSeat.length > 0) payload.seat = trimmedSeat;
-    if (pricePaid) payload.pricePaid = pricePaid;
+    // Emptying a field that had something in it clears it.
+    if (trimmedSeat || initialSeat) payload.seat = trimmedSeat || null;
+    if (pricePaid || initialPrice) payload.pricePaid = pricePaid || null;
 
     try {
       const outcome = await saveOrQueue({
@@ -111,8 +116,8 @@ export function MarkTicketedSheet({
               return {
                 ...prev,
                 state: 'ticketed',
-                seat: trimmedSeat.length > 0 ? trimmedSeat : (prev as { seat?: string | null }).seat ?? null,
-                pricePaid: pricePaid ?? (prev as { pricePaid?: string | null }).pricePaid ?? null,
+                ...(payload.seat === undefined ? {} : { seat: payload.seat }),
+                ...(payload.pricePaid === undefined ? {} : { pricePaid: payload.pricePaid }),
                 ticketCount: ticketCountValue,
               };
             });
@@ -124,13 +129,8 @@ export function MarkTicketedSheet({
           void utils.shows.detail.invalidate({ showId });
         },
       });
-      showToast({
-        kind: 'success',
-        text:
-          outcome.status === 'queued'
-            ? `Marked as Have tickets. ${queuedMessage(outcome)}`
-            : 'Marked as Have tickets',
-      });
+      const done = held ? 'Ticket saved' : 'Marked as Have tickets';
+      showToast({ kind: 'success', text: outcome.status === 'queued' ? `${done}. ${queuedMessage(outcome)}` : done });
       onClose();
     } catch (err) {
       showToast({ kind: 'error', text: toUserMessage(err, "Couldn't save your tickets") });
@@ -148,20 +148,21 @@ export function MarkTicketedSheet({
       bodyTestID="mark-ticketed-body"
       bodyKeyboardShouldPersistTaps="handled"
     >
-      <Text style={[styles.title, { color: colors.ink }]}>I have tickets</Text>
+      <Text style={[styles.title, { color: colors.ink }]}>{held ? 'Your ticket' : SHOW_STATE_ACTIONS.ticketed}</Text>
       <Text style={[styles.hint, { color: colors.muted }]}>
-        This marks the show as Have tickets. All fields are optional.
+        {held ? 'Empty a field to clear it.' : 'This marks the show as Have tickets. All fields are optional.'}
       </Text>
 
-      <Field
+      <SheetField
         label="Seat"
         value={seat}
         onChangeText={setSeat}
         placeholder="e.g. GA, Orchestra Row G Seat 12"
-        autoFocus
+        maxLength={InputMaxLength.seat}
+        autoFocus={!held}
         testID="mark-ticketed-seat-input"
       />
-      <Field
+      <SheetField
         label="Total cost"
         value={price}
         onChangeText={(next) => {
@@ -173,7 +174,7 @@ export function MarkTicketedSheet({
         keyboardType="decimal-pad"
         testID="mark-ticketed-price-input"
       />
-      <Field
+      <SheetField
         label="Tickets"
         value={ticketCount}
         onChangeText={setTicketCount}
@@ -191,7 +192,7 @@ export function MarkTicketedSheet({
           size="md"
         />
         <Button
-          label={submitting ? 'Saving…' : 'Confirm'}
+          label={submitting ? 'Saving…' : held ? 'Save' : 'Confirm'}
           onPress={() => void submit()}
           disabled={!canSubmit}
           loading={submitting}
@@ -211,44 +212,6 @@ export function MarkTicketedSheet({
  */
 const MARK_TICKETED_BODY_ESTIMATE = 404;
 
-function Field({
-  label,
-  error,
-  testID,
-  ...rest
-}: {
-  label: string;
-  error?: string;
-  value: string;
-  onChangeText: (next: string) => void;
-  placeholder?: string;
-  autoFocus?: boolean;
-  keyboardType?: 'default' | 'decimal-pad' | 'number-pad';
-  maxLength?: number;
-  testID?: string;
-}): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
-  return (
-    <View style={styles.field}>
-      <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
-      <TextInput
-        {...rest}
-        testID={testID}
-        placeholderTextColor={colors.faint}
-        style={[
-          styles.input,
-          {
-            color: colors.ink,
-            backgroundColor: colors.surfaceRaised,
-          },
-        ]}
-      />
-      {error ? <Text style={[styles.label, { color: colors.danger }]}>{error}</Text> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 16,
@@ -264,22 +227,6 @@ const styles = StyleSheet.create({
   hint: {
     ...TYPE_RAMP.bodySmall,
     marginBottom: 4,
-  },
-  field: {
-    gap: 6,
-  },
-  label: {
-    fontFamily: 'Figtree 600',
-    fontSize: TYPE_RAMP.bodySmall.fontSize,
-    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
-  },
-  input: {
-    fontFamily: 'Figtree 500',
-    fontSize: TYPE_RAMP.body.fontSize,
-    minHeight: 48,
-    borderRadius: RADII.sm,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
   },
   actionsRow: {
     flexDirection: 'row',

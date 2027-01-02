@@ -223,7 +223,7 @@ test('a plan without the calendar says what it takes', async ({ page }) => {
 test('nothing of it shows while it is off', async ({ page }) => {
   await start(page, {});
   await page.goto(`/show/${UPCOMING_ID}`);
-  await expect(page.getByTestId('action-delete-show')).toBeVisible();
+  await expect(page.getByTestId('ticket-card')).toBeVisible();
   await expect(page.getByText(/Private calendar|Waiting for delivery|Refund information/)).toHaveCount(0);
   await shoot(page, 'phone-off');
 });

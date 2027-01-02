@@ -149,7 +149,7 @@ Per screen:
 | Shows list | Cards as on mobile; Upcoming and Past segment full width; view toggle and Import in a second row | Rows with venue on a second line | Rows with a venue column, no relative-time column | As drawn, five columns |
 | Shows calendar | Month grid with dots, selected day list below | Grid with event labels; month list below | Grid plus side list | As drawn |
 | Shows stats | Tiles two up; one card per row | Tiles four up; cards two up | As drawn | As drawn |
-| Show detail | Ticket stacks; tabs scroll sideways; one column; actions in a bottom bar | Ticket side by side; one column capped at 720 | Two columns, side column 300 | As drawn |
+| Show detail | Ticket stacks; tabs scroll sideways; one column; the rest behind Show options | Ticket side by side; one column capped at 720 | Two columns, side column 300 | As drawn |
 | Add | Form, then preview ticket, with chat docked at the bottom | Form capped at 640; chat docked | Form and a 320 side column | As drawn |
 | Map | Map fills; layers scroll sideways; venue inspector is a bottom sheet with three detents | Same, sheet capped at 480 and anchored left | Inspector is a floating 360 panel | As drawn |
 | Venues, Artists lists | Cards one up | Cards two up | Three up or table | Table with columns |
@@ -189,7 +189,7 @@ Rules:
 | Home | As drawn | Ticket full width, lists two up | Two columns: ticket and day strip; upcoming and announcements |
 | Shows | As drawn | List capped at 720 | List and detail split (exists today) |
 | Shows calendar, stats | As drawn | Grid capped at 640; stats tiles four up | Calendar and day list side by side; stats in two columns |
-| Show detail and tabs | As drawn | Column capped at 720, cells four up, media three to four up | Inside the split detail pane, or two columns when opened alone |
+| Show detail and tabs | As drawn | Column capped at 720, media three to four up | Inside the split detail pane, or two columns when opened alone |
 | Edit show, Setlist editor, Add media, Tag | Full screen | Form sheet | Form sheet |
 | Discover | As drawn | List capped at 720 | List with the Following panel beside it |
 | Map | Inspector as a bottom sheet | Sheet capped at 480, anchored left | Inspector as a 360pt side panel |
@@ -273,7 +273,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | M2 | Home, Get started hub | `app/(tabs)/index.tsx`, `components/HomeHeader.tsx`, `HeroShowCard.tsx`, `GetStartedHub.tsx` | `C-Mobile-Home` |
 | M3 | Shows timeline, action sheet, mark ticketed sheet | `app/(tabs)/shows.tsx`, `components/ShowCard.tsx`, `ShowActionSheet.tsx`, `MarkTicketedSheet.tsx` | `C-Mobile-Shows`, `-Shows-Sheet`, `-Shows-Past`, `-Shows-Empty` |
 | M4 | Shows calendar and stats | `components/CalendarGrid.tsx`, stats in `shows.tsx` | `C-Mobile-Shows-Calendar`, `-Shows-Stats` |
-| M5 | Show detail and its four tabs, all setlist variants, venue map card, mini player | `app/show/[id].tsx`, `components/show-tabs/*`, `PreviewMiniPlayer.tsx` | `C-Mobile-Show`, `-Show-Setlist`, `-Show-Media`, `-Show-Notes` |
+| M5 | Show detail and its four tabs, all setlist variants, mini player | `app/show/[id].tsx`, `components/show-tabs/*`, `components/show-page/*`, `PreviewMiniPlayer.tsx` | `C-Mobile-Show`, `-Show-Setlist`, `-Show-Media`, `-Show-Notes` |
 | M6 | Edit show | `app/show/[id]/edit.tsx`, `components/ShowFormFields.tsx` | sibling: `C-Mobile-Add` |
 | M7 | Setlist editor | `app/show/[id]/setlist.tsx` | `C-Mobile-Setlist-Edit` |
 | M8 | Add media, tag media, media viewer | `app/show/[id]/upload.tsx`, `tag/[mediaId].tsx`, `app/media/[id].tsx`, `components/Uploader.tsx`, `MediaGrid.tsx` | `C-Mobile-Add-Media`; tag and viewer from it |

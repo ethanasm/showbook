@@ -4,7 +4,6 @@
  */
 
 import React from 'react';
-import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { showPassCard } from '@showbook/shared';
 import { Eye, ShieldCheck, TicketCheck } from '@/lib/icons';
@@ -27,16 +26,14 @@ export function ShowPassCard({
   const card = showPassCard(plan, { id: showId, date, over });
   if (!card) return null;
   return (
-    <View style={{ paddingHorizontal: 16, paddingTop: 20 }}>
-      <ProCard title={card.title} icon={card.active ? TicketCheck : undefined} testID="show-pass-card">
-        <ProText>{card.text}</ProText>
-        <ProLink
-          label={card.link}
-          icon={card.active ? ShieldCheck : Eye}
-          onPress={() => router.push({ pathname: card.to === 'pass' ? '/pass' : '/subscribe', params: { show: showId } })}
-          testID="show-pass-link"
-        />
-      </ProCard>
-    </View>
+    <ProCard title={card.title} icon={card.active ? TicketCheck : undefined} testID="show-pass-card">
+      <ProText>{card.text}</ProText>
+      <ProLink
+        label={card.link}
+        icon={card.active ? ShieldCheck : Eye}
+        onPress={() => router.push({ pathname: card.to === 'pass' ? '/pass' : '/subscribe', params: { show: showId } })}
+        testID="show-pass-link"
+      />
+    </ProCard>
   );
 }

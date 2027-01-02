@@ -5,11 +5,10 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { ShowTabBar } from "./ShowTabBar";
 import "./show-tabs.css";
 import { ShowTabPanel } from "./ShowTabPanel";
-import { parseShowTab, type ShowTabBadges, type ShowTabKey } from "./types";
+import { parseShowTab, type ShowTabKey } from "./types";
 
 interface ShowTabsProps {
   showId: string;
-  badges: ShowTabBadges;
   /** One ReactNode per tab key — caller mounts the tab content. */
   panels: Record<ShowTabKey, ReactNode>;
   /**
@@ -32,7 +31,6 @@ interface ShowTabsProps {
  */
 export function ShowTabs({
   showId,
-  badges,
   panels,
   hiddenTabs,
   onTabChange,
@@ -81,7 +79,6 @@ export function ShowTabs({
       <div className="sd-stack sd-tabs-shell__inner">
         <ShowTabBar
           active={active}
-          badges={badges}
           onSelect={selectTab}
           hiddenTabs={hiddenTabs}
         />

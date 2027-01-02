@@ -116,6 +116,13 @@ export async function deliveryCheck(showId) {
   return row?.date ?? null;
 }
 
+/** What someone saved about getting in to a show. */
+export function storedPlans(showId) {
+  return sql`
+    SELECT doors_time::text AS doors, ends_time::text AS ends, entrance, entry_notes, for_date::text AS for_date
+    FROM show_plans WHERE show_id = ${showId}`;
+}
+
 /**
  * A concert as a night's read of Ticketmaster leaves it: one night, and the
  * sales it announces.
