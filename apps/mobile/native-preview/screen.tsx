@@ -12,12 +12,23 @@ export default function NativePreview(): React.JSX.Element {
     return () => clearInterval(timer);
   }, []);
   const show = (status: string) => async () => {
-    try {
-      nextShow.updateSnapshot({ title: 'Test show', status });
-      const [entry] = await nextShow.getTimeline();
-      setResult(`widget ${entry?.props.status ?? 'empty'}`);
-    } catch (err) {
-      setResult(`failed: ${String(err)}`);
+    // iOS can take very long to answer, or never does, on a busy Mac: ask again rather than wait.
+    for (let tries = 1; tries <= 5; tries++) {
+      let limit: ReturnType<typeof setTimeout> | undefined;
+      try {
+        nextShow.updateSnapshot({ title: 'Test show', status });
+        const [entry] = await Promise.race([
+          nextShow.getTimeline(),
+          new Promise<never>((_, reject) => {
+            limit = setTimeout(() => reject(new Error('no answer in 20 seconds')), 20_000);
+          }),
+        ]);
+        return setResult(`widget ${entry?.props.status ?? 'empty'}`);
+      } catch (err) {
+        setResult(`try ${tries} failed: ${String(err)}`);
+      } finally {
+        clearTimeout(limit);
+      }
     }
   };
   return (
