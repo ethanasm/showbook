@@ -263,10 +263,15 @@ export function rowFactsLine(
 ): { status: string; tone: StatusTone; facts: string } {
   const { status, tone } = rowStatusLine(item);
   const raw = item.onSaleDate;
-  const saleDay = raw instanceof Date ? (Number.isNaN(raw.getTime()) ? '' : localIsoDay(raw)) : (raw ?? '').slice(0, 10);
+  // A bare date is that day; a timestamp is the day it falls on here.
+  const at = !raw ? null : typeof raw === 'string' && raw.length === 10 ? raw : new Date(raw);
+  const saleDay =
+    at instanceof Date ? (Number.isNaN(at.getTime()) ? '' : localIsoDay(at)) : (at ?? '');
   const ahead =
-    saleDay > today && (item.onSaleStatus === 'announced' || item.onSaleStatus === 'presale')
-      ? formatShortDay(saleDay)
+    saleDay >= today && (item.onSaleStatus === 'announced' || item.onSaleStatus === 'presale')
+      ? saleDay === today
+        ? 'today'
+        : formatShortDay(saleDay)
       : '';
   const count = item.listing ? item.listing.performances : (item.performanceDates?.length ?? 0);
   return {

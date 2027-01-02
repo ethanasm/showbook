@@ -28,7 +28,7 @@ export interface ToastInput {
   text: string;
   // Optional inline action (e.g., 'Retry'). Auto-dismisses on press.
   action?: { label: string; onPress: () => void };
-  // Override default 4000ms auto-dismiss. Pass 0 for sticky.
+  // Override the default auto-dismiss (4s, or 8s with an action). Pass 0 for sticky.
   durationMs?: number;
 }
 
@@ -61,6 +61,8 @@ export interface FeedbackContextValue {
 const FeedbackContext = React.createContext<FeedbackContextValue | null>(null);
 
 const DEFAULT_TOAST_MS = 4000;
+/** One with a button, such as Undo: time to read it and reach the button. */
+const ACTION_TOAST_MS = 8000;
 
 let nextId = 1;
 function genId(): string {
@@ -92,7 +94,7 @@ export function FeedbackProvider({
         id,
         kind: input.kind ?? 'info',
         text: input.text,
-        durationMs: input.durationMs ?? DEFAULT_TOAST_MS,
+        durationMs: input.durationMs ?? (input.action ? ACTION_TOAST_MS : DEFAULT_TOAST_MS),
         action: input.action,
       };
       // Tapping the same refused action twice shows one toast, not two. One

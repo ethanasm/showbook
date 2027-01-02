@@ -35,6 +35,7 @@ Rules that hold everywhere:
 | `--faint` / `faint` | `#9299A6` | `#6B7180` |
 | `--rule` / `rule` | `#E6E8EC` | `#2B2E37` |
 | `--rule-strong` / `ruleStrong` | `#DDE0E6` | `#343741` |
+| `--control-line` / `controlLine` (outlined buttons, 3:1) | `#858A96` | `#747989` |
 | `--rule-faint` | `#EEF0F3` | `#262830` |
 | `--float` / `float` (new: popovers, sheets) | `#FFFFFF` | `#262830` |
 | `--accent` / `accent` | `#FFD166` | `#FFD166` |

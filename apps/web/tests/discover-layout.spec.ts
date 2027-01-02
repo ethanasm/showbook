@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { loginAndSeedAsWorker } from './helpers/auth';
+import { loginAndSeedAsWorker, loginAsEmptyWorker } from './helpers/auth';
 import { openFilters, searchDiscover } from './helpers/discover';
 
 // Datebook Discover (Task 2.2): the row layout at each width, and every
@@ -201,11 +201,34 @@ test.describe('Discover layout', () => {
     await expect(row.getByRole('menuitem').first()).toBeFocused();
   });
 
+  test('on a phone the header searches this list, and everything when it is empty', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDiscover(page);
+    const open = page.getByRole('banner').getByRole('button', { name: /search/i });
+    await open.click();
+    await expect(page.getByTestId('discover-search-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('discover-search-input')).toHaveCount(0);
+    await expect(open).toBeFocused();
+
+    // Following nothing, there is no list to search.
+    await loginAsEmptyWorker(page);
+    await page.goto('/discover');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId('discover-sort')).toHaveCount(0);
+    await open.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+
   test('the sort menu replaces the column headers', async ({ page }) => {
     await openDiscover(page);
     await page.getByTestId('discover-sort').selectOption('headliner:asc');
     // Any sort but show date is one flat list, no day headings.
     await expect(page.locator('.discover-day-section__title')).toHaveText('All dates');
+    // Nothing above the rows gives a date, so each row does.
+    for (const row of await page.getByTestId('discover-row').all()) {
+      await expect(row.getByTestId('discover-row-date')).toHaveText(/^[A-Z][a-z]{2} \d/);
+    }
     // The name link or text only: the "New" tag sits beside it.
     const names = await page
       .locator('.discover-row__headliner-link, .discover-row__headliner-text')
@@ -333,12 +356,12 @@ test.describe('Discover on touch', () => {
     const box = (await watch.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
     await watch.tap();
-    await expect(watch).toHaveText('Watching');
+    await expect(watch).toHaveText('Watching Bon Iver');
     // The label changes in place: the button and the row keep their size.
     expect(await watch.boundingBox()).toEqual(box);
     await expect(page.getByText('Watching Bon Iver')).toBeVisible();
     await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(watch).toHaveText('Watch');
+    await expect(watch).toHaveText('Watch Bon Iver');
 
     await row.getByText('Bon Iver').tap();
     const sheet = page.getByRole('dialog', { name: 'Bon Iver' });

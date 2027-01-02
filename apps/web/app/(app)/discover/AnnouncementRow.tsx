@@ -77,6 +77,7 @@ export function onSaleParts(
   }
   const when = shortDate(a.onSaleDate, today);
   if (!when) return { status, detail: null };
+  if (dayKey(a.onSaleDate) === today && a.onSaleStatus !== "on_sale") return { status, detail: "on sale today" };
   const past = dayKey(a.onSaleDate) <= today;
   return { status, detail: past ? `since ${when}` : `on sale ${when}` };
 }
@@ -125,6 +126,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   savedShow,
   onToggleWatch,
   today,
+  showDate = false,
   tapForDetails = false,
 }: {
   announcement: Announcement;
@@ -134,6 +136,8 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   savedShow?: SavedShow;
   onToggleWatch: (id: string, watching: boolean) => void;
   today: string;
+  /** No day heading above this row, so its last line starts with the date. */
+  showDate?: boolean;
   tapForDetails?: boolean;
 }) {
   const a = announcement;
@@ -230,6 +234,9 @@ export const AnnouncementRow = memo(function AnnouncementRow({
           )}
         </div>
         <div className="discover-row__meta">
+          {showDate && (
+            <span data-testid="discover-row-date">{`${range ?? shortDate(a.showDate, today)} · `}</span>
+          )}
           {/* The on-sale column only shows from 900 of list width, so the
               status leads this line below that. */}
           <span className={`discover-row__meta-status discover-row__tone--${statusTone}`}>
@@ -241,9 +248,9 @@ export const AnnouncementRow = memo(function AnnouncementRow({
           </span>
           <span className="discover-row__meta-dot">{" · "}</span>
           {[KIND_LABELS[a.kind], count].filter(Boolean).join(" · ")}
-          {(range || support) && (
+          {((range && !showDate) || support) && (
             <span className="discover-row__meta-more">
-              {[range, support].filter(Boolean).map((part) => ` · ${part}`)}
+              {[showDate ? null : range, support].filter(Boolean).map((part) => ` · ${part}`)}
             </span>
           )}
         </div>

@@ -51,12 +51,14 @@ export function usePerformanceWatch(onToggleWatch: WatchToggle): {
     pick: { performanceId: string | null } | undefined,
     undo: (() => unknown) | null,
   ): Promise<void> => {
-    if (!(await onToggleWatch(id, isWatching, pick))) return;
+    const result = await onToggleWatch(id, isWatching, pick);
+    if (!result) return;
     const text = isWatching && !pick ? `Stopped watching ${title}` : `Watching ${title}`;
     showToast({
       kind: 'info',
       text,
-      ...(undo && { action: { label: 'Undo', onPress: () => void undo() } }),
+      ...(undo &&
+        result.restorable && { action: { label: 'Undo', onPress: () => void undo() } }),
     });
     AccessibilityInfo.announceForAccessibility(text);
   };

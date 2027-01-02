@@ -18,7 +18,7 @@ const BOTH = [
   { id: 'evening', localDate: '2027-02-20', localTime: '19:00', room: 'Main' },
 ];
 let listed = BOTH;
-let onUnwatched: ((result: { success: boolean }) => void) | undefined;
+let onUnwatched: ((result: { success: boolean; restorable: boolean }) => void) | undefined;
 let onWatched: (() => void) | undefined;
 type Undo = { action?: { label: string; onClick: () => void } };
 let undo: Undo['action'];
@@ -120,7 +120,7 @@ describe('WatchButton', () => {
     );
     fireEvent.click(getByRole('button'));
     assert.deepEqual(calls, ['unwatch']);
-    onUnwatched!({ success: false });
+    onUnwatched!({ success: false, restorable: false });
     assert.deepEqual(toggles, [false, true]);
     assert.match(toasts[0]!, /tickets/);
   });
@@ -137,7 +137,7 @@ describe('WatchButton', () => {
         />,
       );
     const off = view(false);
-    fireEvent.click(off.getByRole('button', { name: 'Watch' }));
+    fireEvent.click(off.getByRole('button', { name: 'Watch Show' }));
     act(() => onWatched!());
     assert.deepEqual([toasts, undo?.label], [['Watching Show'], 'Undo']);
     undo!.onClick();
@@ -146,20 +146,28 @@ describe('WatchButton', () => {
 
     // Undo on a run brings its chosen performance back with it.
     const on = view(true, true);
-    fireEvent.click(on.getByRole('button', { name: 'Watching' }));
+    fireEvent.click(on.getByRole('button', { name: 'Watching Show' }));
     fireEvent.click(on.getByRole('button', { name: 'Stop watching' }));
-    act(() => onUnwatched!({ success: true }));
+    act(() => onUnwatched!({ success: true, restorable: true }));
     assert.equal(toasts[1], 'Stopped watching Show');
     undo!.onClick();
     assert.deepEqual(calls.splice(0), ['unwatch', 'watch matinee']);
     on.unmount();
 
+    // A note went with this one, so Undo couldn't put it all back.
+    const noted = view(true);
+    fireEvent.click(noted.getByRole('button', { name: 'Watching Show' }));
+    act(() => onUnwatched!({ success: true, restorable: false }));
+    assert.equal(undo, undefined);
+    noted.unmount();
+    calls.length = 0;
+
     // A night the venue took down can't be chosen again, so there is no Undo.
     chosen = { chosenId: null, savedDate: '2027-02-27' };
     const gone = view(true, true);
-    fireEvent.click(gone.getByRole('button', { name: 'Watching' }));
+    fireEvent.click(gone.getByRole('button', { name: 'Watching Show' }));
     fireEvent.click(gone.getByRole('button', { name: 'Stop watching' }));
-    act(() => onUnwatched!({ success: true }));
+    act(() => onUnwatched!({ success: true, restorable: true }));
     assert.equal(undo, undefined);
   });
 
@@ -240,7 +248,7 @@ describe('WatchButton', () => {
     const open = () => fireEvent.click(getByRole('button', { name: /Watching/ }));
     open();
     assert.ok(getByRole('alert'));
-    act(() => onUnwatched!({ success: true }));
+    act(() => onUnwatched!({ success: true, restorable: true }));
     assert.equal(queryByRole('dialog'), null);
     open();
     assert.equal(queryByRole('alert'), null);

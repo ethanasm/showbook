@@ -62,7 +62,13 @@ export type WatchToggle = (
    * sure yet". It saves or moves the show even when it is already watched.
    */
   pick?: { performanceId: string | null },
-) => Promise<boolean>;
+) => Promise<WatchResult>;
+
+/**
+ * False when nothing changed on the server (yet). `restorable` is false when
+ * the show that went held something watching it again wouldn't bring back.
+ */
+export type WatchResult = false | { restorable: boolean };
 
 export const performancesCacheKey = (announcementId: string) =>
   ['mobile', 'discover', 'performances', announcementId] as const;
@@ -81,7 +87,7 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
   return React.useCallback(
     async (announcementId, watching, pick) => {
       const currentlyWatching = watching && !pick;
-      let changed = true;
+      let changed: WatchResult = { restorable: true };
       try {
         // Stop a refetch already in flight from landing on top of the
         // optimistic write. Awaited because cancelling also restores the
@@ -107,6 +113,8 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
                 kind: 'info',
                 text: 'You have tickets for this one, so it stays in your shows.',
               });
+            } else {
+              changed = { restorable: result.restorable !== false };
             }
             return result;
           },

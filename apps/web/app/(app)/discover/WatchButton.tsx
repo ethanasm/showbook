@@ -94,6 +94,9 @@ export function WatchButton({
     onSuccess: (result) => {
       // Marked as ticketed since this page loaded: the show stays.
       onToggle(announcementId, !result.success);
+      // A note or a date they set went with the show, and watching it again
+      // wouldn't bring those back.
+      if (!result.restorable) undoRef.current = null;
       if (!result.success) toast.info("You have tickets for this one, so it stays in your shows.");
       else announce(`Stopped watching ${title}`);
       utils.discover.savedShows.invalidate();
@@ -181,6 +184,8 @@ export function WatchButton({
       >
         <span className="discover-watch-btn__label">
           {isWatching ? SHOW_STATE_LABELS.watching : SHOW_STATE_ACTIONS.watching}
+          {" "}
+          <span className="sr-only">{title}</span>
         </span>
       </Button>
       {choosing && (

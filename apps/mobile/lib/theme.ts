@@ -64,6 +64,8 @@ export interface ColorTokens {
   faint: string;
   rule: string;
   ruleStrong: string;
+  /** Outlined buttons: 3:1 against every surface. */
+  controlLine: string;
   float: string;
   accent: string;
   accentFaded: string;

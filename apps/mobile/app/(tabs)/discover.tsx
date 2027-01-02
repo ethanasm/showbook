@@ -33,6 +33,7 @@
 
 import React from 'react';
 import {
+  AccessibilityInfo,
   View,
   Text,
   ScrollView,
@@ -90,6 +91,7 @@ import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useContentColumnStyle, useLayout } from '@/lib/responsive';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
+import { useFeedback } from '@/lib/feedback';
 import { hapticSelection } from '@/lib/haptics';
 import { useQueryClient } from '@tanstack/react-query';
 import { trpc, type RouterOutput } from '@/lib/trpc';
@@ -99,6 +101,7 @@ import { useIngestPolling } from '@/lib/discover/useIngestPolling';
 import {
   dayStripDays,
   firstIndexOnOrAfter,
+  formatDayHeading,
   formatShortDay,
   groupByDay,
   localIsoDay,
@@ -598,6 +601,7 @@ export default function DiscoverScreen(): React.JSX.Element {
   const [calendarOpen, setCalendarOpen] = React.useState(false);
   const sectionOffsets = React.useRef(new Map<string, number>());
   const pendingJump = React.useRef<string | null>(null);
+  const { showToast } = useFeedback();
   React.useEffect(() => {
     setJumpDay(null);
     setDayInView(null);
@@ -606,6 +610,13 @@ export default function DiscoverScreen(): React.JSX.Element {
   const onPickDay = (iso: string): void => {
     setJumpDay(iso);
     const key = sectionKeyOnOrAfter(allDayKeys, iso);
+    if (key !== iso) {
+      const text = key
+        ? `Nothing in this list on ${formatDayHeading(iso)}. Showing the next day with shows.`
+        : `Nothing in this list on or after ${formatDayHeading(iso)}.`;
+      showToast({ kind: 'info', text });
+      AccessibilityInfo.announceForAccessibility(text);
+    }
     if (!key) return;
     const index = firstIndexOnOrAfter(filteredItems, iso, today);
     if (index >= visibleCount) {

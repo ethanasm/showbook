@@ -49,6 +49,15 @@ const openVenues = () => {
 };
 
 describe('Filters', () => {
+  it('keeps the keyboard in the panel when Clear all goes away', () => {
+    render(<Harness />);
+    openVenues();
+    fireEvent.click(tick('discover-option-v1'));
+    fireEvent.click(screen.getByTestId('discover-filter-all'));
+    assert.equal(screen.queryByTestId('discover-filter-all'), null);
+    assert.equal(document.activeElement, screen.getByTestId('discover-filters-done'));
+  });
+
   it('counts the filters in use on the button, and names the picks inside', () => {
     render(<Harness />);
     assert.equal(button().textContent, 'Filters');

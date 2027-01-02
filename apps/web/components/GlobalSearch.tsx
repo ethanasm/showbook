@@ -59,7 +59,13 @@ let pageSearchFn: (() => void) | null = null;
  * (Discover on a phone). ⌘K still opens the palette.
  */
 export function setPageSearch(open: (() => void) | null) { pageSearchFn = open; }
-export function openHeaderSearch() { (pageSearchFn ?? openGlobalSearch)(); }
+let headerSearchOpener: HTMLElement | null = null;
+export function openHeaderSearch() {
+  headerSearchOpener = document.activeElement as HTMLElement | null;
+  (pageSearchFn ?? openGlobalSearch)();
+}
+/** Back to the header's search button, once the page's own search closes. */
+export function focusHeaderSearch() { headerSearchOpener?.focus(); }
 
 /**
  * The ⌘K palette: a full-screen sheet under 600 wide, a centred `.float`

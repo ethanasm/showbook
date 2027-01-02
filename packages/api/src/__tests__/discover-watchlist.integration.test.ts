@@ -116,6 +116,20 @@ describe('discover.watchlist idempotency', () => {
     assert.equal((await linkedShows(USER, ANN)).length, 1);
   });
 
+  it('says when watching again would not bring everything back', async () => {
+    const caller = callerFor(USER);
+    for (const [edit, restorable] of [
+      [{}, true],
+      [{ notes: 'Ask Sam' }, false],
+      [{ date: '2031-02-03' }, false],
+      [{ date: null }, true],
+    ] as const) {
+      const show = await caller.discover.watchlist({ announcementId: ANN });
+      if (Object.keys(edit).length) await db.update(shows).set(edit).where(eq(shows.id, show.id));
+      assert.deepEqual(await caller.discover.unwatchlist({ announcementId: ANN }), { success: true, restorable });
+    }
+  });
+
   it('keeps a show the user has tickets for, and lists it as saved', async () => {
     const caller = callerFor(USER);
     const show = await caller.discover.watchlist({ announcementId: ANN });
@@ -124,7 +138,7 @@ describe('discover.watchlist idempotency', () => {
     for (const state of ['ticketed', 'past'] as const) {
       await db.update(shows).set({ state }).where(eq(shows.id, show.id));
       const result = await caller.discover.unwatchlist({ announcementId: ANN });
-      assert.deepEqual(result, { success: false, state });
+      assert.deepEqual(result, { success: false, restorable: false, state });
       assert.deepEqual(await linkedShows(USER, ANN), [{ id: show.id, state }]);
       assert.deepEqual(await caller.discover.savedShows(), [
         { announcementId: ANN, showId: show.id, state },

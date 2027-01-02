@@ -199,6 +199,7 @@ function FiltersBody({
 }) {
   const [openFacet, setOpenFacet] = useState<FacetKey | null>(null);
   const firstRef = useRef<HTMLDivElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     firstRef.current?.querySelector("input")?.focus({ preventScroll: true });
   }, []);
@@ -272,12 +273,16 @@ function FiltersBody({
           );
         })}
       </div>
-      <div className="discover-menu__done">
+      <div className="discover-menu__done" ref={footRef}>
         {!isEmptySelection(selection) && (
           <Button
             variant="soft"
             data-testid="discover-filter-all"
-            onClick={() => onChange(EMPTY_SELECTION)}
+            onClick={() => {
+              // This button goes away with the last filter.
+              footRef.current?.querySelector<HTMLElement>("button:last-child")?.focus();
+              onChange(EMPTY_SELECTION);
+            }}
           >
             Clear all
           </Button>

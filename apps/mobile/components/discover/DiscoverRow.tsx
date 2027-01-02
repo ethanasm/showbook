@@ -199,6 +199,8 @@ export const DiscoverRow = React.memo(function DiscoverRow({
               <Text style={[styles.status, { color: toneColor[line.tone] }]}>{line.status}</Text>
               {` · ${line.facts}`}
             </Text>
+          ) : item.onSaleStatus === 'sold_out' || isCancelled ? (
+            <Text style={[styles.status, { color: toneColor[line.tone] }]}>{line.status}</Text>
           ) : null}
         </View>
 

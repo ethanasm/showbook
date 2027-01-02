@@ -48,6 +48,9 @@ export function ToastHost(): React.JSX.Element | null {
           <Pressable
             key={t.id}
             onPress={() => dismissToast(t.id)}
+            // Grouped, VoiceOver would read one element and never reach the
+            // action.
+            accessible={!t.action}
             style={[
               styles.toast,
               {

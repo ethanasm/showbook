@@ -66,7 +66,7 @@ import { DayStrip, addDays } from "./DayStrip";
 import { DiscoverMenu } from "./DiscoverMenu";
 import { CityPrompt } from "@/components/CityPrompt";
 import { Filters, type FilterOption } from "./Filters";
-import { openGlobalSearch, setPageSearch } from "@/components/GlobalSearch";
+import { openGlobalSearch, focusHeaderSearch, setPageSearch } from "@/components/GlobalSearch";
 import "./discover.css";
 
 const DIGEST_COPY = "daily digest · 08:00 ET";
@@ -171,19 +171,10 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     undefined,
     { staleTime: 60_000 },
   );
-  const [watchedIds, setWatchedIds] = useState<Set<string>>(new Set());
-  // Seed the local watched set from the server so the watched row +
-  // "Watching" button persist when the user navigates back to Discover.
-  // Merge with any optimistic local additions instead of replacing wholesale.
-  useEffect(() => {
-    const serverIds = watchedAnnouncementIds.data;
-    if (!serverIds) return;
-    setWatchedIds((prev) => {
-      const next = new Set(prev);
-      for (const id of serverIds) next.add(id);
-      return next;
-    });
-  }, [watchedAnnouncementIds.data]);
+  const watchedIds = useMemo(
+    () => new Set(watchedAnnouncementIds.data ?? []),
+    [watchedAnnouncementIds.data],
+  );
   const savedShows = trpc.discover.savedShows.useQuery();
   const savedById = useMemo(
     () => new Map((savedShows.data ?? []).map((s) => [s.announcementId, s])),
@@ -370,17 +361,18 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     requestAnimationFrame(() => followingButtonRef.current?.focus());
   }, []);
 
-  const handleToggleWatch = useCallback((announcementId: string, watching: boolean) => {
-    setWatchedIds((prev) => {
-      const next = new Set(prev);
-      if (watching) {
-        next.add(announcementId);
-      } else {
-        next.delete(announcementId);
-      }
-      return next;
-    });
-  }, []);
+  // Written straight to the cached list, so a show watched and then stopped
+  // stays stopped when the user leaves and comes back.
+  const watchedCache = utils.discover.watchedAnnouncementIds;
+  const handleToggleWatch = useCallback(
+    (announcementId: string, watching: boolean) => {
+      watchedCache.setData(undefined, (prev) => {
+        const others = (prev ?? []).filter((id) => id !== announcementId);
+        return watching ? [...others, announcementId] : others;
+      });
+    },
+    [watchedCache],
+  );
 
   const venueItems = followedFeed.data?.items as Announcement[] | undefined;
   const artistItems = followedArtistsFeed.data?.items as Announcement[] | undefined;
@@ -620,16 +612,6 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const showSearch = !compact || searchOpen || searchQuery !== "";
-  useEffect(() => {
-    if (!compact) return;
-    setPageSearch(() => {
-      setSearchOpen(true);
-      // Already open: back to it. Otherwise it takes focus as it mounts.
-      searchRef.current?.focus();
-    });
-    return () => setPageSearch(null);
-  }, [compact]);
-
   // Reset the feed scroll position whenever the visible list changes
   // wholesale (a filter or the search query). The page-level scroll
   // container (.app-shell__content) scrolls the feed.
@@ -650,6 +632,18 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
   // filters and sort away until there is something to filter.
   const nothingFollowed =
     followsLoaded && followingCount === 0 && !isLoading && feed.length === 0 && !filtered;
+
+  // With no list to search, the header's button keeps searching everything.
+  const searchesPage = compact && !nothingFollowed;
+  useEffect(() => {
+    if (!searchesPage) return;
+    setPageSearch(() => {
+      setSearchOpen(true);
+      // Already open: back to it. Otherwise it takes focus as it mounts.
+      searchRef.current?.focus();
+    });
+    return () => setPageSearch(null);
+  }, [searchesPage]);
 
   // The day strip and filters stay pinned to the top of the page scroller.
   // How far they reach once stuck (it changes with the width, the window
@@ -916,6 +910,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       savedShow={savedById.get(item.id)}
       onToggleWatch={handleToggleWatch}
       today={today}
+      showDate={!daySections}
       tapForDetails={tapForDetails}
     />
   );
@@ -1036,6 +1031,8 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
   const closeSearch = () => {
     setSearchQuery("");
     setSearchOpen(false);
+    // The field goes away on a phone, so focus goes back to what opened it.
+    if (compact) focusHeaderSearch();
   };
   const filters = !nothingFollowed && (
     <Filters

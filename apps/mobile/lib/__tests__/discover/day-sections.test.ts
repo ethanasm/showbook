@@ -218,6 +218,7 @@ describe('row text', () => {
     assert.equal(line({ ...run, listing: { performances: 3, room: null } }), 'On sale · Comedy · 3 performances');
     assert.equal(line({ ...run, performanceDates: null }), 'On sale · Comedy');
     // A sale date shows only while it is still to come.
+    assert.equal(line({ onSaleStatus: 'announced', onSaleDate: new Date(2026, 11, 11, 10).toISOString() }), 'On sale today · Concert');
     const announced = { onSaleStatus: 'announced' as const };
     assert.equal(line({ ...announced, onSaleDate: '2027-01-05T18:00:00Z' }), 'On sale Jan 5 · Concert');
     assert.equal(line({ ...announced, onSaleDate: '2026-12-01T18:00:00Z' }), 'Announced · Concert');

@@ -88,7 +88,7 @@ export function WatchButton({
               {
                 minHeight: size,
                 backgroundColor: isWatching ? colors.accent : 'transparent',
-                borderColor: isWatching ? colors.accent : colors.faint,
+                borderColor: isWatching ? colors.accent : colors.controlLine,
               },
             ]
           : { width: size, height: size, backgroundColor: isWatching ? colors.accent : colors.ink },
