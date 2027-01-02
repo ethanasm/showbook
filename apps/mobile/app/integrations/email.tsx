@@ -43,6 +43,7 @@ import {
   importableIds,
   localDay,
   pendingHeading,
+  ticketRoute,
   usageLine,
   type SelectionOverrides,
 } from '@/lib/email-forwarding';
@@ -261,7 +262,9 @@ export default function EmailForwardingScreen(): React.JSX.Element {
               />
             )}
           </View>
-          <GmailImportPicker flow={flow} />
+          <GmailImportPicker
+            flow={{ ...flow, onReview: (ticketId) => router.push(ticketRoute(ticketId)) }}
+          />
         </View>
       );
     }

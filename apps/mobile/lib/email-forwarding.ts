@@ -91,6 +91,11 @@ export function shouldAnnounce(
 
 /** The route the banner's Review action opens. */
 export const FORWARDING_ROUTE = '/integrations/email';
+/** One forwarded ticket on a screen of its own. */
+export const ticketRoute = (id: string) => `/integrations/ticket/${id}` as const;
+/** Where the waiting tickets are already in front of the person. */
+export const isReviewRoute = (path: string): boolean =>
+  path === FORWARDING_ROUTE || path.startsWith(ticketRoute(''));
 /** The one-time inbox scan, the other way tickets come in by mail. */
 export const GMAIL_SCAN_ROUTE = '/integrations/gmail';
 

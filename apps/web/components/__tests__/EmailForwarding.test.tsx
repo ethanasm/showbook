@@ -350,6 +350,8 @@ describe('TicketEmailsRow', () => {
     ];
     const { getByTestId, getByText, getAllByRole } = render(<Mod.TicketEmailsRow />);
     assert.match(getByTestId('forwarding-pending').textContent ?? '', /3 forwarded tickets to review/);
+    const links = getByTestId('forwarding-pending').querySelectorAll('a');
+    assert.deepEqual([...links].map((a) => a.getAttribute('href')), state.tickets.map((t) => `/add/import/${t.id}`));
     assert.ok(getByText('Already added'));
     assert.ok(getByText('The Musical'));
     const boxes = getAllByRole('checkbox', { hidden: true }) as HTMLInputElement[];

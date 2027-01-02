@@ -43,6 +43,8 @@ export type ImportPickerFlow = Pick<
   Partial<Pick<GmailImportFlow, 'dailyLimit'>> & {
     /** Rows with no date can still be ticked, to dismiss them. */
     undatedSelectable?: boolean;
+    /** Opens one ticket on a screen of its own. */
+    onReview?: (key: string) => void;
   };
 
 interface GmailImportPickerProps {
@@ -204,17 +206,23 @@ function ImportRow({
     );
   }
 
-  return (
+  const name = ticket.production_name ?? ticket.headliner;
+  const row = (
     <Pressable
       onPress={() => flow.toggle(key)}
       disabled={disabled}
       accessibilityRole="checkbox"
       accessibilityState={{ checked, disabled }}
-      accessibilityLabel={`${ticket.production_name ?? ticket.headliner}${
-        undated ? ', no date in the email, add this one by hand' : ''
+      accessibilityLabel={`${name}${
+        undated
+          ? flow.onReview
+            ? ', no date in the email, review it to add one'
+            : ', no date in the email, add this one by hand'
+          : ''
       }`}
       style={({ pressed }) => [
         styles.row,
+        flow.onReview ? styles.rowBeside : null,
         {
           borderBottomColor: colors.rule,
           opacity: duplicate ? 0.45 : pressed ? 0.7 : 1,
@@ -228,7 +236,7 @@ function ImportRow({
             style={[styles.title, { color: colors.ink, fontFamily: 'Figtree 400' }]}
             numberOfLines={1}
           >
-            {ticket.production_name ?? ticket.headliner}
+            {name}
           </Text>
           {duplicate ? (
             <Text
@@ -255,7 +263,7 @@ function ImportRow({
         ) : null}
         {undated ? (
           <Text style={[styles.sub, { color: colors.muted, fontFamily: 'Figtree 400' }]}>
-            No date in the email. Add this one by hand.
+            No date in the email. {flow.onReview ? 'Review it to add one.' : 'Add this one by hand.'}
           </Text>
         ) : null}
         {ticket.kind_hint ? (
@@ -266,6 +274,21 @@ function ImportRow({
         ) : null}
       </View>
     </Pressable>
+  );
+  if (!flow.onReview) return row;
+  return (
+    <View style={[styles.line, { borderBottomColor: colors.rule }]}>
+      {row}
+      <Pressable
+        onPress={() => flow.onReview?.(key)}
+        accessibilityRole="button"
+        accessibilityLabel={`Review ${name}`}
+        testID={`import-review-${key}`}
+        style={styles.review}
+      >
+        <Text style={[styles.reviewText, { color: colors.accentStrong }]}>Review</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -398,6 +421,14 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  rowBeside: { flex: 1, minWidth: 0, borderBottomWidth: 0, paddingRight: 4 },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  review: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  reviewText: { fontFamily: 'Figtree 700', fontSize: 14 },
   rowBody: {
     flex: 1,
     minWidth: 0,
