@@ -20,7 +20,7 @@ Plans change, so if Ticketmaster moves, postpones or cancels the show, its page 
 
 ## On the night
 
-On the day of the show, its page has your seat, the start time and directions. Add when doors open and which entrance to use, or forward the venue's email and Showbook picks them out for you to check. Then it counts down to doors.
+On the day of the show, its page has your seat, the start time and directions. Add when doors open and which entrance to use, or forward the venue's email and Showbook picks them out for you to check. Once it knows when doors open, it counts down for you.
 
 ![The page for a Wet Leg show tonight at Brooklyn Paramount, with 42 minutes until doors](docs/screenshots/web-show-night-dark.webp)
 
@@ -60,7 +60,7 @@ The iPhone app does nearly everything the website does, and your shows are still
 
 Search for the show and pick it, or type something like "Hozier at Madison Square Garden on 9/26" in the chat and let Showbook fill in the rest. If you already have the ticket, Showbook can read it from your email, a PDF or, on iPhone, Apple Wallet, and you check it before it's saved. If you use setlist.fm, you can bring over the shows you've marked there.
 
-No ticket yet? Press Watch to keep an eye on a show until you decide. Its page tells you when tickets go on sale, if the seller has said. Forward a presale email and it keeps the code there too, once you've checked it.
+No ticket yet? Press Watch to keep an eye on a show until you decide. Its page tells you when tickets go on sale, if the seller has said. Forward a presale email to your private Showbook address and it keeps the code there too, once you've checked it.
 
 Spotted a poster or flyer? Give Showbook a photo of it. It reads what it can, and you check the details before you watch the show.
 
