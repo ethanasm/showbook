@@ -81,6 +81,7 @@ test.describe('Venues list page', () => {
     await expect(msg).not.toContainText('Ticketmaster');
     await expect(msg).not.toContainText('Places');
     await expect(page.getByText('Linked', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('venues-list')).not.toContainText('Not linked');
   });
 
   test('renders venue photo via the /api/venue-photo proxy', async ({ page }) => {

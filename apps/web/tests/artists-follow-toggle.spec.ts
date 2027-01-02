@@ -41,3 +41,13 @@ test.describe('/artists — inline follow toggle', () => {
     await expect(toggle).toHaveText(new RegExp(`^${startingLabel}\\b`));
   });
 });
+
+test('/artists leaves out which data sources an artist is linked to', async ({ page }) => {
+  // That is upkeep detail. It stays on the artist's own page.
+  await loginAndSeedAsWorker(page);
+  await page.goto('/artists');
+
+  const list = page.getByTestId('artists-list');
+  await expect(list.getByTestId('artist-row').first()).toBeVisible();
+  await expect(list).not.toContainText(/Ticketmaster|MusicBrainz|Not linked/);
+});

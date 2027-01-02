@@ -7,36 +7,11 @@ import {
   lineupLinks,
   menuShowTargets,
   kindWithSupport,
-  linkedSources,
   onSaleLabel,
   onSaleTone,
   paidPerTicket,
   yearOf,
 } from '../catalog-format';
-
-describe('linkedSources', () => {
-  it('joins the linked labels in order', () => {
-    assert.equal(
-      linkedSources([
-        ['Ticketmaster', true],
-        ['Places', true],
-      ]),
-      'Ticketmaster, Places',
-    );
-    assert.equal(
-      linkedSources([
-        ['Ticketmaster', false],
-        ['Places', true],
-      ]),
-      'Places',
-    );
-  });
-
-  it('says "Not linked" when nothing is linked', () => {
-    assert.equal(linkedSources([['Ticketmaster', false]]), 'Not linked');
-    assert.equal(linkedSources([]), 'Not linked');
-  });
-});
 
 describe('activityParts', () => {
   it('lists past then upcoming, skipping zero counts', () => {

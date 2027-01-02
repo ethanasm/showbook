@@ -675,7 +675,7 @@
   .cat-list .dbk-rm--more .cat-row__main {
     padding-right: 0;
   }
-  /* Every column takes a share of the slack, so the numbers don't bunch up at
+  /* Every data column takes a share of the slack, so the numbers don't bunch up at
      the right edge of a wide screen. The minimums fit a full state name like
      "Massachusetts" and the Past and Upcoming headers. */
   .cat-th--venue,
