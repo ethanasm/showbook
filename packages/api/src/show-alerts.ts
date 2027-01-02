@@ -66,7 +66,7 @@ export async function getAlertSettings(
   db: Database,
   userId: string,
   showId: string | null = null,
-  /** Where they are asking from, in case nothing is stored. */
+  /** Where they are asking from. The stored one counts when that is unknown. */
   hereZone: string | null = null,
   now: Date = new Date(),
 ): Promise<AlertSettingsView> {

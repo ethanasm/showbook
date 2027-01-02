@@ -318,7 +318,7 @@ async function resetDigestState(): Promise<void> {
   await db.delete(userDigestEntries).where(like(userDigestEntries.userId, `${PREFIX}%`));
   await db
     .update(userPreferences)
-    .set({ lastDigestComputedAt: null, lastDigestSentAt: null })
+    .set({ lastDigestComputedAt: null, lastDigestSentAt: null, lastDigestDay: null })
     .where(like(userPreferences.userId, `${PREFIX}%`));
   await db
     .update(userPreferences)
@@ -620,8 +620,6 @@ describe('runDailyDigest', () => {
       .set({
         lastDigestComputedAt: new Date(),
         lastDigestSentAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
-        // An earlier test sent today's. The two are only ever written together.
-        lastDigestDay: null,
       })
       .where(eq(userPreferences.userId, USER_WITH_ANNOUNCEMENT));
 
