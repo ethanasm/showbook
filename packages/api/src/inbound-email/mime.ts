@@ -19,6 +19,15 @@ export interface InboundPdf {
   bytes: Uint8Array;
 }
 
+/** Only this many links are kept per message. */
+export const INBOUND_MAX_LINKS = 30;
+
+export interface InboundLink {
+  url: string;
+  /** What the link says, or the words before it in plain text. */
+  label: string;
+}
+
 export interface ParsedInboundEmail {
   subject: string;
   /** The From header as `Name <address>`, like the Gmail API returns it. */
@@ -30,6 +39,8 @@ export interface ParsedInboundEmail {
   /** The Message-ID header, or null. */
   messageId: string | null;
   body: string;
+  /** Read only when asked, since most messages don't need them. */
+  links: () => InboundLink[];
   pdfs: InboundPdf[];
 }
 
@@ -48,6 +59,36 @@ export function pickBody(text: string | undefined, html: string | undefined): st
   if (plain.length >= fromHtml.length && plain.length > 100) return plain;
   if (fromHtml.length > 0) return fromHtml;
   return plain;
+}
+
+const LINK_TAG = /<a\s[^<>]*>/gi;
+const HREF = /href\s*=\s*["']?(https:\/\/[^\s"'<>]{1,1000})/i;
+const BARE_URL = /https:\/\/[^\s<>"']{1,1000}/gi;
+const LINKS_MAX_LEN = 500_000;
+const LINK_TAGS_READ = 500;
+const NOT_ABOUT_A_SHOW = /unsubscribe|preferences|privacy|view (?:this |in )|browser/i;
+
+/** The message's own links, which `pickBody` strips from HTML. */
+export function pickLinks(text: string | undefined, html: string | undefined): InboundLink[] {
+  const source = (html || text || '').slice(0, LINKS_MAX_LEN);
+  const links = new Map<string, InboundLink>();
+  let read = 0;
+  for (const match of source.matchAll(html ? LINK_TAG : BARE_URL)) {
+    if (links.size >= INBOUND_MAX_LINKS || ++read > LINK_TAGS_READ) break;
+    const raw = ((html ? HREF.exec(match[0])?.[1] : match[0]) ?? '')
+      .replace(/&amp;/g, '&')
+      .replace(/(?<![.,;)])[.,;)]+$/, '');
+    if (!URL.canParse(raw)) continue;
+    const end = match.index + match[0].length;
+    const around = html
+      ? source.slice(end, end + 400).split(/<\/a/i)[0]!.replace(/<[^<>]*$/, '')
+      : source.slice(Math.max(0, match.index - 80), match.index);
+    const label = stripHtml(around).replace(/\s+/g, ' ').trim().slice(-80);
+    if (NOT_ABOUT_A_SHOW.test(label)) continue;
+    const url = new URL(raw).toString();
+    if (!links.has(url)) links.set(url, { url, label });
+  }
+  return [...links.values()];
 }
 
 export async function parseInboundMime(raw: Uint8Array): Promise<ParsedInboundEmail> {
@@ -82,6 +123,7 @@ export async function parseInboundMime(raw: Uint8Array): Promise<ParsedInboundEm
     date: email.date ?? '',
     messageId: email.messageId?.trim() || null,
     body: pickBody(email.text, email.html),
+    links: () => pickLinks(email.text, email.html),
     pdfs,
   };
 }

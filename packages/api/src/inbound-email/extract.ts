@@ -35,7 +35,7 @@ import { isDailyLimit } from './charge';
 
 export const INBOUND_MODEL = 'openai/gpt-oss-120b';
 const REASONING_EFFORT = 'low' as const;
-const BODY_CHARS = 8000;
+export const INBOUND_BODY_CHARS = 8000;
 // Same as the Gmail scan's `MAX_OUT_SMALL` in ../groq.ts: sent as
 // `max_completion_tokens` and used as the output half of the spend
 // reservation, so the two must stay one number.
@@ -57,7 +57,7 @@ const ticketSchema = z.object({
 });
 
 let client: Groq | null = null;
-function groq(): Groq {
+export function groq(): Groq {
   if (client) return client;
   if (!process.env.GROQ_API_KEY) {
     // A missing key is the operator's to fix, and the mail should still be
@@ -89,7 +89,7 @@ export async function extractTicketFromEmail(
     { role: 'system' as const, content: EXTRACT_SHOW_FROM_EMAIL_PROMPT },
     {
       role: 'user' as const,
-      content: `Subject: ${subject}\nFrom: ${from}\nDate: ${date ?? 'unknown'}\n\n${body.slice(0, BODY_CHARS)}`,
+      content: `Subject: ${subject}\nFrom: ${from}\nDate: ${date ?? 'unknown'}\n\n${body.slice(0, INBOUND_BODY_CHARS)}`,
     },
   ];
   return withLlmRetry({
