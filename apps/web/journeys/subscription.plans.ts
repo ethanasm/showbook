@@ -123,6 +123,7 @@ test('04C leaving checkout changes nothing, buying opens Pro, and a failed renew
     expect(await page.locator('[data-sonner-toast]').count()).toBe(0);
     await keep.click({ trial: true, timeout: 1_000 });
   }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await keep.click();
   await expect(card).toBeVisible();
   await page.goto(`${SUBSCRIPTION}/follows`);

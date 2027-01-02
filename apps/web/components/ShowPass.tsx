@@ -21,8 +21,12 @@ import { trpc } from "@/lib/trpc";
 import { useRefreshSubscription, useSubscription } from "@/lib/useSubscription";
 
 /** A refusal in our own words, or that it may be worth trying again. */
-const refusal = (error: { message: string; data?: { code?: string } | null }) =>
-  error.data?.code === "BAD_REQUEST" ? error.message : "That didn't go through. Try again in a minute.";
+const refusal = ({ message, data }: { message: string; data?: { code?: string } | null }) =>
+  data?.code === "BAD_REQUEST"
+    ? message
+    : data?.code === "NOT_FOUND"
+      ? "That show isn't in your logbook any more."
+      : "That didn't go through. Try again in a minute.";
 
 /**
  * The free pass: choosing its show, telling two tickets apart, what it would
@@ -82,24 +86,32 @@ export function ShowPass({
     );
   }
   if (check) return <CheckTicket key={check} showId={check} />;
-  const show = shows.data.find(({ id, lookalike }) => id === showId && !lookalike);
-  if (!show) return <Picker shows={shows.data} back={away} />;
+  const asked = shows.data.find(({ id }) => id === showId);
+  const error = claim.error && claim.variables?.showId === showId ? refusal(claim.error) : null;
+  // Two that look the same have their own words there.
+  if (!asked || asked.lookalike) return <Picker shows={shows.data} back={away} error={asked ? null : error} />;
   return (
     <Coverage
       plan={plan}
-      show={show}
+      show={asked}
       back={away}
       busy={claim.isPending}
-      error={claim.error && claim.variables?.showId === show.id ? refusal(claim.error) : null}
-      onActivate={() => claim.mutate({ showId: show.id })}
+      error={error}
+      onActivate={() => claim.mutate({ showId: asked.id })}
     />
   );
 }
 
-function Picker({ shows, back = PRO }: { shows: PassShow[]; back?: string }) {
+/** With `error` when the show they chose was refused, which can take it off this list. */
+function Picker({ shows, back = PRO, error }: { shows: PassShow[]; back?: string; error?: string | null }) {
   const same = shows.filter(({ lookalike }) => lookalike);
   return (
     <ProPage title={PLAN_WORDS.pickTitle} intro={PLAN_WORDS.pickIntro} back={back} testId="pass-picker">
+      {error && (
+        <p className="set-error" role="alert">
+          {error}
+        </p>
+      )}
       {same.length > 0 && (
         <ProNote icon={ShieldCheck} title={PLAN_WORDS.lookalikeTitle} gold>
           {PLAN_WORDS.lookalike}

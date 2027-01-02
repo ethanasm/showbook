@@ -200,6 +200,15 @@ test('04A another phone used the pass while this one was looking', async ({ page
   const matinee = await saveTicket(request, persona, 'Hadestown', { sourceRefs: { startTime: '13:00', wallet: { serialNumber: 'm' } } });
   const evening = await saveTicket(request, persona, 'Hadestown', { sourceRefs: { startTime: '19:00', wallet: { serialNumber: 'e' } } });
   await signIn(page, persona, baseURL);
+
+  // One deleted there meanwhile is off the list, which says what happened.
+  const gone = await saveTicket(request, persona, 'Gone Band', {});
+  await page.goto(`/preferences/subscription/pass?show=${gone}`);
+  await expect(page.getByTestId('pass-preview')).toContainText('Gone Band');
+  expect((await call(request, persona, 'shows.delete', { showId: gone })).status).toBe(200);
+  await page.getByRole('button', { name: 'Activate for this show' }).click();
+  await expect(page.getByTestId('pass-picker').getByRole('alert')).toHaveText("That show isn't in your logbook any more.");
+
   await page.goto('/preferences/subscription/pass');
   await page.getByRole('link', { name: /^1 PM/ }).click();
   await expect(page.getByTestId('pass-preview')).toContainText('1 PM');

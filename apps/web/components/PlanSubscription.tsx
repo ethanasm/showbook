@@ -41,6 +41,7 @@ export function PlanSubscription({
 }) {
   const refresh = useRefreshSubscription();
   const manage = trpc.subscription.manage.useMutation({
+    meta: { errorToast: false },
     onSuccess: ({ url }) => window.location.assign(url),
   });
   const testEvent = trpc.subscription.testEvent.useMutation({ onSettled: refresh });
@@ -227,6 +228,7 @@ export function RestorePurchases() {
   const refresh = useRefreshSubscription();
   const [missing, setMissing] = useState(false);
   const restore = trpc.subscription.refresh.useMutation({
+    meta: { errorToast: false },
     onSuccess: async ({ open }) => {
       await refresh();
       if (open) router.replace(PRO);
