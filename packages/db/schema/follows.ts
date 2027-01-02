@@ -1,4 +1,4 @@
-import { index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { users } from './users';
 import { venues } from './venues';
 import { performers } from './performers';
@@ -13,6 +13,8 @@ export const userVenueFollows = pgTable(
       .notNull()
       .references(() => venues.id),
     followedAt: timestamp('followed_at').defaultNow(),
+    /** False for one set aside when Free Logbook's limit applies. Read it through active-follows.ts. */
+    active: boolean('active').notNull().default(true),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.venueId] }),
@@ -30,6 +32,8 @@ export const userPerformerFollows = pgTable(
       .notNull()
       .references(() => performers.id),
     followedAt: timestamp('followed_at').defaultNow(),
+    /** False for one set aside when Free Logbook's limit applies. Read it through active-follows.ts. */
+    active: boolean('active').notNull().default(true),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.performerId] }),

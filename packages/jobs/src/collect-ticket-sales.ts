@@ -105,7 +105,7 @@ export class TicketSales {
           continue;
         }
         try {
-          const recorded = await this.storeOne(listing, announcement);
+          const recorded = await storeTmListing(listing, announcement);
           failedInARow = 0;
           if (!recorded) {
             counts.outdated++;
@@ -143,69 +143,69 @@ export class TicketSales {
     this.firstError ??= err;
     this.failed++;
   }
+}
 
-  /**
-   * Where an event we know was moved to. The announcement keeps the venue it
-   * was found at, and Ticketmaster has several ids for the rooms of one place,
-   * so it moved only when it names another id than last time and another name.
-   */
-  private async newVenue({ eventId, venue }: TmListing): Promise<string | null> {
-    if (!scheduleChangesOn() || !venue?.id || !venue.name?.trim() || !venue.city?.name) return null;
-    const [known] = await db
-      .select({ sourceVenueId: performances.sourceVenueId, name: venues.name })
+/**
+ * Where an event we know was moved to. The announcement keeps the venue it
+ * was found at, and Ticketmaster has several ids for the rooms of one place,
+ * so it moved only when it names another id than last time and another name.
+ */
+async function newVenue({ eventId, venue }: TmListing): Promise<string | null> {
+  if (!scheduleChangesOn() || !venue?.id || !venue.name?.trim() || !venue.city?.name) return null;
+  const [known] = await db
+    .select({ sourceVenueId: performances.sourceVenueId, name: venues.name })
+    .from(performances)
+    .innerJoin(venues, eq(venues.id, performances.venueId))
+    .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)));
+  if (!known?.sourceVenueId || known.sourceVenueId === venue.id) return null;
+  if (known.name.toLowerCase() === venue.name.trim().toLowerCase()) return null;
+  const { latitude, longitude } = venue.location ?? {};
+  const match = await matchOrCreateVenue({
+    name: venue.name,
+    city: venue.city.name,
+    stateRegion: venue.state?.name,
+    country: venue.country?.countryCode,
+    tmVenueId: venue.id,
+    ...(latitude && longitude && { lat: Number(latitude), lng: Number(longitude) }),
+    deferPlacesForUser: true,
+  });
+  return match.venue.id;
+}
+
+/** Null when a later answer is stored already: the nightly run keeps its answers until its end. */
+export async function storeTmListing(
+  { fetchedAt, ...read }: TmListing & { fetchedAt: Date },
+  announcement: { id: string | null; venueId: string; timeZone: string | null },
+) {
+  const movedTo = await newVenue(read);
+  const { eventId, sales, dateSettled, venue, ...listing } = read;
+  return db.transaction(async (tx) => {
+    const [known] = await tx
+      .select({
+        lastSeenAt: performances.lastSeenAt,
+        localDate: performances.localDate,
+        localTime: performances.localTime,
+        endsAt: performances.endsAt,
+        venueId: performances.venueId,
+        sourceVenueId: performances.sourceVenueId,
+      })
       .from(performances)
-      .innerJoin(venues, eq(venues.id, performances.venueId))
-      .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)));
-    if (!known?.sourceVenueId || known.sourceVenueId === venue.id) return null;
-    if (known.name.toLowerCase() === venue.name.trim().toLowerCase()) return null;
-    const { latitude, longitude } = venue.location ?? {};
-    const match = await matchOrCreateVenue({
-      name: venue.name,
-      city: venue.city.name,
-      stateRegion: venue.state?.name,
-      country: venue.country?.countryCode,
-      tmVenueId: venue.id,
-      ...(latitude && longitude && { lat: Number(latitude), lng: Number(longitude) }),
-      deferPlacesForUser: true,
+      .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)))
+      .for('update');
+    if (known && known.lastSeenAt > fetchedAt) return null;
+    const performance = await recordPerformance(tx, {
+      ...listing,
+      // Until a postponed show has its new date, it keeps the old one.
+      ...(known && !dateSettled && { localDate: known.localDate, localTime: known.localTime, endsAt: known.endsAt }),
+      source: 'ticketmaster',
+      sourceId: eventId,
+      // Once it is known to have moved, the announcement no longer says where it is.
+      venueId: movedTo ?? (known?.sourceVenueId ? known.venueId : announcement.venueId),
+      sourceVenueId: venue?.id ?? null,
+      announcementId: announcement.id,
+      timeZone: listing.timeZone ?? announcement.timeZone,
+      seenAt: fetchedAt,
     });
-    return match.venue.id;
-  }
-
-  /** Null when a later answer is stored already: the nightly run keeps its answers until its end. */
-  private async storeOne(
-    { fetchedAt, ...read }: TmListing & { fetchedAt: Date },
-    announcement: { id: string; venueId: string; timeZone: string | null },
-  ) {
-    const movedTo = await this.newVenue(read);
-    const { eventId, sales, dateSettled, venue, ...listing } = read;
-    return db.transaction(async (tx) => {
-      const [known] = await tx
-        .select({
-          lastSeenAt: performances.lastSeenAt,
-          localDate: performances.localDate,
-          localTime: performances.localTime,
-          endsAt: performances.endsAt,
-          venueId: performances.venueId,
-          sourceVenueId: performances.sourceVenueId,
-        })
-        .from(performances)
-        .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)))
-        .for('update');
-      if (known && known.lastSeenAt > fetchedAt) return null;
-      const performance = await recordPerformance(tx, {
-        ...listing,
-        // Until a postponed show has its new date, it keeps the old one.
-        ...(known && !dateSettled && { localDate: known.localDate, localTime: known.localTime, endsAt: known.endsAt }),
-        source: 'ticketmaster',
-        sourceId: eventId,
-        // Once it is known to have moved, the announcement no longer says where it is.
-        venueId: movedTo ?? (known?.sourceVenueId ? known.venueId : announcement.venueId),
-        sourceVenueId: venue?.id ?? null,
-        announcementId: announcement.id,
-        timeZone: listing.timeZone ?? announcement.timeZone,
-        seenAt: fetchedAt,
-      });
-      return sales ? recordSales(tx, performance.id, sales, fetchedAt) : { added: 0, moved: 0, gone: 0 };
-    });
-  }
+    return sales ? recordSales(tx, performance.id, sales, fetchedAt) : { added: 0, moved: 0, gone: 0 };
+  });
 }

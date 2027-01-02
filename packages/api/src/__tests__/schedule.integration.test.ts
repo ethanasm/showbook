@@ -345,7 +345,10 @@ describe('waiting for a delivery', () => {
     const me = callerFor(t.userId).schedule;
     await assert.rejects(me.setDeliveryReminder({ showId: t.showId, date: '2031-02-21' }), /before the show/);
     await assert.rejects(me.setDeliveryReminder({ showId: t.showId, date: '2020-02-21' }), /later day/);
+    await db.update(shows).set({ alertsMuted: true }).where(eq(shows.id, t.showId));
     await me.setDeliveryReminder({ showId: t.showId, date: '2031-02-14' });
+    const [unmuted] = await db.select({ muted: shows.alertsMuted }).from(shows).where(eq(shows.id, t.showId));
+    assert.equal(unmuted!.muted, false, 'asking to be told ends the silence');
     assert.match((await t.page(SEEN)).delivery!.label, /^Check delivery · Fri, Feb 14$/);
     assert.equal(await t.push(new Date('2031-02-14T10:00:00Z')), 0);
     assert.equal(await t.push(new Date('2031-02-14T18:00:00Z')), 1);

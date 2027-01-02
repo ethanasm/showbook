@@ -1,4 +1,4 @@
-import { index, pgTable, primaryKey, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, pgTable, primaryKey, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { performanceSales } from './performances';
 import { shows } from './shows';
 
@@ -12,6 +12,9 @@ export const saleReminders = pgTable(
     saleId: uuid('sale_id')
       .notNull()
       .references(() => performanceSales.id, { onDelete: 'cascade' }),
+    /** How long before the sale it goes out: 15 minutes, an hour or a day. */
+    minutesBefore: integer('minutes_before').notNull().default(60),
+    /** When it was last set. */
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

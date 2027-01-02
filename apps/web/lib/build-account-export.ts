@@ -325,6 +325,7 @@ export async function buildAccountExport(userId: string) {
       sale: performanceSales.kind,
       name: performanceSales.name,
       opensAt: performanceSales.startsAt,
+      minutesBefore: saleReminders.minutesBefore,
       setAt: saleReminders.createdAt,
     })
     .from(saleReminders)
@@ -347,6 +348,7 @@ export async function buildAccountExport(userId: string) {
       toVenueId: showChanges.toVenueId,
       timeZone: showChanges.timeZone,
       checkedAt: showChanges.checkedAt,
+      passRestored: showChanges.passRestored,
       acknowledgedAt: showChanges.seenAt,
     })
     .from(showChanges)

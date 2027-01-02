@@ -2,14 +2,23 @@
  * OverviewTab under 600 wide: the action bar, the "Show actions" sheet,
  * and focus handing over from the sheet to the delete confirm.
  */
-import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import { afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
-mock.module('../../lib/trpc', { namedExports: { trpc: { schedule: { forShow: { useQuery: () => ({ data: null }) } } } } });
-const { OverviewTab } = await import('../show-tabs/OverviewTab');
-const { DeleteShowConfirmModal } = await import('../show-tabs/DeleteShowConfirmModal');
+mock.module('../../lib/trpc', { namedExports: {
+  trpc: {
+    useUtils: () => ({}),
+    schedule: { forShow: { useQuery: () => ({ data: null }) }, setDeliveryReminder: { useMutation: () => ({}) } },
+  },
+} });
+let OverviewTab: typeof import('../show-tabs/OverviewTab').OverviewTab;
+let DeleteShowConfirmModal: typeof import('../show-tabs/DeleteShowConfirmModal').DeleteShowConfirmModal;
+before(async () => {
+  ({ OverviewTab } = await import('../show-tabs/OverviewTab'));
+  ({ DeleteShowConfirmModal } = await import('../show-tabs/DeleteShowConfirmModal'));
+});
 
 const originalMatchMedia = window.matchMedia;
 

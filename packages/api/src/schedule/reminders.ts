@@ -81,6 +81,7 @@ export async function queueDueScheduleReminders(db: Database, now: Date = new Da
           // Both days, since the venue's may be either.
           and(inArray(showSchedules.deliveryDate, [today, addDays(today, -1)]), eq(shows.state, 'ticketed')),
         ),
+        eq(shows.alertsMuted, false),
         // Somebody who can't get it now may still turn it on in time.
         exists(
           db.select({ one: sql`1` }).from(pushDevices).where(and(eq(pushDevices.userId, shows.userId), isNotNull(pushDevices.token))),
@@ -137,6 +138,10 @@ async function needPlan(db: Database, userId: string, showId: string, now: Date)
   }
 }
 
+/** Asking to be told is a change of mind about hearing nothing. */
+const unmute = (db: Database, showId: string) =>
+  db.update(shows).set({ alertsMuted: false }).where(and(eq(shows.id, showId), eq(shows.alertsMuted, true)));
+
 export async function setRefundReminder(
   db: Database,
   userId: string,
@@ -151,6 +156,7 @@ export async function setRefundReminder(
     if (at <= now) throw new TRPCError({ code: 'BAD_REQUEST', message: 'The deadline is less than a day away' });
   }
   await db.update(showSchedules).set({ refundReminder: on }).where(eq(showSchedules.showId, showId));
+  if (on) await unmute(db, showId);
 }
 
 /** Null takes the reminder away. */
@@ -175,4 +181,5 @@ export async function setDeliveryReminder(
   }
   const set = { deliveryDate: date };
   await db.insert(showSchedules).values({ showId, ...set }).onConflictDoUpdate({ target: showSchedules.showId, set });
+  if (date) await unmute(db, showId);
 }

@@ -50,8 +50,7 @@ export const performances = pgTable(
 
 /**
  * When tickets to a performance are sold, as its source announced it: the
- * public sale and each presale are a row each. Written by `recordSales`. No
- * screen shows it yet.
+ * public sale and each presale are a row each. Written by `recordSales`.
  */
 export const performanceSales = pgTable(
   'performance_sales',
@@ -69,6 +68,9 @@ export const performanceSales = pgTable(
     url: text('url'),
     /** Goes up by one when the start changes, so a reminder can tell that it moved. */
     revision: integer('revision').notNull().default(1),
+    /** The time it was set for before, and when we saw it change. */
+    movedFrom: timestamp('moved_from', { withTimezone: true }),
+    movedAt: timestamp('moved_at', { withTimezone: true }),
     /** The same as the performance's own for a sale that was known from the start. */
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),

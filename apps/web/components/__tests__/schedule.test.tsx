@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import { afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 /** The cards about a show's schedule and its private calendar, with a stand-in server. */
 
+const require = createRequire(import.meta.url);
 const calls: [string, unknown][] = [];
 const toasts: string[] = [];
 let schedule: Record<string, unknown> | null;
@@ -18,7 +21,8 @@ const mutation = (name: string, answer?: unknown) => ({
     },
   }),
 });
-mock.module('sonner', { namedExports: { toast: { success: (t: string) => toasts.push(t), error: (t: string) => toasts.push(t) } } });
+// By resolved path: the components load sonner's CommonJS build.
+mock.module(pathToFileURL(require.resolve('sonner')).href, { namedExports: { toast: { success: (t: string) => toasts.push(t), error: (t: string) => toasts.push(t) } } });
 mock.module('next/navigation', { namedExports: { notFound: () => { throw new Error('not found'); } } });
 mock.module('../../lib/trpc', {
   namedExports: {
@@ -47,7 +51,16 @@ mock.module('../../lib/trpc', {
     },
   },
 });
-const { CheckResale, DeliveryReminder, PrivateCalendar, PrivateCalendarEntry, PrivateCalendarRow, ScheduleChange } = await import('../schedule');
+type Cards = typeof import('../schedule');
+let CheckResale: Cards['CheckResale'];
+let DeliveryReminder: Cards['DeliveryReminder'];
+let PrivateCalendar: Cards['PrivateCalendar'];
+let PrivateCalendarEntry: Cards['PrivateCalendarEntry'];
+let PrivateCalendarRow: Cards['PrivateCalendarRow'];
+let ScheduleChange: Cards['ScheduleChange'];
+before(async () => {
+  ({ CheckResale, DeliveryReminder, PrivateCalendar, PrivateCalendarEntry, PrivateCalendarRow, ScheduleChange } = await import('../schedule'));
+});
 
 const CHANGE = {
   id: 'c1', kind: 'moved', title: 'Schedule changed', detail: 'Your tickets stay.', previously: 'Sat, Feb 6, 2027', now: 'Sat, Feb 27, 2027',

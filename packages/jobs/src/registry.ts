@@ -59,6 +59,7 @@ import { runSetlistTourWatch } from './setlist-tour-watch';
 import { runSpotifyPurgeRevokedTokens } from './spotify-purge-revoked-tokens';
 import { sendRenewalEmail } from './renewal-email';
 import { sendWithdrawalEmail } from './withdrawal-email';
+import { recheckSales } from './recheck-sales';
 import { publishListings } from './publish-listings';
 import { readsListings, runListings, runScrapers } from '@showbook/scrapers';
 
@@ -315,6 +316,7 @@ const JOBS_TABLE: JobEntry[] = [
         const apns = openApns();
         try {
           await forgetOldPushes(db);
+          await recheckSales();
           // Everything else waiting still goes out when this fails.
           await queueDueSaleReminders(db).catch((err: unknown) =>
             log.error({ err, event: 'sale_reminders.failed', alert: 'action' }, 'Sale reminders could not be queued'),

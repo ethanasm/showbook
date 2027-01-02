@@ -8,6 +8,9 @@
  * up. Two runs at once, or one that dies half-way, send at most one: each phone
  * is claimed first, and Apple shows two with the same collapse id as one.
  *
+ * Nothing makes a sound in somebody's quiet hours: news waits for the morning,
+ * and what would be too late by then arrives silently.
+ *
  * What a locked phone shows never names the show, the venue or a seat.
  */
 
@@ -19,6 +22,7 @@ import {
   pushNotifications,
   shows,
   userPreferences,
+  venues,
   type Database,
 } from '@showbook/db';
 import { child } from '@showbook/observability';
@@ -27,6 +31,7 @@ import { accessPolicyOn } from '../billing/mode';
 import { scheduleReminderStands } from '../schedule/reminders';
 import { reminderStands } from '../show-sales';
 import type { PushMessage, PushResult } from './apns';
+import { quietSpan, type QuietHours } from './quiet-hours';
 
 const log = child({ component: 'api.push' });
 
@@ -79,21 +84,42 @@ export async function queuePush(db: Database, input: QueueInput): Promise<boolea
   return queued.length > 0;
 }
 
-/** Why a queued notification shouldn't go out after all, or null to send it. */
-async function staleBecause(
-  db: Database,
-  due: typeof pushNotifications.$inferSelect,
-  now: Date,
-): Promise<string | null> {
-  if (due.expiresAt <= now) return 'expired';
+type Due = typeof pushNotifications.$inferSelect;
+
+/** What decides about a queued notification, read when it is due. */
+async function readCurrent(db: Database, due: Due) {
   const [current] = await db
-    .select({ state: shows.state, ticketStatus: shows.ticketStatus, wants: userPreferences.pushNotifications, performance: performances })
+    .select({
+      state: shows.state,
+      ticketStatus: shows.ticketStatus,
+      muted: shows.alertsMuted,
+      wants: userPreferences.pushNotifications,
+      performance: performances,
+      start: userPreferences.quietStart,
+      end: userPreferences.quietEnd,
+      timeZone: userPreferences.timeZone,
+      venueZone: venues.timeZone,
+    })
     .from(shows)
+    .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
     .leftJoin(userPreferences, eq(userPreferences.userId, shows.userId))
     .where(and(eq(shows.id, due.showId), eq(shows.userId, due.userId)));
+  return current;
+}
+
+type Current = NonNullable<Awaited<ReturnType<typeof readCurrent>>>;
+
+const quietHours = ({ start, end, timeZone, venueZone }: Current): QuietHours => ({
+  start: start ?? '22:00', end: end ?? '08:00', timeZone: timeZone ?? venueZone,
+});
+
+/** Why a queued notification shouldn't go out after all, or null to send it. */
+async function staleBecause(db: Database, due: Due, current: Current | undefined, now: Date): Promise<string | null> {
+  if (due.expiresAt <= now) return 'expired';
   if (!current) return 'show_over';
   if (current.wants === false) return 'opted_out';
+  if (current.muted) return 'muted';
   // These follow what the person set and not the listing. A refund can be due
   // after a cancelled show's night, and after its pass was given back.
   if (due.kind === 'refund_soon' || due.kind === 'delivery_check') {
@@ -174,11 +200,20 @@ export async function deliverDuePushes(
         .update(pushNotifications)
         .set({ status, reason, finishedAt: clock() })
         .where(and(eq(pushNotifications.id, notification.id), eq(pushNotifications.status, 'pending')));
-    const stale = await staleBecause(db, notification, clock());
+    const current = await readCurrent(db, notification);
+    const stale = await staleBecause(db, notification, current, clock());
     if (stale) {
       await finish('skipped', stale);
       summary.skipped++;
       because(stale);
+      continue;
+    }
+
+    const quiet = quietSpan(clock(), quietHours(current!));
+    // A sale's reminder was timed around them already, so it doesn't wait.
+    if (quiet && notification.kind !== 'sale_soon' && quiet.until < notification.expiresAt) {
+      await db.update(pushNotifications).set({ sendAt: quiet.until }).where(eq(pushNotifications.id, notification.id));
+      because('quiet_hours');
       continue;
     }
 
@@ -246,7 +281,11 @@ export async function deliverDuePushes(
         collapseId: notification.showId,
         expiresAt: notification.expiresAt,
         payload: {
-          aps: { alert: WORDS[notification.kind], sound: 'default' },
+          aps: {
+            alert: WORDS[notification.kind],
+            // What can't wait for the morning comes without a sound or a lit screen.
+            ...(quiet ? { 'interruption-level': 'passive' as const } : { sound: 'default' as const }),
+          },
           // Not shown. The app asks the server for the show as whoever is signed in.
           url: `/show/${notification.showId}`,
         },

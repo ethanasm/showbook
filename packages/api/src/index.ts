@@ -22,6 +22,7 @@ export type {
 export {
   searchEvents,
   getEvent,
+  TM_INTERACTIVE,
   getVenue,
   searchAttractions,
   getAttraction,
@@ -63,6 +64,7 @@ export { fillVenueTimeZones } from './venue-time-zone';
 export { recordPerformance, type PerformanceInput } from './performances';
 export { LISTING_PREFIX, type ListedChoice, type ListingSummary } from './venue-listings';
 export { queueDueSaleReminders } from './sale-reminders';
+export { eventsToRecheck, type EventToRecheck } from './sale-reminders';
 export { recordSales, type RecordedSales, type SaleInput } from './performance-sales';
 export { matchOrCreateVenue, isUniqueViolation } from './venue-matcher';
 export {
