@@ -11,7 +11,6 @@ import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
-import { linkedSources } from "@/lib/catalog-format";
 import {
   Button,
   CenteredMessage,
@@ -208,7 +207,6 @@ export default function VenuesView() {
               <SortButton field="state" label="State" sort={sort} onToggle={toggleSort} />
               <SortButton field="past" label="Past" sort={sort} onToggle={toggleSort} />
               <SortButton field="future" label="Upcoming" sort={sort} onToggle={toggleSort} />
-              <span>Linked</span>
             </div>
 
             <div className="cat-list" data-testid="venues-list">
@@ -275,17 +273,6 @@ export default function VenuesView() {
                       >
                         <b>{v.futureShowsCount}</b>
                         <span className="cat-num__label"> upcoming</span>
-                      </span>
-                      <span
-                        className="cat-row__cell cat-row__linked"
-                        data-testid="venue-linked"
-                        data-tm-linked={Boolean(v.ticketmasterVenueId)}
-                        data-places-linked={Boolean(v.googlePlaceId)}
-                      >
-                        {linkedSources([
-                          ["Ticketmaster", Boolean(v.ticketmasterVenueId)],
-                          ["Places", Boolean(v.googlePlaceId)],
-                        ])}
                       </span>
                     </div>
                   </RowMenu>

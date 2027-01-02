@@ -13,7 +13,7 @@ import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
 import { useAccountAccess } from "@/lib/useAccountAccess";
-import { activityParts, linkedSources, menuShowTargets } from "@/lib/catalog-format";
+import { activityParts, menuShowTargets } from "@/lib/catalog-format";
 import {
   Button,
   CenteredMessage,
@@ -397,12 +397,6 @@ export default function ArtistsView({ serverToday }: { serverToday: string }) {
                           />
                           <span className="cat-row__text">
                             <span className="cat-row__name">{artist.name}</span>
-                            <span className="cat-row__sub" data-testid="artist-linked">
-                              {linkedSources([
-                                ["Ticketmaster", Boolean(artist.ticketmasterAttractionId)],
-                                ["MusicBrainz", Boolean(artist.musicbrainzId)],
-                              ])}
-                            </span>
                           </span>
                         </Link>
                       )}
