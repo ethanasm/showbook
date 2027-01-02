@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  addFormDate,
   announcementDayKey,
   formatShortDay,
   isRunItem,
@@ -70,6 +71,15 @@ describe('announcementDayKey', () => {
 
   it('files an unreadable date under the empty key', () => {
     assert.equal(announcementDayKey({ showDate: 'tbd' }, TODAY), '');
+  });
+});
+
+describe('addFormDate', () => {
+  it('guesses no night of a run that names none', () => {
+    const run = { showDate: '2026-12-01', runStartDate: '2026-12-01', runEndDate: '2026-12-20' };
+    assert.equal(addFormDate({ ...run, performanceDates: null }, TODAY), '');
+    assert.equal(addFormDate({ ...run, performanceDates: ['2026-12-16'] }, TODAY), TODAY);
+    assert.equal(addFormDate({ showDate: '2026-12-14' }, TODAY), '2026-12-14');
   });
 });
 

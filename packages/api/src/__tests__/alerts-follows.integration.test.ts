@@ -70,7 +70,7 @@ describe('which follows count', () => {
     const { id, api } = await user('full', 0, 1);
     plans();
     await assert.rejects(api.venues.follow({ venueId: venue(2) }), (err: Error & { info?: unknown }) => {
-      assert.deepEqual(err.info, { kind: 'venues', max: 1, active: [{ id: venue(1), name: `${PREFIX} Hall 1` }] });
+      assert.deepEqual(err.info, { kind: 'venues', max: 1, active: [{ id: venue(1), name: `${PREFIX} Hall 1` }], wanted: `${PREFIX} Hall 2` });
       return true;
     });
     assert.equal((await api.follows.list()).venues.length, 1);

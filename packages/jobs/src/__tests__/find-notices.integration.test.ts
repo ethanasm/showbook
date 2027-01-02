@@ -2,7 +2,7 @@
 import { randomUUID, generateKeyPairSync } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { asc, eq, inArray, like } from 'drizzle-orm';
+import { and, asc, eq, inArray, like } from 'drizzle-orm';
 import {
   announcements, announcementSupports, db, listedPerformances, listedProductions, performances, performanceSales, performers,
   pushDevices, pushNotifications, showNotices, showPerformers, shows, userPerformerFollows, userPreferences, userRegions,
@@ -354,6 +354,33 @@ describe('other news', () => {
     await listed('2031-04-12', hoursAgo(2));
     await find();
     assert.deepEqual((await mine()).map((notice) => notice.dates), [['2031-04-12']]);
+  });
+
+  it("is a night the venue's website added after Ticketmaster took over, which nobody could see", async () => {
+    await followVenue();
+    const title = `${P} Musical`;
+    const [production] = await db.insert(listedProductions).values({
+      source: P, url: 'https://venue.test/musical', title, firstSeenAt: LONG_AGO, lastSeenAt: NOW, shownVenueId: venue,
+    }).returning();
+    await db.insert(listedPerformances).values([{ localDate: '2031-04-11', shownAt: LONG_AGO }, { localDate: '2031-04-18', shownAt: null }].map((night) => ({
+      ...night, productionId: production!.id, sourceId: night.localDate, localTime: '20:00', timeZone: 'America/Los_Angeles', status: 'scheduled' as const,
+      firstSeenAt: hoursAgo(24 * 5), lastSeenAt: NOW,
+    })));
+    const { id } = await list({
+      kind: 'theatre', headliner: title, productionName: title, headlinerPerformerId: null, nights: [{ date: '2031-04-11' }, { date: '2031-04-18' }],
+    });
+    await db.update(performances).set({ source: 'ticketmaster' }).where(eq(performances.announcementId, id));
+    await find();
+    assert.deepEqual((await mine()).map(({ kind, dates }) => ({ kind, dates })), [{ kind: 'extension', dates: ['2031-04-18'] }]);
+
+    // One inside a run they knew to go on longer isn't an extension of it.
+    await db.delete(showNotices).where(eq(showNotices.userId, USER));
+    await db.update(listedPerformances).set({ localDate: '2031-04-25', shownAt: LONG_AGO }).where(and(eq(listedPerformances.productionId, production!.id), eq(listedPerformances.localDate, '2031-04-18')));
+    await db.update(performances).set({ firstSeenAt: LONG_AGO }).where(and(eq(performances.announcementId, id), eq(performances.localDate, '2031-04-11')));
+    await db.insert(performances).values({ source: 'ticketmaster', sourceId: randomUUID(), venueId: venue, announcementId: id, localDate: '2031-04-25', localTime: '20:00', firstSeenAt: FRESH });
+    await db.update(announcements).set({ runEndDate: '2031-04-25' }).where(eq(announcements.id, id));
+    await find();
+    assert.deepEqual((await mine()).map(({ kind, dates }) => ({ kind, dates })), [{ kind: 'added_night', dates: ['2031-04-18'] }]);
   });
 
   it('is one notification when there is a lot of it', async () => {

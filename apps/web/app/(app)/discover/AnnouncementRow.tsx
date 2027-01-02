@@ -156,7 +156,8 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   const title = a.productionName ?? a.headliner;
   const sale = onSaleParts(a, today);
   // The company's row names the room it plays in, when that has its own name.
-  const room = a.listing?.room === a.venue.name ? null : a.listing?.room;
+  const named = a.listing?.room ?? a.room;
+  const room = named === a.venue.name ? null : named;
   const place = [room, a.venue.city].filter(Boolean).join(", ");
   const count = dateCount(a);
   const range = runRange(a);
@@ -169,7 +170,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
 
   const menuItems: RowMenuItem[] = [];
   // Opening night is not the night they chose.
-  if (!(a.listing && runMode)) {
+  if (!(runMode && (a.listing || !a.performanceDates))) {
     menuItems.push({ label: "Add to calendar", onSelect: () => downloadCalendar(a.id) });
   }
   if (a.ticketUrl) {

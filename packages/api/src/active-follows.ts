@@ -120,7 +120,7 @@ export async function setActiveFollows(
     for (const [kind, ids] of [['artists', artistIds], ['venues', venueIds]] as const) {
       const followed = new Set((await followRows(tx, userId, kind)).map((row) => row.id));
       const chosen = [...new Set(ids)].filter((id) => followed.has(id));
-      if (limits && chosen.length > limits[kind]) throw new FollowLimitError({ kind, max: limits[kind], active: [] });
+      if (limits && chosen.length > limits[kind]) throw new FollowLimitError({ kind, max: limits[kind], active: [], wanted: null });
       await markActive(tx, userId, kind, chosen);
     }
   });
@@ -164,8 +164,11 @@ export async function follow(
   const full = await tryFollow(db, userId, kind, id, replacing);
   if (!full) return;
   const all = (await listFollows(db, userId))[kind];
+  const table = kind === 'artists' ? performers : venues;
+  const [wanted] = await db.select({ name: table.name }).from(table).where(eq(table.id, id));
+  const own = await (kind === 'artists' ? loadPerformerNameOverrides : loadVenueNameOverrides)(db, userId, [id]);
   throw new FollowLimitError({
-    kind, max: full.max, active: all.filter((each) => full.counting.includes(each.id)).map(({ id, name }) => ({ id, name })),
+    kind, max: full.max, wanted: own.get(id) ?? wanted?.name ?? null, active: all.filter((each) => full.counting.includes(each.id)).map(({ id, name }) => ({ id, name })),
   });
 }
 

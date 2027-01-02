@@ -11,6 +11,7 @@ import {
   db,
   listedPerformances,
   listedProductions,
+  listingReads,
   performances,
   performers,
   showAnnouncementLinks,
@@ -101,6 +102,10 @@ const follow = async () => {
   for (const userId of [USER, OTHER]) await db.insert(userVenueFollows).values({ userId, venueId: venue!.id }).onConflictDoNothing();
   return venue!;
 };
+const readOf = async () => {
+  const { venueId, officialUrl, level } = (await db.select().from(listingReads).where(eq(listingReads.source, SOURCE.id)))[0]!;
+  return { venueId, officialUrl, level };
+};
 const row = async () => (await as(USER).followedFeed({})).items;
 
 before(cleanup);
@@ -120,7 +125,8 @@ describe('publishListings', () => {
     assert.equal(await db.$count(venues, eq(venues.name, SOURCE.venue.name)), 0);
 
     assert.partialDeepStrictEqual(await publish(), { productions: 1, performances: 17 });
-    await follow();
+    const venue = await follow();
+    assert.equal((await readOf()).venueId, venue.id, 'the venue’s page can say who lists its shows');
     const [item] = await row();
     const [evening] = (await as(USER).performances({ announcementId: item!.id })).performances;
     await as(USER).watchlist({ announcementId: item!.id, performanceId: evening!.id });
@@ -128,6 +134,7 @@ describe('publishListings', () => {
     await publish(NOW, false);
     assert.deepEqual(await row(), []);
     assert.equal((await showsOf(USER)).length, 1, 'what someone saved is theirs');
+    assert.deepEqual(await readOf(), { venueId: null, officialUrl: SOURCE.indexUrl, level: 'performances' });
   });
 
   it('lists one production with its real performances, however often it runs', async () => {

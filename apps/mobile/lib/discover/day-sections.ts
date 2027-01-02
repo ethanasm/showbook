@@ -57,6 +57,11 @@ export function announcementDayKey(item: DayKeyInput, today: string): string {
   return show;
 }
 
+/** The date a ticket is added with. Empty for a run that names none of its nights: nobody knows which one it is. */
+export function addFormDate(item: DayKeyInput & { performanceDates?: string[] | null }, today: string): string {
+  return isRunItem(item) && !item.performanceDates?.length ? '' : announcementDayKey(item, today);
+}
+
 // ---------------------------------------------------------------------------
 // Row text
 // ---------------------------------------------------------------------------
@@ -160,6 +165,13 @@ export function sheetSubtitle(kind: string, venueName: string, city: string | nu
   return place ? `${noun} at ${place}` : noun;
 }
 
+/** "Fri, Dec 11", or a run's first and last night. Empty when the day can't be read. */
+export function rowDate(item: DayKeyInput): string {
+  if (isRunItem(item)) return runRangeLabel(item);
+  const date = parseIsoDay(item.showDate);
+  return date ? `${WEEKDAYS[date.getDay()]!.slice(0, 3)}, ${formatShortDay(item.showDate)}` : '';
+}
+
 /** Sheet date line: "Fri, Dec 11, on sale since Nov 30" / "Dec 12 – Dec 15, 4 dates". */
 export function sheetDateLine(item: RowTextInput): string {
   if (isRunItem(item)) {
@@ -167,10 +179,7 @@ export function sheetDateLine(item: RowTextInput): string {
     if (item.listing) return `${runRangeLabel(item)}, ${performanceCount(item.listing.performances)}`;
     return count > 0 ? `${runRangeLabel(item)}, ${count} dates` : runRangeLabel(item);
   }
-  const date = parseIsoDay(item.showDate);
-  const day = date
-    ? `${WEEKDAYS[date.getDay()]!.slice(0, 3)}, ${formatShortDay(item.showDate)}`
-    : 'Date to be announced';
+  const day = rowDate(item) || 'Date to be announced';
   const sale = saleLabel(item);
   if (!sale) return day;
   if (item.onSaleStatus === 'on_sale') return `${day}, on sale since ${sale}`;

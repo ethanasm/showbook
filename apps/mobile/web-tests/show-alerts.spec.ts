@@ -74,6 +74,7 @@ for (const [size, width, height] of SIZES) {
     await page.getByTestId('notice-open').click();
     const found = page.getByTestId('discover-from-alert');
     await expect(found).toContainText('North Coast');
+    await expect(found).toContainText('Sat, Apr 10 · The Independent');
     await shoot(page, `${size}-from-alert`);
     await found.getByRole('button', { name: 'Close' }).click();
     await expect(found).toHaveCount(0);
@@ -93,6 +94,26 @@ test('an alert about something called off, one that is saved and one of somebody
   await page.reload();
   await page.getByTestId('notice-open').click();
   await expect(page).toHaveURL(new RegExp(`/show/${SHOW_ID}`));
+});
+
+test('an alert whose show fails to load says so, and finds it on another try', async ({ page }) => {
+  const server = await alertServer(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/notice/${NOTICE_ID}`);
+  server.refuse = 'discover.one';
+  await page.getByTestId('notice-open').click();
+  const found = page.getByTestId('discover-from-alert');
+  await expect(found).toContainText('Loading the show…');
+  await expect(found).toContainText('Couldn’t load the show from your alert.', { timeout: 30_000 });
+  await shoot(page, 'phone-from-alert-failed');
+  server.refuse = null;
+  await page.getByTestId('from-alert-retry').click();
+  await expect(found).toContainText('Sat, Apr 10 · The Independent');
+  await expect(page.getByTestId('from-alert-retry')).toHaveCount(0);
+  await expect(page.getByTestId(/^discover-row-[0-9a-f-]+$/)).toHaveCount(1);
+  await found.getByRole('button', { name: 'Close' }).click();
+  await expect(found).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('show')).toBe(false);
 });
 
 test('an alert about several things opens what is new', async ({ page }) => {
@@ -119,8 +140,10 @@ test('a moved sale, a silent source and an off-sale listing each say what they a
   await expect(page.getByTestId('sale-official')).toContainText('Check official seller');
   await expect(card).not.toContainText(/sold out/i);
   await shoot(page, 'phone-off-sale');
+  await page.getByTestId('sale-resale').click();
+  await expect(page.getByRole('link', { name: 'StubHub' })).toBeVisible();
   server.sales = { ...OFF_SALE, offSale: false };
-  await page.reload();
+  await page.goto(`/show/${SHOW_ID}`);
   await expect(card).toContainText(/Your watch\d+ days to go/);
 });
 

@@ -78,6 +78,9 @@ export const shows = pgTable(
     // foreign key (ON DELETE SET NULL) is in migration 0085 only: importing
     // `performances` here would be a cycle.
     performanceId: uuid('performance_id'),
+    // What it was saved from on a venue's own website, which outlives the
+    // listing in Discover. Foreign key (ON DELETE SET NULL) in migration 0099.
+    listedProductionId: uuid('listed_production_id'),
     seat: text('seat'),
     pricePaid: decimal('price_paid', { precision: 10, scale: 2 }),
     ticketCount: integer('ticket_count').notNull().default(1),

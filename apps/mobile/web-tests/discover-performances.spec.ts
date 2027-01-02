@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -36,13 +36,17 @@ const RUN = {
 };
 const OUT_DIR = join(__dirname, '.screenshots');
 
-test('watching a listed run asks which performance and sends that one', async ({ page }) => {
-  mkdirSync(OUT_DIR, { recursive: true });
+async function signIn(page: Page) {
   await page.addInitScript((user) => {
     window.localStorage.setItem('secureStore::showbook.auth.token', 'performances-token');
     window.localStorage.setItem('secureStore::showbook.auth.user', user);
     window.localStorage.setItem('secureStore::showbook.auth.firstRunComplete', 'true');
   }, JSON.stringify({ id: 'performances-user', email: 'performances@showbook.dev', name: 'Performances', image: null }));
+}
+
+test('watching a listed run asks which performance and sends that one', async ({ page }) => {
+  mkdirSync(OUT_DIR, { recursive: true });
+  await signIn(page);
 
   const saved: unknown[] = [];
   let chosenId: string | null = null;
@@ -135,4 +139,42 @@ test('watching a listed run asks which performance and sends that one', async ({
   await change.click();
   await evening.click();
   await expect(page.getByText('That performance is no longer listed. Choose another one.')).toBeVisible();
+});
+
+test('a run that names none of its performances says from when to when, and is saved without a question', async ({ page }) => {
+  await signIn(page);
+  const run = { ...RUN, performanceDates: null, listing: undefined, room: 'Creativity Theater' };
+  const saved: unknown[] = [];
+  await page.route('**/api/trpc/**', async (route) => {
+    const url = new URL(route.request().url());
+    const names = (url.pathname.split('/api/trpc/')[1] ?? '').split(',');
+    const body = route.request().postDataJSON() as Record<string, { json?: unknown }> | null;
+    const answers: Record<string, unknown> = {
+      'discover.followedFeed': { items: [run], nextCursor: null },
+      'discover.followedArtistsFeed': { items: [], nextCursor: null },
+      'discover.nearbyFeed': { items: [], hasRegions: false, nextCursors: {} },
+      'preferences.get': { regions: [], notifications: { email: false, push: false }, emailDigest: { enabled: false } },
+      'venues.followed': [run.venue],
+      'discover.watchedAnnouncementIds': saved.length > 0 ? [run.id] : [],
+      'discover.savedShows': [], 'performers.followed': [], 'shows.list': [],
+    };
+    const results = names.map((name, index) => {
+      if (name === 'discover.watchlist') saved.push(body?.[String(index)]?.json ?? body?.json);
+      return { result: { data: { json: name === 'discover.watchlist' ? { id: 'show-1' } : (answers[name] ?? null) } } };
+    });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(url.searchParams.get('batch') === '1' ? results : results[0]) });
+  });
+  await page.goto('/discover');
+  const row = page.getByTestId(`discover-row-run-${run.id}`).first();
+  await expect(row).toContainText('Berkeley Playhouse · Creativity Theater');
+  await expect(row).toContainText(/\w{3} \d+ – \w{3} \d+, \d{4} · Run only$/);
+  await page.screenshot({ path: join(OUT_DIR, 'discover-run-row.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: 'Watch Come From Away' }).click();
+  await expect.poll(() => saved).toEqual([{ announcementId: run.id }]);
+  await expect(page.getByTestId('performance-sheet-body')).toHaveCount(0);
+
+  // Adding a ticket leaves the date for them to fill in.
+  await row.click();
+  await page.getByText(/^I have tickets/).click();
+  await expect(page).toHaveURL(/\/add\/form\?.*dateHint=(&|$)/);
 });

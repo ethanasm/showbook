@@ -44,6 +44,8 @@ export type Announcement = {
   // Only for a production read from the venue's own website: how many
   // performances are still to come, and the room when they share one.
   listing?: { performances: number; room: string | null };
+  // The room of a run whose site doesn't name its performances.
+  room?: string | null;
   venue: {
     id: string;
     name: string;

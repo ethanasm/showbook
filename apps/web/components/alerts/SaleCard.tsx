@@ -78,6 +78,11 @@ export function SaleCard({
           {card.mainLabel}
         </Button>
       ) : null}
+      {card.resale && (
+        <Button variant="soft" className="al-main" href={`/shows/${showId}/resale`} data-testid="sale-resale">
+          Check resale
+        </Button>
+      )}
       {card.windows.length > 0 && (
         <details className="al-more">
           <summary>

@@ -7,6 +7,7 @@ import { type Attendance, countsAsSeen, isVenuePlaceholder, SHOW_STATE_ACTIONS, 
 import { Button } from "@/components/design-system";
 import { DeliveryReminder, PrivateCalendarRow, ScheduleChange, useShowSchedule } from "@/components/schedule";
 import { SaleCard } from "@/components/alerts/SaleCard";
+import { UndatedCard } from "@/components/alerts/UndatedCard";
 import { ShowPassCard } from "@/components/ShowPassCard";
 import { MediaPhoto } from "@/components/media/MediaPhoto";
 import { CardLine, CardLink, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from "@/components/show-page";
@@ -231,6 +232,8 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, phot
         {show.state === "watching" ? (
           stopped ? (
             watch
+          ) : !show.date ? (
+            <UndatedCard showId={show.id}>{watch}</UndatedCard>
           ) : (
             <SaleCard showId={show.id} lead={night.lead}>{watch}</SaleCard>
           )

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { eq, like } from 'drizzle-orm';
 import {
-  announcements, calendarFeeds, db, emailImports, performances, showAnnouncementLinks, showChanges, showPasses, shows, showSchedules, users, venues,
+  announcements, calendarFeeds, db, emailImports, listedPerformances, listedProductions, performances, showAnnouncementLinks, showChanges, showPasses, shows, showSchedules, users, venues,
   type EmailUpdate,
 } from '@showbook/db';
 import { recordPerformance, type PerformanceInput } from '../performances';
@@ -38,6 +38,7 @@ const later = (days: number) => new Date(SEEN.getTime() + days * 86_400_000);
 async function cleanup() {
   await db.delete(shows).where(like(shows.userId, `${PREFIX}%`));
   await db.delete(performances).where(eq(performances.source, PREFIX));
+  await db.delete(listedProductions).where(eq(listedProductions.source, PREFIX));
   await cleanupByPrefix(PREFIX);
 }
 
@@ -658,5 +659,66 @@ describe('waiting for a delivery', () => {
     t.sent.length = 0;
     await t.push(new Date('2031-02-15T18:00:00Z'));
     assert.ok(t.sent.every((m) => !JSON.stringify(m.payload).includes('delivery')));
+  });
+});
+
+describe('a watched show given another performance', () => {
+  /** As if the venue's own website had it. */
+  async function fromSite(sourceId: string, localTime: string, room: string) {
+    const [production] = await db.insert(listedProductions).values({
+      source: PREFIX, url: `https://hall.example/${sourceId}`, title: 'Room', firstSeenAt: SEEN, lastSeenAt: SEEN,
+    }).returning();
+    const [listed] = await db.insert(listedPerformances).values({
+      productionId: production!.id, sourceId, localDate: '2031-02-20', localTime, timeZone: 'America/Los_Angeles', status: 'scheduled', room, firstSeenAt: SEEN, lastSeenAt: SEEN,
+    }).returning();
+    const [performance] = await db.update(performances).set({ sourceId: listed!.id }).where(eq(performances.sourceId, sourceId)).returning();
+    return performance!.id;
+  }
+
+  // The evening of a day with a matinee, and something its seller said about it.
+  async function setUpTwo(name: string, to: Partial<PerformanceInput>) {
+    process.env.SHOW_ALERTS = 'on';
+    const t = await setUp(name, { state: 'watching' });
+    await t.list({ localTime: '14:00' }, 'matinee');
+    const matinee = await fromSite(`${name}-matinee`, '14:00', 'Main Stage');
+    const [evening] = await db.select().from(performances).where(eq(performances.sourceId, `${name}-main`));
+    await db.update(shows).set({ performanceId: evening!.id }).where(eq(shows.id, t.showId));
+    await t.list({ ...to, seenAt: later(1) });
+    assert.equal((await t.changes()).length, 1);
+    const detail = () => callerFor(t.userId).shows.detail({ showId: t.showId });
+    return { ...t, matinee, detail, watch: (performanceId: string | null) => callerFor(t.userId).discover.watchlist({ announcementId: fakeUuid(PREFIX, `ann-${name}`), performanceId }) };
+  }
+
+  for (const [what, to] of Object.entries({
+    moved: { localTime: '20:00' }, postponed: { status: 'postponed' as const }, cancelled: { status: 'cancelled' as const },
+  })) {
+    it(`leaves behind that the other one was ${what}, straight or by way of no date`, async () => {
+      for (const way of ['straight', 'undated']) {
+        const t = await setUpTwo(`${what}-${way}`, to);
+        if (way === 'undated') {
+          await t.watch(null);
+          const open = await t.detail();
+          assert.deepEqual([open.date, open.schedule, open.ticketStatus], [null, null, null]);
+          await callerFor(t.userId).sales.setDate({ showId: t.showId, choice: { performanceId: t.matinee } });
+        } else {
+          assert.equal((await t.watch(t.matinee)).ticketStatus, null);
+        }
+        const show = await t.detail();
+        assert.deepEqual([show.date, show.showTime, show.schedule, show.ticketStatus], ['2031-02-20', '14:00', null, null], way);
+        assert.deepEqual([(await t.page()).status, (await t.page()).change], [null, null], way);
+        assert.equal(await t.push(), 0, 'its news isn’t theirs any more');
+      }
+    });
+  }
+
+  it('names the listing’s room only while it is still at that venue', async () => {
+    process.env.SHOW_ALERTS = 'on';
+    const t = await setUp('room');
+    const performanceId = await fromSite('room-main', '19:00', 'Old Theater');
+    await db.update(shows).set({ performanceId }).where(eq(shows.id, t.showId));
+    const room = async () => (await callerFor(t.userId).shows.detail({ showId: t.showId })).listing?.room;
+    assert.equal(await room(), 'Old Theater');
+    await db.update(shows).set({ venueId: OTHER }).where(eq(shows.id, t.showId));
+    assert.equal(await room(), null);
   });
 });

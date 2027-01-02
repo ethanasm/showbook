@@ -1,7 +1,8 @@
-import { inArray } from 'drizzle-orm';
-import { performances, showPlans, showSchedules, type Database } from '@showbook/db';
-import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock } from '@showbook/shared';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { listedPerformances, listedProductions, performances, showPlans, shows as savedShows, showSchedules, type Database } from '@showbook/db';
+import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock, type StagePlace } from '@showbook/shared';
 import { nightOf, scheduleChangesOn } from './schedule/night';
+import { showAlertsOn } from './show-alerts';
 import { timeZoneAt } from './venue-time-zone';
 
 type Performance = Pick<
@@ -17,6 +18,7 @@ export interface ClockedShow {
   date: string | null;
   endDate: string | null;
   performanceId: string | null;
+  venueId: string;
   sourceRefs: unknown;
   ticketStatus: 'sold_out' | 'cancelled' | null;
   /** A new venue has coordinates at once, and its zone stored from the nightly job. */
@@ -93,8 +95,21 @@ export interface ShowEvening {
   plan: ShowPlan | null;
   /** Put off without a new date, or called off. Null otherwise. */
   schedule: 'postponed' | 'cancelled' | null;
-  /** Where the listed start came from, and when it was last seen there. */
-  listing: { source: string; checkedAt: string } | null;
+  /** Where the listed start came from, when it was last seen there, and the room it names. */
+  listing: { source: string; checkedAt: string; room: string | null } | null;
+  /** The stage it plays on, when that has an address of its own. */
+  place: StagePlace | null;
+}
+
+/** The stages away from the venue that shows were saved for, by show. */
+export async function placesOf(db: Pick<Database, 'select'>, showIds: string[]): Promise<Map<string, StagePlace>> {
+  if (!showAlertsOn() || showIds.length === 0) return new Map();
+  const rows = await db
+    .select({ showId: savedShows.id, name: listedProductions.room, address: listedProductions.roomAddress })
+    .from(savedShows)
+    .innerJoin(listedProductions, and(eq(listedProductions.id, savedShows.listedProductionId), eq(listedProductions.shownVenueId, savedShows.venueId)))
+    .where(and(inArray(savedShows.id, showIds), isNotNull(listedProductions.room), isNotNull(listedProductions.roomAddress)));
+  return new Map(rows.map(({ showId, name, address }) => [showId, { name: name!, address: address! }]));
 }
 
 /** The evening of each show, by its id. */
@@ -102,7 +117,7 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
   if (shows.length === 0) return new Map();
   const performanceIds = [...new Set(shows.flatMap((s) => s.performanceId ?? []))];
   const showIds = shows.map((s) => s.id);
-  const [listed, plans, changes] = await Promise.all([
+  const [listed, plans, changes, places] = await Promise.all([
     performanceIds.length
       ? db
           .select({
@@ -113,13 +128,17 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
             endsAt: performances.endsAt,
             source: performances.source,
             lastSeenAt: performances.lastSeenAt,
+            room: listedPerformances.room,
+            venueId: performances.venueId,
             status: performances.status,
           })
           .from(performances)
+          .leftJoin(listedPerformances, sql`${listedPerformances.id}::text = ${performances.sourceId}`)
           .where(inArray(performances.id, performanceIds))
       : [],
     db.select().from(showPlans).where(inArray(showPlans.showId, showIds)),
     scheduleChangesOn() ? db.select().from(showSchedules).where(inArray(showSchedules.showId, showIds)) : [],
+    placesOf(db, showIds),
   ]);
   const byPerformance = new Map(listed.map((p) => [p.id, p]));
   const byShow = new Map(plans.map((p) => [p.showId, p]));
@@ -146,8 +165,14 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
           },
           listing:
             performance && performance.localDate === show.date && performance.localTime && clockTime(performance.localTime) === clock?.start
-              ? { source: performance.source, checkedAt: performance.lastSeenAt.toISOString() }
+              ? {
+                  source: performance.source,
+                  checkedAt: performance.lastSeenAt.toISOString(),
+                  // A show that moved to another venue keeps its performance, but not the room.
+                  room: showAlertsOn() && performance.venueId === show.venueId ? performance.room : null,
+                }
               : null,
+          place: places.get(show.id) ?? null,
         },
       ];
     }),

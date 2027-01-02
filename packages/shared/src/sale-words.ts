@@ -56,6 +56,8 @@ export interface SaleCard {
   /** The yellow button. Null when there is nothing to press. */
   main: 'remind' | 'edit' | 'official' | null;
   mainLabel: string;
+  /** A way to the resale page under it. */
+  resale: boolean;
   /** Every other sale, folded away. */
   windows: { id: string; label: string; value: string }[];
   /** Said once under them when all fall in one year. */
@@ -181,7 +183,7 @@ export function saleCard(read: SalesFacts, now: Date = new Date()): SaleCard | n
       .flatMap((moment) => (moment ? [yearOf(moment, sale.timeZone)] : []))),
   );
   const rest = { notes, windows, windowsNote: years.size === 1 ? `All dates in ${[...years][0]}.` : null };
-  const official = { main: facts.officialUrl ? ('official' as const) : null, mainLabel: 'Official booking' };
+  const official = { main: facts.officialUrl ? ('official' as const) : null, mainLabel: 'Official booking', resale: false };
 
   // Its published times can still say a sale is open. The listing knows better.
   if (!next || (facts.offSale && next.state !== 'upcoming')) {
@@ -195,6 +197,8 @@ export function saleCard(read: SalesFacts, now: Date = new Date()): SaleCard | n
       windowsNote: null,
       ...official,
       mainLabel: 'Check official seller',
+      // A listing can also be off sale because it hasn't opened yet.
+      resale: facts.sales.some((sale) => sale.state === 'open' || sale.state === 'ended'),
     };
   }
 
@@ -213,7 +217,7 @@ export function saleCard(read: SalesFacts, now: Date = new Date()): SaleCard | n
     lines,
     ...rest,
     ...(remind
-      ? { main: set ? ('edit' as const) : ('remind' as const), mainLabel: set ? 'Reminder on · Edit' : 'Remind me' }
+      ? { main: set ? ('edit' as const) : ('remind' as const), mainLabel: set ? 'Reminder on · Edit' : 'Remind me', resale: false }
       : official),
   };
 }
