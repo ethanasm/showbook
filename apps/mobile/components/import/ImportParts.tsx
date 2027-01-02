@@ -239,7 +239,7 @@ export function PickRow({
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} accessibilityState={{ expanded }} testID={testID} style={styles.pick}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} aria-expanded={expanded} testID={testID} style={styles.pick}>
       <View style={styles.grow}>
         <ImportSource Icon={Icon} title={title} text={detail} tone={tone} />
       </View>
