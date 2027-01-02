@@ -144,7 +144,7 @@ export function StatsView({ shows, timeframe, onTimeframeChange }: StatsViewProp
           </div>
           <div className="sl-legend">
             <span className="sl-legend__key">
-              <span className="sl-legend__swatch" aria-hidden="true" /> went
+              <span className="sl-legend__swatch" aria-hidden="true" /> attended
             </span>
             <span className="sl-legend__key">
               <span className="sl-legend__swatch sl-legend__swatch--ticketed" aria-hidden="true" />{" "}
@@ -161,7 +161,7 @@ export function StatsView({ shows, timeframe, onTimeframeChange }: StatsViewProp
                 key={name}
                 className="sl-chart__col"
                 role="listitem"
-                aria-label={`${name}: ${m.attended} went, ${m.ticketed} have tickets`}
+                aria-label={`${name}: ${m.attended} attended, ${m.ticketed} have tickets`}
               >
                 {i === currentMonth && <span className="sl-chart__today">Today</span>}
                 <span className="sl-chart__n" aria-hidden="true">

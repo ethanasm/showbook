@@ -171,10 +171,24 @@ type UploadOptions = {
   createIntent: CreateIntentFn;
   completeUpload: CompleteUploadFn;
   onStatus?: StatusReporter;
+  /** Every byte of this asset was sent before, and only the confirmation failed. */
+  sent?: string | null;
+  onSent?: (assetId: string) => void;
 };
 
 export async function uploadPhotoForShow(opts: UploadOptions): Promise<{ assetId: string }> {
   const { showId, file, caption, performerIds, createIntent, completeUpload, onStatus } = opts;
+  if (opts.sent) {
+    onStatus?.("Finishing upload");
+    try {
+      await completeUpload({ assetId: opts.sent });
+      return { assetId: opts.sent };
+    } catch (err) {
+      // Gone or refused for good, so it has to be sent again.
+      const code = (err as { data?: { code?: string } } | null)?.data?.code;
+      if (code !== "NOT_FOUND" && code !== "BAD_REQUEST") throw err;
+    }
+  }
   onStatus?.("Preparing photo");
   const prepared = await buildImageVariants(file);
   const storedBytes = prepared.variants.reduce((sum, item) => sum + item.blob.size, 0);
@@ -205,6 +219,7 @@ export async function uploadPhotoForShow(opts: UploadOptions): Promise<{ assetId
     await uploadTarget(target.uploadUrl, variant.blob, target.mimeType);
   }
 
+  opts.onSent?.(intent.assetId);
   onStatus?.("Finishing upload");
   await completeUpload({ assetId: intent.assetId });
   return { assetId: intent.assetId };

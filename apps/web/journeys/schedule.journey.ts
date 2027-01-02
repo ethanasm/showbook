@@ -131,6 +131,10 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
   await expect(change(fresh)).toContainText('Date pending');
   await expect(change(fresh).getByRole('button', { name: 'Got it' })).toHaveCount(0);
 
+  const list = await signIn(browser, baseURL!, fan);
+  await list.goto('/shows?view=upcoming');
+  await expect(list.getByTestId('date-tbd-rail').getByRole('link', { name: new RegExp(`Mover ${tag}`) })).toBeVisible();
+
   // Cancelled, twice over. The purchase stays.
   await readSeller(listing(tag, second, 'cancelled'));
   await readSeller(listing(tag, second, 'cancelled'));

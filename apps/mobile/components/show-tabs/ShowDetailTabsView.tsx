@@ -42,7 +42,7 @@ import { showCoverImageSource } from '@/lib/images';
 import { ArrowLeft, MoreHorizontal, RefreshCw, WifiOff } from '@/lib/icons';
 import { useSelectedShow } from '../SplitViewLayout';
 import { ShowActionSheet } from '../ShowActionSheet';
-import { PlanSheet, ShowHero, type HeroAction, type ShowEvening } from '../show-page';
+import { AttendanceSheet, withAttendance, PlanSheet, ShowHero, type HeroAction, type ShowEvening } from '../show-page';
 import { useMarkWent } from '@/lib/useMarkWent';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { ShowTabBar } from './ShowTabBar';
@@ -71,10 +71,14 @@ import {
   showDayArrived,
   showNight,
   savedCopyLine,
+  countsAsSeen,
   withPlan,
+  type Attendance,
+  type AttendanceChoice,
   type PlanInput,
 } from '@showbook/shared';
 import { useNow, type CopyState } from '@showbook/shared/hooks';
+import { noteWithWaiting, waitingFor } from '@/lib/cache/waiting';
 
 interface ShowPerformer {
   id: string;
@@ -110,6 +114,8 @@ export interface ShowDetail {
   kind: 'concert' | 'theatre' | 'comedy' | 'festival' | 'film' | 'unknown';
   state: 'past' | 'ticketed' | 'watching';
   ticketStatus?: 'sold_out' | 'cancelled' | null;
+  attendance?: Attendance | null;
+  memoryIds?: string[];
   date: string | null;
   endDate: string | null;
   seat: string | null;
@@ -141,14 +147,18 @@ export interface ShowDetailTabsViewProps {
   onBack?: () => void;
 }
 
-/** The show with each waiting edit of doors and entry on top of the last, as the server will take them. */
-function withWaiting(saved: ShowDetail, entries: readonly PendingWrite[]) {
-  const waiting = entries.filter((w) => !w.refused && (w.payload as { showId?: string } | null)?.showId === saved.id);
+/** The show, and its note, with the changes that are still waiting to sync, each on top of the last as the server will take them. */
+function withWaiting(saved: ShowDetail, entries: readonly PendingWrite[]): { show: ShowDetail; notes: ShowDetail['notes'] } {
+  const waiting = waitingFor(saved.id, entries);
+  const planned = waiting
+    .filter((w) => w.mutation === 'shows.setPlan')
+    .reduce((was, w) => withPlan(was, planOf(w.payload), w.createdAt), saved);
+  const seen = waiting.filter((w) => w.mutation === 'shows.setAttendance').at(-1);
   return {
-    show: waiting
-      .filter((w) => w.mutation === 'shows.setPlan')
-      .reduce((was, w) => withPlan(was, planOf(w.payload), w.createdAt), saved),
-    pendingNote: waiting.filter((w) => w.mutation === 'shows.setNotes').at(-1),
+    show: seen
+      ? { ...planned, ...withAttendance((seen.payload as { attendance: AttendanceChoice }).attendance) }
+      : planned,
+    notes: noteWithWaiting(saved, waiting),
   };
 }
 
@@ -177,8 +187,7 @@ export function ShowDetailTabsView({
   // A change still waiting to sync wins over the server's copy, which a
   // refetch may have put back on screen.
   const { entries } = useOfflineSync();
-  const { show, pendingNote } = React.useMemo(() => withWaiting(saved, entries), [saved, entries]);
-  const notes = pendingNote ? (pendingNote.payload as { notes: string | null }).notes : show.notes;
+  const { show, notes } = React.useMemo(() => withWaiting(saved, entries), [saved, entries]);
 
   const schedule = useShowSchedule(saved.id)?.status ?? show.schedule;
   const night = showNight({ ...show, schedule }, now);
@@ -210,7 +219,7 @@ export function ShowDetailTabsView({
     if (hiddenTabs.includes(active)) setActive('overview');
   }, [active, hiddenTabs]);
   const markWent = useMarkWent();
-  const [open, setOpen] = React.useState<'menu' | 'plan' | 'ticket' | null>(null);
+  const [open, setOpen] = React.useState<'menu' | 'plan' | 'ticket' | 'attendance' | null>(null);
   // iOS can't show a second sheet until the first has gone.
   const next = React.useRef<'plan' | 'ticket' | null>(null);
   const close = () => setOpen(null);
@@ -244,7 +253,8 @@ export function ShowDetailTabsView({
   // in, the cards and the "I Heard playlist" row are left out. Track
   // previews and open-in-Spotify links do not depend on it.
   const access = useAccountAccess();
-  const hypePlaylistEnabled = access.spotify || access.appleMusic;
+  // Nothing was heard at a show they weren't at.
+  const hypePlaylistEnabled = (access.spotify || access.appleMusic) && (!isPast || countsAsSeen(show));
 
   const badgeQuery = trpc.shows.songBadges.useQuery(
     { showId: show.id },
@@ -339,6 +349,11 @@ export function ShowDetailTabsView({
       }));
   }, [show.showPerformers]);
 
+  const firstPhoto = React.useMemo(() => {
+    const urls = (mediaQuery.data?.find((dto) => dto.mediaType === 'photo')?.urls ?? {}) as Record<string, string>;
+    return urls.large ?? urls.card ?? urls.source ?? Object.values(urls)[0] ?? null;
+  }, [mediaQuery.data]);
+
   const mediaItems: MediaGridItem[] = React.useMemo(
     () =>
       (mediaQuery.data ?? []).map((dto) => {
@@ -364,7 +379,7 @@ export function ShowDetailTabsView({
   const openHeadliner = !isProduction && !isFestival && headlinerId ? () => router.push(`/artists/${headlinerId}`) : undefined;
   const openVenue = () => router.push(`/venues/${show.venue.id}`);
   const isMusicKind = show.kind === 'concert' || isFestival;
-  const went = show.state === 'ticketed' && dayArrived ? () => void markWent(show.id) : undefined;
+  const went = show.state === 'ticketed' && dayArrived && night.phase !== 'postponed' ? () => void markWent(show.id) : undefined;
 
   // The one thing to do next, on the ticket's stub.
   const action: HeroAction | null =
@@ -404,6 +419,9 @@ export function ShowDetailTabsView({
       onOpenTab={setActive}
       onOpenPerformer={(id) => router.push(`/artists/${id}`)}
       onOpenVenue={openVenue}
+      photo={firstPhoto}
+      onEditAttendance={() => setOpen('attendance')}
+      onAddMemory={() => router.push(`/show/${show.id}/memory`)}
       onEditTicket={() => setOpen('ticket')}
       onEditPlan={() => setOpen('plan')}
     />
@@ -589,7 +607,8 @@ export function ShowDetailTabsView({
         }}
         state={isPast ? 'past' : show.state}
         date={show.date}
-        ticketStatus={isPast ? undefined : (show.ticketStatus ?? null)}
+        // A seller can be wrong about a cancellation, so that can still be taken back.
+        ticketStatus={isPast && show.ticketStatus !== 'cancelled' ? undefined : (show.ticketStatus ?? null)}
         popAfterDelete={Boolean(onBack)}
         onDeleted={onBack ? undefined : () => setShowId(null)}
         onMarkTicketed={() => {
@@ -608,6 +627,7 @@ export function ShowDetailTabsView({
               : undefined,
         }}
       />
+      <AttendanceSheet open={open === 'attendance'} onClose={close} show={show} />
       <PlanSheet open={open === 'plan'} onClose={close} show={show} />
       <MarkTicketedSheet
         {...isIt}

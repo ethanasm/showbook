@@ -226,16 +226,16 @@ export async function addToSavedShow(
     awaitsDate: await awaitsDate(db, show.id),
   });
   const hasNotes = sql`strpos(E'\\n\\n' || coalesce(${shows.notes}, '') || E'\\n\\n', E'\\n\\n' || ${notes}::text || E'\\n\\n') > 0`;
+  const reopens = sql`(${shows.state} = 'watching'
+    OR (${shows.state} = 'past' AND ${shows.endDate} IS NULL AND ${typedEnd ?? null}::date IS NOT NULL))`;
   const updated = await db.transaction(async (tx) => {
     const [row] = await tx
       .update(shows)
       .set({
         // A last day can show that a festival filed as past is still on.
-        state: sql`CASE
-          WHEN ${shows.state} = 'watching'
-            OR (${shows.state} = 'past' AND ${shows.endDate} IS NULL AND ${typedEnd ?? null}::date IS NOT NULL)
-          THEN ${state}::state
-          ELSE ${shows.state} END`,
+        state: sql`CASE WHEN ${reopens} THEN ${state}::state ELSE ${shows.state} END`,
+        // What became of a show is only known once it is over.
+        ...(state !== 'past' && { attendance: sql`CASE WHEN ${reopens} THEN NULL ELSE ${shows.attendance} END` }),
         date: sql`coalesce(${shows.date}, ${input.date}::date)`,
         seat: sql`coalesce(nullif(${shows.seat}, ''), ${adds.seat ?? null})`,
         pricePaid: sql`coalesce(${shows.pricePaid}, ${adds.pricePaid ?? null}::numeric)`,

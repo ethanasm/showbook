@@ -1,4 +1,4 @@
-import { getHeadliner, getHeadlinerId, getSupportPerformers } from '@showbook/shared';
+import { getHeadliner, getHeadlinerId, getSupportPerformers, pastShowLabel, type Attendance } from '@showbook/shared';
 import type { ShowbookCaller } from './tool';
 
 /** A show row as `shows.list` / `shows.detail` return it. */
@@ -20,6 +20,8 @@ export interface ShowLikeRow {
   endDate: string | null;
   kind: string;
   state: string;
+  attendance?: Attendance | null;
+  ticketStatus?: 'sold_out' | 'cancelled' | null;
   seat: string | null;
   pricePaid: string | null;
   ticketCount: number;
@@ -69,6 +71,8 @@ export function compactShow(row: ShowLikeRow, opts: { fullNotes?: boolean } = {}
     endDate: row.endDate,
     kind: row.kind,
     state: row.state,
+    /** A past show: Attended, Missed, Sold or Cancelled. */
+    attendance: row.state === 'past' ? pastShowLabel(row) : null,
     title: getHeadliner(row),
     headlinerId: getHeadlinerId(row) ?? null,
     support: getSupportPerformers(row).map((p) => p.name),

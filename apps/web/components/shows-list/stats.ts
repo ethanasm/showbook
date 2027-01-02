@@ -4,6 +4,7 @@
  * without rendering.
  */
 
+import { countsAsSeen } from "@showbook/shared";
 import type { ShowKind } from "@/components/design-system";
 import { getHeadliner, getHeadlinerId } from "@/lib/show-accessors";
 import {
@@ -90,16 +91,19 @@ export function computeStats(
   // "All time" keeps date-TBD watching shows in the totals; a timeframe
   // needs a date to place a show in it. "5years" is bounded on both ends
   // (e.g. 2022–2026) so upcoming shows in future years never leak in.
-  const shows = rawShows.filter((s) => {
+  const inTimeframe = (s: ShowData) => {
     if (timeframe === "all") return true;
     if (!s.date) return false;
     const y = getYear(s.date);
     if (timeframe === "year") return y === currentYear;
     return y >= currentYear - 4 && y <= currentYear;
-  });
+  };
+  // A show they missed, sold or had cancelled isn't one they saw. What it cost is still spent.
+  const seen = rawShows.filter(countsAsSeen);
+  const shows = seen.filter(inTimeframe);
   const total = shows.length;
-  const totalSpent = shows.reduce((sum, s) => sum + price(s), 0);
-  const avgPerShow = total > 0 ? Math.round(totalSpent / total) : 0;
+  const totalSpent = rawShows.filter(inTimeframe).reduce((sum, s) => sum + price(s), 0);
+  const avgPerShow = total > 0 ? Math.round(shows.reduce((sum, s) => sum + price(s), 0) / total) : 0;
 
   const uniqueVenues = new Set(shows.map((s) => s.venue.name)).size;
   const performerNames = (list: ShowData[]) =>
@@ -109,7 +113,7 @@ export function computeStats(
   // "New" means never seen before this year at all, so look at every show,
   // not only the ones inside the timeframe.
   const before = performerNames(
-    rawShows.filter((s) => s.date && getYear(s.date) < currentYear),
+    seen.filter((s) => s.date && getYear(s.date) < currentYear),
   );
   const newArtistsThisYear = Array.from(performerNames(thisYear)).filter(
     (a) => !before.has(a),
@@ -182,7 +186,9 @@ export function computeStats(
     monthCounts.set(m, (monthCounts.get(m) ?? 0) + 1);
   }
   const bestMonth = Array.from(monthCounts.entries()).sort((a, b) => b[1] - a[1])[0];
-  const yearSpent = thisYear.reduce((sum, s) => sum + price(s), 0);
+  const yearSpent = rawShows
+    .filter((s) => s.date && getYear(s.date) === currentYear)
+    .reduce((sum, s) => sum + price(s), 0);
 
   const superlatives: Superlative[] = [
     {

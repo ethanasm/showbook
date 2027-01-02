@@ -49,6 +49,7 @@ export function writeTarget({ mutation, payload }: Write): string {
  */
 const WHOLE_VALUE: ReadonlySet<PendingMutation> = new Set<PendingMutation>([
   'shows.setNotes',
+  'shows.setAttendance',
   'shows.setSetlist',
   'shows.setTicketStatus',
 ]);

@@ -129,6 +129,12 @@ function show(over: Partial<ShowData> & { id: string; date: string }): ShowData 
   } as ShowData;
 }
 
+test("computeStats leaves out a missed or sold show, and keeps what it cost", () => {
+  const missed = { ...show({ id: "1", date: "2026-07-11", pricePaid: "25" }), attendance: "missed" as const };
+  const stats = computeStats([missed, show({ id: "2", date: "2026-07-24", pricePaid: "40" })], "all", TODAY);
+  assert.deepEqual([stats.total, stats.totalSpent, stats.topVenues[0]?.count, stats.rhythm[6]?.attended], [1, 65, 1, 1]);
+});
+
 test("computeStats totals, tops and superlatives", () => {
   const castro = { id: "v2", name: "The Castro Theatre", city: "San Francisco" };
   const shows = [

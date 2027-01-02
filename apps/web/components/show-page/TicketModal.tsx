@@ -85,7 +85,7 @@ export function TicketModal({
           <Button variant="soft" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={save.isPending || Boolean(priceError || countError)}>
+          <Button type="submit" busy={save.isPending} disabled={Boolean(priceError || countError)}>
             {save.isPending ? "Saving…" : "Save"}
           </Button>
         </div>

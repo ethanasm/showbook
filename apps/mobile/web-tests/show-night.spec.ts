@@ -488,11 +488,97 @@ test('a ticket: a count that cannot be saved is named and kept, and the next one
 test('afterwards: the note, the songs and the visit', async ({ page }) => {
   await open(page, past(), DAYS_AFTER);
   await expect(page.getByTestId('show-stub')).toHaveCount(0);
-  await expect(page.getByTestId('show-status')).toHaveText('Went');
+  await expect(page.getByTestId('show-status')).toHaveText('Attended');
   await expect(page.getByTestId('visit-card')).toContainText('$120.00');
   await expect(page.getByTestId('setlist-preview')).toContainText('1. Southbound');
   await page.getByText('See all songs').click();
   await expect(page.getByRole('tab', { name: 'Setlist' })).toHaveAttribute('aria-selected', 'true');
+});
+
+/** Answers a save, and lets `handle` refuse it by returning false. */
+async function onSave(page: Page, procedure: string, handle: (input: Record<string, unknown>) => unknown): Promise<void> {
+  await page.route(`**/api/trpc/${procedure}**`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, { json: Record<string, unknown> }>;
+    const answer = handle((body['0'] ?? (body as never as { json: never })).json);
+    await route.fulfill(
+      answer === false
+        ? {
+            status: 400,
+            contentType: 'application/json',
+            body: JSON.stringify([{ error: { json: { message: 'No', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } } }]),
+          }
+        : { contentType: 'application/json', body: JSON.stringify([{ result: { data: { json: answer } } }]) },
+    );
+  });
+}
+
+test('attendance: a refusal changes nothing, and a missed show asks for no memory', async ({ page }) => {
+  let detail: ReturnType<typeof past> & { memoryIds?: string[] } = past();
+  let refuse = true;
+  await open(page, detail, DAYS_AFTER, { 'shows.detail': () => detail });
+  await onSave(page, 'shows.setAttendance', (input) => {
+    if (refuse) return false;
+    expect(input).toEqual({ showId: 'golden-hour', attendance: 'missed' });
+    detail = { ...past(), attendance: 'missed' } as typeof detail;
+    return { id: 'golden-hour', state: 'past', attendance: 'missed' };
+  });
+  await page.getByTestId('attendance-change').click();
+  await expect(page.getByTestId('attendance-attended')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('attendance-missed').click();
+  await expect(page.getByTestId('attendance-sheet').getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('show-status')).toHaveText('Attended');
+
+  refuse = false;
+  await page.getByTestId('attendance-missed').click();
+  await expect(page.getByTestId('show-status')).toHaveText('Missed');
+  await expect(page.getByTestId('after-card')).toContainText('Missed');
+  await expect(page.getByTestId('add-memory')).toHaveCount(0);
+});
+
+test('a wrong cancellation can be taken back once the show is over', async ({ page }) => {
+  let detail = { ...past(), ticketStatus: 'cancelled' } as unknown as ReturnType<typeof past>;
+  await open(page, detail, DAYS_AFTER, { 'shows.detail': () => detail });
+  await onSave(page, 'shows.setTicketStatus', (input) => {
+    expect(input).toEqual({ showId: 'golden-hour', status: null });
+    detail = past();
+    return { id: 'golden-hour', ticketStatus: null };
+  });
+  await expect(page.getByTestId('show-status')).toHaveText('Cancelled');
+  await page.getByTestId('show-detail-more').click();
+  await expect(page.getByTestId('action-mark-sold-out')).toHaveCount(0);
+  await expect(page.getByTestId('action-mark-cancelled')).toContainText('Clear cancelled');
+  await page.getByTestId('action-mark-cancelled').click();
+  await expect(page.getByTestId('show-status')).toHaveText('Attended');
+  await expect(page.getByTestId('attendance-change')).toBeVisible();
+});
+
+test('a memory goes below the note, and a refusal keeps what was typed', async ({ page }) => {
+  let detail: ReturnType<typeof past> & { memoryIds?: string[] } = past();
+  const sent: unknown[] = [];
+  await open(page, detail, DAYS_AFTER, { 'shows.detail': () => detail });
+  await onSave(page, 'shows.addMemory', (input) => {
+    sent.push(input);
+    if (sent.length === 1) return false;
+    const notes = `Best encore in years.\n\n${String(input.text)}`;
+    detail = { ...past(), notes, memoryIds: [String(input.id)] };
+    return { id: 'golden-hour', notes, memoryIds: [String(input.id)] };
+  });
+  await page.getByTestId('add-memory').click();
+  await expect(page.getByTestId('memory-original')).toContainText('Best encore in years.');
+  await page.getByTestId('memory-save').click();
+  await expect(page.getByText('Add a photo or a note.')).toBeVisible();
+
+  await page.getByTestId('memory-text').fill('She knew every word.');
+  await page.getByTestId('memory-save').click();
+  await expect(page.getByTestId('memory-form').getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('memory-text')).toHaveValue('She knew every word.');
+  await expect(page.getByTestId('memory-original')).not.toContainText('She knew');
+
+  await page.getByTestId('memory-save').click();
+  await expect(page.getByTestId('after-card')).toContainText('She knew every word.');
+  await expect.poll(() => sent[1]).toEqual({ showId: 'golden-hour', id: expect.any(String), text: 'She knew every word.' });
+  // The same memory, tried again.
+  expect(sent[1]).toEqual(sent[0]);
 });
 
 const past = () =>
@@ -510,6 +596,8 @@ const SCENES: [name: string, detail: ReturnType<typeof show>, at: string, offlin
   ['sparse', show({ seat: null, ticketUrl: null, listing: null, notes: null, kind: 'comedy', showPerformers: noPhoto, clock: { ...CLOCK, start: null, startsAt: null } }), THAT_EVENING],
   ['watch', show({ state: 'watching', seat: null, pricePaid: null, notes: null }), WEEK_BEFORE],
   ['past', past(), DAYS_AFTER],
+  ['missed', show({ ...past(), attendance: 'missed' }), DAYS_AFTER],
+  ['memory', past(), DAYS_AFTER],
   ['cancelled', show({ ticketStatus: 'cancelled' }), WEEK_BEFORE],
 ];
 const FRAMES = { phone: [390, 844], ipad: [834, 1194], 'ipad-wide': [1194, 834] } as const;
@@ -524,6 +612,7 @@ test.describe('captures', () => {
         await page.emulateMedia({ colorScheme: 'dark' });
         await open(page, detail, at);
         if (offline) await goOffline(page);
+        if (name === 'memory') await page.getByTestId('add-memory').click();
         await page.waitForTimeout(900);
         await page.screenshot({ path: `${SHOT_DIR}/${frame}-${name}.png` });
       });

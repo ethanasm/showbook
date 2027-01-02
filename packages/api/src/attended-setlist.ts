@@ -15,6 +15,7 @@ import {
   normalizePerformerSetlistsMap,
   type ShowLike,
 } from '@showbook/shared';
+import { wasThere } from './was-there';
 
 export interface SetlistSong {
   /** songs.id */
@@ -141,6 +142,7 @@ export async function hasHeardSong(
       and(
         eq(setlistSongAppearances.songId, songId),
         eq(shows.userId, userId),
+        wasThere(),
       ),
     )
     .limit(1);

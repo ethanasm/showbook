@@ -550,8 +550,8 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
           ))}
         </div>
 
-        {/* Watched shows with no date yet: typically a multi-night run the
-            user hasn't picked a night for. Upcoming only. */}
+        {/* Shows with no date yet: a multi-night run the user hasn't picked a
+            night for, or one that was put off. Upcoming only. */}
         {isUpcoming && dateTbdShows.length > 0 && (
           <section className="sl-tbd" data-testid="date-tbd-rail">
             <h2 className="sl-tbd__title">
@@ -561,11 +561,11 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
               {dateTbdShows.map((s) => (
                 <Link key={s.id} href={`/shows/${s.id}`} className="dbk-chip sl-tbd__chip">
                   {getHeadliner(s)}
-                  <span className="dbk-chip__count">{SHOW_STATE_LABELS.watching}</span>
+                  <span className="dbk-chip__count">{SHOW_STATE_LABELS[s.state]}</span>
                 </Link>
               ))}
             </div>
-            <p className="sl-tbd__note">Shows you’re watching with no date yet wait here.</p>
+            <p className="sl-tbd__note">Shows with no date yet wait here.</p>
           </section>
         )}
 

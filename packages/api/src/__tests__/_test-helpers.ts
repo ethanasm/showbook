@@ -113,6 +113,7 @@ export async function cleanupByPrefix(prefix: string): Promise<void> {
   await db.delete(showAnnouncementLinks).where(like(sql`${showAnnouncementLinks.showId}::text`, p));
   await db.delete(shows).where(like(sql`${shows.id}::text`, p));
   await db.delete(announcements).where(like(sql`${announcements.id}::text`, p));
+  await db.delete(announcements).where(like(sql`${announcements.venueId}::text`, p));
   await db.delete(userVenueFollows).where(like(userVenueFollows.userId, p));
   await db.delete(userPerformerFollows).where(like(userPerformerFollows.userId, p));
   await db.delete(userRegions).where(like(sql`${userRegions.id}::text`, p));
