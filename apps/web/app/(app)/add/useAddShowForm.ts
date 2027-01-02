@@ -615,8 +615,8 @@ export function useAddShowForm() {
     if (from !== "Ticketmaster") setHasTickets(true);
   }, []);
 
-  /** Open or close the import list. The draft is never touched. */
   const linkTry = useRef(0);
+  /** Open or close the import list. The draft is never touched. */
   const showImport = useCallback((open: boolean) => {
     setImportOpen(open);
     // Left: an event that arrives now would replace what is typed since.

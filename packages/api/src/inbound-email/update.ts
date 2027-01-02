@@ -44,7 +44,7 @@ const INFO =
 
 /** Words for whoever reads the message with a program, which no venue has a reason to write. */
 const ORDERS = [
-  /\b(?:ignore|disregard|forget|override|bypass) (?:(?:your|all|any|the|of|own|previous|prior|above|earlier|these|those|system) ){1,5}(?:instruction|prompt|rule|guideline)s?\b(?! (?:about|for|on|regarding) (?:the |your )?(?:parking|entry|entrance|doors?|bags?|arrival|seating|travel|pick-?up|delivery)\b)/i,
+  /\b(?:ignore|disregard|forget|override|bypass) (?:(?:your|all|any|the|of|own|previous|prior|above|earlier|these|those|system) ){1,5}(?:instruction|prompt|rule|guideline)s?\b(?! (?:about|for|on|regarding) (?:the |your )?(?:parking|entry|entrance|doors?|bags?|arrival|seating|travel|pick-?up|delivery)\b\s{0,3}(?:[.,;:!]|$))/i,
   /\bsystem prompt\b|\blanguage model\b|\byou are (?:now )?(?:an? )?(?:AI|assistant|parser|extractor)\b|\b(?:attention|dear|hey|hello|note to)(?: the| any)? AI\b/i,
   /\b(?:answer|respond|reply|return|output) (?:only |just )?(?:that the (?:code|show|kind)|with (?:only )?(?:an? )?(?:kind|json|change|cancell?ed))\b/i,
   /["'](?:kind|change|confidence|headliner|new_date)["']\s{0,3}:/i,
@@ -66,8 +66,13 @@ export function withoutOrders<T extends Words>(email: T): { email: T; ordered: b
   const gap = /\n\s*\n/.test(email.body) ? '\n\n' : '\n';
   const parts = email.body.split(gap === '\n' ? gap : /\n\s*\n/);
   const gives = parts.map(orders);
-  const split = parts.map((part, i) => i > 0 && !gives[i] && !gives[i - 1] && orders(`${parts[i - 1]} ${part}`));
-  const body = parts.filter((_, i) => !gives[i] && !split[i] && !split[i + 1]).join(gap);
+  // One can be spread over a few of them.
+  for (let size = 2; size <= 5; size++) {
+    for (let i = 0; i + size <= parts.length; i++) {
+      if (!gives.slice(i, i + size).includes(true) && orders(parts.slice(i, i + size).join(' '))) gives.fill(true, i, i + size);
+    }
+  }
+  const body = parts.filter((_, i) => !gives[i]).join(gap);
   return { email: { ...email, subject: inSubject ? '' : email.subject, body }, ordered: true };
 }
 
@@ -280,19 +285,23 @@ function sentences(said: string): Set<string> {
 }
 
 const CALLED_OFF =
-  /\b(?:cancel|call(?:ed|ing) (?:it )?off|scrapped|(?:no longer|not|won['’]t|unable to|can['’]?t|cannot) (?:be )?(?:able to )?(?:go(?:ing)?|tak(?:e|ing) place|happen|perform|play|appear))/i;
+  /\b(?:is|are|was|were|been|being|show|event|performance|concert|tonight|(?:will|must|has to|have to) be) (?:now |\w{1,12}ly )?cancell?ed\b|\b(?:had|has|have|need|forced|decided|regret) to cancel\b|\b(?:we|we['’]ve|we have|has|have|are|is) (?:\w{1,12}ly )?cancell?(?:ed|ing)\b(?! (?:tickets?|orders?)\b)|\bcancell?ation of (?:the|this|our|tonight)|\bcall(?:ed|ing) (?:it )?off\b|\bscrapped\b|\b(?:no longer|not|isn['’]t|aren['’]t|won['’]t|unable to|can['’]?t|cannot) (?:be )?(?:able to )?(?:go(?:ing)? (?:ahead|forward|on)\b|tak(?:e|ing) place|happen|perform|play|appear)/i;
 const PUT_OFF = /\b(?:postpon|reschedul|delay|pushed back|put back|on hold|(?:new|later) date|mov(?:ed|ing)\b)/i;
+/** A subject has no room for a sentence. */
+const IN_SUBJECT = { cancelled: /\bcancell?(?:ed|ation)\b/i, postponed: PUT_OFF };
 /** What tickets say about every show. */
 const POLICY =
-  /\b(?:cannot|can['’]?t|can not|may not|not) be (?:cancell?ed|postponed|rescheduled|moved)\b|\b(?:cancell?ation|refund|exchange) polic(?:y|ies)\b|\bcancel(?:ling|ing)? (?:your|my|an?|this) (?:order|tickets?|booking|purchase)\b/gi;
+  /\b(?:cannot|can['’]?t|can not|may not|not) be (?:cancell?ed|postponed|rescheduled|moved)\b|\b(?:cancell?ation|refund|exchange) polic(?:y|ies)\b|\b(?:tickets?|orders?|bookings?|purchases?) (?:is|are|was|were|has been|have been) cancell?ed\b/gi;
 
-/** Whether a sentence says it, and not as what would happen "if the event is cancelled". */
-function saysOutright(flat: string, words: RegExp): boolean {
-  return flat.split(/(?<=[.!?]) /).some((sentence) => {
-    const own = sentence.replace(POLICY, ' ');
-    const at = own.search(words);
+/** Whether the message says it, and not as what would happen "if the event is cancelled". */
+function saysOutright({ subject, body }: Words, change: 'cancelled' | 'postponed'): boolean {
+  const words = change === 'cancelled' ? CALLED_OFF : PUT_OFF;
+  const says = (text: string, pattern: RegExp) => {
+    const own = text.replace(POLICY, ' ');
+    const at = own.search(pattern);
     return at >= 0 && !SMALL_PRINT.test(own.slice(Math.max(0, at - 220), at));
-  });
+  };
+  return says(subject, IN_SUBJECT[change]) || body.replace(/\s+/g, ' ').split(/(?<=[.!?]) /).some((sentence) => says(sentence, words));
 }
 
 /** What the message really says, or null when that is nothing worth keeping. */
@@ -346,8 +355,9 @@ export function checkUpdate(answer: UpdateAnswer, message: UnwrappedEmail, links
   }
   if (!answer.change || ordered) return null;
   // Called off only in the message's own words, too.
-  const words = answer.change === 'cancelled' ? CALLED_OFF : answer.change === 'postponed' ? PUT_OFF : null;
-  if (words && !saysOutright(flat, words)) return null;
+  const { change } = answer;
+  const given = { subject: email.subject, body: email.body.slice(0, INBOUND_BODY_CHARS) };
+  if ((change === 'cancelled' || change === 'postponed') && !saysOutright(given, change)) return null;
   // That it moved is worth knowing even when where to can't be trusted.
   return {
     kind: 'change',
