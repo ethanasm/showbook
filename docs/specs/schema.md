@@ -323,6 +323,12 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 
 `sale_reminders` has a row for each sale somebody wants to hear about: the show, the sale and `minutes_before` (15, 60 or 1440). It goes when either does. It has no `revision` on purpose: it follows the sale to a new time, and to a later presale of the same name. See [push notifications](push-notifications.md#sale-reminders).
 
+### Notice
+
+`show_notices` has a row for each piece of news for one person: a night added at a place, a run that goes on longer, a new show, or a followed artist on a support bill or a festival. `notices/find` writes them while `SHOW_ALERTS=on` ([how](push-notifications.md#news-about-what-somebody-follows)). `reasons` says what they follow that it is about, and `subject` is the act at the venue: one row per person for the same nights, however many follows it matches, and one more for each artist who joins the bill later (`performer_ids`). The words are made when it is read. It is deleted 30 days after its last night. `user_preferences.last_digest_day` is the day the last daily email was for, where its reader was.
+
+`announcement_supports` notes when each support act was first on a bill, because the listing doesn't say. `notices/find` keeps it up also while `SHOW_ALERTS` is off. Those on a bill at the first look have no time and are never news.
+
 ## User
 
 | Field | Type | Nullable | Notes |

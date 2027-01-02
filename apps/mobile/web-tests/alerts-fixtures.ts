@@ -47,9 +47,26 @@ export const SETTINGS = {
   show: { id: SHOW_ID, title: 'North Coast', muted: false },
 };
 
+export const NOTICE_ID = '44444444-4444-4444-8444-444444444444';
+const LISTING_ID = '55555555-5555-4555-8555-555555555555';
+export const NOTICE = {
+  id: NOTICE_ID, title: 'North Coast', venueId: 'v1', announcementId: LISTING_ID, showId: null,
+  words: {
+    kicker: 'New date · Just now', title: 'North Coast added Saturday', text: null, where: 'Apr 10 · 8 PM PT · The Independent',
+    note: { title: 'Member presale tomorrow', text: 'Mar 3 · 10 AM PT. Your Friday watch stays separate.' },
+    why: 'One match · You follow the artist and venue.', action: 'See Saturday',
+  },
+};
+const LISTING = {
+  id: LISTING_ID, venueId: 'v1', kind: 'concert', headliner: 'North Coast', headlinerPerformerId: 'p1', supportPerformerIds: null, support: null,
+  productionName: null, showDate: '2027-04-10', runStartDate: null, runEndDate: null, performanceDates: null, onSaleDate: null,
+  onSaleStatus: 'announced', ticketUrl: 'https://tickets.example/saturday', headlinerImageUrl: null, venue: SHOW.venue,
+};
+
 export interface AlertServer {
   sales: unknown;
   settings: unknown;
+  notice: unknown;
   /** This procedure fails until it is cleared. */
   refuse: string | null;
   /** How often each procedure was answered. */
@@ -63,7 +80,7 @@ export async function alertServer(
   page: Page,
   { sales = SALES, settings = SETTINGS }: { sales?: unknown; settings?: unknown } = {},
 ): Promise<AlertServer> {
-  const server: AlertServer = { sales, settings, refuse: null, asked: {}, hold: null, writes: [] };
+  const server: AlertServer = { sales, settings, notice: NOTICE, refuse: null, asked: {}, hold: null, writes: [] };
   await page.clock.setFixedTime(NOW);
   await page.addInitScript((user) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'alerts-token');
@@ -87,6 +104,8 @@ export async function alertServer(
       case 'shows.detail': return SHOW;
       case 'sales.forShow': return server.sales;
       case 'alerts.get': return server.settings;
+      case 'notices.get': return server.notice;
+      case 'discover.one': return input.announcementId === LISTING_ID ? LISTING : null;
       case 'sales.setReminder': {
         const now = server.sales as typeof SALES;
         server.sales = {
@@ -101,10 +120,11 @@ export async function alertServer(
         server.settings = { ...now, show: { ...now.show, muted: input.muted } };
         return null;
       }
-      case 'preferences.get': return { preferences: { emailNotifications: true, compactMode: false, setlistSpoilers: 'hide' } };
+      case 'preferences.get': return { preferences: { emailNotifications: true, compactMode: false, setlistSpoilers: 'hide' }, regions: [] };
       case 'shows.list': case 'performers.list': case 'venues.list': case 'performers.followed': case 'venues.followed':
       case 'media.listForShow': case 'discover.watchedAnnouncementIds': case 'discover.savedShows':
         return [];
+      case 'discover.ingestStatus': return { venueIds: [], performerIds: [], regionIds: [] };
       case 'setlistIntel.predictedSetlist': return { style: 'cold', reason: 'no_corpus' };
       case 'setlistIntel.trackPreviewsForShow': return { previews: {} };
       default:

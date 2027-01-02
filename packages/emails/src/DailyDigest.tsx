@@ -14,6 +14,7 @@ import {
   Head,
   Heading,
   Html,
+  Img,
   Link,
   Preview,
   Section,
@@ -32,6 +33,16 @@ export interface PredictedSetlistTilePayload {
   /** When true, render the curtain copy + "tap to reveal" link
    *  instead of the title list. */
   blurred: boolean;
+}
+
+export interface DigestNotice {
+  id: string;
+  title: string;
+  where: string;
+  action: string;
+  headline: string;
+  text: string;
+  lines: ReadonlyArray<{ label: string; value: string }>;
 }
 
 export interface DailyDigestProps {
@@ -60,6 +71,13 @@ export interface DailyDigestProps {
     reason: 'venue' | 'artist' | 'region';
     onSaleSoon: boolean;
   }>;
+  /** News about what they follow, the one to lead with first. Set, even when
+   *  empty, once the alerts are switched on: the email then has its new look. */
+  notices?: ReadonlyArray<DigestNotice>;
+  /** There are more than these. */
+  moreNotices?: boolean;
+  /** The reader's day, as YYYY-MM-DD. Ours when it isn't known. */
+  today?: string;
   /** Optional 1–2 paragraph LLM-generated opener. Falls back to a static
    *  greeting when null. Paragraphs are separated by a blank line. */
   preamble?: string | null;
@@ -118,6 +136,13 @@ function joinAnd(items: ReadonlyArray<string>): string {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
+/** "Tuesday · March 2, 2027" */
+function longDay(date: string): string {
+  const at = new Date(`${date}T12:00:00Z`);
+  const part = (options: Intl.DateTimeFormatOptions) => at.toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
+  return `${part({ weekday: 'long' })} · ${part({ month: 'long', day: 'numeric', year: 'numeric' })}`;
+}
+
 function todayDateLabel(): string {
   return new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -150,6 +175,8 @@ interface RowSpec {
   /** Right-hand column: the date, then an optional quieter line. */
   when?: string;
   whenNote?: string;
+  /** Where its name leads. */
+  href?: string;
   /** Content under the row, inside its cell (the predicted setlist). */
   below?: React.ReactNode;
 }
@@ -181,7 +208,9 @@ function ShowList({ title, rows }: { title: string; rows: ReadonlyArray<RowSpec>
                   <tbody>
                     <tr>
                       <td style={i === 0 ? styles.rowMain : styles.rowMainRuled}>
-                        <Text style={styles.rowHead}>{r.headliner}</Text>
+                        <Text style={styles.rowHead}>
+                          {r.href ? <Link href={r.href} style={styles.rowLink}>{r.headliner}</Link> : r.headliner}
+                        </Text>
                         <Text style={styles.rowMeta}>{r.venueName}</Text>
                         {r.extra ? <Text style={styles.rowExtra}>{r.extra}</Text> : null}
                         {r.below}
@@ -241,6 +270,31 @@ function PredictedSetlist({
   );
 }
 
+/** One piece of news: what it is, when, and a button to it. */
+function NoticeBlock({ notice, appUrl, lead }: { notice: DigestNotice; appUrl: string; lead: boolean }) {
+  return (
+    <Section style={lead ? styles.leadNotice : styles.section}>
+      <Heading as={lead ? 'h1' : 'h2'} style={lead ? styles.noticeHeadline : styles.noticeTitle}>
+        {notice.headline}
+      </Heading>
+      <Text style={styles.noticeText}>{notice.text}</Text>
+      <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={styles.noticeLines}>
+        <tbody>
+          {notice.lines.map((line, i) => (
+            <tr key={line.label}>
+              <td style={i === 0 ? styles.lineLabel : styles.lineLabelRuled}>{line.label}</td>
+              <td align="right" style={i === 0 ? styles.lineValue : styles.lineValueRuled}>{line.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Button href={`${appUrl}/notices/${notice.id}`} style={styles.wideCta}>
+        {notice.action}
+      </Button>
+    </Section>
+  );
+}
+
 // ── Email ──────────────────────────────────────────────────────────────
 
 export function DailyDigest({
@@ -248,6 +302,9 @@ export function DailyDigest({
   todayShows,
   upcomingShows,
   newAnnouncements,
+  notices,
+  moreNotices,
+  today,
   preamble,
   appUrl,
   noRegionNudge,
@@ -257,10 +314,15 @@ export function DailyDigest({
   const todayCount = todayShows.length;
   const upcomingCount = upcomingShows.length;
   const announcementCount = newAnnouncements.length;
+  const [news, ...moreNews] = notices ?? [];
+  // A show tonight comes before any news.
+  const newsLeads = news !== undefined && todayCount === 0;
 
   const previewText =
     todayCount > 0
       ? `Tonight: ${todayShows.map((s) => s.headliner).join(', ')}`
+      : news
+        ? news.title
       : announcementCount > 0
         ? `${announcementCount} new show${announcementCount === 1 ? '' : 's'} for you`
         : `${upcomingCount} upcoming show${upcomingCount === 1 ? '' : 's'} this week`;
@@ -317,11 +379,19 @@ export function DailyDigest({
       <Body style={styles.body}>
         <Container style={styles.container}>
           <Section style={styles.hero}>
-            <Text style={styles.masthead}>
-              <span style={styles.wordmark}>Showbook</span>
-              <br />
-              {todayDateLabel()}
-            </Text>
+            {notices ? (
+              <>
+                <Img src={`${appUrl}/email-logo.png`} alt="Showbook" width={156} height={28} style={styles.logo} />
+                <Text style={styles.date}>{today ? longDay(today) : todayDateLabel()}</Text>
+              </>
+            ) : (
+              <Text style={styles.masthead}>
+                <span style={styles.wordmark}>Showbook</span>
+                <br />
+                {todayDateLabel()}
+              </Text>
+            )}
+            {newsLeads ? null : <>
             <Heading as="h1" style={styles.headline}>
               {headline}
             </Heading>
@@ -344,7 +414,10 @@ export function DailyDigest({
                   : `Hi ${displayName}, here's what's on.`}
               </Text>
             )}
+            </>}
           </Section>
+
+          {newsLeads ? <NoticeBlock notice={news} appUrl={appUrl} lead /> : null}
 
           {todayCount > 0 ? (
             <ShowList
@@ -359,6 +432,26 @@ export function DailyDigest({
                 ) : undefined,
               }))}
             />
+          ) : null}
+
+          {news && !newsLeads ? <NoticeBlock notice={news} appUrl={appUrl} lead={false} /> : null}
+
+          {moreNews.length > 0 ? (
+            <ShowList
+              title="More from artists and venues you follow"
+              rows={moreNews.map((notice) => ({
+                key: notice.id,
+                headliner: notice.title,
+                venueName: notice.where,
+                href: `${appUrl}/notices/${notice.id}`,
+              }))}
+            />
+          ) : null}
+
+          {moreNotices ? (
+            <Section style={styles.section}>
+              <Link href={`${appUrl}/discover?tab=new`} style={styles.link}>See all that is new</Link>
+            </Section>
           ) : null}
 
           {upcomingCount > 0 ? (
@@ -396,11 +489,26 @@ export function DailyDigest({
             />
           ) : null}
 
-          <Section style={styles.ctaWrap}>
-            <Button href={`${appUrl}/discover?tab=digest`} style={styles.cta}>
-              Open Showbook
-            </Button>
-          </Section>
+          {notices ? (
+            <Section style={styles.ctaWrap}>
+              {news ? null : (
+                <Button href={`${appUrl}/discover?tab=digest`} style={styles.wideCta}>
+                  Open Showbook
+                </Button>
+              )}
+              <Text style={styles.manage}>
+                <Link href={`${appUrl}/preferences/alerts`} style={styles.manageLink}>
+                  Manage email preferences
+                </Link>
+              </Text>
+            </Section>
+          ) : (
+            <Section style={styles.ctaWrap}>
+              <Button href={`${appUrl}/discover?tab=digest`} style={styles.cta}>
+                Open Showbook
+              </Button>
+            </Section>
+          )}
 
           <Section style={styles.footer}>
             {noRegionNudge ? (
@@ -414,14 +522,16 @@ export function DailyDigest({
             ) : null}
             <Text style={styles.footerText}>
               You get this because email notifications are on for your Showbook account.{' '}
-              <Link href={`${appUrl}/preferences`} style={styles.link}>
-                Manage notifications
-              </Link>
+              {notices ? null : (
+                <Link href={`${appUrl}/preferences`} style={styles.link}>
+                  Manage notifications
+                </Link>
+              )}
               {unsubscribeUrl ? (
                 <>
-                  {' or '}
+                  {notices ? null : ' or '}
                   <Link href={unsubscribeUrl} style={styles.link}>
-                    unsubscribe in one click
+                    {notices ? 'Unsubscribe in one click' : 'unsubscribe in one click'}
                   </Link>
                 </>
               ) : null}
@@ -444,6 +554,13 @@ const rowWhen = {
   width: '120px',
   padding: '14px 20px 14px 12px',
 } as const;
+const line = {
+  padding: '14px 0',
+  fontSize: '14px',
+  lineHeight: '20px',
+  color: C.muted,
+} as const;
+const lineValue = { ...line, color: C.ink, fontWeight: 600, whiteSpace: 'nowrap' as const } as const;
 const ruled = { borderTop: `1px solid ${C.rule}` } as const;
 
 const styles = {
@@ -462,6 +579,74 @@ const styles = {
   },
   hero: {
     padding: '32px 28px 4px',
+  },
+  logo: {
+    display: 'block',
+  },
+  date: {
+    fontSize: '12px',
+    lineHeight: '18px',
+    fontWeight: 600,
+    letterSpacing: '0.12em',
+    textTransform: 'uppercase' as const,
+    color: C.muted,
+    margin: '36px 0 0',
+  },
+  leadNotice: {
+    padding: '4px 28px 0',
+  },
+  noticeHeadline: {
+    fontSize: '22px',
+    lineHeight: '28px',
+    fontWeight: 700,
+    color: C.ink,
+    margin: '4px 0 0',
+  },
+  noticeTitle: {
+    fontSize: '18px',
+    lineHeight: '24px',
+    fontWeight: 700,
+    color: C.ink,
+    margin: 0,
+  },
+  noticeText: {
+    fontSize: '16px',
+    lineHeight: '24px',
+    color: C.muted,
+    margin: '10px 0 0',
+  },
+  noticeLines: {
+    margin: '12px 0 20px',
+  },
+  lineLabel: line,
+  lineLabelRuled: { ...line, ...ruled },
+  lineValue,
+  lineValueRuled: { ...lineValue, ...ruled },
+  wideCta: {
+    display: 'block',
+    padding: '14px 22px',
+    fontSize: '16px',
+    fontWeight: 600,
+    textAlign: 'center' as const,
+    color: C.accentText,
+    backgroundColor: C.accent,
+    borderRadius: R.md,
+    textDecoration: 'none',
+  },
+  manage: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    textAlign: 'center' as const,
+    margin: '16px 0 0',
+  },
+  manageLink: {
+    color: '#7A5200',
+    fontWeight: 600,
+    textDecoration: 'none',
+  },
+  rowLink: {
+    color: C.ink,
+    textDecoration: 'none',
   },
   masthead: {
     fontSize: '14px',

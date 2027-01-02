@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import {
   db,
   announcements,
+  showNotices,
   userDigestEntries,
   userVenueNames,
 } from '@showbook/db';
@@ -188,5 +189,27 @@ describe('discover.digestFeed', () => {
     await db
       .delete(userVenueNames)
       .where(eq(userVenueNames.userId, USER_ID));
+  });
+
+  it('has what they were told about too, while the alerts are on', async () => {
+    const told = fakeUuid(PREFIX, 'told');
+    await db.insert(announcements).values({
+      id: told, venueId: VENUE, kind: 'concert', headliner: 'Added Night', showDate: dateInFuture(15), onSaleStatus: 'on_sale', source: 'ticketmaster',
+    });
+    await db.insert(showNotices).values({
+      userId: USER_ID, kind: 'added_night', reasons: ['artist'], subject: 'x', title: 'Added Night', venueId: VENUE, announcementId: told,
+      performerIds: [], dates: [dateInFuture(15)], firstDate: dateInFuture(15), lastDate: dateInFuture(15),
+    });
+    const ids = async () => (await callerFor(USER_ID).discover.digestFeed()).items.map((item) => item.id);
+    const before = process.env.SHOW_ALERTS;
+    delete process.env.SHOW_ALERTS;
+    assert.ok(!(await ids()).includes(told));
+    process.env.SHOW_ALERTS = 'on';
+    try {
+      assert.equal((await ids())[0], told);
+    } finally {
+      if (before === undefined) delete process.env.SHOW_ALERTS;
+      else process.env.SHOW_ALERTS = before;
+    }
   });
 });
