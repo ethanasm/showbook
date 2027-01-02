@@ -1076,7 +1076,8 @@ const JOBS_TABLE: JobEntry[] = [
   {
     name: JOBS.FIND_NOTICES,
     queueOptions: LONG_BATCH_CRON,
-    schedule: showAlertsOn() ? '20 7 * * *' : undefined,
+    // With the alerts off it only notes who is on which bill.
+    schedule: '20 7 * * *',
     handler: defineJobHandler({
       name: JOBS.FIND_NOTICES,
       run: () => findNotices(),

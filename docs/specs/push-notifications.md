@@ -32,8 +32,8 @@ Rows are deleted after 30 days.
 ## Quiet hours
 
 Nothing makes a sound between 10 PM and 8 AM, or the hours somebody chose
-(`alerts.save`), by the clock where their phone last was. Until a phone or
-browser has said, the venue's clock counts (`push/quiet-hours.ts`).
+(`alerts.save`), by the clock where they last used Showbook
+(`packages/api/src/time-zone.ts`). Until a phone or browser has said, the venue's clock counts (`push/quiet-hours.ts`).
 
 - News about a show waits until they end. If it would be too late by then, it
   arrives at once, without a sound or a lit screen.
@@ -92,8 +92,13 @@ show, or a followed artist who joined a bill.
   the first read of a venue's website finds.
 - Only a listing's own nights are used. A VIP package for a known night isn't
   an added one.
-- One notification for each, or a single one when there are more than three.
-  It opens `/notice/<id>`, which the app fills in for whoever is signed in. It
+- A cancelled listing and a night that is over are never news. Each followed
+  artist on a bill is said once, also when they join one after another.
+- With `SHOW_ALERTS` off the job only notes who is on which bill, so that
+  switching it on doesn't make all of that news.
+- One notification for each, or a single one, which opens what is new in
+  Discover, when there are more than three.
+  One notice opens `/notice/<id>`, which the app fills in for whoever is signed in. It
   isn't sent if the night is over or cancelled, or they turned follow alerts off.
 - The notice's button opens Discover with that night at the top. Watching it
   is a save of its own and leaves other watched nights alone.

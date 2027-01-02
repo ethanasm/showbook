@@ -132,6 +132,7 @@ function formatDate(dateStr: string): string {
 }
 
 const ET = 'America/New_York';
+const DAY_MS = 24 * 3_600_000;
 
 /** Sent at 8 in the morning by the reader's own clock. A run that was missed is made up for until noon. */
 const MORNING = { from: 8, to: 12 } as const;
@@ -403,6 +404,12 @@ export async function runDailyDigest(
   const now = opts.now ?? new Date();
   const alerts = opts.alerts ?? showAlertsOn();
 
+  // Nothing to read in the hours that are nobody's morning.
+  if (alerts) {
+    const zones = await db.selectDistinct({ timeZone: userPreferences.timeZone }).from(userPreferences);
+    if (!zones.some(({ timeZone }) => isMorning(now, isTimeZone(timeZone) ? timeZone : ET))) return { sent, skipped };
+  }
+
   // Fetch all current announcements once; per-user filtering happens in memory.
   // This stays cheap because the daily ingest caps inserts and old rows are pruned.
   const allRecentAnnouncements = await db
@@ -477,10 +484,12 @@ export async function runDailyDigest(
       // `lastDigestSentAt` (which only advances after a successful send) keeps
       // the retry's email == the persisted snapshot. Email-off users have no
       // `lastDigestSentAt`, so they fall back to `lastDigestComputedAt` (their
-      // per-everyone anchor); brand-new users fall back to a fixed window.
+      // per-everyone anchor); brand-new users fall back to a fixed window. If
+      // that anchor moved today, a first email that failed is being tried
+      // again, and a day back is what it was about.
       const cutoff =
         user.lastDigestSentAt ??
-        user.lastDigestComputedAt ??
+        (computedToday ? new Date(now.getTime() - DAY_MS) : user.lastDigestComputedAt) ??
         new Date(now.getTime() - FALLBACK_CUTOFF_DAYS * 24 * 60 * 60 * 1000);
 
       // ── New announcements bucketed for this user ──────────────────────
@@ -621,7 +630,9 @@ export async function runDailyDigest(
       // above is already persisted, so an early skip here only forgoes email.
       const alreadySentToday =
         user.lastDigestSentAt != null &&
-        todayInTimeZone(timeZone, user.lastDigestSentAt) === todayStr;
+        (todayInTimeZone(timeZone, user.lastDigestSentAt) === todayStr ||
+          // Somebody who flew west has the same morning twice.
+          (alerts && now.getTime() - user.lastDigestSentAt.getTime() < 18 * 3_600_000));
       // Narrows `user.email` to string for the send below.
       if (user.emailNotifications !== true || user.email == null) {
         skipped++;
@@ -749,8 +760,18 @@ export async function runDailyDigest(
         };
       });
 
-      const notices = alerts ? await noticesSince(db, user.userId, cutoff, now) : undefined;
-      const inNotices = new Set(notices?.map((notice) => notice.announcementId));
+      const { notices, more: moreNotices } = alerts
+        ? await noticesSince(db, user.userId, cutoff, now)
+        : { notices: undefined, more: false };
+      // A notice can be about several listings of the same act.
+      const inNotices = new Set(
+        allRecentAnnouncements
+          .filter((a) => notices?.some((notice) =>
+            notice.announcementId === a.id ||
+            (notice.venueId === a.venueId && notice.title === a.headliner &&
+              (a.performanceDates?.length ? a.performanceDates : [a.showDate]).every((date) => notice.dates.includes(date)))))
+          .map((a) => a.id),
+      );
       // Said once, and not at all to somebody who turned it off.
       const emailAnnouncements = newAnnouncements.filter((a) =>
         !inNotices.has(a.announcementId) && (!alerts || user.followAlerts || a.reason === 'region'),
@@ -803,6 +824,7 @@ export async function runDailyDigest(
         upcomingShows,
         newAnnouncements: emailAnnouncements,
         notices: notices?.map(({ id, words }) => ({ id, title: words!.title, where: words!.where, action: words!.action, ...words!.email })),
+        moreNotices,
         today: todayStr,
         preamble,
         appUrl,

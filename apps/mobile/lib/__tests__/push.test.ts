@@ -89,8 +89,8 @@ test('signing out tells the server with the old session, and works offline too',
 });
 
 test('only a show, an alert or Discover opens from a notification', () => {
-  for (const url of [SHOW, SHOW.replace('show', 'notice'), '/discover']) assert.equal(pathFrom({ url }), url);
-  for (const payload of [null, undefined, {}, { url: 3 }, { url: '/me' }, { url: '/discover?show=1' }, { url: `${SHOW}/../me` }, { url: `https://x.test${SHOW}` }]) {
+  for (const url of [SHOW, SHOW.replace('show', 'notice'), '/discover?tab=new']) assert.equal(pathFrom({ url }), url);
+  for (const payload of [null, undefined, {}, { url: 3 }, { url: '/me' }, { url: '/discover' }, { url: '/discover?show=1' }, { url: `${SHOW}/../me` }, { url: `https://x.test${SHOW}` }]) {
     assert.equal(pathFrom(payload), null);
   }
 });

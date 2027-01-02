@@ -2,12 +2,12 @@
 
 const PAGE = /^\/(?:show|notice)\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export type PushPath = `/show/${string}` | `/notice/${string}` | '/discover';
+export type PushPath = `/show/${string}` | `/notice/${string}` | '/discover?tab=new';
 
 /** The show or the news a notification is about. Anything else in a payload opens nothing. */
 export function pathFrom(payload: unknown): PushPath | null {
   const url = (payload as { url?: unknown } | null | undefined)?.url;
-  return typeof url === 'string' && (url === '/discover' || PAGE.test(url)) ? (url as PushPath) : null;
+  return typeof url === 'string' && (url === '/discover?tab=new' || PAGE.test(url)) ? (url as PushPath) : null;
 }
 
 /**

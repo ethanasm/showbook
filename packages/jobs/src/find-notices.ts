@@ -1,11 +1,11 @@
-import { and, asc, eq, gt, gte, inArray, isNotNull, lt, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
 import {
   announcements, announcementSupports, db, listedPerformances, listedProductions, performances, showNotices,
   showPerformers, shows, userPerformerFollows, userPreferences, userRegions, userVenueFollows, venues,
 } from '@showbook/db';
 import { paidWork, pushConfigured, queueNoticePush, showAlertsOn } from '@showbook/api';
 import { child } from '@showbook/observability';
-import { addDays, isPointInAnyRegion, type NoticeKind, type NoticeReason, type RegionBbox } from '@showbook/shared';
+import { addDays, isPointInAnyRegion, todayInTimeZone, type NoticeKind, type NoticeReason, type RegionBbox } from '@showbook/shared';
 
 const log = child({ component: 'jobs.find-notices' });
 
@@ -40,6 +40,8 @@ interface Listing {
   supportIds: string[];
   dates: string[];
   discoveredAt: Date;
+  /** The day it is there. */
+  today: string;
   nights: Night[];
 }
 
@@ -47,9 +49,12 @@ interface Listing {
 interface News {
   kind: NoticeKind;
   subject: string;
+  /** Only the bill is new: the nights were known. */
+  bill: boolean;
   listing: Listing;
   nights: Night[];
-  /** Support acts that are new on the bill. Empty when the listing itself is what is new. */
+  supportIds: string[];
+  /** Those of them who are new on the bill, and since when. */
   newSupports: Map<string, Date>;
 }
 
@@ -65,13 +70,14 @@ export async function findNotices(
   /** For tests, which share a database. */
   only?: { userIds: string[]; venueIds: string[] },
 ): Promise<FoundNotices | null> {
-  if (!on) return null;
   const since = new Date(now.getTime() - FRESH_MS);
+  // Kept up while it is off, or all that happened meanwhile would be news when it is switched on.
+  const newSupports = await recordSupports(now, since, only?.venueIds);
+  if (!on) return null;
   // The venue's own day can still be yesterday's.
   const today = addDays(now.toISOString().slice(0, 10), -1);
   await db.delete(showNotices).where(lt(showNotices.lastDate, addDays(today, -30)));
-  const newSupports = await recordSupports(now, since, only?.venueIds);
-  const news = await findNews(since, today, newSupports, only?.venueIds);
+  const news = await findNews(now, since, today, newSupports, only?.venueIds);
   const result: FoundNotices = { notices: 0, users: 0, pushes: 0 };
   if (news.length > 0) await tell(news, now, result, only?.userIds);
   log.info({ event: 'notices.found', news: news.length, ...result }, 'Looked for news about followed artists and venues');
@@ -80,11 +86,23 @@ export async function findNotices(
 
 /** Notes who is new on each bill. The first time everyone counts as known. */
 async function recordSupports(now: Date, since: Date, venueIds?: string[]): Promise<Map<string, Map<string, Date>>> {
-  const [started] = await db.select({ id: announcementSupports.performerId }).from(announcementSupports).limit(1);
+  const [started] = await db
+    .select({ id: announcementSupports.performerId })
+    .from(announcementSupports)
+    .innerJoin(announcements, eq(announcements.id, announcementSupports.announcementId))
+    .where(venueIds && inArray(announcements.venueId, venueIds))
+    .limit(1);
+  // One who was on the bill when it was listed has been there since then, and not since this run.
+  const seenAt = sql`CASE
+    WHEN ${!started} THEN NULL
+    WHEN a.discovered_at > ${since.toISOString()}::timestamptz
+      AND NOT EXISTS (SELECT 1 FROM announcement_supports known WHERE known.announcement_id = a.id) THEN a.discovered_at
+    ELSE ${now.toISOString()}::timestamptz END`;
   await db.execute(sql`
     INSERT INTO announcement_supports (announcement_id, performer_id, first_seen_at)
-    SELECT DISTINCT a.id, p.id, ${started ? now.toISOString() : null}::timestamptz
+    SELECT DISTINCT a.id, p.id, ${seenAt}
     FROM announcements a CROSS JOIN LATERAL unnest(a.support_performer_ids) AS s(id) JOIN performers p ON p.id = s.id
+    WHERE ${venueIds ? inArray(sql`a.venue_id`, venueIds) : sql`true`}
     ON CONFLICT DO NOTHING`);
   const rows = await db
     .select({ announcementId: announcementSupports.announcementId, performerId: announcementSupports.performerId, at: announcementSupports.firstSeenAt })
@@ -105,7 +123,7 @@ const actOf = (l: Pick<Listing, 'kind' | 'performerId' | 'headliner' | 'producti
     : l.performerId;
 
 async function findNews(
-  since: Date, today: string, newSupports: Map<string, Map<string, Date>>, venueIds?: string[],
+  now: Date, since: Date, today: string, newSupports: Map<string, Map<string, Date>>, venueIds?: string[],
 ): Promise<News[]> {
   // Where anything at all is new, and then all that is listed there.
   const touched = await db
@@ -121,7 +139,7 @@ async function findNews(
       venueIds && inArray(announcements.venueId, venueIds),
     ));
   const places = [...new Set([...touched, ...scraped].map((row) => row.venueId))];
-  const listings = await readListings(places, [...newSupports.keys()], today);
+  const listings = await readListings(places, [...newSupports.keys()], today, now);
 
   const acts = new Map<string, Listing[]>();
   for (const listing of listings) {
@@ -130,14 +148,15 @@ async function findNews(
   }
   const news: News[] = [];
   for (const [subject, same] of acts) {
-    const nights = same.flatMap((listing) => listing.nights);
+    const nights = same.flatMap((listing) => listing.nights.filter((night) => night.date >= listing.today || night.seenAt <= since));
     const old = nights.filter((night) => night.seenAt <= since);
     // A VIP package is a listing of its own for a night we know.
     const isNew = (night: Night) =>
-      night.seenAt > since && night.date >= today &&
+      night.seenAt > since &&
       !old.some((o) => o.date === night.date && (!o.time || !night.time || o.time === night.time));
     const fresh = nights.filter(isNew).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''));
     const last = old.map((night) => night.date).sort().at(-1);
+    let whole: Listing[] = [];
     if (fresh.length > 0) {
       const listing = same.find((l) => l.id === fresh[0]!.announcementId)!;
       const kind: NoticeKind =
@@ -146,31 +165,58 @@ async function findNews(
         : listing.kind === 'theatre' && fresh.at(-1)!.date > last ? 'extension'
         : 'added_night';
       // More days of a festival that is known already aren't worth a word.
-      if (kind !== 'festival' || !last) news.push({ kind, subject, listing, nights: fresh, newSupports: newSupports.get(listing.id) ?? new Map() });
+      if (kind !== 'festival' || !last) whole = same.filter((l) => fresh.some((night) => night.announcementId === l.id));
+      if (whole.length > 0) {
+        news.push({
+          kind, subject, bill: false, listing, nights: fresh,
+          supportIds: [...new Set(whole.flatMap((l) => l.supportIds))], newSupports: joined(whole, newSupports),
+        });
+      }
     }
-    for (const listing of same) {
-      const supports = newSupports.get(listing.id);
-      if (!supports || news.some((n) => n.listing === listing)) continue;
-      const ahead = listing.nights.filter((night) => night.date >= today).sort((a, b) => a.date.localeCompare(b.date));
-      if (ahead.length === 0) continue;
-      news.push({
-        kind: listing.kind === 'festival' ? 'festival' : 'support',
-        subject: `${subject}:bill`, listing, nights: ahead, newSupports: supports,
-      });
-    }
+    // Somebody new on a bill that was known. Not when another listing of the
+    // same act had them already, as a VIP package does.
+    const rest = same.filter((listing) => !whole.includes(listing) && newSupports.has(listing.id));
+    const known = new Set([
+      ...whole.flatMap((l) => l.supportIds),
+      ...same.flatMap((l) => l.supportIds.filter((id) => !newSupports.get(l.id)?.has(id))),
+    ]);
+    const supports = new Map([...joined(rest, newSupports)].filter(([id]) => !known.has(id)));
+    const on = rest.filter((listing) => listing.supportIds.some((id) => supports.has(id)));
+    const ahead = on
+      .flatMap((listing) => listing.nights.filter((night) => night.date >= listing.today))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (ahead.length === 0) continue;
+    const listing = on.find((l) => l.id === ahead[0]!.announcementId)!;
+    news.push({
+      kind: listing.kind === 'festival' ? 'festival' : 'support', subject, bill: true, listing, nights: ahead,
+      supportIds: [...new Set(on.flatMap((l) => l.supportIds))], newSupports: supports,
+    });
   }
   return news;
 }
 
-async function readListings(venueIds: string[], ids: string[], today: string): Promise<Listing[]> {
+/** The new support acts of several listings together, each since the first time. */
+function joined(listings: Listing[], newSupports: Map<string, Map<string, Date>>): Map<string, Date> {
+  const all = new Map<string, Date>();
+  for (const [id, at] of listings.flatMap((listing) => [...(newSupports.get(listing.id) ?? [])])) {
+    const before = all.get(id);
+    if (!before || at < before) all.set(id, at);
+  }
+  return all;
+}
+
+async function readListings(venueIds: string[], ids: string[], today: string, now: Date): Promise<Listing[]> {
   if (venueIds.length === 0 && ids.length === 0) return [];
+  const wanted = and(
+    or(venueIds.length > 0 ? inArray(announcements.venueId, venueIds) : undefined, ids.length > 0 ? inArray(announcements.id, ids) : undefined),
+    gte(sql`coalesce(${announcements.runEndDate}, ${announcements.showDate})`, today),
+    ne(announcements.onSaleStatus, 'cancelled'),
+  );
   const rows = await db
-    .select()
+    .select({ announcement: announcements, timeZone: venues.timeZone })
     .from(announcements)
-    .where(and(
-      or(venueIds.length > 0 ? inArray(announcements.venueId, venueIds) : undefined, ids.length > 0 ? inArray(announcements.id, ids) : undefined),
-      gte(sql`coalesce(${announcements.runEndDate}, ${announcements.showDate})`, today),
-    ));
+    .innerJoin(venues, eq(venues.id, announcements.venueId))
+    .where(wanted);
   if (rows.length === 0) return [];
   const played = await db
     .select({
@@ -181,9 +227,10 @@ async function readListings(venueIds: string[], ids: string[], today: string): P
       startedAt: sql<Date | null>`(SELECT min(l.first_seen_at) FROM listed_productions l WHERE l.source = ${listedProductions.source})`.mapWith(listedProductions.firstSeenAt),
     })
     .from(performances)
+    .innerJoin(announcements, eq(announcements.id, performances.announcementId))
     .leftJoin(listedPerformances, sql`${listedPerformances.id}::text = ${performances.sourceId}`)
     .leftJoin(listedProductions, eq(listedProductions.id, listedPerformances.productionId))
-    .where(and(inArray(performances.announcementId, rows.map((row) => row.id)), eq(performances.status, 'scheduled')));
+    .where(wanted);
   const nights = new Map<string, Night[]>();
   for (const { performance: p, listedAt, startedAt } of played) {
     const seenAt = listedAt ?? p.firstSeenAt;
@@ -192,14 +239,17 @@ async function readListings(venueIds: string[], ids: string[], today: string): P
       date: p.localDate, time: p.localTime?.slice(0, 5) ?? null, performanceId: p.id, announcementId: p.announcementId!,
       seenAt: baseline ? new Date(0) : seenAt,
     };
-    nights.set(night.announcementId, [...(nights.get(night.announcementId) ?? []), night]);
+    const others = nights.get(night.announcementId) ?? [];
+    // A listing whose nights were all called off has none left, and its dates don't stand in for them.
+    nights.set(night.announcementId, p.status === 'scheduled' ? [...others, night] : others);
   }
-  return rows.map((a) => {
+  return rows.map(({ announcement: a, timeZone }) => {
     const dates = a.performanceDates?.length ? a.performanceDates : [a.showDate];
     const own = nights.get(a.id) ?? dates.map((date) => ({ date, time: null, performanceId: null, announcementId: a.id, seenAt: a.discoveredAt }));
     return {
       id: a.id, venueId: a.venueId, kind: a.kind, headliner: a.headliner, productionName: a.productionName,
       performerId: a.headlinerPerformerId, supportIds: a.supportPerformerIds ?? [], dates, discoveredAt: a.discoveredAt,
+      today: todayInTimeZone(timeZone ?? 'America/Los_Angeles', now),
       // Its nights can have been noted long after it was listed.
       nights: dates.length === 1 ? own.map((night) => (a.discoveredAt < night.seenAt ? { ...night, seenAt: a.discoveredAt } : night)) : own,
     };
@@ -249,7 +299,7 @@ async function tell(news: News[], now: Date, result: FoundNotices, onlyUsers?: s
       const mine = (follows: Follow[]) => new Map(follows.filter((f) => f.userId === userId).map((f) => [f.id, f.followedAt]));
       const wants = preferences.get(userId);
       const follows = wants?.followAlerts ?? true;
-      const made = await noticesFor(userId, news, now, {
+      const interests: Interests = {
         artists: follows ? mine(byArtist) : new Map(),
         venues: follows ? mine(byVenue) : new Map(),
         seen: mine(seen),
@@ -258,18 +308,24 @@ async function tell(news: News[], now: Date, result: FoundNotices, onlyUsers?: s
           const at = where.get(venueId);
           return own.length === 0 || (at?.lat != null && at.lng != null && isPointInAnyRegion(at.lat, at.lng, own));
         },
+      };
+      // Together, because a notice that is there counts as told.
+      const { made, pushes } = await db.transaction(async (tx) => {
+        const made = await noticesFor(tx, userId, news, now, interests);
+        const push = made.length > 0 && pushConfigured() && wants?.pushNotifications !== false;
+        return { made, pushes: push ? await queueNoticePush(tx, userId, made.length > MAX_PUSHES ? null : made, now) : 0 };
       });
       if (made.length === 0) continue;
       result.notices += made.length;
       result.users++;
-      if (pushConfigured() && wants?.pushNotifications !== false) {
-        result.pushes += await queueNoticePush(db, userId, made.length > MAX_PUSHES ? null : made, now);
-      }
+      result.pushes += pushes;
     } catch (err) {
       log.error({ err, event: 'notices.failed', userId }, 'Notices could not be made for one person');
     }
   }
 }
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 interface Interests {
   artists: Map<string, Date | null>;
@@ -279,10 +335,10 @@ interface Interests {
 }
 
 /** Makes one person's notices. Returns the ids of the new ones. */
-async function noticesFor(userId: string, news: News[], now: Date, { artists, venues: places, seen, near }: Interests): Promise<string[]> {
+async function noticesFor(tx: Tx, userId: string, news: News[], now: Date, { artists, venues: places, seen, near }: Interests): Promise<string[]> {
   const made: string[] = [];
   for (const item of news) {
-    const { listing } = item;
+    const { listing, bill: onlyBill } = item;
     const at = item.nights.map((night) => night.seenAt).sort((a, b) => a.getTime() - b.getTime())[0]!;
     const wasThere = (follows: Map<string, Date | null>, id: string | null, when: Date) => {
       if (!id || !follows.has(id)) return false;
@@ -290,21 +346,25 @@ async function noticesFor(userId: string, news: News[], now: Date, { artists, ve
       return !since || when.getTime() - since.getTime() > FOLLOW_FIRST_MS;
     };
     const close = near(listing.venueId);
-    const wholeListing = item.kind !== 'support' && !item.subject.endsWith(':bill');
     const reasons: NoticeReason[] = [];
-    if (wholeListing && close && wasThere(artists, listing.performerId, at)) reasons.push('artist');
-    if (wholeListing && wasThere(places, listing.venueId, at)) reasons.push('venue');
-    if (wholeListing && close && !reasons.includes('artist') && wasThere(seen, listing.performerId, at)) reasons.push('seen');
+    if (!onlyBill && close && wasThere(artists, listing.performerId, at)) reasons.push('artist');
+    if (!onlyBill && wasThere(places, listing.venueId, at)) reasons.push('venue');
+    if (!onlyBill && close && !reasons.includes('artist') && wasThere(seen, listing.performerId, at)) reasons.push('seen');
 
-    // Who else of theirs is on the bill, and for a listing we knew, who is new on it.
+    // Who else of theirs is on the bill, and on one we knew, whether any of them is new.
+    const before = await tx
+      .select({ dates: showNotices.dates, performerIds: showNotices.performerIds })
+      .from(showNotices)
+      .where(and(eq(showNotices.userId, userId), eq(showNotices.subject, item.subject)));
+    const told = before.flatMap((row) => row.performerIds);
     const bill = (follows: Map<string, Date | null>) => {
       if (!close) return [];
-      const known = listing.supportIds.filter((id) => wasThere(follows, id, item.newSupports.get(id) ?? at));
-      return wholeListing || known.some((id) => item.newSupports.has(id)) ? known : [];
+      const known = item.supportIds.filter((id) => wasThere(follows, id, item.newSupports.get(id) ?? at));
+      return !onlyBill || known.some((id) => item.newSupports.has(id) && !told.includes(id)) ? known : [];
     };
     const followed = bill(artists);
     const others = bill(seen).filter((id) => !followed.includes(id));
-    const onBill = listing.kind === 'festival' ? [...followed, ...others] : followed.length > 0 ? followed : others;
+    let onBill = listing.kind === 'festival' ? [...followed, ...others] : followed.length > 0 ? followed : others;
     let kind = item.kind;
     if (onBill.length > 0 && (reasons.length === 0 || (listing.kind === 'festival' && !reasons.includes('artist')))) {
       if (listing.kind !== 'festival') kind = 'support';
@@ -314,16 +374,20 @@ async function noticesFor(userId: string, news: News[], now: Date, { artists, ve
     // At a venue they follow, a festival without anybody they know is one more show.
     if (kind === 'festival' && onBill.length === 0) kind = 'new_show';
 
-    const nights = await unsaid(userId, item, kind);
+    // Who is on the bill is said once, whichever night it is.
+    const aboutBill = kind === 'support' || kind === 'festival';
+    if (aboutBill) onBill = onBill.filter((id) => !told.includes(id));
+    if (aboutBill && onBill.length === 0) continue;
+    const nights = await unsaved(tx, userId, item, aboutBill ? [] : before.flatMap((row) => row.dates));
     if (nights.length === 0) continue;
     const dates = [...new Set(nights.map((night) => night.date))];
-    const [row] = await db
+    const [row] = await tx
       .insert(showNotices)
       .values({
         userId, kind, reasons: [...new Set(reasons)], subject: item.subject,
         title: listing.productionName ?? listing.headliner,
         venueId: listing.venueId, announcementId: nights[0]!.announcementId, performanceId: nights[0]!.performanceId,
-        performerIds: kind === 'support' || kind === 'festival' ? onBill : [],
+        performerIds: aboutBill ? onBill : [],
         dates, firstDate: dates[0]!, lastDate: dates.at(-1)!, createdAt: now,
       })
       .onConflictDoNothing()
@@ -333,15 +397,9 @@ async function noticesFor(userId: string, news: News[], now: Date, { artists, ve
   return made;
 }
 
-/** The nights they haven't been told about and haven't saved. */
-async function unsaid(userId: string, item: News, kind: NoticeKind): Promise<Night[]> {
-  const before = await db
-    .select({ dates: showNotices.dates })
-    .from(showNotices)
-    .where(and(eq(showNotices.userId, userId), eq(showNotices.subject, item.subject)));
-  // Who is on the bill is said once, whichever night it is.
-  if (before.length > 0 && (kind === 'support' || kind === 'festival')) return [];
-  const saved = await db
+/** The nights they haven't saved, without those they were told about. */
+async function unsaved(tx: Tx, userId: string, item: News, told: string[]): Promise<Night[]> {
+  const saved = await tx
     .select({ date: shows.date, performanceId: shows.performanceId })
     .from(shows)
     .leftJoin(showPerformers, eq(showPerformers.showId, shows.id))
@@ -353,7 +411,6 @@ async function unsaid(userId: string, item: News, kind: NoticeKind): Promise<Nig
       ),
     ))
     .orderBy(asc(shows.date));
-  const told = before.flatMap((row) => row.dates);
   return item.nights.filter((night) =>
     !told.includes(night.date) &&
     !saved.some((show) => (show.performanceId && night.performanceId ? show.performanceId === night.performanceId : show.date === night.date)));

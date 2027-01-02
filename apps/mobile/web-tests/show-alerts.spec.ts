@@ -95,6 +95,12 @@ test('an alert about something called off, one that is saved and one of somebody
   await expect(page).toHaveURL(new RegExp(`/show/${SHOW_ID}`));
 });
 
+test('an alert about several things opens what is new', async ({ page }) => {
+  await alertServer(page);
+  await page.goto('/discover?tab=new');
+  await expect(page.getByRole('button', { name: 'Filters, 1 on' })).toBeVisible();
+});
+
 test('a moved sale, a silent source and an off-sale listing each say what they are', async ({ page }) => {
   const server = await alertServer(page, { sales: MOVED });
   await page.goto(`/show/${SHOW_ID}`);

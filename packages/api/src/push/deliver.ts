@@ -27,7 +27,9 @@ import {
   type Database,
 } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { todayInTimeZone } from '@showbook/shared';
 import { covers, getAccess } from '../access-policy';
+import { showAlertsOn } from '../show-alerts';
 import { accessPolicyOn } from '../billing/mode';
 import { reminderStands } from '../show-sales';
 import type { PushMessage, PushResult } from './apns';
@@ -88,7 +90,7 @@ export async function queuePush(db: Database, input: QueueInput): Promise<boolea
 const NOTICE_FOR_MS = 24 * 3_600_000;
 
 /** Queues one for each notice, or one for all of them together when `noticeIds` is null. How many were new. */
-export async function queueNoticePush(db: Database, userId: string, noticeIds: string[] | null, now: Date = new Date()): Promise<number> {
+export async function queueNoticePush(db: Pick<Database, 'insert'>, userId: string, noticeIds: string[] | null, now: Date = new Date()): Promise<number> {
   const row = { userId, sendAt: now, expiresAt: new Date(now.getTime() + NOTICE_FOR_MS) };
   const queued = await db
     .insert(pushNotifications)
@@ -149,8 +151,12 @@ async function noticeStaleBecause(
   db: Database, due: Due, { wants, about }: Awaited<ReturnType<typeof readForNotice>>, now: Date,
 ): Promise<string | null> {
   if (due.expiresAt <= now) return 'expired';
+  if (!showAlertsOn()) return 'switched_off';
   const follows = wants?.follows ?? true;
-  if (wants?.push === false || (!follows && !(wants?.seen && about?.reasons.includes('seen')))) return 'opted_out';
+  // One about several notices isn't about any of them, so either is enough.
+  const seen = wants?.seen && (!due.noticeId || about?.reasons.includes('seen'));
+  if (wants?.push === false || (!follows && !seen)) return 'opted_out';
+  if (about && about.lastDate < todayInTimeZone(about.venueZone ?? 'America/Los_Angeles', now)) return 'show_over';
   if (about?.status && about.status !== 'scheduled') return 'superseded';
   if (accessPolicyOn() && (await getAccess(db, due.userId, now)).tier !== 'pro') return 'not_in_plan';
   return null;
@@ -338,7 +344,7 @@ export async function deliverDuePushes(
           },
           // Not shown. The app asks the server for it as whoever is signed in.
           url: notification.showId ? `/show/${notification.showId}`
-            : notification.noticeId ? `/notice/${notification.noticeId}` : '/discover',
+            : notification.noticeId ? `/notice/${notification.noticeId}` : '/discover?tab=new',
         },
       });
       if (result.kind === 'accepted') {

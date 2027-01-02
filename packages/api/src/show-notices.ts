@@ -4,7 +4,7 @@
  * made from what is known now, so a sale that moved shows its new time.
  */
 
-import { and, asc, eq, gt, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, or } from 'drizzle-orm';
 import {
   announcements, listedPerformances, performances, performanceSales, performers, showNotices, showPerformers, shows, venues, type Database,
 } from '@showbook/db';
@@ -20,9 +20,13 @@ export interface Notice {
   title: string;
   venueId: string;
   announcementId: string | null;
+  /** The new nights. */
+  dates: string[];
   /** Theirs for one of the new nights, if they saved it already. */
   showId: string | null;
 }
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 type Row = typeof showNotices.$inferSelect;
 
@@ -32,14 +36,22 @@ export async function getNotice(db: Database, userId: string, id: string, now: D
   return (await readNotices(db, userId, rows, now))[0] ?? null;
 }
 
-/** What is new since then and still on, the first night first. For the daily email. */
-export async function noticesSince(db: Database, userId: string, since: Date, now: Date = new Date()): Promise<Notice[]> {
+/** What is new since then and still on, the first night first, and whether there is more than `max`. For the daily email. */
+export async function noticesSince(
+  db: Database, userId: string, since: Date, now: Date = new Date(), max = 6,
+): Promise<{ notices: Notice[]; more: boolean }> {
   const rows = await db
     .select()
     .from(showNotices)
     .where(and(eq(showNotices.userId, userId), gt(showNotices.createdAt, since)))
     .orderBy(asc(showNotices.firstDate), asc(showNotices.id));
-  return (await readNotices(db, userId, rows, now)).filter((notice) => notice.words !== null);
+  const notices: Notice[] = [];
+  let read = 0;
+  for (; read < rows.length && notices.length < max; read += max) {
+    const some = await readNotices(db, userId, rows.slice(read, read + max), now);
+    notices.push(...some.filter((notice) => notice.words !== null));
+  }
+  return { notices: notices.slice(0, max), more: notices.length > max || read < rows.length };
 }
 
 async function readNotices(db: Database, userId: string, rows: Row[], now: Date): Promise<Notice[]> {
@@ -71,7 +83,7 @@ async function readNotices(db: Database, userId: string, rows: Row[], now: Date)
     const today = todayInTimeZone(timeZone ?? 'America/Los_Angeles', now);
     const saved = listing ? await savedNights(db, userId, row, listing, today) : [];
     const mine = saved.find((show) => show.date !== null && row.dates.includes(show.date));
-    const base = { id: row.id, title: row.title, venueId: row.venueId, announcementId: announcementId ?? null, showId: mine?.id ?? null };
+    const base = { id: row.id, title: row.title, venueId: row.venueId, announcementId: announcementId ?? null, dates: row.dates, showId: mine?.id ?? null };
     const off = !venue || !listing || row.lastDate < today || listing.onSaleStatus === 'cancelled' ||
       (row.dates.length === 1 && performance !== undefined && performance.status !== 'scheduled');
     if (off) {
@@ -109,10 +121,12 @@ async function readNotices(db: Database, userId: string, rows: Row[], now: Date)
 
 /** Where a company plays that isn't at home, by its own website. */
 async function roomOf(db: Database, sourceId: string, venue: string): Promise<string | null> {
+  // Ticketmaster's ids aren't ours, and asking for one as if it were fails.
+  if (!UUID.test(sourceId)) return null;
   const [listed] = await db
     .select({ room: listedPerformances.room })
     .from(listedPerformances)
-    .where(sql`${listedPerformances.id}::text = ${sourceId}`);
+    .where(eq(listedPerformances.id, sourceId));
   return listed?.room && listed.room !== venue ? listed.room : null;
 }
 

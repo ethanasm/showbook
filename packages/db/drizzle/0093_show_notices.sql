@@ -14,7 +14,7 @@ CREATE TABLE "show_notices" (
 	"last_date" date NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );--> statement-breakpoint
-CREATE UNIQUE INDEX "show_notices_once_uq" ON "show_notices" ("user_id","subject","first_date");--> statement-breakpoint
+CREATE UNIQUE INDEX "show_notices_once_uq" ON "show_notices" ("user_id","subject","first_date","performer_ids");--> statement-breakpoint
 CREATE INDEX "show_notices_user_idx" ON "show_notices" ("user_id","created_at");--> statement-breakpoint
 CREATE INDEX "show_notices_venue_idx" ON "show_notices" ("venue_id");--> statement-breakpoint
 CREATE INDEX "show_notices_announcement_idx" ON "show_notices" ("announcement_id");--> statement-breakpoint

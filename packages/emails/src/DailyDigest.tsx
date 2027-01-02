@@ -74,6 +74,8 @@ export interface DailyDigestProps {
   /** News about what they follow, the one to lead with first. Set, even when
    *  empty, once the alerts are switched on: the email then has its new look. */
   notices?: ReadonlyArray<DigestNotice>;
+  /** There are more than these. */
+  moreNotices?: boolean;
   /** The reader's day, as YYYY-MM-DD. Ours when it isn't known. */
   today?: string;
   /** Optional 1–2 paragraph LLM-generated opener. Falls back to a static
@@ -301,6 +303,7 @@ export function DailyDigest({
   upcomingShows,
   newAnnouncements,
   notices,
+  moreNotices,
   today,
   preamble,
   appUrl,
@@ -443,6 +446,12 @@ export function DailyDigest({
                 href: `${appUrl}/notices/${notice.id}`,
               }))}
             />
+          ) : null}
+
+          {moreNotices ? (
+            <Section style={styles.section}>
+              <Link href={`${appUrl}/discover?tab=new`} style={styles.link}>See all that is new</Link>
+            </Section>
           ) : null}
 
           {upcomingCount > 0 ? (

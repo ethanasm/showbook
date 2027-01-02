@@ -24,7 +24,7 @@ export function NoticeView({ id }: { id: string }) {
             </Button>
           </>
         ) : (
-          "Loading your alert…"
+          NOTICE_PAGE.loading
         )}
       </CenteredMessage>
     );

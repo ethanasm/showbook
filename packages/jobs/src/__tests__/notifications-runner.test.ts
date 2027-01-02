@@ -150,7 +150,7 @@ mock.module('@showbook/api', {
     recordEmailsSent: async (n: number) => void EMAILS_COUNTED.push(n),
     canUseApp: async (_db: unknown, userId: string) => userId !== 'locked',
     showAlertsOn: () => false,
-    noticesSince: async () => [],
+    noticesSince: async () => ({ notices: [], more: false }),
   },
 });
 

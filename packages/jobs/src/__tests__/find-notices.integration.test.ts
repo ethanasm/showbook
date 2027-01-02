@@ -30,7 +30,6 @@ async function clean() {
   const ours = (await db.select({ id: venues.id }).from(venues).where(like(venues.name, `${P}%`))).map((v) => v.id);
   await db.delete(shows).where(inArray(shows.userId, [USER, OTHER]));
   await db.delete(users).where(inArray(users.id, [USER, OTHER]));
-  await db.delete(announcementSupports);
   if (ours.length > 0) {
     await db.delete(performances).where(inArray(performances.venueId, ours));
     await db.delete(announcements).where(inArray(announcements.venueId, ours));
@@ -67,6 +66,7 @@ const followVenue = (id = venue, followedAt = LONG_AGO) => db.insert(userVenueFo
 
 before(() => {
   Object.assign(process.env, {
+    SHOW_ALERTS: 'on',
     APNS_KEY_ID: 'KEY1234567', APNS_TEAM_ID: 'TEAM123456', AUTH_SECRET: 'test',
     APNS_PRIVATE_KEY: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
   });
@@ -166,6 +166,23 @@ describe('a night that is added', () => {
     assert.equal(sent.length, 1, 'nothing new the next day');
   });
 
+  it('is in the email an hour later when the first one they ever got failed, and not twice for somebody who flew west', async () => {
+    await saturdayAdded();
+    await find();
+    const sent: string[] = [];
+    const run = (now: string, fails = false) => runDailyDigest({
+      resend: { emails: { send: async (mail) => (sent.push(mail.subject), fails ? { data: null, error: { name: 'x', message: 'down' } } : { data: { id: '1' }, error: null }) } },
+      alerts: true, now: new Date(now), userIds: [USER],
+    });
+    await run('2031-03-02T16:00:00Z', true);
+    await run('2031-03-02T17:00:00Z');
+    assert.deepEqual(sent, Array(2).fill(`${P} North Coast added Saturday`));
+    await db.update(userPreferences).set({ timeZone: 'Pacific/Honolulu' }).where(eq(userPreferences.userId, USER));
+    await list({ headliner: 'Late', nights: [{ date: '2031-05-01' }], at: new Date('2031-03-02T17:30:00Z') });
+    await run('2031-03-02T18:00:00Z');
+    assert.equal(sent.length, 2);
+  });
+
   it("isn't news when it is saved already, was there before the follow, or the switch is off", async () => {
     await list({ at: LONG_AGO, nights: [{ date: '2031-04-11' }] });
     const saturday = await list({ nights: [{ date: '2031-04-12' }] });
@@ -180,7 +197,7 @@ describe('a night that is added', () => {
     }).returning();
     await db.insert(showPerformers).values({ showId: show!.id, performerId: artist, role: 'headliner', sortOrder: 0 });
     assert.equal((await find())!.notices, 0, 'saved');
-    assert.equal(await findNotices(NOW, false), null);
+    assert.equal(await findNotices(NOW, false, { userIds: [USER], venueIds: [venue] }), null);
   });
 
   it('is found inside a run its listing was joined to, and a VIP package for a known night is nothing new', async () => {
@@ -234,6 +251,60 @@ describe('other news', () => {
     assert.deepEqual([words.title, words.action, words.why], [`${P} North Coast joins ${P} Golden Hour`, 'See the lineup', null]);
   });
 
+  it('is a support act once for two nights listed apart, and not one that came with the follow', async () => {
+    await followArtist();
+    const golden = { headliner: `${P} Golden Hour`, headlinerPerformerId: star, supportPerformerIds: [artist] };
+    await list({ at: LONG_AGO, supportPerformerIds: [star], nights: [{ date: '2031-07-01' }] });
+    await find();
+    await db.update(userPerformerFollows).set({ followedAt: new Date(FRESH.getTime() - 60_000) }).where(eq(userPerformerFollows.userId, USER));
+    await list({ ...golden, nights: [{ date: '2031-04-11' }] });
+    await list({ ...golden, nights: [{ date: '2031-04-12' }] });
+    assert.equal((await find())!.notices, 0, 'the follow brought it in');
+    await db.update(userPerformerFollows).set({ followedAt: LONG_AGO }).where(eq(userPerformerFollows.userId, USER));
+    assert.deepEqual(await find(), { notices: 1, users: 1, pushes: 1 });
+    assert.deepEqual((await mine())[0]!.dates, ['2031-04-11', '2031-04-12']);
+    // A package for a night that is known has the same support act.
+    const later = new Date(NOW.getTime() + 48 * 3_600_000);
+    await list({ ...golden, at: new Date(later.getTime() - 3_600_000), nights: [{ date: '2031-04-11' }] });
+    assert.equal((await find(later))!.notices, 0);
+  });
+
+  it('is each followed artist who joins, also one after another', async () => {
+    await followArtist();
+    const [third] = await db.insert(performers).values({ name: `${P} Third` }).returning();
+    await followArtist(third!.id);
+    const day = (n: number) => new Date(NOW.getTime() + n * 24 * 3_600_000);
+    const bill = await list({
+      kind: 'festival', headliner: 'Bay Lights', productionName: 'Bay Lights', headlinerPerformerId: null,
+      at: LONG_AGO, supportPerformerIds: [star], nights: [{ date: '2031-06-01' }],
+    });
+    await find(day(-1));
+    for (const [n, ids] of [[0, [star, artist]], [5, [star, artist, third!.id]]] as const) {
+      await db.update(announcements).set({ supportPerformerIds: [...ids] }).where(eq(announcements.id, bill.id));
+      assert.equal((await find(day(n)))!.notices, 1, `day ${n}`);
+      assert.equal((await find(day(n + 1)))!.notices, 0, `day ${n}, again`);
+    }
+    const told = await db.select().from(showNotices).where(eq(showNotices.userId, USER)).orderBy(asc(showNotices.createdAt));
+    assert.deepEqual(told.map((notice) => notice.performerIds), [[artist], [third!.id]]);
+  });
+
+  it('is not a show that was called off, or a night that is over', async () => {
+    await followArtist();
+    const off = await list({ nights: [{ date: '2031-04-11' }] });
+    await db.update(performances).set({ status: 'cancelled' }).where(eq(performances.announcementId, off.id));
+    await list({ onSaleStatus: 'cancelled', nights: [{ date: '2031-04-20' }] });
+    await list({ nights: [{ date: '2031-03-01' }] });
+    assert.equal((await find())!.notices, 0);
+
+    await list({ nights: [{ date: '2031-03-02' }] });
+    assert.equal((await find())!.pushes, 1);
+    const sent: unknown[] = [];
+    await deliverDuePushes(db, async (message) => (sent.push(message), { kind: 'accepted' as const }), () => new Date('2031-03-03T09:00:00Z'), { userIds: [USER] });
+    assert.equal(sent.length, 0);
+    const [push] = await db.select().from(pushNotifications).where(eq(pushNotifications.userId, USER));
+    assert.equal(push!.reason, 'show_over');
+  });
+
   it('is a festival with their favorites on it, once', async () => {
     await followArtist();
     await followArtist(star);
@@ -279,5 +350,10 @@ describe('other news', () => {
     assert.deepEqual(await find(), { notices: 5, users: 1, pushes: 1 });
     const [push] = await db.select().from(pushNotifications).where(eq(pushNotifications.userId, USER));
     assert.deepEqual([push!.kind, push!.noticeId, push!.showId], ['notices', null, null]);
+    // Either of the two settings is enough for one that is about several.
+    await db.update(userPreferences).set({ followAlerts: false, seenArtistAlerts: true }).where(eq(userPreferences.userId, USER));
+    const sent: unknown[] = [];
+    await deliverDuePushes(db, async (message) => (sent.push(message), { kind: 'accepted' as const }), () => new Date('2031-03-02T18:00:00Z'), { userIds: [USER] });
+    assert.match(JSON.stringify(sent), /discover\?tab=new/);
   });
 });

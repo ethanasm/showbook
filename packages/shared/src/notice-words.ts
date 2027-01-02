@@ -89,9 +89,11 @@ export function noticeWords(f: NoticeFacts): NoticeWords {
     : `${short(f.runStart ?? first)} – ${short(last)}, ${year(last)}`;
   const place = [range, clock, f.room ?? f.venue, f.city].filter(Boolean).join(' · ');
 
+  // The artist can have been removed since.
+  const kind = (f.kind === 'support' || f.kind === 'festival') && f.artists.length === 0 ? 'new_show' : f.kind;
   const body = ((): Pick<NoticeWords, 'kicker' | 'title' | 'text' | 'where' | 'action'> & { headline: string } => {
     const city = f.city ? ` in ${f.city}` : '';
-    switch (f.kind) {
+    switch (kind) {
       case 'added_night':
         return {
           kicker: `New ${one ? 'date' : 'dates'} · ${age}`,
@@ -155,7 +157,7 @@ export function noticeWords(f: NoticeFacts): NoticeWords {
     : other ? { title: 'Your other night is unchanged', text: other } : null;
 
   const { headline, ...words } = body;
-  const said = f.kind === 'support' || f.kind === 'festival';
+  const said = kind === 'support' || kind === 'festival';
   const why = whyWords(f.reasons);
   const both = why === 'You follow the artist and venue.';
   return {
@@ -184,6 +186,7 @@ export const NOTICE_PAGE = {
   manage: 'Manage alerts',
   gone: 'This alert isn’t available.',
   goneText: 'It may belong to another account.',
+  loading: 'Loading your alert…',
   failed: 'Couldn’t load this alert.',
   /** Said under the name of something that was called off or taken down. */
   off: 'This is no longer listed. Check with the venue.',

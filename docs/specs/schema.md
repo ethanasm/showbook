@@ -309,9 +309,9 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 
 ### Notice
 
-`show_notices` has a row for each piece of news for one person: a night added at a place, a run that goes on longer, a new show, or a followed artist on a support bill or a festival. `notices/find` writes them while `SHOW_ALERTS=on` ([how](push-notifications.md#news-about-what-somebody-follows)). `reasons` says what they follow that it is about, and `subject` is the act at the venue: one row per person, subject and first new night, however many follows it matches. The words are made when it is read. It is deleted 30 days after its last night.
+`show_notices` has a row for each piece of news for one person: a night added at a place, a run that goes on longer, a new show, or a followed artist on a support bill or a festival. `notices/find` writes them while `SHOW_ALERTS=on` ([how](push-notifications.md#news-about-what-somebody-follows)). `reasons` says what they follow that it is about, and `subject` is the act at the venue: one row per person for the same nights, however many follows it matches, and one more for each artist who joins the bill later (`performer_ids`). The words are made when it is read. It is deleted 30 days after its last night.
 
-`announcement_supports` notes when each support act was first on a bill, because the listing doesn't say. Those on a bill at the first look have no time and are never news.
+`announcement_supports` notes when each support act was first on a bill, because the listing doesn't say. `notices/find` keeps it up also while `SHOW_ALERTS` is off. Those on a bill at the first look have no time and are never news.
 
 ## User
 

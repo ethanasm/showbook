@@ -38,7 +38,11 @@ export default function NoticeScreen(): React.JSX.Element {
             <AlertHeading>{NOTICE_PAGE.failed}</AlertHeading>
             <Button label="Try again" onPress={() => void refetch()} />
           </AlertCard>
-        ) : null
+        ) : (
+          <AlertCard>
+            <AlertSmall>{NOTICE_PAGE.loading}</AlertSmall>
+          </AlertCard>
+        )
       ) : (
         <AlertCard testID="notice">
           {words ? (

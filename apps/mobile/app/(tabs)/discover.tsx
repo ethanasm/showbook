@@ -42,7 +42,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import {
   EMPTY_SELECTION,
   activeFilterCount,
@@ -164,6 +164,13 @@ export default function DiscoverScreen(): React.JSX.Element {
   // What the filters ask for. Picks the user no longer follows are dropped
   // below, once the follow lists are in.
   const [requested, setRequested] = React.useState<DiscoverSelection>(EMPTY_SELECTION);
+  // A notification about several things at once opens what is new.
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  React.useEffect(() => {
+    if (tab !== 'new') return;
+    setRequested({ ...EMPTY_SELECTION, newOnly: true });
+    router.setParams({ tab: undefined });
+  }, [tab, router]);
   // The tablet panel's section.
   const [menu, setMenu] = React.useState<FacetKey>('venues');
   const [filtersOpen, setFiltersOpen] = React.useState(false);

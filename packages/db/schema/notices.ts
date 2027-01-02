@@ -40,7 +40,7 @@ export const showNotices = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('show_notices_once_uq').on(table.userId, table.subject, table.firstDate),
+    uniqueIndex('show_notices_once_uq').on(table.userId, table.subject, table.firstDate, table.performerIds),
     index('show_notices_user_idx').on(table.userId, table.createdAt),
     index('show_notices_venue_idx').on(table.venueId),
     index('show_notices_announcement_idx').on(table.announcementId),
