@@ -21,10 +21,9 @@ function Form({ off = false }: { off?: boolean }) {
   );
 }
 
-/** Opens the form at a URL, as a link or as the browser's Back. */
-function open(url: string, back = false, off = false) {
-  window.history.replaceState(null, '', url);
-  if (back) window.dispatchEvent(new PopStateEvent('popstate'));
+/** Opens the form from a link, or by going back to a place in the history. */
+function open(place: unknown = null, off = false) {
+  window.history.replaceState(place, '', '/add');
   return render(<Form off={off} />);
 }
 const type = (form: ReturnType<typeof open>, value: string) =>
@@ -36,36 +35,45 @@ const read = (form: ReturnType<typeof open>) => [
 
 describe('a kept draft', () => {
   it('comes back with Back, refs included', () => {
-    const form = open('/add');
+    const form = open();
+    const place = window.history.state;
     type(form, 'Golden Hour');
     fireEvent.click(form.getByText('Send'));
     form.unmount();
-    assert.deepEqual(read(open('/add', true)), ['Golden Hour', 'true made']);
+    const back = open(place);
+    assert.deepEqual(read(back), ['Golden Hour', 'true made']);
+    // And again, with what was typed since.
+    type(back, 'Golden Hour II');
+    back.unmount();
+    assert.deepEqual(read(open(place)), ['Golden Hour II', 'true made']);
   });
 
-  it('is gone when the form is opened from a link, or Back leads elsewhere', () => {
-    const form = open('/add');
+  it('is gone when the form is opened from a link', () => {
+    const form = open();
+    const place = window.history.state;
     type(form, 'Golden Hour');
     form.unmount();
-    const fresh = open('/add');
+    const fresh = open();
     assert.deepEqual(read(fresh), ['', 'false null']);
-    type(fresh, 'Second');
     fresh.unmount();
-    assert.deepEqual(read(open('/add?venueName=x', true)), ['', 'false null']);
+    // The older place no longer has anything to come back to.
+    assert.deepEqual(read(open(place)), ['', 'false null']);
   });
 
   it('is dropped once saved, and never kept while off', () => {
-    const form = open('/add');
+    const form = open();
+    const place = window.history.state;
     type(form, 'Golden Hour');
     fireEvent.click(form.getByText('Saved'));
     form.unmount();
-    const again = open('/add', true);
+    const again = open(place);
     assert.deepEqual(read(again), ['', 'false null']);
     again.unmount();
 
-    const editing = open('/add?editId=1', false, true);
+    const editing = open(null, true);
+    assert.equal(window.history.state, null);
     type(editing, 'Edit');
     editing.unmount();
-    assert.deepEqual(read(open('/add?editId=1', true, true)), ['', 'false null']);
+    assert.deepEqual(read(open(null, true)), ['', 'false null']);
   });
 });

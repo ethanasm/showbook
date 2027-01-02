@@ -201,7 +201,7 @@ export default function AddPage() {
   // The second step has its own place in the history, so the browser's Back
   // returns to the first one instead of leaving with what was typed.
   const openTicketStep = () => {
-    if (!onTicketStep()) window.history.pushState({ addStep: 2 }, "");
+    if (!onTicketStep()) window.history.pushState({ addStep: 2, keptDraft: draft.id }, "");
     showStep(2);
   };
   const backToShow = () => {

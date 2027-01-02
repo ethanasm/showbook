@@ -11,6 +11,8 @@ import { useEffect, useState } from "react";
  * the page again, drops it and nobody else can get it.
  */
 export interface KeptDraft {
+  /** Marks the form's places in the browser history. */
+  id: string;
   /** True when this form was filled in before the person left it. */
   restored: boolean;
   values: Map<string, unknown>;
@@ -22,29 +24,25 @@ export interface KeptDraft {
   done: boolean;
 }
 
-interface Left {
-  url: string;
-  draft: KeptDraft;
-  cameBack: boolean;
-}
+let left: KeptDraft | null = null;
+let count = 0;
 
-let left: Left | null = null;
-let listening = false;
+/** The id of the draft this place in the history belongs to. */
+const placeOf = () => (window.history.state as { keptDraft?: string } | null)?.keptDraft;
 
-const here = () => window.location.pathname + window.location.search;
-
-function onPopState() {
-  if (left && left.url === here() && !left.draft.done) left.cameBack = true;
-}
-
-/** One form's draft. `off` keeps nothing. */
+/**
+ * One form's draft. `off` keeps nothing. A page that adds its own history
+ * entries puts `{ keptDraft: draft.id }` in their state.
+ */
 export function useKeptDraft(off = false): KeptDraft {
   const [draft] = useState<KeptDraft>(() => {
-    const kept =
-      typeof window !== "undefined" && !off && left?.cameBack && left.url === here() ? left.draft : null;
+    // The history has already moved when Back draws the page. A link only
+    // moves it afterwards, so this still reads the page it was pressed on.
+    const kept = !off && left && typeof window !== "undefined" && placeOf() === left.id ? left : null;
     const values = kept?.values ?? new Map<string, unknown>();
     const get = <T,>(key: string, initial: T) => (values.has(key) ? (values.get(key) as T) : initial);
     return {
+      id: kept?.id ?? `${Date.now()}-${++count}`,
       restored: kept !== null,
       done: false,
       values,
@@ -55,14 +53,11 @@ export function useKeptDraft(off = false): KeptDraft {
   useEffect(() => {
     left = null;
     if (off) return;
-    const url = here();
-    if (!listening) {
-      listening = true;
-      // Before React hears of it: it can render the page within the event.
-      window.addEventListener("popstate", onPopState, { capture: true });
+    if (placeOf() !== draft.id) {
+      window.history.replaceState({ ...window.history.state, keptDraft: draft.id }, "");
     }
     return () => {
-      if (!draft.done) left = { url, draft, cameBack: false };
+      if (!draft.done) left = draft;
     };
   }, [draft, off]);
   return draft;
