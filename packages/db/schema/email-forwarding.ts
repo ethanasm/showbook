@@ -24,8 +24,8 @@ import { shows } from './shows';
  *   It never holds the email: no subject, no sender, no body. What it keeps:
  *   - `message_key`, a SHA-256 of the Message-ID header (or of the raw bytes
  *     when there is none), so a message delivered twice is not sent to the
- *     LLM twice. For one that couldn't be read it is a SHA-256 of what it
- *     says, so that forwarding it again by hand finds it too;
+ *     LLM twice. Until one that couldn't be read has been, it is a SHA-256 of
+ *     what it says, so that forwarding it again by hand finds it too;
  *   - `status`, what happened to it;
  *   - `ticket`, the structured extraction result, only while the row is
  *     `pending` (cleared on import or dismiss);

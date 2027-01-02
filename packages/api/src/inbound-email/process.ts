@@ -302,8 +302,7 @@ async function processForUser(
     .where(and(eq(emailImports.userId, userId), inArray(emailImports.messageKey, [messageKey, ...(contentKey ? [contentKey] : [])])));
   /** The row of an earlier try that couldn't read it. This try fills it in. */
   const unread = seen.find((row) => row.key === contentKey && row.status === 'failed' && !row.resolvedAt);
-  // One that was dismissed while it was unread and is sent again is wanted after all.
-  if (!unread && seen.some((row) => row.key === messageKey || row.status !== 'dismissed')) return finish('duplicate');
+  if (seen.some((row) => row.key === messageKey)) return finish('duplicate');
 
   // No row, so forwarding it again after subscribing works.
   if (!(await canUseApp(db, userId))) {
@@ -340,7 +339,7 @@ async function processForUser(
     if (unread) {
       const filled = await db
         .update(emailImports)
-        .set(values)
+        .set({ messageKey, ...values })
         .where(and(eq(emailImports.id, unread.id), unreadEmail()))
         .returning({ id: emailImports.id });
       return filled.length > 0;
@@ -361,6 +360,7 @@ async function processForUser(
       .values({ userId, messageKey: contentKey, receivedAt: now(), status: 'failed' })
       .onConflictDoUpdate({
         target: [emailImports.userId, emailImports.messageKey],
+        // Dismissed, and sent again: it is wanted after all.
         set: { status: 'failed', resolvedAt: null, receivedAt: now() },
         setWhere: eq(emailImports.status, 'dismissed'),
       });

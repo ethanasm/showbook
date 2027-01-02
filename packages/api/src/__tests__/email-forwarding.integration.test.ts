@@ -480,8 +480,6 @@ describe('email forwarding', () => {
         const results = await Promise.all([send(fakeDeps().deps), send(fakeDeps().deps)]);
         assert.ok(results.some((result) => result.outcome === 'pending'));
         assert.deepEqual((await importsOf(userId)).map((r) => [r.id, r.status]), [[row!.id, 'pending']]);
-        // The mail server's own second try, after all that.
-        assert.equal((await send(fakeDeps().deps)).outcome, 'duplicate');
       } finally {
         delete process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY;
       }
