@@ -2,17 +2,25 @@
  * The show page through a show's life: the ticket's looks, what the Overview
  * tab puts first, and the "Show options" dialog.
  */
-import { afterEach, describe, it } from 'node:test';
+import { afterEach, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { showNight, type ShowClock } from '@showbook/shared';
-import { OverviewTab } from '../show-tabs/OverviewTab';
+import type { OverviewTab as Overview } from '../show-tabs/OverviewTab';
 import { DeleteShowConfirmModal } from '../show-tabs/DeleteShowConfirmModal';
 import { ShowHero } from '../show-page/ShowHero';
 import { ShowMenu } from '../show-page/ShowMenu';
 
 afterEach(cleanup);
+
+/** What the server says about the watched show's sale. Null while the alert screens are off. */
+let sales: unknown = null;
+mock.module('@/lib/trpc', { namedExports: { trpc: { sales: { forShow: { useQuery: () => ({ data: sales }) } } } } });
+let OverviewTab: typeof Overview;
+before(async () => {
+  ({ OverviewTab } = await import('../show-tabs/OverviewTab'));
+});
 
 const clock: ShowClock = {
   zone: 'PT',
@@ -41,10 +49,10 @@ const show = {
   ticketCount: 2,
   venue: { id: 'v1', name: 'Greek Theatre', city: 'Berkeley', stateRegion: 'CA' },
 };
-const before = Date.parse('2027-02-12T20:00:00Z');
+const weekBefore = Date.parse('2027-02-12T20:00:00Z');
 const evening = Date.parse('2027-02-21T01:48:00Z');
 
-function overview(over: Partial<typeof show> = {}, now = before, rest: Partial<Parameters<typeof OverviewTab>[0]> = {}) {
+function overview(over: Partial<typeof show> = {}, now = weekBefore, rest: Partial<Parameters<typeof OverviewTab>[0]> = {}) {
   const it = { ...show, ...over };
   return render(
     <OverviewTab
@@ -61,7 +69,7 @@ function overview(over: Partial<typeof show> = {}, now = before, rest: Partial<P
   );
 }
 
-function hero(over: Partial<typeof show> = {}, now = before, photo: string | null = '/api/performer-photo/p1') {
+function hero(over: Partial<typeof show> = {}, now = weekBefore, photo: string | null = '/api/performer-photo/p1') {
   const it = { ...show, ...over };
   return render(<ShowHero show={it} night={showNight(it, now)} title="Golden Hour" photo={photo} action={<button>Open tickets</button>} />);
 }
@@ -116,7 +124,7 @@ describe('ShowHero', () => {
 
 describe('OverviewTab', () => {
   it('puts the ticket and the note first when you have tickets', () => {
-    const view = overview({}, before, { note: 'Meet Maya by the fountain.' });
+    const view = overview({}, weekBefore, { note: 'Meet Maya by the fountain.' });
     assert.match(view.getByTestId('ticket-card').textContent!, /Tickets2Total paid\$120\.00 USD/);
     assert.match(view.getByTestId('note-card').textContent!, /Meet Maya/);
     assert.equal(view.getByTestId('add-to-calendar').getAttribute('href'), '/api/shows/s1/ical');
@@ -125,11 +133,33 @@ describe('OverviewTab', () => {
 
   it('leads a watched show with its booking page and "I have tickets"', () => {
     let asked = 0;
-    const view = overview({ state: 'watching' }, before, { onEditTicket: () => { asked += 1; } });
+    const view = overview({ state: 'watching' }, weekBefore, { onEditTicket: () => { asked += 1; } });
     assert.equal(view.getByTestId('action-open-tickets').getAttribute('href'), 'https://tickets.example/1');
     assert.equal(view.queryByTestId('ticket-card'), null);
     fireEvent.click(view.getByTestId('have-tickets-row'));
     assert.equal(asked, 1);
+  });
+
+  it('puts the next sale in the place of the booking card, except on a show that is off', () => {
+    sales = {
+      state: 'ok',
+      sales: [],
+      nextId: null,
+      reminder: null,
+      officialUrl: 'https://tickets.example/1',
+      offSale: true,
+    };
+    try {
+      const view = overview({ state: 'watching' });
+      assert.ok(view.getByTestId('sale-card'));
+      assert.equal(view.queryByTestId('watch-card'), null);
+      cleanup();
+      const off = overview({ state: 'watching', ticketStatus: 'cancelled' });
+      assert.ok(off.getByTestId('watch-card'));
+      assert.equal(off.queryByTestId('sale-card'), null);
+    } finally {
+      sales = null;
+    }
   });
 
   it('shows the plan for the evening on show day, and where it came from', () => {
@@ -157,7 +187,7 @@ describe('OverviewTab', () => {
   });
 
   it('looks back once it is over', () => {
-    const view = overview({ state: 'past' }, before, { songs: ['One', 'Two', 'Three', 'Four'] });
+    const view = overview({ state: 'past' }, weekBefore, { songs: ['One', 'Two', 'Three', 'Four'] });
     assert.match(view.getByTestId('setlist-preview').textContent!, /1\. One · 2\. Two · 3\. ThreeSee all songs/);
     assert.match(view.getByTestId('visit-card').textContent!, /Paid\$120\.00$/);
     assert.equal(view.queryByTestId('add-to-calendar'), null);
