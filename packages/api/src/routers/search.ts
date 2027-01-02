@@ -5,6 +5,7 @@ import { child } from '@showbook/observability';
 import { router, protectedProcedure } from '../trpc';
 import { shows, venues, userVenueFollows } from '@showbook/db';
 import { enforceRateLimit } from '../rate-limit';
+import { placesOf } from '../show-clock';
 import { loadVenueNameOverrides } from '../venue-names';
 import {
   searchEvents,
@@ -173,9 +174,9 @@ export const searchRouter = router({
       ]);
 
       // The user's own name for a venue is what they see, so search it too.
-      const venueNames = await loadVenueNameOverrides(ctx.db, userId, [
-        ...showRows.map((s) => s.venue.id),
-        ...followedVenues.map((v) => v.id),
+      const [venueNames, places] = await Promise.all([
+        loadVenueNameOverrides(ctx.db, userId, [...showRows.map((s) => s.venue.id), ...followedVenues.map((v) => v.id)]),
+        placesOf(ctx.db, showRows.map((s) => s.id)),
       ]);
 
       // ── Shows ───────────────────────────────────────────────────────
@@ -185,6 +186,7 @@ export const searchRouter = router({
             s.productionName,
             s.tourName,
             s.venue.name,
+            places.get(s.id)?.name,
             venueNames.get(s.venue.id),
             s.venue.city,
             ...s.showPerformers.map((sp) => sp.performer.name),
@@ -248,7 +250,7 @@ export const searchRouter = router({
             state: s.state,
             title:
               (isTheatreLike && s.productionName) || headliner?.performer.name || 'Untitled',
-            venueName: venueNames.get(s.venue.id) ?? s.venue.name,
+            venueName: places.get(s.id)?.name ?? venueNames.get(s.venue.id) ?? s.venue.name,
             venueCity: s.venue.city ?? null,
           };
         }),

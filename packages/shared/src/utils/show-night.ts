@@ -319,6 +319,13 @@ export function placeOf<V extends { city?: string | null; name: string }>(venue:
   return stage ? { name: `${stage.name}, ${stage.address}`, city: venue.city ?? null } : venue;
 }
 
+/** The name to go by for where a show is: its stage, or else its venue. */
+export const playsAt = (show: { venue: { name: string }; place?: StagePlace | null }): string => show.place?.name ?? show.venue.name;
+
+/** Who to name beside the stage, when that isn't the venue itself. */
+export const presenterOf = (show: { venue: { name: string }; place?: StagePlace | null }): string | null =>
+  show.place && show.place.name !== show.venue.name ? show.venue.name : null;
+
 const SOURCE_NAMES: Record<string, string> = { ticketmaster: 'Ticketmaster' };
 
 /** Where the times on a show's evening came from: two lines, and every source behind them. */

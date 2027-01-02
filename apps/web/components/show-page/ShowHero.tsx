@@ -13,6 +13,9 @@ import {
   type Attendance,
   type ShowClock,
   type ShowNight,
+  playsAt,
+  presenterOf,
+  type StagePlace,
 } from "@showbook/shared";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import "./show-page.css";
@@ -28,6 +31,8 @@ export interface HeroShow {
   seat: string | null;
   tourName?: string | null;
   venue: { id: string; name: string; city: string | null };
+  /** The stage it is on, when that isn't the venue's own. */
+  place?: StagePlace | null;
 }
 
 export interface ShowHeroProps {
@@ -60,6 +65,7 @@ export function ShowHero({ show, night, title, titleHref, run, photo, heading: H
   const seat = show.seat && seatLabel(show.seat);
   const held = show.state === "ticketed";
   const city = isVenuePlaceholder(show.venue.city) ? null : show.venue.city;
+  const presenter = presenterOf(show);
   const ahead = night.phase === "ahead";
   const tag =
     night.tag ??
@@ -110,9 +116,14 @@ export function ShowHero({ show, night, title, titleHref, run, photo, heading: H
             <div className="sp-hero__names">
               <Heading className="sp-hero__title">{titleHref ? <Link href={titleHref}>{title}</Link> : title}</Heading>
               <div className="sp-hero__place">
-                <Link href={`/venues/${show.venue.id}`}>{show.venue.name}</Link>
+                {presenter ? playsAt(show) : <Link href={`/venues/${show.venue.id}`}>{show.venue.name}</Link>}
                 {city && ` · ${city}`}
               </div>
+              {presenter && (
+                <div className="sp-hero__tour" data-testid="show-presenter">
+                  Presented by <Link href={`/venues/${show.venue.id}`}>{presenter}</Link>
+                </div>
+              )}
               {show.tourName && !wide && <div className="sp-hero__tour">{show.tourName}</div>}
             </div>
             {art && !wide && (

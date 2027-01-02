@@ -167,4 +167,5 @@ it('homeRowDetail leaves out what is not known', () => {
   assert.equal(homeRowDetail({ venue, clock: clockFor('2027-02-20'), schedule: 'postponed' }), 'Postponed · The Fillmore · San Francisco');
   assert.equal(homeRowDetail({ venue, clock: null }), 'The Fillmore · San Francisco');
   assert.equal(homeRowDetail({ venue: { name: 'The Fillmore' } }), 'The Fillmore');
+  assert.equal(homeRowDetail({ venue, place: { name: 'Creativity Theater', address: '221 4th Street' }, clock: null }), 'Creativity Theater · San Francisco');
 });

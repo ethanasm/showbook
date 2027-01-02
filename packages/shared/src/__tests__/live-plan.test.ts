@@ -59,6 +59,8 @@ describe('livePlan', () => {
   it('has the place, seat and times at the venue', () => {
     const { plan } = livePlan(show, { now: at('2027-02-21T01:48:00Z') })!;
     assert.equal(plan.place, 'Greek Theatre · Berkeley');
+    const away = livePlan({ ...show, place: { name: 'Zellerbach Hall', address: '101 Zellerbach' } }, { now: at('2027-02-21T01:00:00Z') });
+    assert.equal(away!.plan.place, 'Zellerbach Hall · Berkeley');
     assert.match(plan.seat!, /^Sec C · Row 9 · 14/);
     assert.deepEqual(plan.times.map(({ label, value }) => `${label} ${value}`), ['Doors 6:30 PM', 'Show 7 PM', 'Ends 11 PM']);
     assert.equal(plan.foot, 'Pacific time');

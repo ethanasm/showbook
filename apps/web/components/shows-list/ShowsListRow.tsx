@@ -14,7 +14,7 @@ import {
 } from "@/lib/show-accessors";
 import { getNeighborhood, relativeWhen, shortDate, spanLabel, type ShowData } from "./helpers";
 import "./shows-list.css";
-import { countsAsSeen, pastShowLabel, SHOW_STATE_LABELS } from "@showbook/shared";
+import { countsAsSeen, pastShowLabel, playsAt, presenterOf, SHOW_STATE_LABELS } from "@showbook/shared";
 
 export interface ShowsListRowProps {
   show: ShowData;
@@ -80,7 +80,7 @@ export function ShowsListRow({ show, menu, compact, today }: ShowsListRowProps) 
         className="sl-row show-row"
         role="link"
         tabIndex={0}
-        aria-label={`${headliner}, ${show.date ? shortDate(show.date) : "date to be announced"}, ${show.venue.name}`}
+        aria-label={`${headliner}, ${show.date ? shortDate(show.date) : "date to be announced"}, ${playsAt(show)}`}
         data-show-id={show.id}
         onClick={open}
         onKeyDown={onKeyDown}
@@ -104,9 +104,13 @@ export function ShowsListRow({ show, menu, compact, today }: ShowsListRowProps) 
         </span>
         <span className="sl-row__venue">
           <span className="sl-row__venue-name">
-            <Link href={`/venues/${show.venue.id}`} onClick={stop}>
-              {show.venue.name}
-            </Link>
+            {presenterOf(show) ? (
+              playsAt(show)
+            ) : (
+              <Link href={`/venues/${show.venue.id}`} onClick={stop}>
+                {show.venue.name}
+              </Link>
+            )}
             {missingCoords && <span className="sl-row__nomap">Not on the map</span>}
           </span>
           {neighborhood && <span className="sl-row__place">{neighborhood}</span>}

@@ -1,6 +1,6 @@
 import { formatClockTime } from './performance-label';
 import { isVenuePlaceholder } from './format';
-import { seatLabel, showNight, type ShowNightInput } from './show-night';
+import { playsAt, seatLabel, showNight, type ShowNightInput, type StagePlace } from './show-night';
 
 /**
  * What an iPhone's lock screen and Dynamic Island say about a show on its day.
@@ -32,6 +32,7 @@ export interface LiveShow extends ShowNightInput {
   id: string;
   title: string;
   venue: { name: string; city: string | null };
+  place?: StagePlace | null;
   seat: string | null;
   ticketUrl?: string | null;
 }
@@ -123,7 +124,7 @@ export function livePlan(
     plan: {
       hidden: false,
       title: show.title,
-      place: [show.venue.name, isVenuePlaceholder(show.venue.city) ? null : show.venue.city].filter(Boolean).join(' · '),
+      place: [playsAt(show), isVenuePlaceholder(show.venue.city) ? null : show.venue.city].filter(Boolean).join(' · '),
       seat: show.seat ? seatLabel(show.seat) : null,
       ...moment,
       times: [

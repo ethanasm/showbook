@@ -36,7 +36,7 @@ import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
 import { announcementDayKey } from '@/lib/discover/day-sections';
 import { localToday } from '@/lib/discover/upcoming';
-import { isNonWatchableKind } from '@showbook/shared';
+import { isNonWatchableKind, playsAt } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
 import { appleMusicSearchUrl } from '@/lib/account-access';
 import { useSpotifyConnection } from '@/lib/spotify-connection';
@@ -103,7 +103,7 @@ function toShowCard(s: UserShow): ShowCardShow {
     kind,
     state: s.state as ShowState,
     headliner,
-    venue: s.venue.name,
+    venue: playsAt(s),
     city: s.venue.city,
     month,
     day,

@@ -140,7 +140,7 @@ function entryOf({ show, venue, night }: LoadedNight, title: string, venueName: 
   ].filter(Boolean);
   return {
     uid: `show-${show.id}@showbook`,
-    summary: `${prefix}${title} @ ${venueName}`,
+    summary: `${prefix}${title} @ ${stage?.name ?? venueName}`,
     when:
       start && end && night.status !== 'postponed'
         ? { start, end }

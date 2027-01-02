@@ -40,6 +40,8 @@ export interface RowMenuProps {
    * rows whose actions are one tap away on the page they open.
    */
   quiet?: boolean;
+  /** No menu at all, for a width where the row opens its own. The row stays mounted when this changes. */
+  off?: boolean;
   /** The row. The menu opens from hover, focus, right-click and the context-menu key. */
   children?: ReactNode;
 }
@@ -66,7 +68,7 @@ type Anchor = { x: number; y: number } | null;
  * hover and focus-within, or at the cursor on right-click. On touch it is
  * a "More actions" button that opens a sheet.
  */
-export function RowMenu({ label, items, quiet = false, children }: RowMenuProps) {
+export function RowMenu({ label, items, quiet = false, off = false, children }: RowMenuProps) {
   const hoverCapable = useHoverCapable();
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -80,6 +82,7 @@ export function RowMenu({ label, items, quiet = false, children }: RowMenuProps)
 
   const popoverOpen =
     hoverCapable &&
+    !off &&
     ((!quiet && (hovered || focused)) || keyboard || context !== null);
 
   /** The row's own focus target, outside the menu and the More button. */
@@ -110,19 +113,27 @@ export function RowMenu({ label, items, quiet = false, children }: RowMenuProps)
     setSheet(false);
   }
 
+  // Switched off with something open: it doesn't come back by itself later.
+  useEffect(() => {
+    if (!off) return;
+    setContext(null);
+    setKeyboard(false);
+    setSheet(false);
+  }, [off]);
+
   // The row target announces its menu. Menu items stay out of the Tab
   // order (tabIndex -1), so ArrowDown, the context-menu key or Shift+F10
   // on the row is the keyboard way in.
   useEffect(() => {
     const target = rowTarget();
-    if (!target || !hoverCapable) return;
+    if (!target || !hoverCapable || off) return;
     target.setAttribute("aria-haspopup", "menu");
     target.setAttribute("aria-expanded", String(popoverOpen));
     return () => {
       target.removeAttribute("aria-haspopup");
       target.removeAttribute("aria-expanded");
     };
-  }, [hoverCapable, popoverOpen]);
+  }, [hoverCapable, off, popoverOpen]);
 
   // A right-click menu is dismissed by an outside press, any scroll, or a
   // resize (its fixed spot was clamped to the old viewport).
@@ -274,7 +285,7 @@ export function RowMenu({ label, items, quiet = false, children }: RowMenuProps)
   return (
     <div
       ref={rootRef}
-      className={`dbk-rm${hoverCapable || quiet ? "" : " dbk-rm--more"}`}
+      className={`dbk-rm${hoverCapable || quiet || off ? "" : " dbk-rm--more"}`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={(e) => {
@@ -283,8 +294,8 @@ export function RowMenu({ label, items, quiet = false, children }: RowMenuProps)
         if (e.target.matches(":focus-visible")) setFocused(true);
       }}
       onBlur={onBlur}
-      onContextMenu={onContextMenu}
-      onKeyDown={onRootKeyDown}
+      onContextMenu={off ? undefined : onContextMenu}
+      onKeyDown={off ? undefined : onRootKeyDown}
     >
       {children}
       {popoverOpen && (
@@ -300,7 +311,7 @@ export function RowMenu({ label, items, quiet = false, children }: RowMenuProps)
           {renderItems(true)}
         </div>
       )}
-      {!hoverCapable && !quiet && (
+      {!hoverCapable && !quiet && !off && (
         <button
           ref={moreRef}
           type="button"
@@ -315,7 +326,7 @@ export function RowMenu({ label, items, quiet = false, children }: RowMenuProps)
           <MoreHorizontal size={20} aria-hidden="true" />
         </button>
       )}
-      {sheet && (
+      {sheet && !off && (
         <Modal title={label} onClose={() => setSheet(false)}>
           <div role="menu" aria-label={`Actions for ${label}`} className="dbk-sheet-list">
             {renderItems(false)}

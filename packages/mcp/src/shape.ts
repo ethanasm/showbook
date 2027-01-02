@@ -31,6 +31,8 @@ export interface ShowLikeRow {
   setlists?: unknown;
   setlist?: string[] | null;
   venue?: VenueSummary | null;
+  /** The stage it is on, when that isn't the venue's own. */
+  place?: { name: string; address: string } | null;
   showPerformers: {
     role: string;
     sortOrder: number;
@@ -84,6 +86,7 @@ export function compactShow(row: ShowLikeRow, opts: { fullNotes?: boolean } = {}
       ),
     tourName: row.tourName,
     venue: venueSummary(row.venue),
+    ...(row.place && { playsAt: row.place }),
     seat: row.seat,
     pricePaid: row.pricePaid,
     ticketCount: row.ticketCount,

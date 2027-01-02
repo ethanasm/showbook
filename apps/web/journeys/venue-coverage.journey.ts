@@ -138,12 +138,15 @@ test('01B a run without a date gets the performance that is picked, and no other
   const fresh = await signIn(browser);
   await openPage(fresh, `/shows/${id}`);
   await expect(fresh.getByTestId('show-hero')).toContainText('1 PM');
+  await expect(fresh.getByTestId('show-hero'), 'a room inside the venue is not another place').toContainText('Berkeley Playhouse · Berkeley');
+  await expect(fresh.getByTestId('show-presenter')).toHaveCount(0);
   await expect(fresh.getByTestId('undated-card')).toHaveCount(0);
 });
 
 test('01D 01B a run on another stage has no date until one is typed, and keeps its stage', async ({ browser, request }) => {
   const title = `Perfect Daughter ${randomUUID().slice(0, 6)}`;
-  const [start, end] = [addDays(today, 40), addDays(today, 80)];
+  const [start, end] = [addDays(today, 1), addDays(today, 80)];
+  const soon = addDays(today, 1);
   await listRun(title, { start, end, room: 'Creativity Theater', address: '221 4th Street' });
   expect((await runJob('venues/read-listings')).state).toBe('completed');
   const venueId = await venueIdOf('San Francisco Playhouse');
@@ -181,16 +184,50 @@ test('01D 01B a run on another stage has no date until one is typed, and keeps i
   await form.getByLabel(/^Start/).fill('19:30');
   await form.getByRole('button', { name: 'Confirm date' }).click();
   await expect(form.getByRole('alert')).toContainText('Choose a date inside this run.');
-  await form.getByLabel('Date').fill(night);
+  await form.getByLabel('Date').fill(soon);
   await form.getByRole('button', { name: 'Confirm date' }).click();
   await expect(undated).toHaveCount(0);
-  expect(await savedPerformances(user, title)).toMatchObject([{ id, state: 'watching', date: night, day: null }]);
+  expect(await savedPerformances(user, title)).toMatchObject([{ id, state: 'watching', date: soon, day: null }]);
 
   // The next morning's read changes nothing about it.
   expect((await runJob('venues/read-listings')).state).toBe('completed');
   const fresh = await signIn(browser);
   await openPage(fresh, `/shows/${id}`);
   await expect(fresh.getByTestId('show-hero')).toContainText('7:30 PM');
+
+  // With a ticket, every screen sends its holder to the stage, and names who presents it once.
+  await call(request, 'shows.updateState', { showId: id, newState: 'ticketed', seat: 'GA', ticketCount: 2 });
+  const calendar = async () => (await (await fresh.request.get(`/api/shows/${id}/ical`)).text()).replace(/\r\n /g, '');
+  const main = fresh.getByRole('main');
+  await openPage(fresh, '/home');
+  const onHome = main.locator('.sp-hero, .hm-row').filter({ hasText: title });
+  await expect(onHome).toContainText('Creativity Theater · San Francisco');
+  await shoot(fresh, 'room-home');
+  await openPage(fresh, '/shows?view=upcoming');
+  const inList = main.locator('.show-row').filter({ hasText: title });
+  await expect(inList).toContainText('Creativity Theater');
+  await expect(inList).not.toContainText('Playhouse');
+  await shoot(fresh, 'room-list');
+  await openPage(fresh, `/shows/${id}`);
+  const hero = main.getByTestId('show-hero');
+  await expect(hero).toContainText('Creativity Theater · San Francisco');
+  await expect(hero.getByTestId('show-presenter')).toHaveText('Presented by San Francisco Playhouse');
+  await expect(hero.getByRole('link', { name: 'San Francisco Playhouse' })).toHaveAttribute('href', `/venues/${venueId}`);
+  await expect(main.getByTestId('venue-row')).toContainText('Presenter');
+  await shoot(fresh, 'room-show');
+  expect(await calendar()).toMatch(new RegExp(`^SUMMARY:${title} @ Creativity Theater\\r?$`, 'm'));
+  expect(await calendar()).toContain('LOCATION:Creativity Theater\\, 221 4th Street\\, San Francisco');
+
+  // Moved by hand: the old stage goes with the old venue.
+  await call(request, 'shows.update', {
+    showId: id, kind: 'theatre', date: soon, hasTickets: true, productionName: title, headliner: { name: title },
+    venue: { name: `Other Hall ${title.slice(-6)}`, city: 'San Francisco', country: 'US' },
+  });
+  await openPage(fresh, `/shows/${id}`);
+  await expect(hero).toContainText('Other Hall');
+  await expect(hero).not.toContainText('Creativity');
+  await expect(hero.getByTestId('show-presenter')).toHaveCount(0);
+  expect(await calendar()).not.toContain('Creativity');
 });
 
 test('01B a date typed from a ticket is kept', async ({ browser, request }) => {

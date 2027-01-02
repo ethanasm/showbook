@@ -108,6 +108,16 @@ describe('list_shows', () => {
     assert.deepEqual(res.shows.map((s) => s.id), [IDS.show1]);
   });
 
+  it('says where a show on another stage plays, and finds it by that name', async () => {
+    const place = { name: 'Creativity Theater', address: '221 4th Street' };
+    const caller = { shows: { list: async () => library().map((row, i) => (i === 2 ? { ...row, place } : row)) } };
+    const res = (await listShowsTool.run(parse(listShowsTool, { text: 'creativity' }), ctxWith(caller))) as {
+      shows: { id: string; playsAt?: unknown; venue: { name: string } }[];
+    };
+    assert.deepEqual(res.shows.map((s) => [s.id, s.playsAt, s.venue.name]), [[IDS.show3, place, 'Richard Rodgers Theatre']]);
+    assert.ok(!('playsAt' in compactShow(library()[0]!)));
+  });
+
   it('matches text against support act names', async () => {
     const res = (await listShowsTool.run(
       parse(listShowsTool, { text: 'boygen' }),

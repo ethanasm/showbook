@@ -101,7 +101,8 @@ export interface ShowActionSheetProps {
   header?: ShowActionSheetHeader;
   /** On the show's own page: where else to go from it. Its ticket button is on the ticket. */
   page?: {
-    venue: { name: string; onPress: () => void };
+    /** `presents`: the show is on somebody else's stage. */
+    venue: { name: string; presents?: boolean; onPress: () => void };
     artist?: { name: string; onPress: () => void } | null;
     onNote: () => void;
     /** "I went", when the night has come by the venue's clock. */
@@ -347,7 +348,7 @@ export function ShowActionSheet({
         <>
           <ActionRow
             icon={<MapPin size={18} color={colors.ink} strokeWidth={2} />}
-            label="Venue"
+            label={page.venue.presents ? 'Presenter' : 'Venue'}
             sub={page.venue.name}
             onPress={then(page.venue.onPress)}
             testID="action-venue"

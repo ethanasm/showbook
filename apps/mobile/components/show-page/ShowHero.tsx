@@ -17,6 +17,9 @@ import {
   type Attendance,
   type ShowClock,
   type ShowNight,
+  playsAt,
+  presenterOf,
+  type StagePlace,
 } from '@showbook/shared';
 
 import { ArrowUpRight, ChevronRight, Eye, TicketCheck } from '@/lib/icons';
@@ -48,6 +51,8 @@ export interface HeroShow {
   seat: string | null;
   tourName?: string | null;
   venue: { id: string; name: string; city: string | null };
+  /** The stage it is on, when that isn't the venue's own. */
+  place?: StagePlace | null;
 }
 
 export interface HeroAction {
@@ -94,6 +99,7 @@ export function ShowHero({ show, night, title, onTitle, titleHint = 'Opens the a
   const archive = night.look === 'archive';
   const ahead = night.phase === 'ahead';
   const held = show.state === 'ticketed';
+  const presenter = presenterOf(show);
   const city = isVenuePlaceholder(show.venue.city) ? null : show.venue.city;
   const seat = show.seat && seatLabel(show.seat);
   const doors = venueTime(show.clock?.doors, show.clock?.zone);
@@ -178,11 +184,12 @@ export function ShowHero({ show, night, title, onTitle, titleHint = 'Opens the a
                 onPress={onVenue}
                 onLongPress={onLongPress}
                 accessibilityRole="link"
-                accessibilityLabel={`${show.venue.name}${city ? `, ${city}` : ''}`}
+                accessibilityLabel={presenter ? `${playsAt(show)}${city ? `, ${city}` : ''}. Presented by ${presenter}` : `${show.venue.name}${city ? `, ${city}` : ''}`}
                 hitSlop={{ top: 6, bottom: 16 }}
                 testID="show-hero-venue"
               >
-                <Text style={[styles.place, { color: ink }]}>{[show.venue.name, city].filter(Boolean).join(' · ')}</Text>
+                <Text style={[styles.place, { color: ink }]}>{[playsAt(show), city].filter(Boolean).join(' · ')}</Text>
+                {presenter ? <Text testID="show-presenter" style={[styles.tour, { color: soft }]}>{`Presented by ${presenter}`}</Text> : null}
               </Pressable>
               {show.tourName && !staged ? <Text style={[styles.tour, { color: soft }]}>{show.tourName}</Text> : null}
             </View>

@@ -7,7 +7,7 @@
 import React from 'react';
 import { Image } from 'expo-image';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { countsAsSeen, ENTRY_WORDS, isVenuePlaceholder, newsRow, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type Attendance, type ShowNight } from '@showbook/shared';
+import { countsAsSeen, ENTRY_WORDS, isVenuePlaceholder, newsRow, playsAt, presenterOf, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type Attendance, type ShowNight } from '@showbook/shared';
 
 import { ArrowUpRight, ChevronRight, ListMusic, Mail, MapPin, Pencil, Plus, Ticket } from '@/lib/icons';
 import { useFeedback } from '@/lib/feedback';
@@ -151,7 +151,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
         <ShowCard title="Your visit" testID="visit-card">
           <CardLines
             lines={[
-              ['Venue', [show.venue.name, city].filter(Boolean).join(' · ')],
+              ['Venue', [playsAt(show), city].filter(Boolean).join(' · ')],
               ['Seat', show.seat],
               ['Tickets', show.ticketCount > 1 ? String(show.ticketCount) : null],
               ['Paid', dollars(show.pricePaid)],
@@ -255,7 +255,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
       <View>
         {newsRows(show.news)}
         <PrivateCalendarRow showId={show.id} ruled={Boolean(show.news?.length)} />
-        <ShowRowLink ruled={inCalendar || Boolean(show.news?.length)} icon={MapPin} title={show.venue.name} sub={city ?? undefined} onPress={onOpenVenue} testID="venue-row" />
+        <ShowRowLink ruled={inCalendar || Boolean(show.news?.length)} icon={MapPin} title={show.venue.name} sub={[presenterOf(show) && 'Presenter', city].filter(Boolean).join(' · ') || undefined} onPress={onOpenVenue} testID="venue-row" />
         {show.state === 'watching' && !stopped ? (
           <ShowRowLink
             ruled

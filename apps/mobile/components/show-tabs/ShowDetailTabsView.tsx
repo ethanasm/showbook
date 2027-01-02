@@ -68,6 +68,7 @@ import {
   hasProductionLabel,
   isProductionShow,
   pickHeadliner,
+  presenterOf,
   SHOW_STATE_ACTIONS,
   showDayArrived,
   showNight,
@@ -627,7 +628,7 @@ export function ShowDetailTabsView({
           next.current = 'ticket';
         }}
         page={{
-          venue: { name: show.venue.name, onPress: openVenue },
+          venue: { name: show.venue.name, presents: presenterOf(show) !== null, onPress: openVenue },
           artist: openHeadliner ? { name: headlinerName, onPress: openHeadliner } : null,
           onNote: () => setActive('notes'),
           onWent: went,

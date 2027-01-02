@@ -108,7 +108,7 @@ import {
   computeMonthBounds,
   stepCursor,
 } from '@/lib/calendarBounds';
-import { type Attendance, countsAsSeen, effectiveShowState, matchesSearchQuery } from '@showbook/shared';
+import { type Attendance, countsAsSeen, effectiveShowState, matchesSearchQuery, playsAt, type StagePlace } from '@showbook/shared';
 import { SearchBar } from '../../components/SearchBar';
 import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 
@@ -141,6 +141,7 @@ interface ShowRow {
   coverImageUrl: string | null;
   ticketUrl: string | null;
   venue: { id: string; name: string; city: string | null };
+  place: StagePlace | null;
   performers: {
     id: string;
     name: string;
@@ -191,7 +192,7 @@ function toShowCard(row: ShowRow): ShowCardShow {
       kind: row.kind,
       state: row.state,
       headliner,
-      venue: row.venue.name,
+      venue: playsAt(row),
       city: row.venue.city,
       month: MONTH_SHORT[d.getMonth()],
       day: String(d.getDate()),
@@ -211,7 +212,7 @@ function toShowCard(row: ShowRow): ShowCardShow {
     kind: row.kind,
     state: row.state,
     headliner,
-    venue: row.venue.name,
+    venue: playsAt(row),
     city: row.venue.city,
     month: 'TBD',
     day: '?',
@@ -431,6 +432,7 @@ function ShowsListPane({
       coverImageUrl: s.coverImageUrl,
       ticketUrl: s.ticketUrl,
       venue: { id: s.venue.id, name: s.venue.name, city: s.venue.city },
+      place: s.place ?? null,
       performers: s.showPerformers.map((sp) => ({
         id: sp.performer.id,
         name: sp.performer.name,
@@ -469,6 +471,7 @@ function ShowsListPane({
       matchesSearchQuery(searchQuery, [
         r.productionName,
         r.venue.name,
+        r.place?.name,
         r.venue.city,
         ...r.performers.map((p) => p.name),
         r.date?.slice(0, 4),
@@ -493,7 +496,7 @@ function ShowsListPane({
       ticketUrl: row.ticketUrl,
       header: showSheetHeader({
         title: headlinerOf(row),
-        venueName: row.venue.name,
+        venueName: playsAt(row),
         date: row.date,
         kind: row.kind,
       }),

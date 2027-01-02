@@ -26,6 +26,7 @@ import {
   isNonWatchableKind,
   pickHeadliner,
   venueStamp,
+  playsAt,
 } from '@showbook/shared';
 import { useNow } from '@showbook/shared/hooks';
 import { Calendar, MapPin, Ticket, WifiOff } from '@/lib/icons';
@@ -143,7 +144,7 @@ export default function HomeScreen(): React.JSX.Element {
       ticketUrl: row.ticketUrl ?? null,
       header: showSheetHeader({
         title: getHeadliner(row),
-        venueName: row.venue.name,
+        venueName: playsAt(row),
         date: row.date,
         kind: displayKind(row),
       }),

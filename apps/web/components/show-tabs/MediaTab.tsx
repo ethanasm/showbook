@@ -22,6 +22,8 @@ interface MediaTabProps {
     id: string;
     name: string;
     hasCoords?: boolean;
+    /** It presents the show, which is on another stage. */
+    presents?: boolean;
   };
   /** Mounted children: the upload-aware `<MediaSection>`. */
   mediaSection: ReactNode;
@@ -86,7 +88,7 @@ export function MediaTab({
       key: "venue",
       href: useMap ? `/map?venue=${venue.id}` : `/venues/${venue.id}`,
       icon: <MapPin size={20} aria-hidden="true" />,
-      title: useMap ? "Venue map" : "Venue details",
+      title: useMap ? "Venue map" : venue.presents ? "Presenter" : "Venue details",
       sub: useMap ? `Open ${venue.name} on map` : venue.name,
       testId: "media-link-venue",
     });

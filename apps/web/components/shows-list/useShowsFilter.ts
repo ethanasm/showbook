@@ -39,6 +39,7 @@ function showSearchFields(s: ShowData): (string | null)[] {
     s.productionName,
     s.tourName,
     s.venue.name,
+    s.place?.name ?? null,
     s.venue.city,
     ...s.showPerformers.flatMap((sp) => [sp.performer.name, sp.characterName]),
     s.date?.slice(0, 4) ?? null,

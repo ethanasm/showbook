@@ -812,10 +812,6 @@ button.discover-day:hover,
   border-top: 1px solid var(--rule);
 }
 
-.discover-row-wrap {
-  position: relative;
-}
-
 /* ── Row ──
    act, venue            | Watch
    status · time or dates|
