@@ -149,6 +149,25 @@ for (const [size, width, height] of [['phone', 390, 844], ['small phone', 320, 6
   });
 }
 
+test('larger text wraps instead of running off the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page);
+  await openReview(page);
+  await page.getByTestId('import-time-19:00').click();
+  await page.getByTestId('import-continue').click();
+  await expect(page.getByTestId('import-step-watch')).toBeVisible();
+  // The browser ignores the phone's text size, so set 130% by hand.
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement>('[dir="auto"]')) {
+      const { fontSize, lineHeight } = getComputedStyle(el);
+      el.style.fontSize = `${parseFloat(fontSize) * 1.3}px`;
+      if (lineHeight !== 'normal') el.style.lineHeight = `${parseFloat(lineHeight) * 1.3}px`;
+    }
+  });
+  await noSideScroll(page);
+  await shoot(page, 'phone-larger-text');
+});
+
 test('the matinee is offered as a show of its own', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page, {}, 'dark');

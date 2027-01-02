@@ -277,8 +277,9 @@ saved shows, and never changes one until they add the ticket.
   tour's or comedy festival's name, the times are close but not equal, the seat
   differs from a saved ticket's, or the saved watch has no date. `pending` lists
   those shows in `possible`, and `importTickets` takes the answer in `choices`.
-  No screen asks yet. If a show saved for that day could be the one, the ticket
-  is `unsure` and starts unticked, and ticking it adds a show of its own.
+  The ticket's own page asks. If a show saved for that day could be the one, the
+  ticket is `unsure` and starts unticked in the list, and ticking it there adds a
+  show of its own.
 - **It fits none:** it is added as a new show. A matinee and next year's run
   are never the same show as tonight's.
 
@@ -286,6 +287,16 @@ The start time comes from the email (not the doors time) and is kept in
 `shows.source_refs.startTime` until the show's day is changed. Two showings are
 recognized from that, or from the saved show's `performance_id` once something
 fills it in: only the tests do so far.
+
+**One ticket, one page.** "Review" in the list opens `/add/import/<id>` on the
+website and `/integrations/ticket/<id>` in the app. `emailForwarding.review`
+(`packages/api/src/import-review.ts`) says what adding the ticket would do, and
+the words for it are in `packages/shared/src/import-review.ts`. It asks for a
+missing date, for the start when a venue we read lists several that day, and
+which show is meant. Nothing is picked beforehand. The person can correct the
+date, start, seat, count and total first, and the corrections are sent with
+`importTickets` (`edits`), so leaving the page saves nothing and keeps the
+ticket waiting. A ticket that differs from what is saved never replaces it.
 
 Tickets from the Gmail import follow the same rules inside `shows.create`. The
 scan marks each with `duplicate` and `unsure` first. Phone apps from before this
