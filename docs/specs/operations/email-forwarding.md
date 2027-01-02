@@ -120,8 +120,8 @@ authenticated by its signature).
 
 ### 7. Verify
 
-1. Sign in, open Settings > Ticket emails, press Turn on, and copy the
-   address.
+1. Sign in, open Settings > Ticket emails (or Add a show > Import > Forward
+   an email), turn forwarding on, and copy the address.
 2. From a normal mailbox, forward a real ticket confirmation to it.
 3. Within a minute the ticket should be listed in that row. In Axiom:
    `['apps-prod'] | where app == "showbook" and event startswith "inbound_email." | order by _time desc`

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Camera, ChevronRight, Eye, Image as ImageIcon, Info, Link2, MapPin, ScanLine, StickyNote, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Eye, Image as ImageIcon, Info, Link2, MapPin, ScanLine, StickyNote, X } from "lucide-react";
 import {
   checkFlyer,
   FLYER_WORDS,
@@ -25,11 +25,12 @@ import {
 import { useConsent } from "@/components/ai-consent/useConsent";
 import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { Button, Field, FieldInput } from "@/components/design-system";
+import { backToForm, backToImports } from "@/lib/add-steps";
 import { getDailyLimit } from "@/lib/daily-limit";
 import { flyerPhoto } from "@/lib/flyer-photo";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
-import { Choice, Note, Source } from "./ImportParts";
+import { Choice, Note, PickRow, Source } from "./ImportParts";
 import { ImportTicketCard } from "./ImportTicketCard";
 import "./import.css";
 
@@ -140,7 +141,7 @@ export function FlyerPage() {
     setChecked(result.ok);
   };
 
-  const back = checked ? () => setChecked(null) : form || photo || preparing ? restart : () => router.push("/add");
+  const back = checked ? () => setChecked(null) : form || photo || preparing ? restart : () => backToImports(router);
   const frame = (title: string, intro: string, side: React.ReactNode, body: React.ReactNode) => (
     <div className="imp-page" data-testid="flyer" data-phase={phase}>
       <div className="imp-bar">
@@ -148,7 +149,7 @@ export function FlyerPage() {
           <ArrowLeft size={18} aria-hidden="true" />
           {checked ? FLYER_WORDS.checkTitle : "Back"}
         </button>
-        <Button variant="soft" size="sm" href="/add" aria-label="Close" icon={<X aria-hidden="true" />} />
+        <Button variant="soft" size="sm" onClick={() => backToForm(router)} aria-label="Close" icon={<X aria-hidden="true" />} />
       </div>
       <header className="imp-head">
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
@@ -220,7 +221,7 @@ export function FlyerPage() {
           onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }}
         />
         <p className="imp-small">{FLYER_WORDS.aiNote}</p>
-        <Button variant="soft" href="/add">{FLYER_WORDS.byHand}</Button>
+        <Button variant="soft" onClick={() => backToForm(router)}>{FLYER_WORDS.byHand}</Button>
       </>,
     );
   }
@@ -397,18 +398,5 @@ export function FlyerPage() {
       )}
       {failed && !busy && <p className="imp-error" role="alert">{failed}</p>}
     </>,
-  );
-}
-
-function PickRow({ icon, title, detail, onClick, className }: { icon: React.ReactNode; title: string; detail: string; onClick: () => void; className?: string }) {
-  return (
-    <button type="button" className={`imp-row${className ? ` ${className}` : ""}`} onClick={onClick}>
-      <span className="imp-source__icon">{icon}</span>
-      <span>
-        <strong>{title}</strong>
-        <span>{detail}</span>
-      </span>
-      <ChevronRight size={20} aria-hidden="true" />
-    </button>
   );
 }

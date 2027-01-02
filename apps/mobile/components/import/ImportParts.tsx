@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ImportHeader } from '@showbook/shared';
 
 import { Ticket, useTicketInk } from '../design-system';
-import { Eye, Pencil, Ticket as TicketIcon, type LucideIcon } from '@/lib/icons';
+import { ChevronRight, Eye, Pencil, Ticket as TicketIcon, type LucideIcon } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 
@@ -195,18 +195,53 @@ export function ImportRows({
 }
 
 /** Where the details come from, or who can see them. */
-export function ImportSource({ Icon, title, text }: { Icon: LucideIcon; title: string; text: string }): React.JSX.Element {
-  const { colors } = useTheme().tokens;
+export type SourceTone = 'gold' | 'green' | 'blue';
+
+export function ImportSource({ Icon, title, text, tone }: { Icon: LucideIcon; title: string; text: string; tone?: SourceTone }): React.JSX.Element {
+  const { colors, kindTint, kindInk } = useTheme().tokens;
+  const [fill, ink] = {
+    gold: [colors.accentFaded, colors.accentStrong],
+    green: [kindTint('festival'), kindInk('festival')],
+    blue: [kindTint('concert'), kindInk('concert')],
+    plain: [colors.surfaceRaised, colors.ink],
+  }[tone ?? 'plain'] as [string, string];
   return (
     <View style={styles.source}>
-      <View style={[styles.sourceIcon, { backgroundColor: colors.surfaceRaised }]}>
-        <Icon size={21} color={colors.ink} strokeWidth={2} />
+      <View style={[styles.sourceIcon, { backgroundColor: fill }]}>
+        <Icon size={21} color={ink} strokeWidth={2} />
       </View>
       <View style={styles.grow}>
         <Text style={[styles.strong, { color: colors.ink }]}>{title}</Text>
         <Text style={[styles.text, { color: colors.muted }]}>{text}</Text>
       </View>
     </View>
+  );
+}
+
+/** A way in: what it is, one line about it, and where it leads. */
+export function PickRow({
+  Icon,
+  title,
+  detail,
+  tone,
+  onPress,
+  testID,
+}: {
+  Icon: LucideIcon;
+  title: string;
+  detail: string;
+  tone?: SourceTone;
+  onPress: () => void;
+  testID: string;
+}): React.JSX.Element {
+  const { colors } = useTheme().tokens;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} testID={testID} style={styles.pick}>
+      <View style={styles.grow}>
+        <ImportSource Icon={Icon} title={title} text={detail} tone={tone} />
+      </View>
+      <ChevronRight size={20} color={colors.muted} strokeWidth={2} />
+    </Pressable>
   );
 }
 
@@ -235,6 +270,7 @@ export function ImportDetails({
 }
 
 const styles = StyleSheet.create({
+  pick: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
   grow: { flex: 1, minWidth: 0 },
   source: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sourceIcon: {

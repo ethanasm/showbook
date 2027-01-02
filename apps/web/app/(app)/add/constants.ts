@@ -10,10 +10,3 @@ export const KIND_CONFIG: {
   label: KIND_LABELS[k],
   icon: KIND_GLYPHS[k],
 }));
-
-export const IMPORT_SOURCES = [
-  { tag: "url", label: "Ticketmaster URL", sub: "Paste a link" },
-  { tag: "pdf", label: "PDF ticket", sub: "Drag or upload" },
-  { tag: "mail", label: "Gmail receipts", sub: "Scan inbox" },
-];
-

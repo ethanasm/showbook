@@ -11,7 +11,6 @@ import {
   ChevronRight,
   CloudOff,
   Import,
-  Link2,
   Mail,
   MapPin,
   MessageCircle,
@@ -26,7 +25,7 @@ import { PerformerSetlistBlock } from "@/components/PerformerSetlistBlock";
 import { FestivalLineupModal } from "@/components/add/FestivalLineupModal";
 import { AddShowChat } from "@/components/add/AddShowChat";
 import { useConsent } from "@/components/ai-consent/useConsent";
-import { AddShowGmail, useAddShowGmail } from "@/components/add/AddShowGmail";
+import { useAddShowGmail } from "@/components/add/AddShowGmail";
 import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { getDailyLimit } from "@/lib/daily-limit";
 import { MediaUploadSection } from "@/components/add/MediaUploadSection";
@@ -37,7 +36,6 @@ import {
   classifyShowDate,
   DEMO_READ_ONLY_MESSAGE,
   destinationName,
-  GMAIL_WARNING,
   InputMaxLength,
   isDemoReadOnly,
   isSaveUnanswered,
@@ -49,10 +47,10 @@ import {
   TICKET_COUNT_MAX,
   TICKET_COUNT_MIN,
 } from "@showbook/shared";
-import { IMPORT_SOURCES, KIND_CONFIG } from "./constants";
+import { ImportList } from "@/components/import/ImportList";
+import { atAddPlace, goToAddPlace } from "@/lib/add-steps";
+import { KIND_CONFIG } from "./constants";
 import type { ChatFilledField } from "./useAddShowForm";
-
-const SOURCE_ICONS = { url: Link2, pdf: Upload, mail: Mail } as const;
 
 // ── Main Component ───────────────────────────────────────────
 
@@ -77,7 +75,7 @@ export default function AddPage() {
     undated, chooseDateLater, ticketFieldsShown,
     dateError, endDateError, ticketCountError, pricePaidError, validationErrorCount,
     tmEnriched, selectedTmEvent,
-    importOpen, toggleImport, importedFrom,
+    importOpen, showImport, importedFrom,
     importUrlOpen, setImportUrlOpen,
     importUrlValue, setImportUrlValue,
     pdfImporting, pdfError, pdfLimit, pdfInputRef,
@@ -178,7 +176,7 @@ export default function AddPage() {
   const uploading = Boolean(media.mediaUploadStatus);
 
   // Adding is two screens: the show, then the ticket and notes. Editing is one.
-  const [step, setStep] = useState<1 | 2>(() => (draft.restored && onTicketStep() ? 2 : 1));
+  const [step, setStep] = useState<1 | 2>(() => (draft.restored && atAddPlace(2) ? 2 : 1));
   // Everything past the ticket and a note. A show already seen opens with it,
   // for the setlist and the photos.
   const [moreOpen, setMoreOpen] = useState<boolean | null>(() => draft.get("moreOpen", null));
@@ -201,24 +199,33 @@ export default function AddPage() {
   // The second step has its own place in the history, so the browser's Back
   // returns to the first one instead of leaving with what was typed.
   const openTicketStep = () => {
-    if (!onTicketStep()) window.history.pushState({ addStep: 2 }, "");
+    goToAddPlace(2);
     showStep(2);
   };
   const backToShow = () => {
-    if (onTicketStep()) window.history.back();
+    if (atAddPlace(2)) window.history.back();
     else showStep(1);
   };
   useEffect(() => {
     // A new form starts on the first step, whatever was here before it.
-    if (!draft.restored && onTicketStep()) {
+    if (!draft.restored && (atAddPlace(2) || atAddPlace("import"))) {
       window.history.replaceState({ ...window.history.state, addStep: undefined }, "");
     }
   }, [draft]);
   useEffect(() => {
-    const onPopState = () => showStep(onTicketStep() ? 2 : 1);
+    const onPopState = () => {
+      showImport(atAddPlace("import"));
+      showStep(atAddPlace(2) ? 2 : 1);
+    };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [showStep]);
+  }, [showStep, showImport]);
+  // The import list has its own place too. An import that lands closes it, and
+  // one that failed after the person moved on opens it again with the reason.
+  useEffect(() => {
+    if (importOpen) goToAddPlace("import");
+    else if (atAddPlace("import")) window.history.back();
+  }, [importOpen]);
   const closeChat = () => {
     setChatOpen(false);
     chatButtonRef.current?.focus();
@@ -234,37 +241,21 @@ export default function AddPage() {
     }
   }, [formReady]);
 
-  const sourceActive = (tag: string) =>
-    (tag === "mail" && gmail.scanning) ||
-    (tag === "url" && importUrlOpen) ||
-    (tag === "pdf" && pdfImporting);
-  const sourceLabel = (tag: string, label: string) =>
-    tag === "mail" && gmail.scanning
-      ? "Scanning..."
-      : tag === "url" && fetchTMEvent.isPending
-        ? "Importing..."
-        : tag === "pdf" && pdfImporting
-          ? "Extracting..."
-          : label;
-
   // ── Import and chat (add mode only) ───────────────────────
 
-  // Both are shortcuts into the same form, so they stay closed until asked for
-  // and opening or closing one never touches what is typed.
+  // Both are shortcuts into the same form, and neither touches what is typed.
   const renderStarters = () => (
     <div className="add-start">
       <div className="add-start__row">
         <button
           type="button"
           className="add-start__btn"
-          aria-expanded={importOpen}
-          aria-controls={importOpen ? "add-import" : undefined}
-          data-testid="add-import-toggle"
-          onClick={toggleImport}
+          data-testid="add-import-open"
+          onClick={() => showImport(true)}
         >
           <Import size={20} aria-hidden="true" />
           Import
-          <ChevronDown size={18} aria-hidden="true" className="add-start__chev" />
+          <ChevronRight size={18} aria-hidden="true" />
         </button>
         <button
           ref={chatButtonRef}
@@ -279,109 +270,10 @@ export default function AddPage() {
           Use chat
         </button>
       </div>
-      {importOpen && renderImport()}
       <p className="add-start__done" role="status">
-        {importedFrom && !importOpen ? `Filled in from ${importedFrom}. Check it before you save.` : ""}
+        {importedFrom ? `Filled in from ${importedFrom}. Check it before you save.` : ""}
       </p>
     </div>
-  );
-
-  const renderImport = () => (
-    <section id="add-import" className="add-import" aria-label="Import from">
-      <div className="add-sources">
-        {IMPORT_SOURCES.map((src) => {
-          const Icon = SOURCE_ICONS[src.tag as keyof typeof SOURCE_ICONS];
-          const active = sourceActive(src.tag);
-          return (
-            <button
-              key={src.tag}
-              type="button"
-              className="add-source"
-              aria-pressed={src.tag === "url" ? importUrlOpen : undefined}
-              aria-busy={src.tag !== "url" && active ? true : undefined}
-              onClick={
-                src.tag === "mail" ? gmail.start
-                : src.tag === "url" ? () => setImportUrlOpen((v) => !v)
-                : () => pdfInputRef.current?.click()
-              }
-            >
-              <span className="add-source__icon" aria-hidden="true">
-                <Icon size={20} />
-              </span>
-              <span>
-                <span className="add-source__label">{sourceLabel(src.tag, src.label)}</span>
-                <span className="add-source__sub">{src.sub}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <input
-        ref={pdfInputRef}
-        type="file"
-        accept=".pdf"
-        onChange={handlePdfImport}
-        hidden
-      />
-      <p className="add-fld__hint">{GMAIL_WARNING.short}</p>
-      {pdfError && <p className="add-error" role="alert">{pdfError}</p>}
-      {pdfLimit && (
-        <DailyLimitNotice
-          compact
-          limit={pdfLimit}
-          hint="You can still fill in the fields below by hand."
-        />
-      )}
-
-      {importUrlOpen && (
-        <div className="add-fld">
-          <div className="add-in">
-            <Link2 aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Ticketmaster URL"
-              className="add-in__control"
-              placeholder="https://www.ticketmaster.com/.../event/..."
-              value={importUrlValue}
-              onChange={(e) => setImportUrlValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); handleImportFromUrl(); }
-                if (e.key === "Escape") { setImportUrlOpen(false); setImportUrlValue(""); }
-              }}
-              autoFocus
-            />
-            <Button
-              size="sm"
-              onClick={handleImportFromUrl}
-              disabled={fetchTMEvent.isPending || !importUrlValue.trim()}
-            >
-              {fetchTMEvent.isPending ? "Loading..." : "Import"}
-            </Button>
-          </div>
-          {fetchTMEvent.isError &&
-            (getDailyLimit(fetchTMEvent.error) ? (
-              <DailyLimitNotice
-                compact
-                limit={getDailyLimit(fetchTMEvent.error)!}
-                hint="You can still fill in the fields below by hand."
-              />
-            ) : (
-              <p className="add-error" role="alert">
-                {fetchTMEvent.error?.message?.includes("not found")
-                  ? "Event not found. Check the URL and try again."
-                  : "Failed to import. Check the URL and try again."}
-              </p>
-            ))}
-        </div>
-      )}
-
-      <AddShowGmail
-        gmail={gmail}
-        showName={gmailShowName}
-        onSelect={handleSelectGmailResult}
-      />
-    </section>
   );
 
   // ── Lineup / cast ─────────────────────────────────────────
@@ -1329,7 +1221,28 @@ export default function AddPage() {
 
   return (
     <>
+      {importOpen && (
+        <ImportList
+          router={router}
+          onClose={() => window.history.back()}
+          draft={<LivePreview {...previewProps} />}
+          link={{
+            open: importUrlOpen,
+            setOpen: setImportUrlOpen,
+            value: importUrlValue,
+            setValue: setImportUrlValue,
+            submit: () => void handleImportFromUrl(),
+            pending: fetchTMEvent.isPending,
+            error: fetchTMEvent.error,
+          }}
+          pdf={{ input: pdfInputRef, choose: handlePdfImport, pending: pdfImporting, error: pdfError, limit: pdfLimit }}
+          gmail={gmail}
+          gmailShowName={gmailShowName}
+          onPickGmail={handleSelectGmailResult}
+        />
+      )}
       <div
+        hidden={importOpen}
         className={`add-page add-page--${isEditMode ? "edit" : "add"}`}
         data-step={isEditMode ? undefined : step}
       >
@@ -1538,9 +1451,6 @@ export default function AddPage() {
     </>
   );
 }
-
-const onTicketStep = () =>
-  (window.history.state as { addStep?: number } | null)?.addStep === 2;
 
 // ── Sub-components ───────────────────────────────────────────
 

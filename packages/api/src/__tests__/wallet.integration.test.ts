@@ -214,7 +214,7 @@ describe('reviewing a Wallet ticket', () => {
   });
 
   it('keeps the start of the ticket when its listing moves', async () => {
-    const { api, watch, open, save } = await setUp('moved');
+    const { api, watch, open, save } = await setUp('listing-moved');
     const showId = await watch();
     const review = await open();
     assert.equal(review.step, 'watch');

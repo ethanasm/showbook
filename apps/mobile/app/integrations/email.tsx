@@ -19,11 +19,12 @@
 
 import React from 'react';
 import { Alert, Linking, Platform, Share, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { EMAIL_IMPORT_BATCH_SIZE, chunk, newsLabel, receivedAtLine, UNREAD_WORDS } from '@showbook/shared';
-import { Clock3, Inbox, Mail } from '@/lib/icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { EMAIL_IMPORT_BATCH_SIZE, chunk, FORWARD_WORDS, newsLabel, receivedAtLine, UNREAD_WORDS } from '@showbook/shared';
+import { Clock3, Inbox, Lock, Mail } from '@/lib/icons';
 
 import { GmailImportPicker } from '../../components/gmail-import/GmailImportPicker';
+import { ImportHeading, ImportNote } from '../../components/import/ImportParts';
 import { OfflineEmptyState } from '../../components/OfflineEmptyState';
 import { Button } from '../../components/design-system';
 import {
@@ -36,7 +37,6 @@ import {
   FORWARD_ONE_STEPS,
   GMAIL_AUTO_FORWARD_STEPS,
   GMAIL_SCAN_ROUTE,
-  GROQ_DISCLOSURE,
   buildPickerFlow,
   confirmationLine,
   importToast,
@@ -50,6 +50,7 @@ import {
   type SelectionOverrides,
 } from '@/lib/email-forwarding';
 import { useFeedback } from '@/lib/feedback';
+import { enterByHand } from '@/lib/import-by-hand';
 import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -61,6 +62,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
+  const fromAdd = useLocalSearchParams<{ from?: string }>().from === 'add';
   const network = useNetwork();
   const { showToast } = useFeedback();
   const utils = trpc.useUtils();
@@ -426,15 +428,11 @@ export default function EmailForwardingScreen(): React.JSX.Element {
         ) : (
           <SettingsSection style={confirmation || news.length + unread.length + tickets.length > 0 ? undefined : styles.first}>
             <View style={styles.cardBody}>
-              <Mail size={22} color={colors.ink} strokeWidth={1.8} />
-              <Text style={[styles.cardTitle, { color: colors.ink }]}>Forward tickets by email</Text>
-              <Text style={[styles.cardText, { color: colors.muted }]}>
-                Send ticket emails to a private address and they show up here to add. Works with
-                any mail app, no inbox access needed.
-              </Text>
-              <Text style={[styles.cardText, { color: colors.muted }]}>{GROQ_DISCLOSURE}</Text>
+              <ImportHeading>{FORWARD_WORDS.ask}</ImportHeading>
+              <Text style={[styles.cardText, { color: colors.muted }]}>{FORWARD_WORDS.askText}</Text>
+              <ImportNote Icon={Lock} title={FORWARD_WORDS.separate} text={FORWARD_WORDS.separateText} />
               <Button
-                label="Turn on"
+                label={FORWARD_WORDS.turnOn}
                 size="lg"
                 fullWidth
                 loading={enable.isPending || status.isLoading}
@@ -442,6 +440,15 @@ export default function EmailForwardingScreen(): React.JSX.Element {
                 testID="forwarding-enable"
                 style={styles.cta}
               />
+              {fromAdd ? (
+                <Button
+                  label={FORWARD_WORDS.byHand}
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => enterByHand(router)}
+                  testID="forwarding-by-hand"
+                />
+              ) : null}
             </View>
           </SettingsSection>
         )}
@@ -484,7 +491,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
   return (
     <SettingsScreen
       title="Ticket emails"
-      subtitle="Import tickets by forwarding the email"
+      subtitle={address ? FORWARD_WORDS.onIntro : FORWARD_WORDS.intro}
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/me'))}
       body={picking ? 'fill' : 'scroll'}
       footer={footer}

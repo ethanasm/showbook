@@ -40,6 +40,9 @@ let count = 0;
 /** The id of the draft this place in the history belongs to. */
 const placeOf = () => (window.history.state as { keptDraft?: string } | null)?.keptDraft;
 
+/** Whether a form that was left is waiting to be come back to. */
+export const hasKeptDraft = () => left !== null && !left.done;
+
 /** One form's draft. `off` keeps nothing. */
 export function useKeptDraft(off = false): KeptDraft {
   const [draft] = useState<KeptDraft>(() => {

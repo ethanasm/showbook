@@ -21,6 +21,7 @@ import {
 import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
 import { useKeepInDraft, useKeptDraft } from "@/lib/kept-draft";
+import { atAddPlace } from "@/lib/add-steps";
 import { keptNewerMessage } from "@/lib/kept-newer";
 import { trpc } from "@/lib/trpc";
 import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
@@ -131,7 +132,7 @@ export function useAddShowForm() {
   const [dateLater, setDateLater] = useState(() => draft.get("dateLater", false));
   const [tmEnriched, setTmEnriched] = useState(() => draft.get("tmEnriched", false));
   const [selectedTmEvent, setSelectedTmEvent] = useState<TMResult | null>(() => draft.get("selectedTmEvent", null));
-  const [importOpen, setImportOpen] = useState(() => draft.get("importOpen", false));
+  const [importOpen, setImportOpen] = useState(() => draft.restored && atAddPlace("import"));
   // Where the form's contents came from, once an import has filled it in.
   const [importedFrom, setImportedFrom] = useState<ImportedFrom | null>(() => draft.get("importedFrom", null));
   const [importUrlOpen, setImportUrlOpen] = useState(() => draft.get("importUrlOpen", false));
@@ -603,7 +604,7 @@ export function useAddShowForm() {
       .finally(() => unansweredRef.current.delete(askAgain));
   }, [tmEventId, isEditMode, fetchTMEvent, handleSelectTmResult]);
 
-  /** An import landed in the form: close the sources and say what filled it. */
+  /** An import landed in the form: close the list and say what filled it. */
   const finishImport = useCallback((from: ImportedFrom) => {
     setImportedFrom(from);
     setImportOpen(false);
@@ -611,10 +612,10 @@ export function useAddShowForm() {
     if (from !== "Ticketmaster") setHasTickets(true);
   }, []);
 
-  /** Open or close the import sources. The draft is never touched. */
-  const toggleImport = useCallback(() => {
-    setImportOpen((open) => !open);
-    setImportedFrom(null);
+  /** Open or close the import list. The draft is never touched. */
+  const showImport = useCallback((open: boolean) => {
+    setImportOpen(open);
+    if (open) setImportedFrom(null);
   }, []);
 
   const handleImportFromUrl = useCallback(async () => {
@@ -684,7 +685,7 @@ export function useAddShowForm() {
       fillFromTicket(result);
       finishImport("your PDF ticket");
     } catch (err) {
-      // The reason is shown with the sources, which may have been closed.
+      // The reason is shown in the list, which may have been closed.
       setImportOpen(true);
       const limit = getDailyLimit(err);
       setPdfLimit(limit);
@@ -1421,7 +1422,7 @@ export function useAddShowForm() {
     endDate, localTime, dateLater, tmEnriched, selectedTmEvent, importedFrom, setlistsByPerformer,
     tourName, performers, castMembers, openerName, productionName, notes, seat, pricePaid,
     ticketCount, tmPrefillRef, autoSetlistsRef, autoTourNameRef,
-    supportSetlistAttemptedRef, importOpen, importUrlOpen, importUrlValue, venueSearchText,
+    supportSetlistAttemptedRef, importUrlOpen, importUrlValue, venueSearchText,
     performerSearchInput,
     stagedMedia: media.stagedMedia,
   });
@@ -1448,7 +1449,7 @@ export function useAddShowForm() {
     dateError, endDateError, ticketCountError, pricePaidError, validationErrorCount,
     tmEnriched,
     selectedTmEvent,
-    importOpen, toggleImport, importedFrom,
+    importOpen, showImport, importedFrom,
     importUrlOpen, setImportUrlOpen,
     importUrlValue, setImportUrlValue,
     pdfImporting, pdfError, pdfLimit, pdfInputRef,

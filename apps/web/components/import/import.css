@@ -180,6 +180,18 @@
   border-radius: var(--r-sm);
   background: var(--surface2);
 }
+.imp-source__icon--gold {
+  background: var(--accent-faded);
+  color: var(--accent-strong);
+}
+.imp-source__icon--green {
+  background: var(--kind-festival-tint);
+  color: var(--kind-festival-ink);
+}
+.imp-source__icon--blue {
+  background: var(--kind-concert-tint);
+  color: var(--kind-concert-ink);
+}
 .imp-source strong,
 .imp-source span > span,
 .imp-note strong,
@@ -279,6 +291,10 @@
 .imp-news p {
   margin: 4px 0 0;
   color: var(--muted);
+}
+.imp-news a {
+  color: inherit;
+  text-decoration: underline;
 }
 .imp-lines {
   margin: 0;
@@ -385,6 +401,7 @@
   min-height: 48px;
   border-radius: var(--r-sm);
 }
+.imp-actions > .dbk-btn:only-child,
 .imp-actions .dbk-btn--accent {
   flex: 1 1 150px;
 }
@@ -404,6 +421,9 @@
   padding: 12px 16px;
   border-radius: var(--r-sm);
   background: var(--surface2);
+}
+.imp-address .imp-small {
+  display: block;
 }
 .imp-address strong {
   overflow-wrap: anywhere;
@@ -438,9 +458,6 @@
     animation: none;
   }
 }
-.imp-rows > * + * {
-  border-top: 1px solid var(--rule-strong);
-}
 .imp-row {
   display: flex;
   align-items: center;
@@ -454,6 +471,9 @@
   text-align: left;
   cursor: pointer;
 }
+.imp-row + .imp-row {
+  border-top: 1px solid var(--rule-strong);
+}
 .imp-row > span:nth-child(2) {
   flex: 1;
   min-width: 0;
@@ -465,6 +485,59 @@
 .imp-row span > span {
   color: var(--muted);
   font-size: var(--fs-body);
+}
+/* The import list, the two guides, and the emails that wait. */
+.imp-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.imp-sources .imp-choices__title {
+  margin: 0;
+}
+.imp-link-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.imp-link-form > :first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.imp-gmail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.imp-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+.imp-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  line-height: 1.5;
+  counter-increment: step;
+}
+.imp-steps li::before {
+  content: counter(step);
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface2);
+  font-size: var(--fs-body);
+  font-weight: 800;
 }
 /* A computer has no camera to hold up to a poster. */
 .imp-row--touch {
@@ -519,6 +592,10 @@
     padding: 0;
     border: 0;
     background: none;
+  }
+  /* What can be imported comes first. */
+  .imp-draft {
+    display: none;
   }
   .imp-flyer {
     max-height: 300px;

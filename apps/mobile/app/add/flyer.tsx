@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,11 +46,13 @@ import {
   ImportNote,
   ImportSource,
   ImportTicketCard,
+  PickRow,
 } from '../../components/import/ImportParts';
 import { BackButton } from '../../components/settings/SettingsList';
 import { getDailyLimit } from '@/lib/daily-limit';
 import { pickFestivalImage, type PickedFestivalImage } from '@/lib/festival-lineup/pickFestivalImage';
-import { ChevronRight, Eye, Image as ImageIcon, Info, Link2, MapPin, RefreshCcw, ScanLine, StickyNote, type LucideIcon } from '@/lib/icons';
+import { Eye, Image as ImageIcon, Info, Link2, MapPin, RefreshCcw, ScanLine, StickyNote } from '@/lib/icons';
+import { enterByHand } from '@/lib/import-by-hand';
 import { useNetwork } from '@/lib/network';
 import { newPlacesSessionToken as newId } from '@/lib/places-token';
 import { useTheme } from '@/lib/theme';
@@ -224,7 +226,7 @@ export default function FlyerScreen(): React.JSX.Element {
       ]}
     />
   ) : null;
-  const byHand = <Button label={FLYER_WORDS.byHand} variant="secondary" onPress={() => router.replace('/add')} testID="flyer-by-hand" />;
+  const byHand = <Button label={FLYER_WORDS.byHand} variant="secondary" onPress={() => enterByHand(router)} testID="flyer-by-hand" />;
 
   if (phase === 'reading') {
     return frame(
@@ -521,30 +523,6 @@ export default function FlyerScreen(): React.JSX.Element {
   );
 }
 
-function PickRow({
-  Icon,
-  title,
-  detail,
-  onPress,
-  testID,
-}: {
-  Icon: LucideIcon;
-  title: string;
-  detail: string;
-  onPress: () => void;
-  testID: string;
-}): React.JSX.Element {
-  const { colors } = useTheme().tokens;
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} testID={testID} style={styles.pick}>
-      <View style={styles.grow}>
-        <ImportSource Icon={Icon} title={title} text={detail} />
-      </View>
-      <ChevronRight size={20} color={colors.muted} strokeWidth={2} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 8 },
@@ -568,6 +546,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 4 },
   main: { flexGrow: 1 },
   more: { flexDirection: 'row', justifyContent: 'center' },
-  pick: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
   grow: { flex: 1, minWidth: 0 },
 });

@@ -49,18 +49,18 @@ test.describe('Add Show redesign', () => {
   });
 
   test('the form leads; import and chat stay closed until asked for', async ({ page }) => {
-    const importBtn = page.getByTestId('add-import-toggle');
-    await expect(importBtn).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByRole('button', { name: /Ticketmaster URL/ })).toHaveCount(0);
+    const byHand = page.getByTestId('import-by-hand');
+    await expect(byHand).toHaveCount(0);
     await expect(page.getByPlaceholder(/Describe your show/i)).toBeHidden();
 
     // What is typed survives opening and closing both.
     await keepTypedHeadliner(page, 'Draft Band');
-    await importBtn.click();
-    await expect(page.getByRole('button', { name: /Gmail receipts/ })).toBeVisible();
+    await page.getByTestId('add-import-open').click();
+    await expect(page.getByRole('heading', { name: 'Import tickets' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Search Gmail/ })).toBeVisible();
     await expect(page.getByText(/Access is read-only/)).toBeVisible();
-    await importBtn.click();
-    await expect(page.getByRole('button', { name: /Gmail receipts/ })).toHaveCount(0);
+    await byHand.click();
+    await expect(byHand).toHaveCount(0);
 
     await openAddChat(page);
     await expect(page.getByPlaceholder(/Describe your show/i)).toBeFocused();
@@ -185,8 +185,8 @@ test.describe('Add Show redesign', () => {
       date: '2035-06-15', time: '19:30', seat: 'B 4', price: null, ticket_count: 1, kind_hint: 'concert', confidence: 'high',
     };
     const upload = async () => {
-      await page.getByTestId('add-import-toggle').click();
-      await page.locator('#add-import input[type="file"]').setInputFiles({
+      await page.getByTestId('add-import-open').click();
+      await page.getByTestId('import-pdf').setInputFiles({
         name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4'),
       });
       await expect(page.getByText(/Filled in from your PDF ticket/)).toBeVisible();

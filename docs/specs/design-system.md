@@ -150,7 +150,7 @@ Per screen:
 | Shows calendar | Month grid with dots, selected day list below | Grid with event labels; month list below | Grid plus side list | As drawn |
 | Shows stats | Tiles two up; one card per row | Tiles four up; cards two up | As drawn | As drawn |
 | Show detail | Ticket stacks; tabs scroll sideways; one column; the rest behind Show options | Ticket side by side; one column capped at 720 | Two columns, side column 300 | As drawn |
-| Add | Two steps: the show, then the ticket under its preview; import and chat open on request | Same, capped at 640 | Step 1 beside a 320 side column; step 2 with the preview ticket beside the form | As drawn |
+| Add | Two steps: the show, then the ticket under its preview; chat opens on request, Import opens the list of sources over the form | Same, capped at 640 | Step 1 beside a 320 side column; step 2 with the preview ticket beside the form | As drawn |
 | Map | Map fills; layers scroll sideways; venue inspector is a bottom sheet with three detents | Same, sheet capped at 480 and anchored left | Inspector is a floating 360 panel | As drawn |
 | Venues, Artists lists | Cards one up | Cards two up | Three up or table | Table with columns |
 | Venue, Artist, Song detail | One column | One column capped at 720 | Two columns | Two columns |
@@ -193,7 +193,7 @@ Rules:
 | Edit show, Setlist editor, Add media, Tag | Full screen | Form sheet | Form sheet |
 | Discover | As drawn | List capped at 720 | List with the Following panel beside it |
 | Map | Inspector as a bottom sheet | Sheet capped at 480, anchored left | Inspector as a 360pt side panel |
-| Add | Two steps, with import and chat opened on request | Column and chat capped at 640 | Form and a side column with the ways to start, then the preview ticket; chat when open |
+| Add | Two steps, chat opened on request, Import opening the list of sources over the form | Column and chat capped at 640 | Form and a side column with the ways to start, then the preview ticket; chat when open |
 | Me, Following, connection screens | As drawn | Column capped at 640 | Column capped at 640 |
 | Venues, Artists | List | Cards two up | List and detail split |
 | Search | Full screen | Capped at 640 | Capped at 640 |
@@ -248,7 +248,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W10 | Media tab, uploader | `show-tabs/MediaTab.tsx`, `components/media/*` | `C-Show-Media` |
 | W11 | Notes tab | `show-tabs/NotesTab.tsx` | `C-Show-Notes` |
 | W12 | `/songs/[songId]` | `app/(app)/songs/[songId]/page.tsx` | sibling: `C-Show` |
-| W13 | `/add` for all four kinds, edit mode, chat, preview, festival lineup modal, media staging, added toast | `app/(app)/add/*`, `components/add/*` | `C-Add`, `C-Add-Festival`, `C-Add-Theatre`; comedy and edit from `C-Add` |
+| W13 | `/add` for all four kinds, edit mode, chat, preview, festival lineup modal, media staging, added toast, import list and its pages | `app/(app)/add/*`, `components/add/*`, `components/import/*` | `C-Add`, `C-Add-Festival`, `C-Add-Theatre`; comedy and edit from `C-Add` |
 | W14 | `/map`, inspector, export menu | `app/(app)/map/*` | `C-Map` |
 | W15 | `/venues`, `/venues/[id]`, venue search modal | `app/(app)/venues/*`, `components/VenueSearchModal.tsx` | `C-Venues`, `C-Venue`; venue search modal from `C-Shows-Import` |
 | W16 | `/artists`, `/artists/[id]`, follow button | `app/(app)/artists/*`, `components/FollowButton.tsx` | `C-Artists`, `C-Artist` |
@@ -279,7 +279,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | M8 | Add media, tag media, media viewer | `app/show/[id]/upload.tsx`, `tag/[mediaId].tsx`, `app/media/[id].tsx`, `components/Uploader.tsx`, `MediaGrid.tsx` | `C-Mobile-Add-Media`; tag and viewer from it |
 | M9 | Discover, its sheets (add, follow venue, follow artist, add region, unfollow), announcement action sheet | `app/(tabs)/discover.tsx`, `components/discover/*`, `UpcomingAnnouncementActionSheet.tsx` | `C-Mobile-Discover`, `-Discover-Sheet` |
 | M10 | Map, aggregate sheet, edit venue location, rename venue | `app/(tabs)/map.tsx`, map style JSON, `EditVenueLocationSheet.tsx`, `RenameVenueSheet.tsx` | `C-Mobile-Map` |
-| M11 | Add: two-step form, import, chat, saved card, lineup editor, typeaheads | `app/(tabs)/add.tsx`, `app/add/form.tsx`, `components/add/*`, `LineupEditor.tsx` | `C-Mobile-Add` |
+| M11 | Add: two-step form, import, chat, saved card, lineup editor, typeaheads | `app/(tabs)/add.tsx`, `app/add/form.tsx`, `components/add/*`, `components/import/*`, `LineupEditor.tsx` | `C-Mobile-Add` |
 | M12 | Festival poster, playbill extract, pick performance date, wallet and poster how-to sheets, festival and Gmail pickers | `app/add/festival-poster.tsx`, `PlaybillExtractSheet.tsx`, `PickPerformanceDateSheet.tsx`, `*HowToSheet.tsx`, `festival-lineup/*`, `gmail-import/*` | sibling: `C-Add-Festival`, `C-Mobile-Gmail` |
 | M13 | Me, delete sheet, admin section, pending writes drawer | `app/me.tsx`, `components/AdminSection.tsx`, `ConnectedAppsSection.tsx`, `PendingWritesDrawer.tsx` | `C-Mobile-Me` |
 | M14 | Following: artists, venues and regions | `app/following.tsx` | none; rows from `C-Mobile-Me` |

@@ -68,7 +68,7 @@ test('R3 a flyer asks for what it leaves out, and a listing goes on the saved ru
   await scan();
   await page.getByRole('button', { name: 'Yes, use AI' }).click();
   await expect(page.getByText('The reader didn’t answer.', { exact: false })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('link', { name: 'Enter details by hand' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enter details by hand' })).toBeVisible();
   const stop = (city: string, venue: string) => ({ month_day: `${month}-${date}`, year: null, time: null, venue, city });
   modelAnswers({
     title, kind: 'theatre', link: null,
