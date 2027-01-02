@@ -204,6 +204,11 @@ async function normalizeTmEvent(
       musicbrainzId: extractMusicbrainzId(headlinerAttraction),
     });
     headlinerPerformerId = performer.id;
+    // How big an act is, for the daily email to pick the shows worth naming.
+    const upcomingEvents = headlinerAttraction.upcomingEvents?._total;
+    if (upcomingEvents !== undefined && upcomingEvents !== performer.upcomingEvents) {
+      await db.update(performers).set({ upcomingEvents }).where(eq(performers.id, performer.id));
+    }
   }
 
   const supportAttractions = isFestival
@@ -954,6 +959,11 @@ async function loadExistingSourceIds(): Promise<Set<string>> {
 
 const INGEST_HORIZON_MONTHS = 12;
 
+/** Shows whose tickets went on sale this recently, or haven't yet, were just announced. */
+const FRESH_SALE_DAYS = 7;
+/** Big tours are announced more than a year ahead. */
+const FRESH_HORIZON_MONTHS = 24;
+
 export type TargetedIngestResult = {
   events: number;
   /** Ticketmaster refused the fetch, so nothing was ingested this run. */
@@ -1255,15 +1265,25 @@ export async function runDiscoverIngest(): Promise<{
 
   const followedTmVenueIds = new Set(followedVenues.map((v) => v.tmVenueId));
   let phase2Events = 0;
+  let freshEvents = 0;
   for (const region of regionRows) {
     try {
-      const events = await fetchAllEvents({
-        latlong: regionLatLong(region),
-        radius: region.radiusMiles,
-        unit: 'miles',
-        startDateTime: start,
-        endDateTime: end,
+      const around = { latlong: regionLatLong(region), radius: region.radiusMiles, unit: 'miles', startDateTime: start };
+      // Ticketmaster gives at most 1,000 shows for one question, and a big city
+      // has more, so a new one can stay out of that for months. What was just
+      // announced is asked for by itself, and first.
+      const fresh = await fetchAllEvents({
+        ...around,
+        endDateTime: futureISO(FRESH_HORIZON_MONTHS),
+        onsaleStartDateTime: new Date(Date.now() - FRESH_SALE_DAYS * 86_400_000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      }).catch((err: unknown) => {
+        if (isTmRateLimited(err)) throw err;
+        log.warn({ err, event: 'discover.ingest.fresh_failed' }, 'Could not ask for just-announced shows');
+        return [];
       });
+      freshEvents += fresh.length;
+      const known = new Set(fresh.map((e) => e.id));
+      const events = [...fresh, ...(await fetchAllEvents({ ...around, endDateTime: end })).filter((e) => !known.has(e.id))];
       const filtered = events.filter((e) => {
         const tmVenue = e._embedded?.venues?.[0];
         return !(tmVenue?.id && followedTmVenueIds.has(tmVenue.id));
@@ -1288,7 +1308,7 @@ export async function runDiscoverIngest(): Promise<{
     }
   }
   log.info(
-    { event: 'discover.ingest.phase2', inserted: phase2Events },
+    { event: 'discover.ingest.phase2', inserted: phase2Events, freshEvents },
     'Phase 2 complete',
   );
 

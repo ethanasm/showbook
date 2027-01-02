@@ -1,4 +1,4 @@
-export { DailyDigest, type DailyDigestProps } from './DailyDigest';
+export { DailyDigest, leadStory, type DailyDigestProps, type DigestStory } from './DailyDigest';
 export {
   HealthSummary,
   type HealthSummaryProps,

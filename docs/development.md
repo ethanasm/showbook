@@ -94,7 +94,7 @@ pnpm screenshots:store  # Take the App Store and Google Play pictures, into /tmp
 - **Database:** PostgreSQL + Drizzle ORM
 - **API:** tRPC
 - **Background Jobs:** pg-boss
-- **LLM:** Groq (chat-mode Add, ticket emails and PDFs, playbill casts, festival posters, flyers, venue calendar pages, daily digest intro)
+- **LLM:** Groq (chat-mode Add, ticket emails and PDFs, playbill casts, festival posters, flyers, venue calendar pages)
 - **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places (Nominatim as the geocoding fallback), Wikidata, iTunes song previews, venue calendar pages and websites
 - **Imports:** Apple Music (library artists), Gmail bulk scan, ticket emails forwarded to a private address, PDF tickets (website), Apple Wallet tickets (iPhone), Ticketmaster links, setlist.fm attended (past shows)
 - **Playlists:** Apple Music

@@ -112,6 +112,14 @@ notifications enabled in Settings. The HTML template
 lives in `packages/emails/src/DailyDigest.tsx` and is sent from the
 digest job in `packages/jobs/src/notifications.ts`.
 
+What goes in, and in which order, is `packages/jobs/src/digest-content.ts`:
+tickets that open today for a watched show, then who they follow (one entry per
+act), then up to five shows near them that were just announced, which means
+their tickets opened in the last week or haven't yet. Never rank those by show
+date: a listing found late for next week has been on sale for months. Everything
+else is a count for each area with a link to Discover, and isn't worth an email
+by itself. Pictures are only Ticketmaster's own, which need no credit or sign-in.
+
 From the repo root:
 
 - `pnpm email:smoke` — render with sample fixtures, write HTML to

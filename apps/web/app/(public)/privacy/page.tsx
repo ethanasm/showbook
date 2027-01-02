@@ -244,10 +244,9 @@ export default function PrivacyPage() {
               details.
             </li>
             <li>
-              Short generated messages: your name, your seats and the
-              shows in your daily email, to write its opening lines,
-              and the details of a show you just saved in the app,
-              however you entered it, to write the confirmation.
+              Short generated messages: the details of a show you just
+              saved in the app, however you entered it, to write the
+              confirmation.
             </li>
           </ul>
           Only the structured result is saved to your Showbook account;

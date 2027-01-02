@@ -722,6 +722,13 @@
       "when": 1798927200000,
       "tag": "0102_sale_dates_by_venue_clock",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1798930800000,
+      "tag": "0103_act_size",
+      "breakpoints": true
     }
   ]
 }

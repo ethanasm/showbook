@@ -286,8 +286,9 @@ async function seed(): Promise<void> {
         runStartDate: null,
         runEndDate: null,
         performanceDates: null,
-        onSaleDate: null,
-        onSaleStatus: 'on_sale',
+        // Just announced, so worth an email by itself.
+        onSaleDate: onSale,
+        onSaleStatus: 'announced',
         source: 'ticketmaster',
         sourceEventId: `${PREFIX}-ann-region`,
       },

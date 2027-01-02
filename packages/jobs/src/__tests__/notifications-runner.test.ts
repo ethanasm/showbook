@@ -1,7 +1,7 @@
 /**
  * Unit tests for runDailyDigest. We mock the imported `@showbook/db`
- * so the runner sees scripted DB results, and mock `resend` and the
- * api package's `generateDigestPreamble` so no network calls leak.
+ * so the runner sees scripted DB results, and mock `resend` so no
+ * network calls leak.
  */
 
 import { describe, it, before, beforeEach, mock } from 'node:test';
@@ -12,7 +12,6 @@ interface ScriptedDb {
   updateCalls: number;
 }
 
-const PREAMBLE: { calls: number; rendered: string | null | undefined } = { calls: 0, rendered: undefined };
 const EMAILS_COUNTED: number[] = [];
 const SCRIPT: ScriptedDb = { selectResults: [], updateCalls: 0 };
 
@@ -100,6 +99,8 @@ mock.module('@showbook/db', {
     userPerformerFollows: {},
     venues: {},
     userDigestEntries: {},
+    performances: {},
+    performanceSales: {},
   },
 });
 
@@ -141,10 +142,9 @@ mock.module('@showbook/api', {
   namedExports: {
     paidWork: async () => null,
     isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
-    generateDigestPreamble: async () => {
-      PREAMBLE.calls += 1;
-      return 'Written by AI.';
-    },
+    isListed: () => undefined,
+    isOnePerformance: () => undefined,
+    wasThere: () => undefined,
     // Deterministic HMAC-shaped token for assertions; the real
     // signer is unit-tested in `packages/api/src/__tests__/unsubscribe-token.test.ts`.
     signUnsubscribeToken: (userId: string) => `${userId}.test-hmac`,
@@ -167,9 +167,9 @@ mock.module('@showbook/api', {
 
 mock.module('@showbook/emails', {
   namedExports: {
-    renderDailyDigest: async (props: { preamble?: string | null; todayShows?: { venueName: string; predictedSetlistTile: object | null }[]; upcomingShows?: { venueName: string }[] }) => {
+    leadStory: () => null,
+    renderDailyDigest: async (props: { todayShows?: { venueName: string; predictedSetlistTile: object | null }[]; upcomingShows?: { venueName: string }[] }) => {
       WHERE.rendered = [...(props.todayShows ?? []), ...(props.upcomingShows ?? [])].map((show) => show.venueName);
-      PREAMBLE.rendered = props.preamble;
       TILES.rendered = (props.todayShows ?? []).map((show) => show.predictedSetlistTile !== null);
       return '<html>digest</html>';
     },
@@ -189,8 +189,6 @@ before(async () => {
 beforeEach(() => {
   PLACES.clear();
   EMAILS_COUNTED.length = 0;
-  PREAMBLE.calls = 0;
-  PREAMBLE.rendered = undefined;
   resendMock.calls = [];
   resendMock.optionsCalls = [];
   resendMock.response = { data: { id: 'email-1' }, error: null };
@@ -201,7 +199,7 @@ describe('runDailyDigest', () => {
   it('skips users with no email', async () => {
     reset([
       [], // allRecentAnnouncements
-      [{ userId: 'u1', email: null, displayName: null, emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }], // allUsers
+      [{ userId: 'u1', email: null, emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }], // allUsers
       // per-user follow/region reads (snapshot path), all empty
     ]);
     const result = await runDailyDigest();
@@ -212,7 +210,7 @@ describe('runDailyDigest', () => {
   it('skips an account that has to subscribe', async () => {
     reset([
       [],
-      [{ userId: 'locked', email: 'u@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [{ userId: 'locked', email: 'u@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
     ]);
     const result = await runDailyDigest({ resend: fakeResend });
     assert.equal(result.sent, 0);
@@ -222,7 +220,7 @@ describe('runDailyDigest', () => {
   it('skips users with no shows and no announcements', async () => {
     reset([
       [], // allRecentAnnouncements
-      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [{ userId: 'u1', email: 'u1@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
       [], // venueRows
       [], // performerRows
       [], // activeRegionRows
@@ -244,7 +242,7 @@ describe('runDailyDigest', () => {
 
     reset([
       [], // allRecentAnnouncements
-      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [{ userId: 'u1', email: 'u1@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
       [], // venueRows
       [], // performerRows
       [], // activeRegionRows
@@ -277,33 +275,11 @@ describe('runDailyDigest', () => {
     void todayStr;
   });
 
-  for (const acceptedAiAt of [null, new Date()]) {
-    it(`${acceptedAiAt ? 'has AI write' : 'never sends anything to AI for'} the opening when AI help is ${acceptedAiAt ? 'on' : 'off'}`, async () => {
-      const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().split('T')[0]!;
-      reset([
-        [],
-        [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null, acceptedAiAt }],
-        [], // venueRows
-        [], // performerRows
-        [], // activeRegionRows
-        [], // todayRows
-        [{ id: 's1', date: soon, venueName: 'Greek' }],
-        [{ id: 's1', kind: 'concert', productionName: null }],
-        [{ showId: 's1', name: 'Phoebe' }],
-      ]);
-      const result = await runDailyDigest({ resend: fakeResend });
-      assert.equal(result.sent, 1);
-      assert.equal(PREAMBLE.calls, acceptedAiAt ? 1 : 0);
-      // Without one, the template writes its own fixed greeting.
-      assert.equal(PREAMBLE.rendered, acceptedAiAt ? 'Written by AI.' : null);
-    });
-  }
-
   it('predicts tonight\'s setlist only for a show the plan includes', async () => {
     const tonight = ['covered', 'not-covered'];
     reset([
       [],
-      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [{ userId: 'u1', email: 'u1@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
       [], [], [],
       tonight.map((id) => ({ id, venueId: 'v', venueName: 'Greek', seat: null })),
       tonight.map((id) => ({ id, kind: 'concert', productionName: null })),
@@ -322,7 +298,7 @@ describe('runDailyDigest', () => {
 
     reset([
       [], // allRecentAnnouncements
-      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [{ userId: 'u1', email: 'u1@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
       [], // venueRows
       [], // performerRows
       [], // activeRegionRows
@@ -351,7 +327,7 @@ describe('runDailyDigest', () => {
     const day = (d: Date) => d.toISOString().split('T')[0]!;
     reset([
       [], // allRecentAnnouncements
-      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [{ userId: 'u1', email: 'u1@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
       [], [], [], // venueRows, performerRows, activeRegionRows
       [{ id: 's1', date: day(today), venueName: 'Playhouse', seat: null }], // todayRows
       [{ id: 's1', kind: 'theatre', productionName: 'Tonight' }],
@@ -372,7 +348,7 @@ describe('runDailyDigest', () => {
 
     reset([
       [], // allRecentAnnouncements
-      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [{ userId: 'u1', email: 'u1@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
       [], // venueRows
       [], // performerRows
       [], // activeRegionRows
@@ -399,7 +375,7 @@ describe('runDailyDigest', () => {
 
     reset([
       [], // allRecentAnnouncements
-      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [{ userId: 'u1', email: 'u1@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
       [], // venueRows
       [], // performerRows
       [], // activeRegionRows
@@ -429,8 +405,8 @@ describe('runDailyDigest', () => {
     reset([
       [], // allRecentAnnouncements
       [
-        { userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null },
-        { userId: 'u2', email: 'u2@example.com', displayName: 'U2', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null },
+        { userId: 'u1', email: 'u1@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null },
+        { userId: 'u2', email: 'u2@example.com', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null },
       ],
       [], [], [], [], [], // u1: venue/perf/region/today/upcoming
       [], [], [], [], [], // u2

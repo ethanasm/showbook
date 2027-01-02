@@ -118,7 +118,7 @@ show, or a followed artist who joined a bill.
 - The notice's button opens Discover with that night at the top. Watching it
   is a save of its own and leaves other watched nights alone.
 
-The same notices lead the daily email (`packages/jobs/src/notifications.ts`).
+The same notices lead the daily email, one entry for each act (`packages/jobs/src/digest-content.ts`).
 
 ## Phones
 

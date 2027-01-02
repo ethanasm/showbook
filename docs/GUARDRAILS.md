@@ -157,8 +157,8 @@ What else keeps Places cheap:
 Every Groq call goes through `withLlmRetry`, so every one is charged at its
 real token cost: chat-mode Add, playbill, flyer and festival-poster vision, PDF and
 email extraction, the Gmail bulk scans (per message, on both the tRPC flow
-and REST `/api/gmail/scan`), ticket dedup, the show-saved summary, the digest
-and health-check preambles, and the venue scraper. The 50-calls-a-day quota
+and REST `/api/gmail/scan`), ticket dedup, the show-saved summary, the
+health check's preamble, and the venue scraper. The 50-calls-a-day quota
 (`SHOWBOOK_LLM_CALLS_PER_DAY`) still applies to user-initiated calls; it is a
 count, and the dollar meter is what bounds cost.
 
@@ -249,12 +249,12 @@ Changing it needs the variable and a restart, no release. It must be above 0
 ### System allowance
 
 Work with no user behind it (the nightly venue job's Places calls, the venue
-scraper, the digest and health-check preambles, Places lookups for venues
+scraper, the health check's preamble, Places lookups for venues
 created by the nightly Ticketmaster ingest) draws on a fixed daily allowance,
 `SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default $2), never on a user's meter. Its
 Groq and Places calls also count toward the app-wide limits above.
 When it is used up those jobs stop for the day: the scraper and the venue job
-stop with one warn, and the preambles fall back to their static text. The
+stop with one warn, and the preamble falls back to its static text. The
 nightly venue job is limited to 40 place-ID lookups and 60 coordinate
 refreshes per run, $0.61 at list price.
 

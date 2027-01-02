@@ -65,6 +65,7 @@ export { runForTarget } from './cost-actor';
 export { accessPolicyOn } from './billing/mode';
 export { lastShowDaySql } from './last-show-day';
 export { wasThere } from './was-there';
+export { isListed, isOnePerformance } from './show-sales';
 export { fillVenueTimeZones } from './venue-time-zone';
 export { recordPerformance, type PerformanceInput } from './performances';
 export { LISTING_PREFIX, type ListedChoice, type ListingSummary } from './venue-listings';
@@ -148,13 +149,11 @@ export {
   extractShowFromPdfText,
   extractFestivalLineupFromImage,
   extractFestivalLineupFromPdfText,
-  generateDigestPreamble,
   generateHealthSummaryPreamble,
   pingGroq,
 } from './groq';
 export type {
   ExtractedTicketInfo,
-  DigestPreambleInput,
   HealthSummaryPreambleInput,
   FestivalLineup,
   FestivalLineupArtist,
