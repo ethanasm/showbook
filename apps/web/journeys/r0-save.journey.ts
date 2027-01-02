@@ -474,3 +474,80 @@ test('the health answer says which version is running', async ({ request }) => {
 test('nothing unexpected was called outside', () => {
   expect(outsideCalls().filter((call) => !call.known)).toEqual([]);
 });
+
+test('02A Escape from a link returns to its Import button', async ({ browser, baseURL }) => {
+  const page = await signIn(browser, baseURL!);
+  await page.goto('/add');
+  await page.getByTestId('add-import-open').click();
+  const link = page.getByRole('button', { name: /Ticketmaster link/ });
+  await link.press('Enter');
+  const field = page.getByRole('textbox', { name: 'Ticketmaster link' });
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(field).toBeHidden();
+  await expect(link).toBeFocused();
+});
+
+for (const source of ['Fill in', 'link field', 'PDF ticket'] as const) {
+  test(`02A keyboard retry from ${source} after refusal`, async ({ browser, baseURL }) => {
+    const page = await signIn(browser, baseURL!);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/add');
+    await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+    await page.getByTestId('add-import-open').click();
+
+    const pdf = source === 'PDF ticket';
+    const procedure = pdf ? 'enrichment.extractFromPdf' : 'enrichment.fetchTMEventByUrl';
+    const field = page.getByRole('textbox', { name: 'Ticketmaster link' });
+    const submit = page.getByRole('button', { name: /^(Fill in|Loading…)/ });
+    const picker = page.getByRole('button', { name: /PDF ticket/ });
+    const target = pdf ? picker : source === 'Fill in' ? submit : field;
+    const error = page.locator('.imp-error[role=alert]');
+    // Hold the first request until focus has been checked, then let the
+    // journey proxy refuse both attempts before any external service runs.
+    const before = (await faultLog()).length;
+    await setFault('reject', procedure, 2);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let attempts = 0;
+    await page.route(`**/api/trpc/**${procedure}**`, async (route) => {
+      attempts++;
+      await gate;
+      await route.continue();
+    });
+    const choose = async () => {
+      const [file] = await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }), page.keyboard.press('Enter')]);
+      await file.setFiles({ name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+    };
+    try {
+      if (pdf) {
+        await picker.focus();
+        await choose();
+        const yes = page.getByRole('button', { name: 'Yes, use AI' });
+        await expect.poll(async () => attempts === 1 || await yes.isVisible()).toBe(true);
+        if (await yes.isVisible()) await yes.click();
+      } else {
+        await page.getByRole('button', { name: /Ticketmaster link/ }).press('Enter');
+        await field.fill('https://www.ticketmaster.com/event/1234567890ABCDEF');
+        if (source === 'Fill in') await page.keyboard.press('Tab');
+        await expect(target).toBeFocused();
+        await page.keyboard.press('Enter');
+      }
+      await expect.poll(() => attempts).toBe(1);
+      await expect.soft(target).toBeFocused({ timeout: 1000 });
+    } finally {
+      release();
+    }
+    await expect(error).toBeVisible();
+    await expect.soft(error).toBeInViewport({ ratio: 1, timeout: 1500 });
+    await expect.soft(target).toBeFocused({ timeout: 1000 });
+    // A locator press would silently repair lost focus.
+    if (pdf) await choose();
+    else await page.keyboard.press('Enter');
+    await expect.poll(async () => (await faultLog()).slice(before)).toEqual([
+      { mode: 'reject', procedure }, { mode: 'reject', procedure },
+    ]);
+    await expect(error).toBeVisible();
+    expect(attempts).toBe(2);
+  });
+}

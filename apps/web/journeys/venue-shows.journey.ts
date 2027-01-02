@@ -157,3 +157,50 @@ test('01A turning a tablet keeps the list of nights open', async ({ browser, bas
   await expect(watchButton(fresh, title)).toContainText('Watching');
   expect(await savedPerformances(user, title)).toMatchObject([{ state: 'watching', date: twoShows, time: '19:00' }]);
 });
+
+for (const action of ['Details', 'More actions', 'ArrowDown'] as const) {
+  test(`01A ${action} returns focus to the same row across 900px`, async ({ browser, baseURL, request }) => {
+    const title = `Come From Away ${randomUUID().slice(0, 6)}`;
+    await listProduction(title, [`${twoShows} 13:00`, `${twoShows} 19:00`]);
+    expect((await runJob('venues/read-listings')).state).toBe('completed');
+    await request.post('/api/trpc/venues.follow', {
+      headers: { authorization: `Bearer ${await mintSession(user)}`, cookie: `${SESSION_COOKIE}=` },
+      data: { json: { venueId: await venueIdOf('Berkeley Playhouse') } },
+    });
+    const details = action === 'Details';
+    const context = await browser.newContext({ baseURL, hasTouch: action === 'More actions' });
+    await context.addCookies([
+      { name: SESSION_COOKIE, value: await mintSession(user), url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+    ]);
+    const page = await context.newPage();
+    await page.setViewportSize({ width: details ? 899 : 1180, height: 900 });
+    await page.goto('/discover');
+    if (details) await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+    const row = rowOf(page, title);
+    const narrow = row.locator('.discover-row__open');
+    const wide = row.locator('.discover-row__venue-link');
+    const trigger = details ? narrow : action === 'ArrowDown' ? wide : page.getByRole('button', { name: `More actions for ${title}` });
+    const panel = details ? page.getByTestId('discover-details') : page.getByRole('menu', { name: `Actions for ${title}` });
+    const open = async () => {
+      await trigger.press(action === 'ArrowDown' ? 'ArrowDown' : 'Enter');
+      await expect(panel).toBeVisible();
+      const surface = action === 'ArrowDown' ? panel : page.getByRole('dialog');
+      await expect(surface.locator(':focus')).toBeVisible();
+    };
+    await open();
+    if (action !== 'More actions') {
+      // Check ordinary Escape before replacing the opener at the breakpoint.
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await open();
+    }
+    await page.setViewportSize({ width: details ? 900 : 820, height: 900 });
+    await expect(details ? wide : narrow).toBeVisible();
+    if (details) {
+      await expect(panel).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+    await expect(panel).toBeHidden();
+    await expect(row.locator(':focus')).toBeInViewport();
+  });
+}
