@@ -108,6 +108,20 @@ test('a listed performance is picked from its tile', async ({ page }) => {
   expect(server.writes).toEqual([{ path: 'sales.setDate', input: { showId: SHOW_ID, choice: { performanceId: PERFORMANCE_ID } } }]);
 });
 
+test('a venue that was set aside says so, and is made active again', async ({ page }) => {
+  const server = await alertServer(page);
+  server.following = true;
+  server.full = FULL;
+  server.coverage = { ...COVERAGE, counts: false, places: { active: 1, max: 1 } };
+  await page.goto(`/venues/${VENUE_ID}`);
+  await page.getByTestId('coverage-follow').click();
+  await expect(page.getByTestId('coverage-follow')).toContainText('Set aside · Manage');
+  await expect(page.getByTestId('coverage-manage')).toContainText('its new shows don’t come up in Discover');
+  await page.getByTestId('coverage-keep').click();
+  await page.getByTestId('follow-limit-switch').click();
+  await expect.poll(() => server.writes).toEqual([{ path: 'venues.follow', input: { venueId: VENUE_ID, replacing: 'v1' } }]);
+});
+
 test('a silent source says how old it is, and a venue without one is tracked by hand', async ({ page }) => {
   const server = await alertServer(page);
   server.coverage = { ...COVERAGE, checkedAt: '2027-02-26T17:00:00Z', delayed: true, room: 'Creativity Theater' };

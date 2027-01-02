@@ -7,7 +7,7 @@ import {
 
 const NOW = new Date('2027-03-01T17:00:00Z');
 const facts = (over: Partial<CoverageFacts> = {}): CoverageFacts => ({
-  level: 'performances', source: 'official', checkedAt: '2027-03-01T16:00:00Z', delayed: false, timeZone: 'America/Los_Angeles', places: null, ...over,
+  level: 'performances', source: 'official', checkedAt: '2027-03-01T16:00:00Z', delayed: false, waiting: false, timeZone: 'America/Los_Angeles', places: null, ...over,
 });
 
 describe('coverageCard', () => {
@@ -17,6 +17,7 @@ describe('coverageCard', () => {
     assert.equal(coverageCard(facts({ source: 'ticketmaster', checkedAt: '2027-02-28T16:00:00Z' }), NOW).line, 'Ticketmaster · Checked yesterday at 8 AM PT');
     assert.equal(coverageCard(facts({ checkedAt: '2027-02-20T17:30:00Z' }), NOW).line, 'Official listing · Checked Feb 20, 9:30 AM PT');
     assert.equal(coverageCard(facts({ source: 'ticketmaster', checkedAt: null }), NOW).line, 'Ticketmaster · No shows listed yet');
+    assert.equal(coverageCard(facts({ source: 'ticketmaster', checkedAt: null, waiting: true }), NOW).line, 'Ticketmaster · Starts when you follow');
   });
 
   it('says how old a silent source is, and that nobody lists a venue', () => {

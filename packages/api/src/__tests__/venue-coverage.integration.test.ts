@@ -80,7 +80,7 @@ describe('how well a venue is covered', () => {
   it('is manual when nobody is asked', async () => {
     const card = await api.venues.coverage({ venueId: ID('hall') });
     assert.deepEqual(card, {
-      level: 'manual', source: null, checkedAt: null, delayed: false, timeZone: 'America/Los_Angeles',
+      level: 'manual', source: null, checkedAt: null, delayed: false, waiting: false, counts: true, timeZone: 'America/Los_Angeles',
       officialUrl: null, room: null, places: null, suggestion: null,
     });
     await assert.rejects(api.venues.coverage({ venueId: ID('nowhere') }), { code: 'NOT_FOUND' });
@@ -117,13 +117,16 @@ describe('how well a venue is covered', () => {
   it('comes from Ticketmaster, as of the newest answer about a show still to come', async () => {
     await db.update(venues).set({ ticketmasterVenueId: `${PREFIX}-tm` }).where(eq(venues.id, ID('club')));
     const read = async () => (await api.venues.coverage({ venueId: ID('club') }))!;
-    assert.deepEqual([(await read()).source, (await read()).checkedAt, (await read()).delayed], ['ticketmaster', null, false]);
+    assert.deepEqual([(await read()).source, (await read()).checkedAt, (await read()).delayed, (await read()).waiting], ['ticketmaster', null, false, true]);
     await db.insert(performances).values([
       { source: 'ticketmaster', sourceId: `${PREFIX}-past`, venueId: ID('club'), localDate: day(-3), lastSeenAt: ago(1) },
       { source: 'ticketmaster', sourceId: `${PREFIX}-next`, venueId: ID('club'), localDate: day(3), lastSeenAt: ago(60) },
     ]);
+    const unasked = await read();
+    assert.deepEqual([unasked.delayed, unasked.waiting], [false, true], 'nobody follows it, so nobody asks');
+    await api.venues.follow({ venueId: ID('club') });
     const card = await read();
-    assert.equal(card.delayed, true);
+    assert.deepEqual([card.delayed, card.waiting], [true, false]);
     assert.ok(Math.abs(card.checkedAt!.getTime() - ago(60).getTime()) < 60_000);
     assert.equal(card.officialUrl, null, 'none is made up');
   });
@@ -145,6 +148,10 @@ describe('how well a venue is covered', () => {
     Object.assign(process.env, { BILLING_MODE: 'test', ACCESS_POLICY: 'enforce' });
     await db.insert(userVenueFollows).values({ userId: USER, venueId: ID('club') });
     assert.deepEqual((await api.venues.coverage({ venueId: ID('hall') }))!.places, { active: 1, max: 1 });
+    // The one set aside stays followed, and no longer counts.
+    await api.venues.follow({ venueId: ID('hall'), replacing: ID('club') });
+    const counts = async (name: string) => (await api.venues.coverage({ venueId: ID(name) }))!.counts;
+    assert.deepEqual([await counts('hall'), await counts('club')], [true, false]);
   });
 });
 
@@ -245,5 +252,11 @@ describe('a show saved without a date', () => {
     const pick = (n: number) => setShowDate(db, USER, SHOW, { date: day(n), time: '19:00' });
     const results = await Promise.allSettled([pick(3), pick(4)]);
     assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  });
+
+  it('the same date sent twice at once is saved once, and neither is an error', async () => {
+    await run();
+    const pick = () => setShowDate(db, USER, SHOW, { date: day(3), time: '19:00' });
+    assert.deepEqual(await Promise.all([pick(), pick()]), [{ date: day(3) }, { date: day(3) }]);
   });
 });

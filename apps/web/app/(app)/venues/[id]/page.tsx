@@ -328,6 +328,7 @@ export default function VenueDetailPage() {
                     coverage={coverage}
                     isLoading={followBusy}
                     onToggleFollow={toggleFollow}
+                    onMakeActive={() => followMutation.mutate({ venueId: detailQuery.data!.id })}
                   />
                 )}
                 <DetailSection title="Upcoming" count={upcoming.length} note="Soonest first">

@@ -37,6 +37,7 @@ import { announcementStatusText } from '@/lib/sheet-headers';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
+import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
 import { VenueCoverageCard, VenueCoverageRows, type Coverage } from '../alerts/VenueCoverage';
 import { BackPill, CatalogSection, HeroImage, HeroPill, TitlePill } from './CatalogParts';
 import { CatalogPhotoGrid, toCatalogPhoto, useMeasuredWidth } from './CatalogLayout';
@@ -289,7 +290,7 @@ export function VenueDetailView({
         {(venue) => {
           const sections = {
             coverage: coverage ? (
-              <VenueCoverageCard venue={venue} coverage={coverage} pending={follow.pending} onToggleFollow={follow.toggle} />
+              <VenueCoverageCard venue={venue} coverage={coverage} pending={follow.pending} onToggleFollow={follow.toggle} onMakeActive={follow.follow} />
             ) : null,
             ways: coverage ? (
               <VenueCoverageRows venue={venue} coverage={coverage} onSuggested={() => coverageQuery.refetch()} />
@@ -377,6 +378,7 @@ export function VenueDetailView({
                 )}
                 <AdminLocationLink venue={venue} venueId={venueId} wide={columns === 2} />
               </ScrollView>
+              <FollowLimitSheet />
               {showSheets.sheets}
               {upcomingSheet.sheet}
               {canRename ? (
@@ -411,7 +413,7 @@ function Hero({
 }: {
   venue: VenueDetail;
   /** Null while the coverage card has the button, and its rows the way there. */
-  follow: { pending: boolean; toggle: () => void } | null;
+  follow: VenueFollow | null;
   /** Opens the rename sheet, which the view renders at its root. */
   onRename: () => void;
   layout: 'banner' | 'tile';
@@ -569,16 +571,22 @@ function AdminLocationLink({
   );
 }
 
-function useVenueFollow(venueId: string, isFollowed: boolean): { pending: boolean; toggle: () => void } {
+interface VenueFollow {
+  pending: boolean;
+  toggle: () => void;
+  /** Also for one they follow that is set aside. */
+  follow: () => void;
+}
+
+function useVenueFollow(venueId: string, isFollowed: boolean): VenueFollow {
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { showToast } = useFeedback();
   const [pending, setPending] = React.useState(false);
 
-  const toggle = React.useCallback(async () => {
+  const change = React.useCallback(async (wasFollowed: boolean) => {
     if (pending) return;
     setPending(true);
-    const wasFollowed = isFollowed;
     type DetailCache = { isFollowed?: boolean } | undefined;
     type FollowedCache = { id: string }[] | undefined;
     type ListCache = { id: string; isFollowed?: boolean }[] | undefined;
@@ -646,9 +654,9 @@ function useVenueFollow(venueId: string, isFollowed: boolean): { pending: boolea
     } finally {
       setPending(false);
     }
-  }, [pending, isFollowed, venueId, utils, queryClient, showToast]);
+  }, [pending, venueId, utils, queryClient, showToast]);
 
-  return { pending, toggle: () => void toggle() };
+  return { pending, toggle: () => void change(isFollowed), follow: () => void change(false) };
 }
 
 function FollowVenueButton({
@@ -657,7 +665,7 @@ function FollowVenueButton({
   flex,
 }: {
   isFollowed: boolean;
-  follow: { pending: boolean; toggle: () => void };
+  follow: VenueFollow;
   flex: boolean;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;

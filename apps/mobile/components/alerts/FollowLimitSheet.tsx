@@ -3,6 +3,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import { useFocusEffect } from 'expo-router';
 import { followLimitWords } from '@showbook/shared';
 
 import { Button } from '../design-system';
@@ -11,14 +12,28 @@ import { AlertError, AlertHeading, AlertSmall } from './AlertParts';
 import { useAuth } from '@/lib/auth';
 import { invalidateDiscoverFeeds } from '@/lib/cache';
 import { useFeedback } from '@/lib/feedback';
-import { answerFollowLimit, replaceFollow, useFollowLimit, type FollowLimitRequest } from '@/lib/follow-limit';
+import { answerFollowLimit, followLimitFor, offerFollowLimit, onFollowLimit, replaceFollow, type FollowLimitRequest } from '@/lib/follow-limit';
 import { Check } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 
+/** At the app's root, for every screen that has none of its own. */
+export function RootFollowLimitSheet(): React.JSX.Element | null {
+  const id = React.useId();
+  React.useEffect(() => offerFollowLimit(id, { root: true }), [id]);
+  return <LimitSheet id={id} />;
+}
+
+/** For a screen, or an open sheet, that somebody follows from. */
 export function FollowLimitSheet(): React.JSX.Element | null {
-  const request = useFollowLimit();
+  const id = React.useId();
+  useFocusEffect(React.useCallback(() => offerFollowLimit(id), [id]));
+  return <LimitSheet id={id} />;
+}
+
+function LimitSheet({ id }: { id: string }): React.JSX.Element | null {
+  const request = React.useSyncExternalStore(onFollowLimit, () => followLimitFor(id), () => null);
   const { token } = useAuth();
   // Kept after closing, so the sheet has its words while it slides away.
   const last = React.useRef<FollowLimitRequest | null>(null);

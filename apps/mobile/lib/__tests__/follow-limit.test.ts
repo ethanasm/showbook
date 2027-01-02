@@ -1,6 +1,6 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerFollowLimit, askFollowLimit, replaceFollow } from '../follow-limit';
+import { answerFollowLimit, askFollowLimit, followLimitFor, offerFollowLimit, onFollowLimit, replaceFollow } from '../follow-limit';
 import { clearCacheOnSignOut } from '../cache/db';
 
 const refusal = (...names: string[]) =>
@@ -37,6 +37,30 @@ describe('askFollowLimit', () => {
     assert.equal(await first, false);
     answerFollowLimit(false);
     assert.equal(await second, false);
+  });
+
+  it('is asked by the screen in front, never by one that is hidden', async () => {
+    let told = 0;
+    const quiet = onFollowLimit(() => { told++; });
+    const leaveAdd = offerFollowLimit('add');
+    // The root mounts after the first screen, and still comes last.
+    const leaveRoot = offerFollowLimit('root', { root: true });
+    leaveAdd();
+    const leaveSearch = offerFollowLimit('search');
+    const leaveVenue = offerFollowLimit('venue');
+    leaveSearch();
+    const asked = askFollowLimit(refusal('Ada'), async () => {});
+    assert.deepEqual(['add', 'root', 'search', 'venue'].map((id) => followLimitFor(id) !== null), [false, false, false, true]);
+    told = 0;
+    leaveVenue();
+    assert.ok(told > 0);
+    assert.equal(await asked, false, 'left without an answer');
+    const next = askFollowLimit(refusal('Ada'), async () => {});
+    assert.notEqual(followLimitFor('root'), null);
+    answerFollowLimit(false);
+    assert.equal(await next, false);
+    leaveRoot();
+    quiet();
   });
 
   it('sends nothing for somebody who has signed out', async () => {

@@ -142,7 +142,13 @@ export async function setShowDate(
     // It can have got a date or a ticket since it was read.
     .where(and(eq(shows.id, showId), eq(shows.userId, userId), eq(shows.state, 'watching'), sql`${shows.date} is null`))
     .returning({ id: shows.id });
-  if (!saved) throw new TRPCError({ code: 'CONFLICT', message: DATE_WORDS.taken });
+  if (!saved) {
+    // The same choice, sent twice at once: the other one saved it.
+    const now = await findUndated(db, userId, showId);
+    const { startTime: kept } = (now.sourceRefs ?? {}) as Record<string, unknown>;
+    if (now.date === set.date && ('performanceId' in choice ? now.performanceId === choice.performanceId : kept === choice.time)) return { date: set.date };
+    throw new TRPCError({ code: 'CONFLICT', message: DATE_WORDS.taken });
+  }
   log.info({ event: 'show.date_chosen', userId, showId, listed: 'performanceId' in choice }, 'Date chosen for a watched show');
   return { date: set.date };
 }

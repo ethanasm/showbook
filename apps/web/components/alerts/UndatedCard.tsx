@@ -29,7 +29,7 @@ function Booking({ url }: { url: string | null }) {
 export function UndatedCard({ showId, children = null }: { showId: string; children?: ReactNode }) {
   const [picking, setPicking] = useState(false);
   const { data } = trpc.sales.undated.useQuery({ showId });
-  const { plan } = useSubscription();
+  const { plan } = useSubscription({ enabled: !!data });
   if (!data) return children;
   const passWaits = plan !== null && plan.tier !== "pro" && plan.passAvailable;
   return (

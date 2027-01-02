@@ -1,6 +1,7 @@
 import { inArray, sql } from 'drizzle-orm';
 import { listedPerformances, performances, showPlans, type Database } from '@showbook/db';
 import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock } from '@showbook/shared';
+import { showAlertsOn } from './show-alerts';
 import { timeZoneAt } from './venue-time-zone';
 
 type Performance = Pick<
@@ -131,7 +132,7 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
           },
           listing:
             performance && performance.localDate === show.date && performance.localTime
-              ? { source: performance.source, checkedAt: performance.lastSeenAt.toISOString(), room: performance.room }
+              ? { source: performance.source, checkedAt: performance.lastSeenAt.toISOString(), room: showAlertsOn() ? performance.room : null }
               : null,
         },
       ];

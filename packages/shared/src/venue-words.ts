@@ -17,6 +17,8 @@ export interface CoverageFacts {
   source: 'official' | 'ticketmaster' | null;
   checkedAt: Moment | null;
   delayed: boolean;
+  /** Nobody follows it, so nobody asks. */
+  waiting: boolean;
   timeZone: string | null;
   places: { active: number; max: number } | null;
 }
@@ -25,6 +27,10 @@ export const COVERAGE_WORDS = {
   room: 'Performance at',
   follow: 'Follow venue',
   following: 'Following · Manage',
+  setAside: 'Set aside · Manage',
+  setAsideTitle: 'Set aside',
+  setAsideText: 'You follow this venue, but its new shows don’t come up in Discover.',
+  makeActive: 'Make active',
   listings: 'Official listings',
   placesText: 'You can choose a different active venue without losing your history.',
   suggest: 'Suggest an official listing',
@@ -58,6 +64,7 @@ export function coverageCard(facts: CoverageFacts, now: Date = new Date()): { ki
     ? `${facts.places.active} of ${facts.places.max} venue${facts.places.max === 1 ? '' : 's'} in use`
     : null;
   if (facts.level === 'manual') return { kicker: 'Manual tracking', line: 'No verified listing. Add show details yourself.', places };
+  if (facts.waiting) return { kicker: 'Automatic updates', line: 'Ticketmaster · Starts when you follow', places };
   const at = facts.checkedAt ? new Date(facts.checkedAt) : null;
   if (at && facts.delayed) {
     return { kicker: 'Updates delayed', line: `Last good check · ${saleDay(at, facts.timeZone)}, ${saleClock(at, facts.timeZone)}`, places };

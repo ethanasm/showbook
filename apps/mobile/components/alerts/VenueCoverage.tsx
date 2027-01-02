@@ -48,24 +48,26 @@ export function VenueCoverageCard({
   coverage,
   pending,
   onToggleFollow,
+  onMakeActive,
 }: {
   venue: CoveredVenue;
   coverage: NonNullable<Coverage>;
   pending: boolean;
   onToggleFollow: () => void;
+  onMakeActive: () => void;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
   const [managing, setManaging] = React.useState(false);
   const card = coverageCard(coverage);
-  const { officialUrl, room } = coverage;
+  const { officialUrl, room, counts } = coverage;
   return (
     <AlertCard testID="venue-coverage">
       <Text style={[styles.kicker, { color: colors.muted }]}>{card.kicker.toUpperCase()}</Text>
       <Text style={[styles.line, { color: colors.muted }]}>{card.line}</Text>
       {room && room !== venue.name ? <CardLines lines={[[W.room, roomLine(venue, room)]]} /> : null}
       <Button
-        label={venue.isFollowed ? W.following : W.follow}
+        label={!venue.isFollowed ? W.follow : counts ? W.following : W.setAside}
         variant={venue.isFollowed ? 'secondary' : 'primary'}
         size="lg"
         fullWidth
@@ -100,9 +102,18 @@ export function VenueCoverageCard({
         bodyStyle={styles.sheet}
         bodyTestID="coverage-manage"
       >
-        <AlertHeading>{W.manageTitle}</AlertHeading>
-        <AlertSmall>{W.manageText}</AlertSmall>
-        <Button label={W.keep} size="lg" fullWidth onPress={() => setManaging(false)} />
+        <AlertHeading>{counts ? W.manageTitle : W.setAsideTitle}</AlertHeading>
+        <AlertSmall>{counts ? W.manageText : W.setAsideText}</AlertSmall>
+        <Button
+          label={counts ? W.keep : W.makeActive}
+          size="lg"
+          fullWidth
+          onPress={() => {
+            setManaging(false);
+            if (!counts) onMakeActive();
+          }}
+          testID="coverage-keep"
+        />
         <Button
           label={W.unfollow}
           variant="secondary"

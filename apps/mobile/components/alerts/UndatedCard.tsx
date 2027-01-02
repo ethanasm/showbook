@@ -51,7 +51,7 @@ export function UndatedCard({ showId, children = null }: { showId: string; child
   const { online } = useNetwork();
   const [picking, setPicking] = React.useState(false);
   const { data } = trpc.sales.undated.useQuery({ showId });
-  const { plan } = useSubscription({ enabled: online });
+  const { plan } = useSubscription({ enabled: online && !!data });
   if (!data) return children;
   const passWaits = plan && plan.tier !== 'pro' && plan.passAvailable;
   const listed = data.choices.length > 0;

@@ -25,6 +25,7 @@ import { announcementStatusText } from '@/lib/sheet-headers';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
+import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
 import { BackPill, CatalogSection, HeroImage, HeroPill } from './CatalogParts';
 import { CatalogPhotoGrid, toCatalogPhoto, useMeasuredWidth } from './CatalogLayout';
 import { CatalogShowList, useShowSheets } from './CatalogShowList';
@@ -294,6 +295,7 @@ export function ArtistDetailView({
           );
           return (
             <>
+              <FollowLimitSheet />
               <ScrollView
                 contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
                 showsVerticalScrollIndicator={false}

@@ -18,7 +18,7 @@ const VENUE = {
   latitude: null, longitude: null, googlePlaceId: null, photoUrl: null, ticketmasterVenueId: null, isFollowed: false, upcomingCount: 0, userShowCount: 0, photoAttribution: null,
 };
 export const COVERAGE = {
-  level: 'productions', source: 'official', checkedAt: '2027-03-01T16:00:00Z', delayed: false, timeZone: PT, room: 'San Francisco Playhouse',
+  level: 'productions', source: 'official', checkedAt: '2027-03-01T16:00:00Z', delayed: false, waiting: false, counts: true, timeZone: PT, room: 'San Francisco Playhouse',
   officialUrl: 'https://playhouse.example/season', places: null, suggestion: null as string | null,
 };
 export const FULL = { kind: 'venues', max: 1, active: [{ id: 'v1', name: 'The Independent' }], wanted: 'San Francisco Playhouse' };

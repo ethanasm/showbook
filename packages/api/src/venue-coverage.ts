@@ -10,6 +10,7 @@ import {
   listedPerformances,
   listingReads,
   performances,
+  userVenueFollows,
   venueListingSuggestions,
   venues,
   venueScrapeRuns,
@@ -33,10 +34,14 @@ export interface VenueCoverage {
   checkedAt: Date | null;
   /** It should have been read again by now. What it said last still stands. */
   delayed: boolean;
+  /** Ticketmaster is asked only for places somebody follows or near their areas, and hasn't been for this one. */
+  waiting: boolean;
   timeZone: string | null;
   officialUrl: string | null;
   /** Where everything that is on plays, when it is all in one room. */
   room: string | null;
+  /** False for one they follow that is set aside, so its shows don't come up in Discover. */
+  counts: boolean;
   /** How many of their active venues are taken. Null when there is no limit. */
   places: { active: number; max: number } | null;
   /** The page this person suggested. */
@@ -109,24 +114,34 @@ export async function venueCoverage(db: Database, userId: string, venueId: strin
   const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
   if (!venue) throw new TRPCError({ code: 'NOT_FOUND', message: 'Venue not found' });
   const today = venue.timeZone ? todayInTimeZone(venue.timeZone, now) : addDays(now.toISOString().slice(0, 10), -1);
-  const [found, room, limits, [suggestion]] = await Promise.all([
+  const [found, room, limits, active, [suggestion], [follower], [mine]] = await Promise.all([
     whoSays(db, venue, today),
     commonRoom(db, venueId, today),
     followLimits(db, userId, now),
+    activeFollowIds(db, userId, 'venues'),
     db
       .select({ url: venueListingSuggestions.url })
       .from(venueListingSuggestions)
       .where(and(eq(venueListingSuggestions.userId, userId), eq(venueListingSuggestions.venueId, venueId))),
+    db.select({ one: sql`1` }).from(userVenueFollows).where(eq(userVenueFollows.venueId, venueId)).limit(1),
+    db
+      .select({ one: sql`1` })
+      .from(userVenueFollows)
+      .where(and(eq(userVenueFollows.userId, userId), eq(userVenueFollows.venueId, venueId))),
   ]);
+  const old = !!found?.checkedAt && now.getTime() - found.checkedAt.getTime() > found.everyMs + DELAYED_AFTER_MS;
+  const waiting = found?.source === 'ticketmaster' && !follower && (old || !found.checkedAt);
   return {
     level: found?.level ?? 'manual',
     source: found?.source ?? null,
     checkedAt: found?.checkedAt ?? null,
-    delayed: !!found?.checkedAt && now.getTime() - found.checkedAt.getTime() > found.everyMs + DELAYED_AFTER_MS,
+    delayed: old && !waiting,
+    waiting,
     timeZone: venue.timeZone,
     officialUrl: found?.officialUrl ?? null,
     room,
-    places: limits && { active: (await activeFollowIds(db, userId, 'venues')).length, max: limits.venues },
+    counts: !mine || active.includes(venueId),
+    places: limits && { active: active.length, max: limits.venues },
     suggestion: suggestion?.url ?? null,
   };
 }

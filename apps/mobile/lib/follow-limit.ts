@@ -4,7 +4,6 @@
  * one gives way and sends the follow again with it.
  */
 
-import { useEffect, useId, useSyncExternalStore } from 'react';
 import { followLimitOf, type FollowLimitFacts } from '@showbook/shared';
 import { cacheSession } from './cache/db';
 
@@ -73,29 +72,29 @@ export async function replaceFollow(replacing: string): Promise<'switched' | 'as
   return 'switched';
 }
 
-const hosts: string[] = [];
+let hosts: string[] = [];
 
 /**
- * The question, for the newest sheet that can ask it. iOS can't open a sheet
- * from under a modal screen or another sheet, so those have their own.
+ * A place that can show the question, until the returned function is called.
+ * iOS can't open a sheet from a screen that is hidden or under another one, so
+ * the newest place asks: each screen offers itself only while it is in front.
+ * The one at the app's root is for the screens that don't.
  */
-export function useFollowLimit(): FollowLimitRequest | null {
-  const id = useId();
-  useEffect(() => {
-    hosts.push(id);
-    return () => {
-      const asking = hosts.at(-1) === id;
-      hosts.splice(hosts.indexOf(id), 1);
-      // Closed with the question still open: they keep what they had.
-      if (asking) answerFollowLimit(false);
-    };
-  }, [id]);
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => (hosts.at(-1) === id ? current : null),
-    () => null,
-  );
+export function offerFollowLimit(id: string, { root = false } = {}): () => void {
+  hosts = root ? [id, ...hosts] : [...hosts, id];
+  set(current);
+  return () => {
+    const asking = hosts.at(-1) === id;
+    hosts = hosts.filter((each) => each !== id);
+    // Left with the question still open: they keep what they had.
+    if (asking && current) answerFollowLimit(false);
+    else set(current);
+  };
+}
+
+export const followLimitFor = (id: string): FollowLimitRequest | null => (hosts.at(-1) === id ? current : null);
+
+export function onFollowLimit(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }

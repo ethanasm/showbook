@@ -42,11 +42,13 @@ export function VenueCoverageCard({
   coverage,
   isLoading,
   onToggleFollow,
+  onMakeActive,
 }: {
   venue: CoveredVenue;
   coverage: Coverage;
   isLoading: boolean;
   onToggleFollow: () => void;
+  onMakeActive: () => void;
 }) {
   const [managing, setManaging] = useState(false);
   const card = coverageCard(coverage);
@@ -71,7 +73,7 @@ export function VenueCoverageCard({
         aria-haspopup={venue.isFollowed ? "dialog" : undefined}
         data-testid="coverage-follow"
       >
-        {venue.isFollowed ? W.following : W.follow}
+        {!venue.isFollowed ? W.follow : coverage.counts ? W.following : W.setAside}
       </Button>
       {card.places && <AlertNote icon={Info} title={card.places} text={W.placesText} />}
       {coverage.officialUrl && (
@@ -81,11 +83,18 @@ export function VenueCoverageCard({
         </a>
       )}
       {managing && (
-        <Modal title={W.manageTitle} size="sm" onClose={() => setManaging(false)}>
+        <Modal title={coverage.counts ? W.manageTitle : W.setAsideTitle} size="sm" onClose={() => setManaging(false)}>
           <div className="al-form">
-            <p className="al-line">{W.manageText}</p>
-            <Button variant="accent" className="al-main" onClick={() => setManaging(false)}>
-              {W.keep}
+            <p className="al-line">{coverage.counts ? W.manageText : W.setAsideText}</p>
+            <Button
+              variant="accent"
+              className="al-main"
+              onClick={() => {
+                setManaging(false);
+                if (!coverage.counts) onMakeActive();
+              }}
+            >
+              {coverage.counts ? W.keep : W.makeActive}
             </Button>
             <Button
               variant="soft"
