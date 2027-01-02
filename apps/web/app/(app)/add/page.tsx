@@ -146,7 +146,7 @@ export default function AddPage() {
     getVenueName: () => venue.name,
     hasOtherEntries: () =>
       Boolean(
-        gmailShowName || venue.name || venue.city || venueQuery || date || endDate || tourName ||
+        gmailShowName || venue.name || venue.city || venueQuery || date || endDate || localTime || tourName ||
           openerName || notes || seat || pricePaid || importUrlValue,
       ) ||
       ticketCount !== "1" ||

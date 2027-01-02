@@ -80,6 +80,29 @@ test('00A a manual show survives the browser it was typed in', async ({ browser,
   await expect(again.getByRole('textbox', { name: 'Show notes' })).toHaveValue(edited);
 });
 
+test('02A a typed show is still there after opening Import and leaving it', async ({ browser, baseURL }) => {
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+  await page.getByTestId('add-import-toggle').click();
+  const sources = page.getByRole('region', { name: 'Import from' });
+  await sources.getByRole('button', { name: /Ticketmaster URL/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('add-import-toggle').click();
+  await expect(sources).toHaveCount(0);
+
+  await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
+  await expect(page.locator('#add-venue')).toHaveValue(show.venue);
+  await expect(page.locator('#add-date')).toHaveValue(show.date);
+  await page.getByTestId('add-continue').click();
+  await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+  await save(page);
+  await savedPage(page);
+  await assertSavedOnce(free, show);
+});
+
 test('00B control: a server that lies about saving is caught', async ({ browser, baseURL }) => {
   await setFault('discard', 'shows.create');
   const show = comedyNight();
