@@ -326,6 +326,44 @@ describe('a night that Ticketmaster lists after the club did', () => {
     await tell(later(3));
     assert.deepEqual((await notices()).flatMap((row) => row.dates).sort(), ['2027-02-10', '2027-03-10']);
   });
+
+  it('is news for who follows the artist, when the club’s title didn’t name them', async () => {
+    const [named, unnamed] = await db.insert(performers).values([{ name: 'Pilot Act' }, { name: 'Pilot Full Band' }]).returning();
+    await db.insert(userRegions).values({ userId: USER, cityName: 'San Francisco', latitude: 37.78, longitude: -122.44, radiusMiles: 30, active: true });
+    await db.insert(userPerformerFollows).values([named!, unnamed!].map(({ id }) => ({ userId: USER, performerId: id, followedAt: new Date('2026-12-01T00:00:00Z') })));
+    await night(NOW);
+    const { id: venueId } = await venueOf(CLUB);
+    const tell = (at: Date) => findNotices(new Date(at.getTime() + 600_000), true, { userIds: [USER], venueIds: [venueId] });
+    await tell(NOW);
+    await ticketmaster(venueId, { act: named!.id, opener: named!.id }, '2027-01-17', later(2));
+    await ticketmaster(venueId, { act: unnamed!.id, opener: unnamed!.id }, '2027-02-09', later(2));
+    await night(later(2));
+    await tell(later(2));
+    assert.deepEqual((await notices()).map(({ kind, reasons, dates }) => ({ kind, reasons, dates })), [{ kind: 'new_show', reasons: ['artist'], dates: ['2027-02-09'] }]);
+  });
+
+  it('isn’t news at another time that day, nor for a night inside a theatre’s run', async () => {
+    await night(NOW);
+    const venueIds = [await follow(CLUB), await follow(THEATRE)];
+    const tell = (at: Date) => findNotices(new Date(at.getTime() + 600_000), true, { userIds: [USER], venueIds });
+    await tell(NOW);
+    const [club] = await db.insert(announcements).values({
+      venueId: venueIds[0]!, kind: 'concert', headliner: 'Pilot Act', showDate: '2027-01-17', onSaleStatus: 'on_sale', source: 'ticketmaster', sourceEventId: `${P}-other-time`, discoveredAt: later(2),
+    }).returning();
+    await db.insert(performances).values({ source: 'ticketmaster', sourceId: `${P}-other-time`, venueId: venueIds[0]!, announcementId: club!.id, localDate: '2027-01-17', localTime: '19:00', firstSeenAt: later(2) });
+    const dates = ['2027-01-20', '2027-01-21', '2027-02-10'];
+    const [run] = await db.insert(announcements).values({
+      venueId: venueIds[1]!, kind: 'theatre', headliner: 'Pilot Rent', productionName: 'Pilot Rent', showDate: dates[0]!, runStartDate: dates[0], runEndDate: dates[2], performanceDates: dates,
+      onSaleStatus: 'on_sale', source: 'ticketmaster', sourceEventId: `${P}-run`, discoveredAt: later(2),
+    }).returning();
+    await db.insert(performances).values(dates.map((date) => ({
+      source: 'ticketmaster', sourceId: `${P}-${date}`, venueId: venueIds[1]!, announcementId: run!.id, localDate: date, localTime: '20:00', firstSeenAt: later(2),
+    })));
+    assert.partialDeepStrictEqual(await night(later(2)), { duplicates: 2, removed: 2 });
+    await tell(later(2));
+    // The site's run ends on February 6.
+    assert.deepEqual((await notices()).map(({ kind, title, dates }) => ({ kind, title, dates })), [{ kind: 'extension', title: 'Pilot Rent', dates: ['2027-02-10'] }]);
+  });
 });
 
 describe('a pilot', () => {

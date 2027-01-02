@@ -160,7 +160,10 @@ async function publishSource(source: ListingSource, now: Date, result: Published
           seenAt: p.lastSeenAt,
         });
       }
-      if (shown) await linkSavedShows(tx, production, venueId);
+      if (shown) {
+        await noteShown(tx, production, venueId, run?.end ?? null, current.map((p) => p.id), [...(acts?.values() ?? [])], now);
+        await linkSavedShows(tx, production, venueId);
+      }
       // Last, because a venue nobody needs is deleted with its last row.
       else result.removed += await takeOut(tx, production.id, theirs);
     });
@@ -174,6 +177,20 @@ async function publishSource(source: ListingSource, now: Date, result: Published
     .update(listingReads)
     .set({ venueId: used, officialUrl: source.indexUrl })
     .where(eq(listingReads.source, source.id));
+}
+
+/** What people can see of it now, for when Ticketmaster lists it too. */
+async function noteShown(
+  tx: Tx, production: typeof listedProductions.$inferSelect, venueId: string, runEnd: string | null, nights: string[], artists: string[], now: Date,
+): Promise<void> {
+  await tx
+    .update(listedProductions)
+    .set({ shownVenueId: venueId, shownRunEnd: runEnd, shownPerformerIds: [...new Set([...(production.shownPerformerIds ?? []), ...artists])] })
+    .where(eq(listedProductions.id, production.id));
+  await tx
+    .update(listedPerformances)
+    .set({ shownAt: now })
+    .where(and(inArray(listedPerformances.id, nights), isNull(listedPerformances.shownAt)));
 }
 
 /** Shows saved from it go with the row that takes its place, if there is one. */

@@ -569,7 +569,7 @@ Results go to `listed_productions` and `listed_performances`. With `VENUE_SHOWS=
 - The same goes for a night a club moves to another venue ("moved to" a day or date is still here): it leaves Discover, a saved show keeps the old place and date, and nobody is told yet.
 - A run the site extends doesn't send an "extension" notice; the new last day just shows.
 - A saved show remembers the production it came from (`shows.listed_production_id`), so it keeps its stage when the listing leaves Discover and is found again when it returns.
-- A night that Ticketmaster lists after the venue's own site did isn't news a second time, and neither is a support act the site had named.
+- A night that Ticketmaster lists after the venue's own site had it in Discover isn't news a second time for who could know of it: the venue's followers, and those of an artist the site's listing was linked to. It is the same night with the same title that day or inside that run, or for a concert at the same time whatever its title. So a second start time Ticketmaster adds on a known day isn't announced either.
 
 **When tickets open:**
 

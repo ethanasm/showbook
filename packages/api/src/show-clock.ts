@@ -107,7 +107,7 @@ export async function placesOf(db: Pick<Database, 'select'>, showIds: string[]):
   const rows = await db
     .select({ showId: savedShows.id, name: listedProductions.room, address: listedProductions.roomAddress })
     .from(savedShows)
-    .innerJoin(listedProductions, eq(listedProductions.id, savedShows.listedProductionId))
+    .innerJoin(listedProductions, and(eq(listedProductions.id, savedShows.listedProductionId), eq(listedProductions.shownVenueId, savedShows.venueId)))
     .where(and(inArray(savedShows.id, showIds), isNotNull(listedProductions.room), isNotNull(listedProductions.roomAddress)));
   return new Map(rows.map(({ showId, name, address }) => [showId, { name: name!, address: address! }]));
 }

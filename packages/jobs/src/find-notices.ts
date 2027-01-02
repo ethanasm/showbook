@@ -30,8 +30,18 @@ interface Night {
   /** Who else plays that night. */
   supportIds: string[];
   seenAt: Date;
-  /** What the venue's own website calls it, where Ticketmaster's listing took its place. */
-  onSiteAs?: string;
+  /** Where Ticketmaster's listing took the place of the venue's own. */
+  site?: OnSite;
+}
+
+/** A night as the venue's own website had it in Discover. */
+interface OnSite {
+  title: string;
+  seenAt: Date;
+  /** The site gave only its first and last day. */
+  run: boolean;
+  /** The artists it was linked to. Only their followers could know of it. */
+  performerIds: string[];
 }
 
 interface Listing {
@@ -94,38 +104,35 @@ const fromFirstRead = (id: SQL | AnyColumn) => sql<boolean>`EXISTS (
   WHERE p.id = ${id} AND p.first_seen_at < (SELECT min(f.first_seen_at) FROM listed_productions f WHERE f.source = p.source) + interval '1 hour')`;
 
 /**
- * A listing of Ticketmaster's that the venue's own website has too, which then
- * leaves Discover: a concert at that time, or the same title. The night isn't
- * news for being listed a second time.
+ * The nights that Ticketmaster lists now and the venue's own website had in
+ * Discover before: a concert at that time, or the same title that day or
+ * during that run. By Ticketmaster's performance.
  */
-const sameNight = sql`q.venue_id = t.venue_id AND q.local_date = t.local_date AND q.local_time = t.local_time
-  AND t.source = 'ticketmaster' AND lp.status = 'scheduled' AND lp.missing_since IS NULL
-  AND (ta.kind = 'concert' OR lower(coalesce(ta.production_name, ta.headliner)) = lower(pr.title))`;
-
-/** That the venue's website had them on the bill of \`a\` already. */
-const onSiteBill = sql`EXISTS (
-  SELECT 1 FROM performances t
-  JOIN announcements ta ON ta.id = t.announcement_id
-  JOIN performances q ON q.venue_id = t.venue_id
-  JOIN listed_performances lp ON lp.id::text = q.source_id
-  JOIN listed_productions pr ON pr.id = lp.production_id
-  WHERE t.announcement_id = a.id AND ${sameNight}
-    AND lower(p.name) IN (SELECT lower(name) FROM unnest(pr.support) AS name))`;
-
-/** The nights of these venues that Ticketmaster and the venue's website both have, by Ticketmaster's performance. */
-async function nightsOnSite(venueIds: string[]): Promise<Map<string, { title: string; seenAt: Date }>> {
+async function nightsOnSite(venueIds: string[]): Promise<Map<string, OnSite>> {
   if (venueIds.length === 0) return new Map();
-  const rows = await db.execute<{ id: string; title: string; seen_at: Date | string; started_at: Date | string }>(sql`
-    SELECT DISTINCT ON (t.id) t.id, pr.title, lp.first_seen_at AS seen_at,
+  const rows = await db.execute<{ id: string; title: string; run: boolean; artists: string[] | null; seen_at: Date | string; started_at: Date | string }>(sql`
+    SELECT DISTINCT ON (t.id) t.id, pr.title, lp.id IS NULL AS run, to_json(pr.shown_performer_ids) AS artists,
+      coalesce(lp.first_seen_at, pr.first_seen_at) AS seen_at,
       (SELECT min(f.first_seen_at) FROM listed_productions f WHERE f.source = pr.source) AS started_at
-    FROM performances t
+    FROM listed_productions pr
+    LEFT JOIN listed_performances lp
+      ON lp.production_id = pr.id AND lp.shown_at IS NOT NULL AND lp.status = 'scheduled' AND lp.missing_since IS NULL
+    JOIN performances t ON t.venue_id = pr.shown_venue_id AND t.source = 'ticketmaster'
     JOIN announcements ta ON ta.id = t.announcement_id
-    JOIN performances q ON q.venue_id = t.venue_id
-    JOIN listed_performances lp ON lp.id::text = q.source_id
-    JOIN listed_productions pr ON pr.id = lp.production_id
-    WHERE ${inArray(sql`t.venue_id`, venueIds)} AND ${sameNight}
-    ORDER BY t.id, lp.first_seen_at`);
-  return new Map([...rows].map((row) => [row.id, { title: row.title, seenAt: sinceFirstRead(new Date(row.seen_at), new Date(row.started_at)) }]));
+    CROSS JOIN LATERAL (SELECT lower(coalesce(ta.production_name, ta.headliner)) = lower(pr.title) AS title) same
+    WHERE ${inArray(sql`pr.shown_venue_id`, venueIds)} AND CASE
+      WHEN lp.id IS NOT NULL THEN t.local_date = lp.local_date AND (same.title OR (ta.kind = 'concert' AND t.local_time = lp.local_time))
+      ELSE same.title AND t.local_date BETWEEN pr.run_start AND pr.shown_run_end END
+    ORDER BY t.id, t.local_time IS NOT DISTINCT FROM lp.local_time DESC, seen_at`);
+  return new Map([...rows].map((row) => [row.id, {
+    title: row.title, run: row.run, performerIds: row.artists ?? [], seenAt: sinceFirstRead(new Date(row.seen_at), new Date(row.started_at)),
+  }]));
+}
+
+/** Since when somebody could know of a night who follows this artist, or the venue without one. */
+function knownSince(night: Night, performerId: string | null): Date {
+  const { site, seenAt } = night;
+  return site && site.seenAt < seenAt && (!performerId || site.performerIds.includes(performerId)) ? site.seenAt : seenAt;
 }
 
 /** All that a venue's first read found had been there all along. */
@@ -143,7 +150,6 @@ async function recordSupports(now: Date, since: Date, venueIds?: string[]): Prom
   // One who was on the bill when it was listed has been there since then, and not since this run.
   const seenAt = sql`CASE
     WHEN ${!started} THEN NULL
-    WHEN ${onSiteBill} THEN NULL
     WHEN ${fromFirstRead(sql`a.id`)} AND NOT EXISTS (SELECT 1 FROM announcement_supports known WHERE known.announcement_id = a.id) THEN NULL
     WHEN a.discovered_at > ${since.toISOString()}::timestamptz
       AND NOT EXISTS (SELECT 1 FROM announcement_supports known WHERE known.announcement_id = a.id) THEN a.discovered_at
@@ -284,11 +290,10 @@ async function readListings(venueIds: string[], ids: string[], today: string, no
   const nights = new Map<string, Night[]>();
   for (const { performance: p, listedAt, startedAt } of played) {
     const site = onSite.get(p.id);
-    const seenAt = sinceFirstRead(listedAt ?? p.firstSeenAt, startedAt);
     const night: Night = {
       date: p.localDate, time: p.localTime?.slice(0, 5) ?? null, performanceId: p.id, announcementId: p.announcementId!, supportIds: [],
-      seenAt: site && site.seenAt < seenAt ? site.seenAt : seenAt,
-      ...(site && { onSiteAs: site.title }),
+      seenAt: sinceFirstRead(listedAt ?? p.firstSeenAt, startedAt),
+      ...(site && { site }),
     };
     const others = nights.get(night.announcementId) ?? [];
     // A listing whose nights were all called off has none left, and its dates don't stand in for them.
@@ -391,20 +396,24 @@ interface Interests {
 
 /** Makes one person's notices. Returns the ids of the new ones. */
 async function noticesFor(tx: Tx, userId: string, news: News[], now: Date, { artists, venues: places, seen, near }: Interests): Promise<string[]> {
+  const since = new Date(now.getTime() - FRESH_MS);
   const made: string[] = [];
   for (const item of news) {
     const { listing, bill: onlyBill } = item;
-    const at = item.nights.map((night) => night.seenAt).sort((a, b) => a.getTime() - b.getTime())[0]!;
-    const wasThere = (follows: Map<string, Date | null>, id: string | null, when: Date) => {
-      if (!id || !follows.has(id)) return false;
-      const since = follows.get(id);
-      return !since || when.getTime() - since.getTime() > FOLLOW_FIRST_MS;
+    const isNewTo = (night: Night, performerId: string | null) => knownSince(night, performerId) > since;
+    /** Since when there is news for who follows this artist, or the venue without one. */
+    const newSince = (performerId: string | null) =>
+      item.nights.map((night) => knownSince(night, performerId)).filter((at) => at > since).sort((a, b) => a.getTime() - b.getTime())[0];
+    const wasThere = (follows: Map<string, Date | null>, id: string | null, when: Date | undefined) => {
+      if (!id || !when || !follows.has(id)) return false;
+      const followed = follows.get(id);
+      return !followed || when.getTime() - followed.getTime() > FOLLOW_FIRST_MS;
     };
     const close = near(listing.venueId);
     const reasons: NoticeReason[] = [];
-    if (!onlyBill && close && wasThere(artists, listing.performerId, at)) reasons.push('artist');
-    if (!onlyBill && wasThere(places, listing.venueId, at)) reasons.push('venue');
-    if (!onlyBill && close && !reasons.includes('artist') && wasThere(seen, listing.performerId, at)) reasons.push('seen');
+    if (!onlyBill && close && wasThere(artists, listing.performerId, newSince(listing.performerId))) reasons.push('artist');
+    if (!onlyBill && wasThere(places, listing.venueId, newSince(null))) reasons.push('venue');
+    if (!onlyBill && close && !reasons.includes('artist') && wasThere(seen, listing.performerId, newSince(listing.performerId))) reasons.push('seen');
 
     // Who else of theirs is on the bill, and on one we knew, whether any of them is new.
     // Also under the name the venue's website gave it.
@@ -412,11 +421,14 @@ async function noticesFor(tx: Tx, userId: string, news: News[], now: Date, { art
       .select({ subject: showNotices.subject, title: showNotices.title, dates: showNotices.dates, performerIds: showNotices.performerIds })
       .from(showNotices)
       .where(and(eq(showNotices.userId, userId), eq(showNotices.venueId, listing.venueId))))
-      .filter((row) => row.subject === item.subject || item.nights.some((night) => night.onSiteAs === row.title && row.dates.includes(night.date)));
+      .filter((row) => row.subject === item.subject || item.nights.some((night) => night.site?.title === row.title && (night.site.run || row.dates.includes(night.date))));
+    /** The nights that news about this artist can be about: on a bill we knew, those the venue's website didn't name them for. */
+    const billed = (id: string) => item.nights.filter((night) =>
+      night.supportIds.includes(id) && (onlyBill ? !night.site?.performerIds.includes(id) : isNewTo(night, id)));
     const told = before.flatMap((row) => row.performerIds);
     const bill = (follows: Map<string, Date | null>) => {
       if (!close) return [];
-      const known = item.supportIds.filter((id) => wasThere(follows, id, item.newSupports.get(id) ?? at));
+      const known = item.supportIds.filter((id) => billed(id).length > 0 && wasThere(follows, id, item.newSupports.get(id) ?? newSince(id)));
       return !onlyBill || known.some((id) => item.newSupports.has(id) && !told.includes(id)) ? known : [];
     };
     const followed = bill(artists);
@@ -436,8 +448,20 @@ async function noticesFor(tx: Tx, userId: string, news: News[], now: Date, { art
     if (aboutBill) onBill = onBill.filter((id) => !told.includes(id));
     if (aboutBill && onBill.length === 0) continue;
     // Of a bill, only the nights that one of them plays.
-    const played = aboutBill ? { ...item, nights: item.nights.filter((night) => night.supportIds.some((id) => onBill.includes(id))) } : item;
-    const nights = await unsaved(tx, userId, played, aboutBill ? [] : before.flatMap((row) => row.dates));
+    const about = aboutBill
+      ? new Set(onBill.flatMap(billed))
+      : new Set(item.nights.filter((night) => reasons.some((reason) => isNewTo(night, reason === 'venue' ? null : listing.performerId))));
+    const played = item.nights.filter((night) => about.has(night));
+    const known = item.nights.filter((night) => !about.has(night)).map((night) => night.date).sort().at(-1);
+    if (kind === 'new_show' && known && listing.kind !== 'festival') {
+      kind = listing.kind === 'theatre' && played.at(-1)!.date > known ? 'extension' : 'added_night';
+    }
+    // A run they were told about is told whole.
+    const toldDates = aboutBill ? [] : [
+      ...before.flatMap((row) => row.dates),
+      ...played.filter((night) => night.site?.run && before.some((row) => row.title === night.site!.title)).map((night) => night.date),
+    ];
+    const nights = await unsaved(tx, userId, { ...item, nights: played }, toldDates);
     if (nights.length === 0) continue;
     const dates = [...new Set(nights.map((night) => night.date))];
     const [row] = await tx

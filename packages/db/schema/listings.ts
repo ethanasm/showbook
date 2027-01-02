@@ -4,8 +4,9 @@ import { venues } from './venues';
 /**
  * What a venue's own website says is on, as read: one row per production.
  * With `VENUE_SHOWS=on`, `publishListings` (packages/jobs) copies from here
- * into `announcements` and `performances`, which is why none of these points
- * at a venue, an artist or a person.
+ * into `announcements` and `performances`, which is why what was
+ * read points at no venue, artist or person. The `shown_*` columns say what
+ * that copy showed.
  */
 export const listedProductions = pgTable(
   'listed_productions',
@@ -31,6 +32,14 @@ export const listedProductions = pgTable(
     saleState: text('sale_state', { enum: ['on_sale', 'sold_out', 'moved'] }),
     /** The first read that no longer listed it. Null while it is listed. */
     missingSince: timestamp('missing_since', { withTimezone: true }),
+    /**
+     * What people could see of it in Discover, kept after Ticketmaster's
+     * listing takes its place: where, until which day for a run, and the
+     * artists it was linked to. That is no news a second time.
+     */
+    shownVenueId: uuid('shown_venue_id').references(() => venues.id, { onDelete: 'set null' }),
+    shownRunEnd: date('shown_run_end'),
+    shownPerformerIds: uuid('shown_performer_ids').array(),
   },
   (table) => [uniqueIndex('listed_productions_url_uq').on(table.source, table.url)],
 );
@@ -72,6 +81,8 @@ export const listedPerformances = pgTable(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
     /** The first read that no longer listed it. Null while it is listed. */
     missingSince: timestamp('missing_since', { withTimezone: true }),
+    /** When it was first in Discover. */
+    shownAt: timestamp('shown_at', { withTimezone: true }),
   },
   (table) => [
     uniqueIndex('listed_performances_source_uq').on(table.productionId, table.sourceId),

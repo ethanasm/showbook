@@ -6,8 +6,15 @@ import type { ListedProduction } from './read';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const TIME = /\bshow:? *(1[0-2]|0?[1-9])(?::([0-5]\d))? *([ap])\.?m/i;
-/** To another venue. "Moved to February 11" is the same one. */
-const ELSEWHERE = /\bmoved to (?!the \d|\d|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b)/i;
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+const WEEKDAY = '(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\\.?';
+/** What follows "moved to" when it is another day and not another venue: "February 11" is a day, "August Hall" isn't. */
+const DAY = [
+  `${MONTH} \\d{1,2}(?!\\d)`, '\\d{1,2}[/.]\\d{1,2}(?!\\d)', '\\d{1,2}(?::\\d{2})? ?[ap]\\.?m\\b',
+  '(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b(?! (?:st|street|ave|avenue)\\b)', '(?:a )?(?:later|new|different|future|another) (?:date|day|night|time)\\b', 'tb[ad]\\b',
+  `${WEEKDAY}(?: night)?(?=[\\s,]*(?:$|[^\\w\\s]|\\d|${MONTH} \\d))`,
+].join('|');
+const ELSEWHERE = new RegExp(`\\bmoved to (?!${DAY})`, 'i');
 /** " com truise ", so that only whole words match. */
 const words = (name: string) => ` ${name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 
@@ -59,7 +66,7 @@ export function parseTicketWebList(html: string, pageUrl: string, timeZone: stri
     const button = withClass(item, 'tw-buy-tix-btn')[0];
     const label = textIn(button) ?? '';
     const ticketUrl = linkOf(button, pageUrl);
-    if (ELSEWHERE.test(`${title} ${label}`)) {
+    if (ELSEWHERE.test(title) || ELSEWHERE.test(label)) {
       // It goes on, somewhere else.
       productions.set(url, { url, title: title.replace(/\s*[-–—(]*\s*\bmoved to\b.*$/i, '') || title, performances: [], saleState: 'moved' });
       continue;

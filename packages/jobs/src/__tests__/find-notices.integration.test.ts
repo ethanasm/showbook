@@ -353,6 +353,24 @@ describe('other news', () => {
     assert.deepEqual((await mine()).map((notice) => notice.dates), [['2031-04-12']]);
   });
 
+  it("is a night the venue's website added after Ticketmaster took over, which nobody could see", async () => {
+    await followVenue();
+    const title = `${P} Musical`;
+    const [production] = await db.insert(listedProductions).values({
+      source: P, url: 'https://venue.test/musical', title, firstSeenAt: LONG_AGO, lastSeenAt: NOW, shownVenueId: venue,
+    }).returning();
+    await db.insert(listedPerformances).values([{ localDate: '2031-04-11', shownAt: LONG_AGO }, { localDate: '2031-04-18', shownAt: null }].map((night) => ({
+      ...night, productionId: production!.id, sourceId: night.localDate, localTime: '20:00', timeZone: 'America/Los_Angeles', status: 'scheduled' as const,
+      firstSeenAt: hoursAgo(24 * 5), lastSeenAt: NOW,
+    })));
+    const { id } = await list({
+      kind: 'theatre', headliner: title, productionName: title, headlinerPerformerId: null, nights: [{ date: '2031-04-11' }, { date: '2031-04-18' }],
+    });
+    await db.update(performances).set({ source: 'ticketmaster' }).where(eq(performances.announcementId, id));
+    await find();
+    assert.deepEqual((await mine()).map(({ kind, dates }) => ({ kind, dates })), [{ kind: 'extension', dates: ['2031-04-18'] }]);
+  });
+
   it('is one notification when there is a lot of it', async () => {
     await followVenue();
     for (let i = 1; i <= 5; i++) await list({ headliner: `Act ${i}`, headlinerPerformerId: null, nights: [{ date: `2031-04-1${i}` }] });

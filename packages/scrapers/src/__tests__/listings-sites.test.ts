@@ -81,8 +81,8 @@ describe('a club’s list', () => {
     assert.equal(one({ title: 'POSTPONED: STS9' }).performances[0]!.status, 'postponed');
     assert.partialDeepStrictEqual(one({ title: 'strongboi - MOVED TO CASTRO THEATRE' }), { title: 'strongboi', saleState: 'moved', performances: [] });
     assert.partialDeepStrictEqual(one({ label: 'SHOW MOVED TO CASTRO' }), { saleState: 'moved', performances: [] });
-    for (const label of ['MOVED TO FEBRUARY 11', 'Moved to 2/11', 'moved to Sunday']) assert.partialDeepStrictEqual(one({ label }), { saleState: null, performances: [{ status: 'scheduled' }] });
-    assert.equal(one({ label: 'Moved to Sunset Hall' }).saleState, 'moved');
+    for (const label of ['MOVED TO FEBRUARY 11', 'Moved to Feb. 11th', 'Moved to 2/11', 'moved to Sunday', 'Moved to Thurs, Feb 11', 'Moved to the 11th', 'Moved to 9 PM', 'Moved to a later date', 'MOVED TO TBA']) assert.partialDeepStrictEqual(one({ label }), { saleState: null, performances: [{ status: 'scheduled' }] });
+    for (const label of ['Moved to Sunset Hall', 'MOVED TO AUGUST HALL', 'Moved to 1015 Folsom', 'Moved to 9th Street Hall', 'Moved to The Chapel']) assert.equal(one({ label }).saleState, 'moved', label);
     assert.deepEqual(parse({ title: 'Lotus Two-Day Pass' }).productions, []);
   });
 
