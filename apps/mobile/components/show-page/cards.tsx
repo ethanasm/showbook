@@ -67,7 +67,7 @@ export function CardLink({
   accessibilityLabel,
   testID,
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   label: string;
   onPress: () => void;
   accessibilityLabel?: string;
@@ -82,7 +82,7 @@ export function CardLink({
       testID={testID}
       style={({ pressed }) => [styles.link, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <Icon size={18} color={colors.accentStrong} strokeWidth={2} />
+      {Icon ? <Icon size={18} color={colors.accentStrong} strokeWidth={2} /> : null}
       <Text style={[styles.linkText, { color: colors.accentStrong }]}>{label}</Text>
     </Pressable>
   );

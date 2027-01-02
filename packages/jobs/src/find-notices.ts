@@ -3,7 +3,7 @@ import {
   announcements, announcementSupports, db, listedPerformances, listedProductions, performances, showNotices,
   showPerformers, shows, userPerformerFollows, userPreferences, userRegions, userVenueFollows, venues,
 } from '@showbook/db';
-import { paidWork, pushConfigured, queueNoticePush, showAlertsOn } from '@showbook/api';
+import { paidWork, pushConfigured, queueNoticePush, showAlertsOn, wasThere } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { addDays, isPointInAnyRegion, todayInTimeZone, type NoticeKind, type NoticeReason, type RegionBbox } from '@showbook/shared';
 
@@ -338,7 +338,7 @@ async function tell(news: News[], now: Date, result: FoundNotices, onlyUsers?: s
     .from(shows)
     .innerJoin(showPerformers, eq(showPerformers.showId, shows.id))
     .innerJoin(userPreferences, and(eq(userPreferences.userId, shows.userId), eq(userPreferences.seenArtistAlerts, true)))
-    .where(and(eq(shows.state, 'past'), inArray(showPerformers.performerId, artistIds))))
+    .where(and(eq(shows.state, 'past'), wasThere(), inArray(showPerformers.performerId, artistIds))))
     .map((row) => ({ ...row, followedAt: null }));
 
   const paid = await paidWork(db);

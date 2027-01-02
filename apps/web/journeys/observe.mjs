@@ -12,7 +12,7 @@ const sql = postgres(databaseUrl, { max: 2, idle_timeout: 2 });
 /** Every show an account has, as stored. */
 export function storedShows(persona) {
   return sql`
-    SELECT s.id, s.state, s.date::text AS date, s.notes, s.seat, s.price_paid, s.ticket_count, s.updated_at,
+    SELECT s.id, s.state, s.attendance, s.date::text AS date, s.notes, s.seat, s.price_paid, s.ticket_count, s.updated_at,
       v.name AS venue, v.city,
       (SELECT p.name FROM show_performers sp JOIN performers p ON p.id = sp.performer_id
         WHERE sp.show_id = s.id AND sp.role = 'headliner' LIMIT 1) AS headliner
@@ -252,4 +252,9 @@ export async function activeFollows(persona) {
     UNION ALL SELECT p.name FROM user_performer_follows f JOIN performers p ON p.id = f.performer_id WHERE f.user_id = ${persona.id} AND f.active
     ORDER BY 1`;
   return rows.map((row) => row.name);
+}
+
+/** The photos kept with a show. */
+export function storedPhotos(showId) {
+  return sql`SELECT status, bytes::int AS bytes FROM media_assets WHERE show_id = ${showId} ORDER BY created_at`;
 }

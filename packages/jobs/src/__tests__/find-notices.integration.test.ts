@@ -332,6 +332,9 @@ describe('other news', () => {
     await list({ nights: [{ date: '2031-04-11' }] });
     assert.equal((await find())!.notices, 0);
     await db.update(userPreferences).set({ seenArtistAlerts: true, followAlerts: false }).where(eq(userPreferences.userId, USER));
+    await db.update(shows).set({ attendance: 'missed' }).where(eq(shows.id, show!.id));
+    assert.equal((await find())!.notices, 0);
+    await db.update(shows).set({ attendance: null }).where(eq(shows.id, show!.id));
     assert.equal((await find())!.notices, 1);
     assert.equal((await wordsOf((await mine())[0]!.id)).why, 'You’ve seen this artist before.');
   });

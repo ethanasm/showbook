@@ -682,6 +682,13 @@
       "breakpoints": true
     },
     {
+      "idx": 97,
+      "version": "7",
+      "when": 1798909200000,
+      "tag": "0097_attendance",
+      "breakpoints": true
+    },
+    {
       "idx": 98,
       "version": "7",
       "when": 1798912800000,

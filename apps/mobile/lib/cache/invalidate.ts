@@ -17,6 +17,7 @@ import type { QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query'
 const MOBILE_SHOWS_LIST_KEYS = [
   ['mobile', 'shows.list'],
   ['mobile', 'home', 'shows.list'],
+  ['mobile', 'shows.listForMap'],
 ] as const;
 
 /** The artist and venue pages, and their lists, which show counts and dates from the user's shows. */
@@ -60,7 +61,7 @@ export function invalidateAllShowsLists(
 }
 
 /**
- * Apply a change to one show in every cached list of shows (Home, Shows, and
+ * Apply a change to one show in every cached list of shows (Home, Shows, Map, and
  * the artist and venue pages), so they agree with a change that is still waiting to sync. `null` removes the show.
  * Returns the undo.
  */

@@ -151,7 +151,7 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
           <Button variant="soft" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={save.isPending || problem !== null}>
+          <Button type="submit" busy={save.isPending} disabled={problem !== null}>
             {save.isPending ? "Saving…" : "Save"}
           </Button>
         </div>

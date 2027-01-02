@@ -17,7 +17,7 @@ const CONFLICT = { showId: 'show-theatre', title: 'Overlaps with Jeff Arcuri', d
 const CHANGE = {
   id: 'change-1', kind: 'moved', title: 'Schedule changed', detail: 'Your tickets and private notes stay with this show.',
   previously: 'Sat, Feb 6, 2027 · 8 PM PT', now: 'Sat, Feb 27, 2027 · 8 PM PT' as string | null, directionsUrl: null as string | null,
-  checked: 'Official seller · Checked today at 2:15 PM PT', passRestored: false, canAcknowledge: true,
+  checked: 'Official seller · Checked today at 2:15 PM PT', passRestored: false, passUsedSince: false, canAcknowledge: true,
 };
 const REFUND = {
   deadline: null as string | null, detail: 'The seller has not provided a deadline. Check the current terms.',
@@ -61,6 +61,8 @@ interface World {
   calendar?: { tier: string; url: string | null; show: object | null } | null;
   /** Procedures whose next call fails. */
   failing?: string[];
+  /** Nobody answers what changed. */
+  down?: boolean;
 }
 
 async function start(page: Page, world: World, theme = 'dark') {
@@ -78,7 +80,7 @@ async function start(page: Page, world: World, theme = 'dark') {
   }
   await stubShowDetail(page, (path, input) => {
     if (path === 'shows.detail') return SHOW;
-    if (path === 'schedule.forShow') return world.schedule ?? null;
+    if (path === 'schedule.forShow') return world.down ? new Error('No answer') : (world.schedule ?? null);
     if (path === 'schedule.calendar') return world.calendar ?? null;
     if (!path.startsWith('schedule.')) return undefined;
     const failing = world.failing?.indexOf(path) ?? -1;
@@ -161,6 +163,46 @@ for (const [size, width, height] of SIZES) {
     });
   });
 }
+
+test('back online: a cancellation takes the place of the move, once it can be read', async ({ page }) => {
+  const world: World = { schedule: SCENES.moved };
+  await page.clock.install();
+  await start(page, world);
+  await page.goto(`/show/${UPCOMING_ID}`);
+  const card = page.getByTestId('schedule-change');
+  await expect(card).toContainText('Overlaps with Jeff Arcuri');
+  const connection = (on: boolean) =>
+    page.evaluate((online) => {
+      Object.defineProperty(navigator, 'onLine', { value: online, configurable: true });
+      (navigator as Navigator & { connection?: EventTarget }).connection?.dispatchEvent(new Event('change'));
+      window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+    }, on);
+  await connection(false);
+  await expect(page.getByTestId('offline-strip')).toContainText('Offline');
+  Object.assign(world, { schedule: SCENES.cancelled, down: true });
+  await connection(true);
+  // The show itself can be read, what changed about it can't.
+  await expect(page.getByTestId('offline-strip')).toContainText('Checking for changes');
+  await page.clock.runFor(20_000);
+  await expect(page.getByTestId('offline-strip')).toContainText('Checking for changes');
+  await expect(card).toContainText('Schedule changed');
+  world.down = false;
+  await page.clock.runFor(30_000);
+  await expect(card).toContainText('Show cancelled');
+  await expect(card).not.toContainText('Overlaps');
+  await expect(page.getByTestId('show-status')).toHaveText('Cancelled');
+  await expect(page.getByTestId('offline-strip')).toHaveCount(0);
+});
+
+test('a pass given back and used since is not offered again', async ({ page }) => {
+  const change = { ...SCENES.cancelled.change, passRestored: false, passUsedSince: true };
+  await start(page, { schedule: { ...SCENES.cancelled, change } });
+  await page.goto(`/show/${UPCOMING_ID}`);
+  const card = page.getByTestId('schedule-change');
+  await expect(card).toContainText('Your free pass came back, and you have used it for another performance.');
+  await expect(card).not.toContainText('You can use it');
+  await shoot(page, 'phone-pass-used');
+});
 
 test('a save that fails says so and can be tried again', async ({ page }) => {
   const world: World = { schedule: SCENES.moved, failing: ['schedule.acknowledge'] };

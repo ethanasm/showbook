@@ -80,10 +80,10 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('show-action-sheet-body')).toBeVisible();
     });
 
-    test('past show: went, setlist, media and notes', async ({ page }) => {
+    test('past show: attended, setlist, media and notes', async ({ page }) => {
       await open(page, `/show/${PAST_ID}`);
       await reachable(page.getByTestId('show-status'));
-      await expect(page.getByTestId('show-status')).toHaveText(/went/i);
+      await expect(page.getByTestId('show-status')).toHaveText(/attended/i);
 
       await tab(page, 'setlist').click();
       await reachable(page.getByTestId('show-tabs-header'));

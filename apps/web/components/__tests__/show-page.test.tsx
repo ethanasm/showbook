@@ -58,6 +58,7 @@ const show = {
   seat: 'Sec C · Row 9 · 14–15' as string | null,
   pricePaid: '120.00' as string | null,
   ticketCount: 2,
+  attendance: null as 'missed' | 'sold' | null,
   venue: { id: 'v1', name: 'Greek Theatre', city: 'Berkeley', stateRegion: 'CA' },
 };
 const weekBefore = Date.parse('2027-02-12T20:00:00Z');
@@ -73,6 +74,7 @@ function overview(over: Partial<typeof show> = {}, now = weekBefore, rest: Parti
       note=""
       lineup={[]}
       songs={[]}
+      onEditAttendance={() => {}}
       onEditTicket={() => {}}
       onEditPlan={() => {}}
       {...rest}
@@ -230,7 +232,30 @@ describe('OverviewTab', () => {
     assert.equal(view.queryByTestId('add-to-calendar'), null);
   });
 
-  it('a cancelled show is not called Went once its night is over', () => {
+  it('offers a memory for a show that was seen, and shows its first photo', () => {
+    let asked = 0;
+    const view = overview({ state: 'past' }, weekBefore, {
+      note: 'Best encore.',
+      photo: { id: 'a1', urls: { card: '/p.jpg' } },
+      onEditAttendance: () => { asked += 1; },
+    });
+    assert.match(view.getByTestId('after-card').textContent!, /^AttendedChange attendanceBest encore\.Add a memory$/);
+    assert.equal(view.getByTestId('add-memory').getAttribute('href'), '/shows/s1/memory');
+    assert.ok(view.getByRole('link', { name: 'Photos and videos' }));
+    fireEvent.click(view.getByTestId('attendance-change'));
+    assert.equal(asked, 1);
+  });
+
+  it('a show they missed or sold says so and asks for no memory', () => {
+    for (const [attendance, word] of [['missed', /^Missed/], ['sold', /^Sold/]] as const) {
+      const view = overview({ state: 'past', attendance });
+      assert.match(view.getByTestId('after-card').textContent!, word);
+      assert.equal(view.queryByTestId('add-memory'), null);
+      cleanup();
+    }
+  });
+
+  it('a cancelled show is not called Attended once its night is over', () => {
     const view = overview({ state: 'past', ticketStatus: 'cancelled' });
     assert.match(view.getByTestId('after-card').textContent ?? '', /^Cancelled/);
   });

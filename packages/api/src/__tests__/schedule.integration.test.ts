@@ -394,10 +394,15 @@ describe('the pass and the private calendar', () => {
     const cancelled = (await read())!;
     assert.deepEqual([cancelled.SEQUENCE, cancelled.STATUS, cancelled.DTSTART], ['2', 'CANCELLED', '20310321T020000Z']);
     assert.equal((await t.page(now)).change!.passRestored, true);
+    for (const key of Object.keys(PLANS)) delete process.env[key];
+    assert.equal((await t.page(now)).change!.passRestored, false, 'nobody offers a pass where everything is open already');
+    Object.assign(process.env, PLANS);
     assert.equal((await t.show()).pricePaid, '120.00');
 
     await claimPass(db, t.userId, fakeUuid(PREFIX, 'unrelated'), now);
     await t.list({ ...MOVED, status: 'cancelled', seenAt: later(6) });
+    const { passRestored, passUsedSince } = (await t.page(now)).change!;
+    assert.deepEqual([passRestored, passUsedSince], [false, true], 'it no longer offers a pass that is used');
     const [pass] = await db.select().from(showPasses).where(eq(showPasses.userId, t.userId));
     assert.equal(pass!.showId, fakeUuid(PREFIX, 'unrelated'));
     assert.equal(await t.push(), 1, 'the cancellation, which took the place of the move');

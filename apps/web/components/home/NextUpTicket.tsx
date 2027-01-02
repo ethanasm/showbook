@@ -8,7 +8,7 @@ import { KIND_LABELS } from "@/lib/kind-icons";
 import { useLiveCountdown } from "@/lib/useLiveCountdown";
 import { stubCountdown } from "@/lib/home-format";
 import "./home.css";
-import { SHOW_STATE_LABELS } from "@showbook/shared";
+import { pastShowLabel, SHOW_STATE_LABELS, type Attendance } from "@showbook/shared";
 
 export interface NextUpShow {
   id: string;
@@ -31,6 +31,8 @@ export interface NextUpShow {
   /** Static countdown ("in 45 days"), shown until the live one ticks. */
   countdown: string;
   state: "past" | "ticketed" | "watching";
+  attendance?: Attendance | null;
+  ticketStatus?: string | null;
   headlinerImageUrl?: string | null;
 }
 
@@ -89,7 +91,7 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
               </span>
               <span className="hm-next__chip">{kindLabel}</span>
               <span className="hm-next__chip">
-                {SHOW_STATE_LABELS[show.state]}
+                {show.state === "past" ? pastShowLabel(show) : SHOW_STATE_LABELS[show.state]}
               </span>
             </div>
             <h2 className="hm-next__title">

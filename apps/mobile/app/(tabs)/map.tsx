@@ -41,7 +41,7 @@ import MapView, {
   PROVIDER_DEFAULT,
   type Region,
 } from 'react-native-maps';
-import { effectiveShowState, isNonWatchableKind, type Kind } from '@showbook/shared';
+import { type Attendance, countsAsSeen, effectiveShowState, isNonWatchableKind, type Kind } from '@showbook/shared';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';
 import { GlassSurface } from '../../components/GlassSurface';
@@ -83,6 +83,8 @@ type MapShow = {
   id: string;
   kind: Kind;
   state: string;
+  attendance?: Attendance | null;
+  ticketStatus?: string | null;
   date: string | Date | null;
   seat: string | null;
   pricePaid: string | number | null;
@@ -564,7 +566,7 @@ export default function MapScreen(): React.JSX.Element {
     if (layer === 'discoverable') return discoverableShows;
     if (layer === 'all') return loggedShows;
     return layer === 'past'
-      ? loggedShows.filter((s) => s.state === 'past')
+      ? loggedShows.filter((s) => s.state === 'past' && countsAsSeen(s))
       : loggedShows.filter((s) => s.state !== 'past');
   }, [layer, loggedShows, discoverableShows]);
 
@@ -572,11 +574,11 @@ export default function MapScreen(): React.JSX.Element {
   // so they add no network round-trip. Mode counts are the per-layer
   // totals; kind counts are scoped to the active layer.
   const modeCounts = React.useMemo<Record<MapMode, number>>(() => {
-    const past = loggedShows.filter((s) => s.state === 'past').length;
+    const past = loggedShows.filter((s) => s.state === 'past');
     return {
       all: loggedShows.length,
-      past,
-      upcoming: loggedShows.length - past,
+      past: past.filter(countsAsSeen).length,
+      upcoming: loggedShows.length - past.length,
       discoverable: discoverableShows.length,
     };
   }, [loggedShows, discoverableShows]);
