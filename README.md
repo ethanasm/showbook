@@ -34,7 +34,7 @@ Couldn't make it after all? Mark the show as missed or sold, and it won't count 
 
 Keep it up for a while and you get to find out how many shows you really go to, which room you can't stay away from, and what it has all cost you.
 
-![All-time stats: 33 shows, $3,601 spent, 17 venues and 24 artists, with a chart of this year's shows and the venues and artists seen most](docs/screenshots/web-stats-light.webp)
+![All-time stats: 27 shows, $2,980 spent, 16 venues and 22 artists, with a chart of this year's shows and the venues and artists seen most](docs/screenshots/web-stats-light.webp)
 
 There's a map of everywhere you've been, too.
 
