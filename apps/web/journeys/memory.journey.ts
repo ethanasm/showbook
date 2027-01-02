@@ -202,12 +202,12 @@ test('the keyboard keeps its place while attendance and a memory are saved', asy
   await page.keyboard.press('Enter');
   await expect.poll(() => sent).toBe(1);
   answer();
-  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('memory-form').getByRole('alert')).toBeVisible();
   expect(sent).toBe(1);
   await expect(save).toBeFocused();
   await page.unrouteAll();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('memory-form')).toHaveCount(0);
   expect((await stored(id))?.notes).toContain('The whole room sang.');
 });
 
