@@ -56,13 +56,49 @@ tags:
 - assertVisible:
     text: "Home"
 
-# The Add tab is the form itself (chat is a bar docked under it), so
-# the fields are on screen as soon as the tab opens.
 - tapOn:
     id: "add-tab"
 
 - assertVisible:
     id: "title-input"
+
+# The lineup is in the second step, which asks for the show first.
+- tapOn:
+    id: "title-input"
+- inputText: "Maestro Lineup Headliner"
+- tapOn:
+    id: "venue-typeahead"
+- inputText: "Maestro Test Venue"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "date-input"
+    direction: DOWN
+    visibilityPercentage: 100
+    waitToSettleTimeoutMs: 500
+    timeout: 15000
+- tapOn:
+    id: "date-input"
+- inputText: "2026-05-16"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "add-continue"
+    direction: DOWN
+    visibilityPercentage: 100
+    waitToSettleTimeoutMs: 500
+    timeout: 15000
+- tapOn:
+    id: "add-continue"
+- scrollUntilVisible:
+    element:
+      text: "Lineup and tour"
+    direction: DOWN
+    visibilityPercentage: 100
+    waitToSettleTimeoutMs: 500
+    timeout: 15000
+- tapOn:
+    text: "Lineup and tour"
 
 - scrollUntilVisible:
     element:

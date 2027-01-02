@@ -462,6 +462,20 @@ describe('postponed past its old date', () => {
     assert.equal((await t.show()).state, 'past', 'a date typed by hand counts');
   });
 
+  it('stays ahead when a save is repeated, which keeps the new date', async () => {
+    const t = await putOff('repeated', 'ticketed');
+    const sent = {
+      kind: 'concert' as const, headliner: { name: `${PREFIX} act` }, venue: { name: `${PREFIX} Hall`, city: 'Oakland', country: 'US' },
+      date: PAST, hasTickets: true,
+    };
+    const again = { ...sent, showId: t.showId, seat: 'Row G', sent: [sent] };
+    await callerFor(t.userId).shows.update(again);
+    assert.deepEqual([(await t.show()).state, (await t.show()).seat], ['ticketed', 'Row G']);
+    await t.list({ ...MOVED, seenAt: later(3) });
+    const late = await callerFor(t.userId).shows.update({ ...again, date: '2024-03-01' });
+    assert.deepEqual([late?.date, late?.state, late?.keptNewer], ['2031-03-20', 'ticketed', ['date']]);
+  });
+
   it('becomes ticketed when a ticket is added to a watched one', async () => {
     const t = await putOff('bought', 'watching');
     const [match] = await savedShows(db, t.userId, [PAST]);

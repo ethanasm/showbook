@@ -8,7 +8,7 @@
  *   - Next up: today's show, else the first dated upcoming show.
  *   - Upcoming: the next three dated upcoming shows after Next up.
  *   - Recently: the last three past shows.
- *   - Saved, no date yet: the three newest saved shows with no date.
+ *   - Watching, no date yet: the three newest saved shows with no date.
  * A kind filter scopes every section; `total` stays on the whole logbook
  * so the Get started hub only shows for a genuinely empty one.
  *

@@ -1,5 +1,5 @@
 /**
- * FormField tests — label uppercase, embedded TextInput vs. children
+ * FormField tests — label, embedded TextInput vs. children
  * slot, error state, multiline. Renders through the standard RN host
  * stub used by the rest of the mobile component test suite.
  */
@@ -34,7 +34,7 @@ function texts(renderer) {
 }
 
 describe('FormField', () => {
-  it('uppercases the label', () => {
+  it('shows the label as given', () => {
     const r = render(
       React.createElement(FormField, {
         label: 'Headliner',
@@ -42,7 +42,7 @@ describe('FormField', () => {
         onChangeText: () => {},
       }),
     );
-    assert.ok(texts(r).includes('HEADLINER'));
+    assert.ok(texts(r).includes('Headliner'));
   });
 
   it('renders a TextInput by default with the passed value', () => {

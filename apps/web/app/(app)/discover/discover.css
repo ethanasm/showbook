@@ -838,6 +838,13 @@ button.discover-day:hover {
 /* A row's hover pill passes under the heading and the pinned bar. */
 .discover-list .dbk-pop--hover {
   z-index: 2;
+  /* It stops short of Watch (118px), which stays clickable under a still pointer. */
+  right: 126px;
+  max-width: calc(100% - 126px);
+}
+/* The row already names the venue, and a long name would run on over Watch. */
+.discover-list .dbk-pop--hover .dbk-pop__hint {
+  display: none;
 }
 
 .discover-day-section__title:focus {

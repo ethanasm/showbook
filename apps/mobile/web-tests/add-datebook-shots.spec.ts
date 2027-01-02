@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { openChat, openMore, openTicketStep } from './add-helpers';
 import { daysFromToday } from './fixture-dates';
 
 // Datebook Add (Task 4.6): screenshots of every Add state at a phone,
@@ -95,6 +96,7 @@ async function setup(page: Page, path = '/add'): Promise<string[]> {
 }
 
 async function fillByChat(page: Page): Promise<void> {
+  await openChat(page);
   await page.getByTestId('add-chat-input').fill('wolf parade at the castro, orch row K');
   await page.getByTestId('add-chat-send').click();
   await expect(page.getByTestId('chat-tm-match')).toBeVisible();
@@ -110,16 +112,13 @@ for (const scheme of ['light', 'dark'] as const) {
 
       test('states', async ({ page }) => {
         const errors = await setup(page);
-        await expect(page.getByTestId('save-show')).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByTestId('add-continue')).toBeVisible({ timeout: 15_000 });
         await shot(page, '01-empty');
 
         await fillByChat(page);
         await shot(page, '02-chat-matches');
         await page.getByTestId('chat-tm-match').click();
-        // On the phone and medium dock the thread collapses; the tablet
-        // side column has no collapse.
-        const collapse = page.getByTestId('add-chat-collapse');
-        if (await collapse.isVisible()) await collapse.click();
+        await page.getByTestId('add-chat-close').click();
         await shot(page, '03-filled-upcoming');
 
         await page.getByRole('radio', { name: 'Festival', exact: true }).first().click();
@@ -129,6 +128,8 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('radio', { name: 'Comedy', exact: true }).first().click();
         await shot(page, '06-comedy');
 
+        await openTicketStep(page);
+        await shot(page, '06-ticket');
         await page.getByTestId('save-show').click();
         await expect(page.getByTestId('add-saved-confirmation')).toBeVisible();
         await shot(page, '07-saved');
@@ -137,18 +138,29 @@ for (const scheme of ['light', 'dark'] as const) {
 
       test('sheets and poster flow', async ({ page }) => {
         const errors = await setup(page);
-        await expect(page.getByTestId('save-show')).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByTestId('add-continue')).toBeVisible({ timeout: 15_000 });
+        await page.getByTestId('title-input').fill('Wolf Parade');
+        await page.getByTestId('venue-typeahead-input').fill('Castro Theatre');
+        await page.getByTestId('date-input').fill(FUTURE);
         await page.getByRole('radio', { name: 'Festival', exact: true }).first().click();
+        await openTicketStep(page);
+        await openMore(page);
         await page.getByTestId('extract-lineup-from-poster').click();
         await page.waitForTimeout(500);
         await shot(page, '08-poster-howto-sheet');
         await page.keyboard.press('Escape');
+        await page.getByTestId('add-back').click();
         await page.getByRole('radio', { name: 'Theatre', exact: true }).first().click();
+        await openTicketStep(page);
+        await openMore(page);
         await page.getByTestId('extract-cast-from-playbill').click();
         await page.waitForTimeout(500);
         await shot(page, '10-playbill-sheet');
         await page.keyboard.press('Escape');
+        await page.getByTestId('add-back').click();
         await page.getByRole('radio', { name: 'Concert', exact: true }).first().click();
+        await openTicketStep(page);
+        await openMore(page);
         await page.getByTestId('lineup-editor-add').click();
         await page.getByRole('button', { name: 'More actions for this artist' }).click();
         await page.waitForTimeout(500);

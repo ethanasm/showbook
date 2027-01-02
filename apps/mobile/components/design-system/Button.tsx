@@ -48,6 +48,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Optional leading node (typically a lucide icon at 16pt). */
   leftIcon?: React.ReactNode;
+  /** The same on the other side: an arrow onwards. */
+  rightIcon?: React.ReactNode;
   /** How many lines the label may take. More than one for a label that must never be cut, such as a price. */
   lines?: number;
   /** Stretches the button to fill its parent's cross-axis width. */
@@ -79,6 +81,7 @@ export function Button({
   loading = false,
   disabled = false,
   leftIcon,
+  rightIcon,
   lines = 1,
   fullWidth = false,
   danger = false,
@@ -136,16 +139,11 @@ export function Button({
           {leftIcon ? <View style={styles.icon}>{leftIcon}</View> : null}
           <Text
             numberOfLines={lines}
-            style={{
-              flexShrink: 1,
-              textAlign: 'center',
-              color: fg,
-              fontFamily: 'Figtree 700',
-              fontSize: sizeStyle.font,
-            }}
+            style={[styles.label, { color: fg, fontSize: sizeStyle.font }]}
           >
             {label}
           </Text>
+          {rightIcon ? <View style={styles.icon}>{rightIcon}</View> : null}
         </>
       )}
     </Pressable>
@@ -163,6 +161,7 @@ const styles = StyleSheet.create({
   fullWidth: {
     alignSelf: 'stretch',
   },
+  label: { flexShrink: 1, textAlign: 'center', fontFamily: 'Figtree 700' },
   icon: {
     alignItems: 'center',
     justifyContent: 'center',

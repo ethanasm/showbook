@@ -1,5 +1,5 @@
 /**
- * Pure logic for the one-screen Add a show flow (mobile twin of the
+ * Pure logic for the Add a show flow (mobile twin of the
  * web Add page redesign, decision 2026-12-09).
  *
  *   - The date decides past (Logbook) vs upcoming (Upcoming). The rule
@@ -18,9 +18,11 @@
  */
 
 import {
+  SHOW_STATE_LABELS,
   classifyShowDate,
   describeChatFill,
   destinationName,
+  formatClockTime,
   localIsoDate,
   relativeDayLabel,
   saveLabel,
@@ -33,8 +35,10 @@ import {
 
 import { isYmd, normalizeDateInput } from './dateInput';
 import { priceError } from './price';
+import { parseTime, TIME_ERROR } from './timeInput';
 import {
   emptyShowFormValues,
+  serializeShowFormForKind,
   type PerformerRow,
   type ShowFormKind,
   type ShowFormValues,
@@ -73,15 +77,25 @@ export function dateStatus(
   };
 }
 
-/** Header save label for the Add form: "Add to Logbook" / "Add to Upcoming". */
-export function addSaveLabel(date: string, now: Date = new Date(), endDate = ''): string {
+/**
+ * What the save button says: a show with no ticket yet is a watch, whether or
+ * not its night is picked.
+ */
+export function addSaveLabel(
+  date: string,
+  hasTickets: boolean,
+  now: Date = new Date(),
+  endDate = '',
+): string {
   const ymd = normalizeDateInput(date, { now });
-  return saveLabel(isYmd(ymd) ? ymd : '', false, now, normalizeDateInput(endDate, { now }));
+  const { timing } = dateStatus(date, now, endDate);
+  if (timing === 'past') return saveLabel(ymd, false, now, normalizeDateInput(endDate, { now }));
+  return timing === 'upcoming' && hasTickets ? 'Save ticket' : 'Save watch';
 }
 
 /**
  * The `hasTickets` field for `shows.create`. Only an upcoming date asks
- * "Got tickets?", so a past or missing date sends nothing and the server
+ * "I have tickets", so a past or missing date sends nothing and the server
  * falls back to its date / seat / price rule.
  */
 export function hasTicketsForCreate(
@@ -104,16 +118,61 @@ export interface WalletPass {
 
 /**
  * Where a Wallet show came from, for `shows.create`. The server uses the start
- * to find the show the pass is for, so it goes only with the pass's own day.
+ * to find the show the pass is for.
  */
-export function walletSourceRefs(pass: WalletPass, date: string, now: Date = new Date()) {
+export function walletSourceRefs(pass: WalletPass, startTime: string, now: Date = new Date()) {
   return {
     wallet: {
       passTypeIdentifier: pass.passTypeIdentifier || null,
       serialNumber: pass.serialNumber,
       importedAt: now.toISOString(),
     },
-    ...(pass.startTime && pass.date === date && { startTime: pass.startTime }),
+    ...(startTime && { startTime }),
+  };
+}
+
+/**
+ * The start to show and save. The one a pass gave is for the pass's own day, so
+ * it goes when another day is picked, and comes back with that day.
+ */
+export function startTimeFor(
+  localTime: string,
+  date: string,
+  pass: WalletPass | null,
+  now: Date = new Date(),
+): string {
+  const ymd = normalizeDateInput(date, { now });
+  if (pass && localTime === pass.startTime && isYmd(ymd) && ymd !== pass.date) return '';
+  return localTime;
+}
+
+/**
+ * The `shows.create` fields for a checked form. A seat, count and price belong to a
+ * ticket, so they stay behind when there is none, and a show with no night
+ * picked has neither.
+ */
+export function createFields(
+  values: ShowFormValues,
+  options: { hasTickets: boolean; undated: boolean; startTime: string; wallet: WalletPass | null },
+  now: Date = new Date(),
+) {
+  const { pricePaid, seat, ticketCount, endDate, date, ...rest } = serializeShowFormForKind(values);
+  if (options.undated) return { ...rest, date: null };
+  const tickets = hasTicketsForCreate(date, options.hasTickets, now, endDate);
+  // A festival has gates, not a start.
+  const startTime = values.kind === 'festival' ? '' : (parseTime(options.startTime) ?? '');
+  const sourceRefs = options.wallet?.serialNumber
+    ? walletSourceRefs(options.wallet, startTime, now)
+    : startTime
+      ? { startTime }
+      : undefined;
+  return {
+    ...rest,
+    date,
+    ...(endDate && { endDate }),
+    ...(tickets !== false && { ticketCount, ...(seat && { seat }), ...(pricePaid && { pricePaid }) }),
+    ...(tickets !== undefined && { hasTickets: tickets }),
+    ...(sourceRefs && { sourceRefs }),
   };
 }
 
@@ -122,7 +181,7 @@ export function walletSourceRefs(pass: WalletPass, date: string, now: Date = new
 // ---------------------------------------------------------------------------
 
 export interface ShowFormValidation {
-  errors: Partial<Record<'title' | 'venue' | 'date' | 'endDate' | 'ticketCount' | 'pricePaid', string>>;
+  errors: Partial<Record<'title' | 'venue' | 'date' | 'time' | 'endDate' | 'ticketCount' | 'pricePaid', string>>;
   /** Canonical YYYY-MM-DD when parseable, else the dash-normalized input. */
   date: string;
   endDate: string;
@@ -141,18 +200,20 @@ const TITLE_NOUN: Record<ShowFormKind, string> = {
 export function validateShowForm(
   values: ShowFormValues,
   now: Date = new Date(),
+  { undated = false, startTime = '' }: { undated?: boolean; startTime?: string } = {},
 ): ShowFormValidation {
   const date = normalizeDateInput(values.date, { now });
   const endDate = normalizeDateInput(values.endDate, { now });
   const errors: ShowFormValidation['errors'] = {};
   if (!values.title.trim()) errors.title = `Add ${TITLE_NOUN[values.kind]}`;
   if (!values.venue && !values.venueQuery.trim()) errors.venue = 'Pick or enter a venue';
-  const dateProblem = isYmd(date) ? validateShowDate(date) : DATE_ERROR;
+  const dateProblem = undated ? null : isYmd(date) ? validateShowDate(date) : DATE_ERROR;
   if (dateProblem) errors.date = dateProblem;
   if (values.kind === 'festival' && values.endDate.trim()) {
     const endProblem = isYmd(endDate) ? validateShowEndDate(date, endDate) : DATE_ERROR;
     if (endProblem) errors.endDate = endProblem;
   }
+  if (values.kind !== 'festival' && startTime.trim() && !parseTime(startTime)) errors.time = TIME_ERROR;
   const count = validateTicketCount(values.ticketCount);
   if (count) errors.ticketCount = count;
   const price = priceError(values.pricePaid);
@@ -381,19 +442,27 @@ const KIND_LABEL: Record<ShowFormKind, string> = {
   festival: 'Festival',
 };
 
+export type AddPreviewStatus = 'watching' | 'ticketed' | 'went';
+
 export interface AddPreview {
-  /** Headliner / production / festival name, or a kind placeholder. */
+  kind: string;
+  status: AddPreviewStatus;
+  /** "Watching", "Have tickets", "Have 2 tickets" or "Attended". */
+  statusLabel: string;
+  /** Headliner / production / festival name, or "Your show". */
   title: string;
   /** False while the title is still the placeholder. */
   hasTitle: boolean;
-  /** "Sun, Feb 7, 2027" (festival: "Fri, Aug 7 – Sun, Aug 9, 2027"), or "Date to come". */
-  dateLine: string;
-  /** "The Castro Theatre, San Francisco", or "" when no venue yet. */
+  /** "The Castro Theatre · San Francisco", or "Venue to be decided". */
   venueLine: string;
-  /** "Concert, have 2 tickets" (the count only when more than one). */
-  detailLine: string;
-  /** "Upcoming" / "Logbook", or null until the date parses. */
-  destination: string | null;
+  /** What will be saved as the seat, else "". */
+  seatLine: string;
+  /** "Sun, Feb 7, 2027" (festival: "Fri, Aug 7 – Sun, Aug 9, 2027"), or "No date selected". */
+  dateLine: string;
+  /** Under the date: "Venue time" once there is a time, else "in 8 days". */
+  dateHint: string;
+  /** "7:30 PM", "Time unknown", or "" when there is no day to have one. */
+  timeLine: string;
 }
 
 function shortDate(ymd: string, withYear: boolean): string {
@@ -407,52 +476,55 @@ function shortDate(ymd: string, withYear: boolean): string {
 }
 
 /**
- * Text for the tablet side column's live preview ticket. Mirrors what
- * the save will produce: the state word follows the same rule as
- * `hasTicketsForCreate` plus the server's seat / price fallback.
+ * Text for the preview ticket. Mirrors what the save will produce, so a seat
+ * typed before "I have tickets" was unticked isn't on it.
  */
 export function addPreview(
   values: ShowFormValues,
   hasTickets: boolean,
+  startTime = '',
   now: Date = new Date(),
 ): AddPreview {
   const title = values.title.trim();
   const ymd = normalizeDateInput(values.date, { now });
-  const end = values.kind === 'festival' ? normalizeDateInput(values.endDate, { now }) : '';
-  const timing = isYmd(ymd) ? classifyShowDate(ymd, now, end) : null;
+  const dated = isYmd(ymd);
+  const isFestival = values.kind === 'festival';
+  const end = isFestival ? normalizeDateInput(values.endDate, { now }) : '';
+  const timing = dated ? classifyShowDate(ymd, now, end) : null;
+  const time = dated && !isFestival ? formatClockTime(parseTime(startTime)) : '';
 
-  let dateLine = 'Date to come';
-  if (isYmd(ymd)) {
+  let dateLine = 'No date selected';
+  if (dated) {
     dateLine =
       isYmd(end) && end > ymd
         ? `${shortDate(ymd, false)} – ${shortDate(end, true)}`
         : shortDate(ymd, true);
   }
 
-  const venueName = values.venue?.name ?? values.venueQuery.trim();
-  const city = values.venue?.city?.trim();
-  const venueLine = venueName ? [venueName, city].filter(Boolean).join(', ') : '';
-
-  const detail: string[] = [KIND_LABEL[values.kind]];
+  const status: AddPreviewStatus =
+    timing === 'past' ? 'went' : hasTickets ? 'ticketed' : 'watching';
   const count = parseValidTicketCount(values.ticketCount);
-  if (timing === 'past') {
-    detail.push('went');
-  } else if (timing === 'upcoming') {
-    const ticketed =
-      hasTickets || values.seat.trim().length > 0 || values.pricePaid.trim().length > 0;
-    if (!ticketed) detail.push('watching');
-    // One ticket is the default, so only a group buy is worth a number.
-    else detail.push(count > 1 ? `have ${count} tickets` : 'have tickets');
-  }
-  if (count > 1 && timing !== 'upcoming') detail.push(`${count} tickets`);
+  const venueName = values.venue?.name ?? values.venueQuery.trim();
 
   return {
-    title: title || `New ${KIND_LABEL[values.kind].toLowerCase()}`,
+    kind: KIND_LABEL[values.kind],
+    status,
+    statusLabel:
+      status === 'went'
+        ? SHOW_STATE_LABELS.past
+        : status === 'watching'
+          ? 'Watching'
+          : // One ticket is the default, so only a group buy is worth a number.
+            count > 1 ? `Have ${count} tickets` : 'Have tickets',
+    title: title || 'Your show',
     hasTitle: title.length > 0,
+    venueLine: venueName
+      ? [venueName, values.venue?.city?.trim()].filter(Boolean).join(' · ')
+      : 'Venue to be decided',
+    seatLine: isFestival || status === 'watching' ? '' : values.seat.trim(),
     dateLine,
-    venueLine,
-    detailLine: detail.join(', '),
-    destination: timing ? destinationName(timing) : null,
+    dateHint: !dated ? '' : time ? 'Venue time' : relativeDayLabel(ymd, now, end),
+    timeLine: !dated || isFestival ? '' : time || 'Time unknown',
   };
 }
 

@@ -1,11 +1,11 @@
 /**
- * Add a show — one screen. The form is the record; the chat bar docked
- * at the bottom fills it (decision 2026-12-09, mobile half).
+ * Add a show, in two steps: the show, then the ticket and a note. "Import"
+ * and "Use chat" fill the same form and stay closed until asked for.
  *
  * Rendered by two routes:
  *   - `(tabs)/add` (`variant="tab"`): blank form. Saving resets the form
  *     in place and shows the saved-show confirmation card above it, so
- *     the user can describe the next show straight away. The card also
+ *     the user can add the next show straight away. The card also
  *     appears when the `/add/form` modal routes back with
  *     `?savedShowId=<id>`.
  *   - `/add/form` (`variant="modal"`): the same screen prefilled from
@@ -13,23 +13,23 @@
  *     and festival-poster hand-offs). Saving routes back to the Add tab
  *     with `savedShowId`, as before.
  *
- * The date decides past vs upcoming: a status line under the date says
- * where the show lands, an upcoming date asks Got tickets?, and the save
- * button names the destination. `hasTickets` only goes to `shows.create`
- * for an upcoming date. Edit (`show/[id]/edit`) uses `ShowFormFields`
- * directly and has none of this.
+ * The date decides past vs upcoming. "Save watch" works from the first step,
+ * with or without a date; `hasTickets` only goes to `shows.create` for an
+ * upcoming one. Edit (`show/[id]/edit`) uses `ShowFormFields` directly and has
+ * none of this.
  *
  * Datebook layout, by the width this screen actually gets (measured, so
  * the iPad page-sheet modal and the tablet rail are accounted for):
- *   - phone: the form, with the chat dock flush on the tab bar.
- *   - medium: a 640pt column, the dock floating under it at the same width.
- *   - tablet: the form beside a 380pt column holding the live preview
- *     ticket and the chat as an always-open card.
+ *   - phone: one column; the preview ticket heads the second step.
+ *   - medium: the same in a 640pt column, the chat floating under it.
+ *   - tablet: the form beside a 380pt column holding the preview ticket and,
+ *     once opened, the chat. The ticket moves to the left for the second step.
  */
 
 import React from 'react';
 import {
-  ActivityIndicator,
+  AccessibilityInfo,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -38,12 +38,13 @@ import {
   Text,
   View,
   useWindowDimensions,
+  BackHandler,
   type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft } from '@/lib/icons';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { ArrowLeft, ArrowRight, Check, Image as ImageIcon, Mail, Ticket, X } from '@/lib/icons';
 import { NestableScrollContainer } from 'react-native-draggable-flatlist';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -57,10 +58,13 @@ import { PlaybillExtractSheet } from '../PlaybillExtractSheet';
 import { WalletShareHowToSheet } from '../WalletShareHowToSheet';
 import { AddChatDock } from './AddChatDock';
 import { TabBarSafeArea, usesNativeTabBar } from '../TabBarSafeArea';
-import { AddTimingSection } from './AddTimingSection';
+import { AddPreviewTicket } from './AddPreviewTicket';
+import { AddStarters, type ImportSource } from './AddStarters';
 import { SavedShowCard } from './SavedShowCard';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
-import { Ticket, useTicketInk } from '../design-system/Ticket';
+import { CheckRow } from '../CheckRow';
+import { TimeField } from '../TimeField';
+import { Button } from '../design-system';
 import { ContentColumn } from '../design-system/ContentColumn';
 import { useKeyboardOffset } from '../useKeyboardOffset';
 import { useTheme } from '@/lib/theme';
@@ -72,7 +76,7 @@ import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { getCacheOutbox, invalidateShowsList } from '@/lib/cache';
-import { emptyShowFormValues, serializeShowFormForKind, type ShowFormValues } from '@/lib/showForm';
+import { emptyShowFormValues, type ShowFormValues } from '@/lib/showForm';
 import { useVenueSearch } from '@/lib/useVenueSearch';
 import { newPlacesSessionToken } from '@/lib/places-token';
 import { getDailyLimit } from '@/lib/daily-limit';
@@ -87,14 +91,15 @@ import {
   clientToday,
   dateStatus,
   describeFill,
-  hasTicketsForCreate,
-  walletSourceRefs,
+  createFields,
+  startTimeFor,
   type WalletPass,
   paramString,
   validateShowForm,
   type ChatFilledField,
   type ChatParse,
 } from '@/lib/addShow';
+import { closeOnHardwareBack } from '@/lib/map-inspector';
 import type { TmChatMatch } from '@/lib/chat-tm-match';
 
 const FILLED_HIGHLIGHT_MS = 2000;
@@ -160,8 +165,17 @@ export function AddShowScreen({
   const scrollRef = React.useRef<Pick<ScrollViewInstance, 'scrollTo'> | null>(null);
 
   const { values, set, reset } = useFormState<ShowFormValues>(initialValues);
-  // Default Yes: watching-only shows mostly come from Discover, not Add.
-  const [hasTickets, setHasTickets] = React.useState(true);
+  // No until the user says so, or a pass or a seat says it for them.
+  const [hasTickets, setHasTickets] = React.useState(
+    () => importSource === 'wallet' || initialValues.seat !== '',
+  );
+  const [step, setStep] = React.useState<1 | 2>(1);
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [chatOpen, setChatOpen] = React.useState(false);
+  const [dateLater, setDateLater] = React.useState(false);
+  const [localTime, setLocalTime] = React.useState(wallet?.startTime ?? '');
+  // A time typed by hand is for whatever day is picked, unlike the pass's own.
+  const [timeTyped, setTimeTyped] = React.useState(false);
   const [errors, setErrors] = React.useState<ShowFormErrors>({});
   const [submitting, setSubmitting] = React.useState(false);
   const [posterSheetOpen, setPosterSheetOpen] = React.useState(false);
@@ -245,6 +259,7 @@ export function AddShowScreen({
   const onParsed = React.useCallback(
     (parsed: ChatParse) => {
       const fill = applyChatParse(valuesRef.current, parsed);
+      if (fill.filled.includes('seat')) setHasTickets(true);
       reset(fill.values);
       setErrors({});
       if (fill.filled.length > 0) {
@@ -275,42 +290,66 @@ export function AddShowScreen({
   // ---------------------------------------------------------------------------
   // Only a festival's end date is saved.
   const endDate = values.kind === 'festival' ? values.endDate : '';
-  const status = dateStatus(values.date, undefined, endDate);
-  const label = addSaveLabel(values.date, undefined, endDate);
+  const { timing } = dateStatus(values.date, undefined, endDate);
+  // Any date, typed or filled in, ends "Choose the performance later".
+  const undated = dateLater && !values.date;
+  const showTicketFields = !undated && (timing !== 'upcoming' || hasTickets);
+  const startTime = startTimeFor(localTime, values.date, timeTyped ? null : wallet);
+  const label = addSaveLabel(values.date, hasTickets, undefined, endDate);
+
+  const chooseDateLater = (later: boolean) => {
+    setDateLater(later);
+    if (!later) return;
+    set('date', '');
+    set('endDate', '');
+    setLocalTime('');
+    clearError('date');
+  };
+
+  const goToStep = React.useCallback((next: 1 | 2) => {
+    setStep(next);
+    AccessibilityInfo.announceForAccessibility(next === 1 ? 'Add a show' : 'Ticket details');
+    setChatOpen(false);
+    Keyboard.dismiss();
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, []);
+  useFocusEffect(
+    React.useCallback(
+      () => (step === 2 ? closeOnHardwareBack(Platform.OS, BackHandler, () => goToStep(1)) : undefined),
+      [step, goToStep],
+    ),
+  );
+
+  /** The form as it will be sent, or null with what is wrong on screen. */
+  const check = (): ShowFormValues | null => {
+    // A price or count typed before "I have tickets" was unticked isn't sent.
+    const sending = showTicketFields ? values : { ...values, pricePaid: '', ticketCount: '' };
+    const checked = validateShowForm(sending, undefined, { undated, startTime });
+    // Write canonical dates back so the user sees what we're sending.
+    if (checked.date !== values.date) set('date', checked.date);
+    if (checked.endDate !== values.endDate) set('endDate', checked.endDate);
+    setErrors(checked.errors);
+    const wrong = Object.keys(checked.errors);
+    if (wrong.length === 0) return { ...sending, date: checked.date, endDate: checked.endDate };
+    // The price and count are on the second step; the rest is on the first.
+    if (wrong.every((key) => key === 'pricePaid' || key === 'ticketCount')) setStep(2);
+    else if (step === 2) goToStep(1);
+    return null;
+  };
 
   // The show's id, made here so that sending it twice can't add it twice. A
   // new one after each show that is saved or queued.
   const showIdRef = React.useRef<string | null>(null);
   const submittingRef = React.useRef(false);
 
-  const submit = React.useCallback(async () => {
+  const submit = async () => {
     if (submittingRef.current) return;
-    const checked = validateShowForm(values);
-    // Write canonical dates back so the user sees what we're sending.
-    if (checked.date !== values.date) set('date', checked.date);
-    if (checked.endDate !== values.endDate) set('endDate', checked.endDate);
-    if (Object.keys(checked.errors).length > 0) {
-      setErrors(checked.errors);
-      return;
-    }
-    setErrors({});
-
-    const payload = serializeShowFormForKind({
-      ...values,
-      date: checked.date,
-      endDate: checked.endDate,
-    });
-    const tickets = hasTicketsForCreate(checked.date, hasTickets, undefined, payload.endDate);
-    const sourceRefs =
-      importSource === 'wallet' && wallet?.serialNumber
-        ? walletSourceRefs(wallet, checked.date)
-        : undefined;
+    const checked = check();
+    if (!checked) return;
     showIdRef.current ??= randomUUID();
     const input: CreateInput = {
       id: showIdRef.current,
-      ...payload,
-      sourceRefs,
-      ...(tickets !== undefined ? { hasTickets: tickets } : {}),
+      ...createFields(checked, { hasTickets, undated, startTime, wallet }),
       clientToday: clientToday(),
     };
 
@@ -348,7 +387,11 @@ export function AddShowScreen({
       }
       // Tab: clear the form for the next show and confirm in place.
       reset(emptyShowFormValues());
-      setHasTickets(true);
+      setHasTickets(false);
+      setDateLater(false);
+      setLocalTime('');
+      setImportOpen(false);
+      goToStep(1);
       scrollRef.current?.scrollTo({ y: 0, animated: true });
       if (newId) {
         saved.show(newId);
@@ -361,84 +404,175 @@ export function AddShowScreen({
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [
-    values,
-    set,
-    reset,
-    hasTickets,
-    importSource,
-    wallet,
-    utils,
-    queryClient,
-    variant,
-    router,
-    showToast,
-    saved,
-  ]);
+  };
 
-  const saveButton = (
-    <Pressable
-      onPress={() => void submit()}
-      disabled={submitting}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID="save-show"
-      style={({ pressed }) => [
-        styles.saveBtn,
-        { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-      ]}
-    >
-      {submitting ? (
-        <ActivityIndicator size="small" color={colors.accentText} />
-      ) : (
-        <Text style={[styles.saveLabel, { color: colors.accentText }]} numberOfLines={1}>
-          {label}
-        </Text>
-      )}
-    </Pressable>
+  const sources: ImportSource[] = [
+    {
+      key: 'poster',
+      label: 'Festival poster',
+      hint: 'Reads the lineup, name and dates',
+      Icon: ImageIcon,
+      onPress: () => router.push('/add/festival-poster'),
+      testID: 'add-festival-poster',
+    },
+    ...(Platform.OS === 'ios'
+      ? [
+          {
+            key: 'wallet',
+            label: 'Apple Wallet',
+            hint: 'Share a ticket to Showbook',
+            Icon: Ticket,
+            onPress: () => setWalletSheetOpen(true),
+            testID: 'add-wallet-import',
+          },
+        ]
+      : []),
+    {
+      key: 'email',
+      label: 'Ticket emails',
+      hint: 'Forward or review a confirmation',
+      Icon: Mail,
+      onPress: () => router.push('/integrations/email'),
+      testID: 'add-email-import',
+    },
+  ];
+
+  const preview = (
+    <AddPreviewTicket preview={addPreview(values, hasTickets && !undated, startTime)} />
   );
 
-  const form = (
+  const fields = {
+    values,
+    set,
+    venueSuggestions: venueSearch.suggestions,
+    venueLoading: venueSearch.loading,
+    onVenueSearch: venueSearch.runSearch,
+    venueDailyLimit: venueSearch.dailyLimit,
+    onVenueSearchCleared: venueSearch.resetSession,
+    onSelectPlace,
+    errors,
+    clearError,
+    onExtractLineup: () => setPosterSheetOpen(true),
+    onExtractCast: () => setPlaybillSheetOpen(true),
+    highlightedFields: recentlyFilled,
+  };
+
+  // On either step: a show saved from Search comes back here with another
+  // one half typed.
+  const savedCard = saved.confirmation ? (
+    <SavedShowCard
+      confirmation={saved.confirmation}
+      chips={saved.chips}
+      onOpen={() => router.push(`/show/${saved.confirmation!.showId}`)}
+      onFollow={(chip) => void saved.follow(chip)}
+      onDismiss={saved.dismiss}
+    />
+  ) : null;
+
+  const showStep = (
     <>
-      {saved.confirmation ? (
-        <SavedShowCard
-          confirmation={saved.confirmation}
-          chips={saved.chips}
-          onOpen={() => router.push(`/show/${saved.confirmation!.showId}`)}
-          onFollow={(chip) => void saved.follow(chip)}
-          onDismiss={saved.dismiss}
-        />
-      ) : null}
       {importSource ? <ImportSourceBanner variant={importSource} /> : null}
+      <AddStarters
+        sources={sources}
+        importOpen={importOpen}
+        onToggleImport={() => setImportOpen((v) => !v)}
+        chatOpen={chatOpen}
+        onToggleChat={() => setChatOpen((v) => !v)}
+      />
+      <View style={styles.stepHead}>
+        <Text style={[styles.stepTitle, { color: colors.ink }]} accessibilityRole="header">
+          Show details
+        </Text>
+        <Text style={[styles.stepCount, { color: colors.muted }]}>Step 1 of 2</Text>
+      </View>
       <ShowFormFields
-        values={values}
-        set={set}
-        venueSuggestions={venueSearch.suggestions}
-        venueLoading={venueSearch.loading}
-        onVenueSearch={venueSearch.runSearch}
-        venueDailyLimit={venueSearch.dailyLimit}
-        onVenueSearchCleared={venueSearch.resetSession}
-        onSelectPlace={onSelectPlace}
-        errors={errors}
-        clearError={clearError}
-        onExtractLineup={() => setPosterSheetOpen(true)}
-        onExtractCast={() => setPlaybillSheetOpen(true)}
-        highlightedFields={recentlyFilled}
+        {...fields}
+        part="show"
+        timeSlot={
+          <TimeField
+            label="Local time"
+            flex={1}
+            value={startTime}
+            onChange={(v) => {
+              setLocalTime(v);
+              setTimeTyped(true);
+              clearError('time');
+            }}
+            error={errors.time}
+            testID="time-input"
+          />
+        }
         belowDateSlot={
-          <AddTimingSection status={status} hasTickets={hasTickets} onChangeTickets={setHasTickets} />
+          <CheckRow
+            label="Choose the performance later"
+            checked={undated}
+            onChange={chooseDateLater}
+            testID="add-date-later"
+          />
         }
       />
+      <View style={styles.actions}>
+        <Button
+          label={label}
+          variant="secondary"
+          onPress={() => void submit()}
+          loading={submitting}
+          testID="add-quick-save"
+        />
+        <Button
+          label={timing === 'past' ? 'Continue to details' : 'Continue to tickets'}
+          rightIcon={<ArrowRight size={18} color={colors.accentText} strokeWidth={2.4} />}
+          onPress={() => {
+            if (check()) goToStep(2);
+          }}
+          disabled={submitting}
+          style={styles.grow}
+          testID="add-continue"
+        />
+      </View>
+    </>
+  );
+
+  const ticketStep = (
+    <>
+      {isTablet ? null : preview}
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
+        <ShowFormFields
+          {...fields}
+          part="ticket"
+          ticketSlot={
+            timing === 'upcoming' ? (
+              <CheckRow
+                label="I have tickets"
+                checked={hasTickets}
+                onChange={setHasTickets}
+                testID="add-have-tickets"
+              />
+            ) : null
+          }
+          showTicketFields={showTicketFields}
+        />
+        <Button
+          label={label}
+          leftIcon={<Check size={18} color={colors.accentText} strokeWidth={2.6} />}
+          onPress={() => void submit()}
+          loading={submitting}
+          fullWidth
+          testID="save-show"
+        />
+      </View>
     </>
   );
 
   const chat = (
     <AddChatDock
+      open={chatOpen}
+      onClose={() => setChatOpen(false)}
       onParsed={onParsed}
       onPickMatch={onPickMatch}
       recentShows={recentShows}
       setRecentShows={setRecentShows}
       onOpenPoster={() => router.push('/add/festival-poster')}
-      onOpenWallet={Platform.OS === 'ios' ? () => setWalletSheetOpen(true) : undefined}
       // The modal has no tab bar, so it clears the home indicator. On
       // the tab, the bar handles that but its Add button rises 16pt
       // above it, so leave room for that instead. The system (Liquid
@@ -448,7 +582,7 @@ export function AddShowScreen({
         variant === 'modal' ? insets.bottom : usesNativeTabBar ? 0 : TAB_FAB_CLEARANCE
       }
       underTabBar={variant === 'tab' && usesNativeTabBar}
-      layout={layout === 'tablet' ? 'panel' : 'dock'}
+      layout={isTablet ? 'panel' : 'dock'}
       dockWidth={chatDockWidth(layout, width)}
     />
   );
@@ -469,33 +603,40 @@ export function AddShowScreen({
           layout === 'tablet' && styles.headerWrapTablet,
         ]}
       >
-        {variant === 'tab' ? (
-          <TopBar
-            title="Add a show"
-            large
-            rightAction={
-              <View style={styles.headerActions}>
-                <SearchTopBarAction />
-                {saveButton}
-              </View>
-            }
-          />
-        ) : (
-          <TopBar
-            title="New show"
-            leading={
+        {step === 2 ? (
+          <Pressable
+            onPress={() => goToStep(1)}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            testID="add-back"
+            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+          >
+            <ArrowLeft size={20} color={colors.ink} strokeWidth={2} />
+            <Text style={[styles.backLabel, { color: colors.ink }]}>Back</Text>
+          </Pressable>
+        ) : null}
+        <TopBar
+          title={step === 1 ? 'Add a show' : 'Ticket details'}
+          large
+          rightAction={
+            variant === 'tab' ? (
+              <SearchTopBarAction />
+            ) : (
               <Pressable
                 onPress={() => router.back()}
-                hitSlop={10}
+                hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel="Cancel"
+                style={({ pressed }) => [
+                  styles.close,
+                  { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+                ]}
               >
-                <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
+                <X size={20} color={colors.ink} strokeWidth={2} />
               </Pressable>
-            }
-            rightAction={saveButton}
-          />
-        )}
+            )
+          }
+        />
       </View>
 
       {/* The modal covers the bar and pads its own inset (bottomInset above). */}
@@ -511,7 +652,11 @@ export function AddShowScreen({
             position survive an iPad rotation.
           */}
           <View
-            style={isTablet ? [styles.tabletRow, { maxWidth: columnMax }] : styles.stackBody}
+            style={
+              isTablet
+                ? [styles.tabletRow, step === 2 && styles.tabletRowTicket, { maxWidth: columnMax }]
+                : styles.stackBody
+            }
             testID={isTablet ? 'add-tablet-layout' : undefined}
           >
             <NestableScrollContainer
@@ -526,14 +671,15 @@ export function AddShowScreen({
               keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             >
               <ContentColumn kind="form" style={styles.formColumn}>
-                {form}
+                {savedCard}
+                {step === 1 ? showStep : ticketStep}
               </ContentColumn>
             </NestableScrollContainer>
             <View
               style={isTablet ? styles.sideColumn : styles.dockWrap}
               testID={isTablet ? 'add-side-column' : undefined}
             >
-              {isTablet ? <AddPreviewTicket values={values} hasTickets={hasTickets} /> : null}
+              {isTablet ? preview : null}
               {chat}
             </View>
           </View>
@@ -551,55 +697,6 @@ export function AddShowScreen({
   );
 }
 
-/**
- * Tablet side column: the record as it will be saved, on the Datebook
- * ticket (accent fill in both themes), with where it goes on the stub.
- */
-function AddPreviewTicket({
-  values,
-  hasTickets,
-}: {
-  values: ShowFormValues;
-  hasTickets: boolean;
-}): React.JSX.Element {
-  const ink = useTicketInk();
-  const preview = addPreview(values, hasTickets);
-  return (
-    <Ticket
-      testID="add-preview-ticket"
-      body={
-        <View style={styles.previewBody}>
-          <Text style={[styles.previewEyebrow, { color: ink }]}>Live preview</Text>
-          <Text
-            style={[styles.previewTitle, { color: ink, opacity: preview.hasTitle ? 1 : 0.7 }]}
-            numberOfLines={2}
-          >
-            {preview.title}
-          </Text>
-          <Text style={[styles.previewDate, { color: ink }]}>{preview.dateLine}</Text>
-          {preview.venueLine ? (
-            <Text style={[styles.previewMeta, { color: ink }]} numberOfLines={1}>
-              {preview.venueLine}
-            </Text>
-          ) : null}
-          <Text style={[styles.previewMeta, { color: ink }]}>{preview.detailLine}</Text>
-        </View>
-      }
-      stub={
-        <Text style={[styles.previewStub, { color: ink }]}>
-          {preview.destination ? (
-            <>
-              Goes to <Text style={styles.previewStubStrong}>{preview.destination}</Text>
-            </>
-          ) : (
-            'The date decides where it goes'
-          )}
-        </Text>
-      }
-    />
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   headerWrap: {
@@ -609,23 +706,39 @@ const styles = StyleSheet.create({
   headerWrapTablet: {
     paddingHorizontal: 16,
   },
-  headerActions: {
+  back: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 8,
-  },
-  // Datebook primary button: accent pill, 44pt tall.
-  saveBtn: {
-    minWidth: 92,
     minHeight: 44,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
+  },
+  backLabel: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize },
+  pressed: { opacity: 0.7 },
+  close: {
+    width: 44,
+    height: 44,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saveLabel: {
-    fontFamily: 'Figtree 700',
-    fontSize: 14,
+  stepHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  stepTitle: { ...TYPE_RAMP.sectionTitle, fontFamily: 'Figtree 800' },
+  stepCount: { fontFamily: 'Figtree 500', fontSize: TYPE_RAMP.bodySmall.fontSize },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  grow: { flexGrow: 1 },
+  card: {
+    gap: 16,
+    padding: 18,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
   },
   scroll: {
     width: '100%',
@@ -646,6 +759,7 @@ const styles = StyleSheet.create({
     gap: TABLET_GUTTER,
     paddingHorizontal: TABLET_PADDING,
   },
+  tabletRowTicket: { flexDirection: 'row-reverse' },
   formColumn: { gap: 16 },
   stackBody: {
     flex: 1,
@@ -670,37 +784,5 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 24,
     gap: 16,
-  },
-  previewBody: {
-    gap: 4,
-  },
-  previewEyebrow: {
-    fontFamily: 'Figtree 700',
-    fontSize: 12,
-    opacity: 0.75,
-  },
-  previewTitle: {
-    fontFamily: TYPE_RAMP.screenTitle.fontFamily,
-    fontSize: TYPE_RAMP.screenTitle.fontSize,
-    lineHeight: TYPE_RAMP.screenTitle.lineHeight,
-    marginTop: 2,
-    marginBottom: 4,
-  },
-  previewDate: {
-    fontFamily: 'Figtree 600',
-    fontSize: 14,
-  },
-  previewMeta: {
-    fontFamily: 'Figtree 400',
-    fontSize: 14,
-    opacity: 0.8,
-  },
-  previewStub: {
-    fontFamily: 'Figtree 600',
-    fontSize: 14,
-  },
-  previewStubStrong: {
-    fontFamily: 'Figtree 800',
-    fontSize: 16,
   },
 });

@@ -9,6 +9,7 @@ import {
   uploadVideoForShow,
 } from "@/components/media";
 import type { CreateIntentFn, CompleteUploadFn } from "@/components/media/uploadHelpers";
+import type { KeptDraft } from "@/lib/kept-draft";
 import { Button } from "@/components/design-system/Button";
 import "./add.css";
 
@@ -39,9 +40,9 @@ interface MediaStagingApi {
  * show hasn't started yet — the staging UI hides in that case and the
  * files would otherwise sneak through on save.
  */
-export function useMediaStaging(args: { canStageMedia: boolean }): MediaStagingApi {
-  const { canStageMedia } = args;
-  const [stagedMedia, setStagedMedia] = useState<StagedMediaItem[]>([]);
+export function useMediaStaging(args: { canStageMedia: boolean; draft?: KeptDraft }): MediaStagingApi {
+  const { canStageMedia, draft } = args;
+  const [stagedMedia, setStagedMedia] = useState<StagedMediaItem[]>(() => draft?.get("stagedMedia", []) ?? []);
   const [mediaUploadStatus, setMediaUploadStatus] = useState<string | null>(null);
   const [mediaUploadErrors, setMediaUploadErrors] = useState<string[]>([]);
 

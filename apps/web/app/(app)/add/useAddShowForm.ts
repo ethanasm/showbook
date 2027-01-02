@@ -16,9 +16,12 @@ import {
   validateShowEndDate,
   validateTicketCount,
   type PerformerSetlist,
+  isSaveUnanswered,
 } from "@showbook/shared";
 import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
+import { useKeepInDraft, useKeptDraft } from "@/lib/kept-draft";
+import { keptNewerMessage } from "@/lib/kept-newer";
 import { trpc } from "@/lib/trpc";
 import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
 import { usePlaceSearch } from "@/lib/usePlaceSearch";
@@ -46,8 +49,12 @@ import type {
 /** Field keys `applyChatParse` can fill; the page highlights them briefly. */
 export type ChatFilledField = "kind" | "headliner" | "venue" | "date" | "seat";
 
+/** An import that filled in the form, for the line that says so. */
+export type ImportedFrom = "Ticketmaster" | "your PDF ticket" | "Gmail";
+
 /** How long a chat-filled field stays highlighted. */
 const FILLED_HIGHLIGHT_MS = 2000;
+const GEOCODE_WAIT_MS = 3000;
 
 /**
  * A client-generated UUID for a new show. `shows.create` accepts an optional
@@ -71,7 +78,7 @@ function makeClientShowId(): string {
  * Owns every piece of state the Add page renders — kind / tickets /
  * headliner / venue / lineup / setlists / media staging — plus the
  * derived flags (`canSave`, `canStageMedia`,
- * `autoFilledCount`) and the form-side handlers (`handleFormSave`,
+ * et al.) and the form-side handlers (`handleFormSave`,
  * `handleSelectTmResult`, `handleSelectPlace`, et al.) that the page
  * wires into its inputs.
  *
@@ -89,38 +96,46 @@ export function useAddShowForm() {
 
   const editId = searchParams.get("editId");
   const isEditMode = !!editId;
+  // Leaving for Ticket emails or a saved show and pressing Back keeps what was typed.
+  const draft = useKeptDraft(isEditMode);
 
   // Form state. Past vs upcoming comes from the date alone; for an
   // upcoming date the only open question is whether the user has
-  // tickets, which defaults to yes (watching-only shows mostly come
-  // from Discover, not from Add).
-  const [hasTickets, setHasTickets] = useState(true);
+  // tickets: no until they say so, or until an import brings one.
+  const [hasTickets, setHasTickets] = useState(() => draft.get("hasTickets", false));
   // Fields the chat just filled, for a short highlight in the form.
   const [recentlyFilled, setRecentlyFilled] = useState<ReadonlySet<ChatFilledField>>(new Set());
   const filledTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [kind, setKind] = useState<ShowKind | null>(null);
-  const [headlinerName, setHeadlinerName] = useState("");
-  const [headliner, setHeadliner] = useState<HeadlinerData>({ name: "" });
-  const [venue, setVenue] = useState<VenueData>({ name: "", city: "" });
-  const [venueQuery, setVenueQuery] = useState("");
+  const [kind, setKind] = useState<ShowKind | null>(() => draft.get("kind", null));
+  const [headlinerName, setHeadlinerName] = useState(() => draft.get("headlinerName", ""));
+  const [headliner, setHeadliner] = useState<HeadlinerData>(() => draft.get("headliner", { name: "" }));
+  const [venue, setVenue] = useState<VenueData>(() => draft.get("venue", { name: "", city: "" }));
+  const [venueQuery, setVenueQuery] = useState(() => draft.get("venueQuery", ""));
   // What the venue search box is searching for: the text the user typed
   // (or the chat filled in), "" once a venue is picked. Kept apart from
   // `venueQuery` because imports and prefills set the visible text
   // without wanting a search.
-  const [venueSearchText, setVenueSearchText] = useState("");
+  const [venueSearchText, setVenueSearchText] = useState(() => draft.get("venueSearchText", ""));
   // True once the venue came from a pick (a Showbook venue or a Places
   // suggestion) rather than typed text.
-  const [venuePicked, setVenuePicked] = useState(false);
+  const [venuePicked, setVenuePicked] = useState(() => draft.get("venuePicked", false));
   // The user chose to keep the typed name: ask for its city.
-  const [venueByHand, setVenueByHand] = useState(false);
+  const [venueByHand, setVenueByHand] = useState(() => draft.get("venueByHand", false));
   // A daily limit hit by the details call for a picked suggestion.
   const [venuePickLimit, setVenuePickLimit] = useState<DailyLimitInfo | null>(null);
-  const [date, setDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [tmEnriched, setTmEnriched] = useState(false);
-  const [selectedTmEvent, setSelectedTmEvent] = useState<TMResult | null>(null);
-  const [importUrlOpen, setImportUrlOpen] = useState(false);
-  const [importUrlValue, setImportUrlValue] = useState("");
+  const [date, setDate] = useState(() => draft.get("date", ""));
+  const [endDate, setEndDate] = useState(() => draft.get("endDate", ""));
+  /** HH:MM at the venue, as typed or read from a ticket. */
+  const [localTime, setLocalTime] = useState(() => draft.get("localTime", ""));
+  // "Choose the performance later": a show or a run saved without a date.
+  const [dateLater, setDateLater] = useState(() => draft.get("dateLater", false));
+  const [tmEnriched, setTmEnriched] = useState(() => draft.get("tmEnriched", false));
+  const [selectedTmEvent, setSelectedTmEvent] = useState<TMResult | null>(() => draft.get("selectedTmEvent", null));
+  const [importOpen, setImportOpen] = useState(() => draft.get("importOpen", false));
+  // Where the form's contents came from, once an import has filled it in.
+  const [importedFrom, setImportedFrom] = useState<ImportedFrom | null>(() => draft.get("importedFrom", null));
+  const [importUrlOpen, setImportUrlOpen] = useState(() => draft.get("importUrlOpen", false));
+  const [importUrlValue, setImportUrlValue] = useState(() => draft.get("importUrlValue", ""));
   const [pdfImporting, setPdfImporting] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfLimit, setPdfLimit] = useState<DailyLimitInfo | null>(null);
@@ -130,23 +145,22 @@ export function useAddShowForm() {
   // setlistsByPerformer: keyed by performer name (headliner or support).
   // Stores the section-shaped PerformerSetlist so an encore returned from
   // setlist.fm survives a round-trip through the form.
-  const [setlistsByPerformer, setSetlistsByPerformer] = useState<Record<string, PerformerSetlist>>({});
-  const [tourName, setTourName] = useState("");
-  const [performers, setPerformers] = useState<PerformerData[]>([]);
-  const [castMembers, setCastMembers] = useState<CastMember[]>([]);
-  const [openerName, setOpenerName] = useState("");
-  const [productionName, setProductionName] = useState("");
-  const [notes, setNotes] = useState("");
+  const [setlistsByPerformer, setSetlistsByPerformer] = useState<Record<string, PerformerSetlist>>(() => draft.get("setlistsByPerformer", {}));
+  const [tourName, setTourName] = useState(() => draft.get("tourName", ""));
+  const [performers, setPerformers] = useState<PerformerData[]>(() => draft.get("performers", []));
+  const [castMembers, setCastMembers] = useState<CastMember[]>(() => draft.get("castMembers", []));
+  const [openerName, setOpenerName] = useState(() => draft.get("openerName", ""));
+  const [productionName, setProductionName] = useState(() => draft.get("productionName", ""));
+  const [notes, setNotes] = useState(() => draft.get("notes", ""));
 
   // Personal data
-  const [seat, setSeat] = useState("");
-  const [pricePaid, setPricePaid] = useState("");
-  const [ticketCount, setTicketCount] = useState("1");
-  const [showMoreDetails, setShowMoreDetails] = useState(false);
+  const [seat, setSeat] = useState(() => draft.get("seat", ""));
+  const [pricePaid, setPricePaid] = useState(() => draft.get("pricePaid", ""));
+  const [ticketCount, setTicketCount] = useState(() => draft.get("ticketCount", "1"));
 
   // Performer search
-  const [performerSearchInput, setPerformerSearchInput] = useState("");
-  const [debouncedPerformerQuery, setDebouncedPerformerQuery] = useState("");
+  const [performerSearchInput, setPerformerSearchInput] = useState(() => draft.get("performerSearchInput", ""));
+  const [debouncedPerformerQuery, setDebouncedPerformerQuery] = useState(performerSearchInput);
   const performerSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const utils = trpc.useUtils();
@@ -155,6 +169,7 @@ export function useAddShowForm() {
   useEffect(() => {
     // Legacy ?timeframe= deep links: only the tickets answer survives;
     // past vs upcoming is decided by the date.
+    if (draft.restored) return;
     const tf = searchParams.get("timeframe");
     if (tf === "watching") setHasTickets(false);
     else if (tf === "upcoming") setHasTickets(true);
@@ -166,12 +181,17 @@ export function useAddShowForm() {
         name: venueName,
         city: venueCity ?? v.city,
       }));
+      setVenueQuery(venueName);
     }
-  }, [searchParams]);
+  }, [draft, searchParams]);
 
   // TM search
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debouncedQuery, setDebouncedQuery] = useState("");
+  // The same for a play's title, which is what Ticketmaster lists it under.
+  const titleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [debouncedTitle, setDebouncedTitle] = useState("");
+  const tmQuery = kind === "theatre" ? debouncedTitle : debouncedQuery;
 
   // Ticketmaster event search powers the headliner picker for concerts /
   // theatre / comedy (it auto-fills venue + date from the picked event).
@@ -181,10 +201,10 @@ export function useAddShowForm() {
   // reset: the notice stays up while the user types the headliner by hand.
   const { limit: tmSearchLimit, report: reportTmLimit } = useStickyDailyLimit();
   const tmSearch = trpc.enrichment.searchTM.useQuery(
-    { headliner: debouncedQuery },
+    { headliner: tmQuery },
     {
       enabled:
-        debouncedQuery.length >= 2 && kind !== "festival" && tmSearchLimit === null,
+        tmQuery.length >= 2 && kind !== "festival" && tmSearchLimit === null,
     },
   );
   const tmSearchError = tmSearch.error;
@@ -193,11 +213,11 @@ export function useAddShowForm() {
   }, [tmSearchError, reportTmLimit]);
 
   // Artist (TM attraction) search — returns artists, not events. Used for the
-  // festival headliner picker and the "+ search artists" lineup add input so
-  // those flows never surface ticketmaster events.
-  const festivalHeadlinerSearch = trpc.performers.searchExternal.useQuery(
-    { query: debouncedQuery },
-    { enabled: debouncedQuery.length >= 2 && kind === "festival" },
+  // festival headliner and a play's lead, and the "+ search artists" lineup add
+  // input, so those flows never surface ticketmaster events.
+  const leadSearch = trpc.performers.searchExternal.useQuery(
+    { query: debouncedQuery, kind: kind === "theatre" ? kind : undefined },
+    { enabled: debouncedQuery.length >= 2 && (kind === "festival" || kind === "theatre") },
   );
   // The lineup add input. For theatre the kind routes searchExternal to
   // Wikidata (cast members have no Ticketmaster page); every other kind
@@ -273,57 +293,85 @@ export function useAddShowForm() {
   const undoDelete = trpc.shows.delete.useMutation({
     meta: { errorToast: false },
   });
-  // Stable per-mount id for the show being created, so a double-submit maps to
-  // one show (see makeClientShowId). Reset after a successful create so a
-  // subsequent add on the same mounted form gets a fresh id.
-  const pendingShowIdRef = useRef<string | null>(null);
+  // `draft.showId` is one id for the show being created, so a double-submit maps
+  // to one show (see makeClientShowId). Reset after a successful create so a
+  // subsequent add on the same mounted form gets a fresh id. `draft.sent` has
+  // every version that was sent: the server may have saved any of them, so a
+  // later Save has to land whatever was typed since.
+  // From the press of Save, which looks the venue up before it sends anything.
+  const submittingRef = useRef(draft.saving !== null);
+  const [submitting, setSubmitting] = useState(draft.saving !== null);
+  // A save that failed after this form was left and come back to.
+  const [earlierError, setEarlierError] = useState(draft.saving ? null : draft.saveError);
+  useEffect(() => {
+    // Come back to while it is being saved: wait for that, don't send it twice.
+    void draft.saving?.then(() => {
+      submittingRef.current = false;
+      setSubmitting(false);
+      setEarlierError(draft.saveError);
+    });
+  }, [draft]);
+  // Lookups still running when the page is left: their answers go nowhere, so
+  // each is made again after coming back.
+  const unansweredRef = useRef(new Set<() => void>());
+  const leftRef = useRef(false);
+  useEffect(() => {
+    const unanswered = unansweredRef.current;
+    leftRef.current = false;
+    return () => {
+      leftRef.current = true;
+      for (const askAgain of unanswered) askAgain();
+      unanswered.clear();
+    };
+  }, []);
 
   const createShow = trpc.shows.create.useMutation({
-    onSuccess: (data) => {
+    meta: { inlineError: true },
+    onSuccess: () => {
       utils.shows.invalidate();
       invalidateSidebarCounts();
-      if (data?.id) {
-        // Follow seeding: the user just told us which artist and venue
-        // they care about — offer the follow right in the save
-        // confirmation. Already-followed entities are filtered against
-        // whatever follow lists are in the query cache; when the cache
-        // is cold we still offer (both mutations are idempotent).
-        const suggestions = deriveFollowSuggestions(data, {
-          followedPerformerIds: utils.performers.followed
-            .getData()
-            ?.map((p) => p.id),
-          followedVenueIds: utils.venues.followed.getData()?.map((v) => v.id),
-        });
-        showShowAddedToast({
-          performer: suggestions.performer,
-          venue: suggestions.venue,
-          handlers: {
-            onUndo: async () => {
-              try {
-                await undoDelete.mutateAsync({ showId: data.id });
-                utils.shows.invalidate();
-                invalidateSidebarCounts();
-                toast.success("Show removed");
-                router.push("/home");
-              } catch {
-                toast.error("Couldn't undo — try again");
-              }
-            },
-            onFollowPerformer: async (performerId) => {
-              await utils.client.performers.follow.mutate({ performerId });
-              void utils.performers.followed.invalidate();
-            },
-            onFollowVenue: async (venueId) => {
-              await utils.client.venues.follow.mutate({ venueId });
-              void utils.venues.followed.invalidate();
-            },
-          },
-        });
-      }
     },
   });
+  const confirmAdded = useCallback((data: Parameters<typeof deriveFollowSuggestions>[0] & { id: string }) => {
+    // Follow seeding: the user just told us which artist and venue
+    // they care about — offer the follow right in the save
+    // confirmation. Already-followed entities are filtered against
+    // whatever follow lists are in the query cache; when the cache
+    // is cold we still offer (both mutations are idempotent).
+    const suggestions = deriveFollowSuggestions(data, {
+      followedPerformerIds: utils.performers.followed
+        .getData()
+        ?.map((p) => p.id),
+      followedVenueIds: utils.venues.followed.getData()?.map((v) => v.id),
+    });
+    showShowAddedToast({
+      performer: suggestions.performer,
+      venue: suggestions.venue,
+      handlers: {
+        onUndo: async () => {
+          try {
+            await undoDelete.mutateAsync({ showId: data.id });
+            utils.shows.invalidate();
+            invalidateSidebarCounts();
+            toast.success("Show removed");
+            router.push("/home");
+          } catch {
+            toast.error("Couldn't undo — try again");
+          }
+        },
+        onFollowPerformer: async (performerId) => {
+          await utils.client.performers.follow.mutate({ performerId });
+          void utils.performers.followed.invalidate();
+        },
+        onFollowVenue: async (venueId) => {
+          await utils.client.venues.follow.mutate({ venueId });
+          void utils.venues.followed.invalidate();
+        },
+      },
+    });
+  }, [invalidateSidebarCounts, router, undoDelete, utils]);
   const updateShow = trpc.shows.update.useMutation({
-    meta: { successToast: "Show updated" },
+    meta: { inlineError: true },
     onSuccess: () => {
       utils.shows.invalidate();
       invalidateSidebarCounts();
@@ -333,7 +381,7 @@ export function useAddShowForm() {
   const completeUpload = trpc.media.completeUpload.useMutation();
 
   // Staged media uploads (processed after show is created)
-  const media = useMediaStaging({ canStageMedia });
+  const media = useMediaStaging({ canStageMedia, draft });
 
   // Fetch existing show for edit mode
   const editQuery = trpc.shows.detail.useQuery(
@@ -341,10 +389,10 @@ export function useAddShowForm() {
     { enabled: isEditMode },
   );
   // What the form started from. The show can move while it is open.
-  const openedRef = useRef<{ date: string | null; venueId: string } | undefined>(undefined);
+  const [opened, setOpened] = useState<{ date: string | null; venueId: string }>();
   useEffect(() => {
     const show = editQuery.data;
-    if (show) openedRef.current ??= { date: show.date, venueId: show.venueId };
+    if (show) setOpened((first) => first ?? { date: show.date, venueId: show.venueId });
   }, [editQuery.data]);
 
   useEditShowPrefill({
@@ -360,22 +408,31 @@ export function useAddShowForm() {
     meta: { dailyLimitToast: false },
   });
 
-  // Count auto-filled fields
-  const autoFilledCount = useMemo(() => {
-    let count = 0;
-    if (tmEnriched) {
-      if (venue.name) count++;
-      if (venue.city) count++;
-      if (date) count++;
-      if (headliner.tmAttractionId) count++;
-      if (performers.length > 0) count++;
-    }
-    if (Object.keys(setlistsByPerformer).length > 0) count++;
-    if (tourName && setlistQuery.data && kind !== "festival") count++;
-    return count;
-  }, [tmEnriched, venue, date, headliner, performers, setlistsByPerformer, tourName, setlistQuery.data, kind]);
-
   // ── Handlers ─────────────────────────────────────────────
+
+  /**
+   * A play or a festival goes by its title and the rest by the artist, so what
+   * was typed as one becomes the other when the kind changes between them.
+   * Left behind, it would be saved from a field that isn't on screen.
+   */
+  const changeKind = useCallback(
+    (next: ShowKind) => {
+      const titled = (k: ShowKind | null) => k === "theatre" || k === "festival";
+      if (titled(next) && !titled(kind) && headlinerName) {
+        setProductionName(headlinerName);
+        setHeadlinerName("");
+        setHeadliner({ name: "" });
+        setDebouncedQuery("");
+      } else if (!titled(next) && titled(kind) && productionName) {
+        setHeadlinerName(productionName);
+        setHeadliner({ name: productionName });
+        setProductionName("");
+        setDebouncedTitle("");
+      }
+      setKind(next);
+    },
+    [kind, headlinerName, productionName],
+  );
 
   const handleHeadlinerInput = useCallback(
     (value: string) => {
@@ -383,8 +440,11 @@ export function useAddShowForm() {
       // A new name is a new artist: drop the picked one's IDs and photo, or
       // the save would match the old artist by them.
       setHeadliner({ name: value });
-      setSelectedTmEvent(null);
-      setTmEnriched(false);
+      // A play is found by its title, so its lead says nothing about the event.
+      if (kind !== "theatre") {
+        setSelectedTmEvent(null);
+        setTmEnriched(false);
+      }
 
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
       if (value.length >= 2) {
@@ -395,15 +455,33 @@ export function useAddShowForm() {
         setDebouncedQuery("");
       }
     },
-    [],
+    [kind],
   );
+
+  const handleProductionInput = useCallback((value: string) => {
+    setProductionName(value);
+    setSelectedTmEvent(null);
+    setTmEnriched(false);
+    if (titleTimerRef.current) clearTimeout(titleTimerRef.current);
+    if (value.length >= 2) {
+      titleTimerRef.current = setTimeout(() => setDebouncedTitle(value), 500);
+    } else {
+      setDebouncedTitle("");
+    }
+  }, []);
+
+  /** Keep the title as typed and put the suggestions away. */
+  const clearTitleSearch = useCallback(() => {
+    if (titleTimerRef.current) clearTimeout(titleTimerRef.current);
+    setDebouncedTitle("");
+  }, []);
 
   const handleDateChange = useCallback((value: string) => {
     setDate(value);
   }, []);
 
   const handleSelectTmResult = useCallback(
-    (result: TMResult) => {
+    (result: TMResult, options?: { replaceTitle?: boolean }) => {
       setSelectedTmEvent(result);
       setTmEnriched(true);
       setVenue({
@@ -420,6 +498,9 @@ export function useAddShowForm() {
       setVenueQuery(result.venueName ?? "");
       setVenueSearchText("");
       setDate(result.date);
+      // Ticketmaster's start isn't in the result, and one typed before was for
+      // whatever was in the form then.
+      setLocalTime("");
 
       const mappedKind = result.kind?.toLowerCase();
       const resultKind: ShowKind | null =
@@ -436,7 +517,7 @@ export function useAddShowForm() {
       // the event's attractions are the lineup; theatre cast comes from
       // a playbill later, so no performers are pre-filled.
       if (resultKind === "theatre" || resultKind === "festival") {
-        setProductionName((prev) => prev || result.name);
+        setProductionName((prev) => (options?.replaceTitle ? result.name : prev || result.name));
         setHeadlinerName("");
         setHeadliner({ name: "" });
         setPerformers(
@@ -484,7 +565,7 @@ export function useAddShowForm() {
       handleSelectTmResult(result);
       if (seatHint) {
         setSeat(seatHint);
-        setShowMoreDetails(true);
+        setHasTickets(true);
       }
     },
     [handleSelectTmResult],
@@ -503,10 +584,14 @@ export function useAddShowForm() {
   // headliner, lineup, venue, and date all land on the form. Runs once;
   // skipped in edit mode (an editId prefill takes precedence).
   const tmEventId = searchParams.get("tmEventId");
-  const tmPrefillRef = useRef(false);
+  const tmPrefillRef = useRef(draft.ref("tmPrefillRef", false));
   useEffect(() => {
     if (!tmEventId || isEditMode || tmPrefillRef.current) return;
     tmPrefillRef.current = true;
+    const askAgain = () => {
+      tmPrefillRef.current = false;
+    };
+    unansweredRef.current.add(askAgain);
     fetchTMEvent
       .mutateAsync({ url: tmEventId })
       .then((result) => handleSelectTmResult(result))
@@ -514,8 +599,23 @@ export function useAddShowForm() {
         // A daily-limit refusal already has its own toast (lib/trpc.tsx).
         if (getDailyLimit(err)) return;
         toast.error("Couldn't load that event from Ticketmaster");
-      });
+      })
+      .finally(() => unansweredRef.current.delete(askAgain));
   }, [tmEventId, isEditMode, fetchTMEvent, handleSelectTmResult]);
+
+  /** An import landed in the form: close the sources and say what filled it. */
+  const finishImport = useCallback((from: ImportedFrom) => {
+    setImportedFrom(from);
+    setImportOpen(false);
+    // A receipt is a ticket; a Ticketmaster page is only the show.
+    if (from !== "Ticketmaster") setHasTickets(true);
+  }, []);
+
+  /** Open or close the import sources. The draft is never touched. */
+  const toggleImport = useCallback(() => {
+    setImportOpen((open) => !open);
+    setImportedFrom(null);
+  }, []);
 
   const handleImportFromUrl = useCallback(async () => {
     if (!importUrlValue.trim()) return;
@@ -524,10 +624,38 @@ export function useAddShowForm() {
       handleSelectTmResult(result);
       setImportUrlOpen(false);
       setImportUrlValue("");
+      finishImport("Ticketmaster");
     } catch {
       // Error state surfaced via fetchTMEvent.isError in the UI
     }
-  }, [importUrlValue, fetchTMEvent, handleSelectTmResult]);
+  }, [importUrlValue, fetchTMEvent, handleSelectTmResult, finishImport]);
+
+  /** A ticket read by AI, from a PDF or an email. */
+  const fillFromTicket = useCallback((result: GmailResult) => {
+    if (result.headliner) {
+      setHeadlinerName(result.headliner);
+      setHeadliner({ name: result.headliner });
+    }
+    if (result.venue_name) {
+      setVenue((prev) => ({
+        ...prev,
+        name: result.venue_name ?? prev.name,
+        city: result.venue_city ?? prev.city,
+        stateRegion: result.venue_state ?? prev.stateRegion,
+      }));
+      setVenueQuery(result.venue_name);
+    }
+    if (result.date) setDate(result.date);
+    if (result.seat) setSeat(result.seat);
+    const price = cleanImportedPrice(result.price);
+    if (price) setPricePaid(price);
+    if (result.ticket_count) setTicketCount(String(result.ticket_count));
+    if (result.production_name) setProductionName(result.production_name);
+    if (result.kind_hint) setKind(result.kind_hint);
+    // The time typed for another night isn't this ticket's.
+    const time = result.time?.match(/^([01]\d|2[0-3]):[0-5]\d/)?.[0];
+    setLocalTime((prev) => time ?? (result.date && result.date !== date ? "" : prev));
+  }, [date]);
 
   const handlePdfImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -553,27 +681,11 @@ export function useAddShowForm() {
 
       const result = await extractFromPdf.mutateAsync({ fileBase64 });
 
-      if (result.headliner) {
-        setHeadlinerName(result.headliner);
-        setHeadliner({ name: result.headliner });
-      }
-      if (result.venue_name) {
-        setVenue((prev) => ({
-          ...prev,
-          name: result.venue_name ?? prev.name,
-          city: result.venue_city ?? prev.city,
-          stateRegion: result.venue_state ?? prev.stateRegion,
-        }));
-        setVenueQuery(result.venue_name);
-      }
-      if (result.date) setDate(result.date);
-      if (result.seat) setSeat(result.seat);
-      const price = cleanImportedPrice(result.price);
-      if (price) setPricePaid(price);
-      if (result.ticket_count) setTicketCount(String(result.ticket_count));
-      if (result.production_name) setProductionName(result.production_name);
-      if (result.kind_hint) setKind(result.kind_hint);
+      fillFromTicket(result);
+      finishImport("your PDF ticket");
     } catch (err) {
+      // The reason is shown with the sources, which may have been closed.
+      setImportOpen(true);
       const limit = getDailyLimit(err);
       setPdfLimit(limit);
       if (!limit) {
@@ -583,7 +695,7 @@ export function useAddShowForm() {
       setPdfImporting(false);
       if (pdfInputRef.current) pdfInputRef.current.value = "";
     }
-  }, [askAi, extractFromPdf]);
+  }, [askAi, extractFromPdf, fillFromTicket, finishImport]);
 
   // ── Festival poster / schedule upload ─────────────────────────
   const [festivalModalOpen, setFestivalModalOpen] = useState(false);
@@ -683,27 +795,10 @@ export function useAddShowForm() {
 
   const handleSelectGmailResult = useCallback(
     (result: GmailResult) => {
-      if (result.headliner) {
-        setHeadlinerName(result.headliner);
-        setHeadliner({ name: result.headliner });
-      }
-      if (result.venue_name) {
-        setVenue((prev) => ({
-          ...prev,
-          name: result.venue_name ?? prev.name,
-          city: result.venue_city ?? prev.city,
-          stateRegion: result.venue_state ?? prev.stateRegion,
-        }));
-      }
-      if (result.date) setDate(result.date);
-      if (result.seat) setSeat(result.seat);
-      const price = cleanImportedPrice(result.price);
-      if (price) setPricePaid(price);
-      if (result.ticket_count) setTicketCount(String(result.ticket_count));
-      if (result.production_name) setProductionName(result.production_name);
-      if (result.kind_hint) setKind(result.kind_hint);
+      fillFromTicket(result);
+      finishImport("Gmail");
     },
-    [],
+    [fillFromTicket, finishImport],
   );
 
   // Auto-fill headliner setlist + capture the resolved MusicBrainz ID when
@@ -714,8 +809,8 @@ export function useAddShowForm() {
   //
   // Only fills what is empty or was filled here before: when editing, the
   // setlist and tour in the form may be the user's own corrections.
-  const autoSetlistsRef = useRef<Record<string, PerformerSetlist>>({});
-  const autoTourNameRef = useRef<string | null>(null);
+  const autoSetlistsRef = useRef<Record<string, PerformerSetlist>>(draft.ref("autoSetlistsRef", {}));
+  const autoTourNameRef = useRef<string | null>(draft.ref("autoTourNameRef", null));
   const fillAutoSetlist = useCallback((name: string, fetched: PerformerSetlist) => {
     const previousAuto = autoSetlistsRef.current[name];
     autoSetlistsRef.current[name] = fetched;
@@ -744,14 +839,17 @@ export function useAddShowForm() {
   // Mirrors the headliner useQuery above but loops over the dynamic
   // performers array. The Set tracks attempted name+date combos so we
   // don't refetch on every render or clobber manual edits.
-  const supportSetlistAttemptedRef = useRef<Set<string>>(new Set());
+  const supportSetlistAttemptedRef = useRef<Set<string>>(draft.ref("supportSetlistAttemptedRef", new Set()));
   useEffect(() => {
     if (!isPastConcert || !date) return;
     for (const p of performers) {
       if (p.role !== "support" || !p.name) continue;
       const key = `${p.name} ${date}`;
       if (supportSetlistAttemptedRef.current.has(key)) continue;
-      supportSetlistAttemptedRef.current.add(key);
+      const attempted = supportSetlistAttemptedRef.current;
+      attempted.add(key);
+      const askAgain = () => attempted.delete(key);
+      unansweredRef.current.add(askAgain);
       const performerName = p.name;
       setFetchingSetlistFor((prev) => ({ ...prev, [performerName]: true }));
       utils.enrichment.fetchSetlist
@@ -776,18 +874,35 @@ export function useAddShowForm() {
           }
         })
         .finally(() => {
+          unansweredRef.current.delete(askAgain);
           setFetchingSetlistFor((prev) => ({ ...prev, [performerName]: false }));
         });
     }
   }, [performers, date, isPastConcert, utils, fillAutoSetlist]);
 
+  // Any date, typed or imported, ends it.
+  const undated = !date && (isEditMode ? opened?.date === null : dateLater);
+  // The end date field only shows for a festival with a first day, so one left
+  // over from before isn't what the user sees.
+  const shownEndDate = kind === "festival" && !undated ? endDate : "";
   const dateError = useMemo(() => validateShowDate(date), [date]);
   const endDateError = useMemo(
-    () => (kind === "festival" ? validateShowEndDate(date, endDate) : null),
-    [kind, date, endDate],
+    () => (shownEndDate ? validateShowEndDate(date, shownEndDate) : null),
+    [date, shownEndDate],
   );
-  const ticketCountError = useMemo(() => validateTicketCount(ticketCount), [ticketCount]);
-  const pricePaidError = useMemo(() => validatePricePaid(pricePaid), [pricePaid]);
+  // Only an upcoming date leaves the tickets question open. With a no, the
+  // seat, count and price are hidden, and neither checked nor saved.
+  const upcoming =
+    classifyShowDate(date && !dateError ? date : "", undefined, endDateError ? "" : shownEndDate) === "upcoming";
+  const ticketFieldsShown = !undated && (isEditMode || !upcoming || hasTickets);
+  const ticketCountError = useMemo(
+    () => (ticketFieldsShown ? validateTicketCount(ticketCount) : null),
+    [ticketFieldsShown, ticketCount],
+  );
+  const pricePaidError = useMemo(
+    () => (ticketFieldsShown ? validatePricePaid(pricePaid) : null),
+    [ticketFieldsShown, pricePaid],
+  );
   const validationErrorCount = [
     dateError,
     endDateError,
@@ -796,17 +911,20 @@ export function useAddShowForm() {
   ].filter(Boolean).length;
   const hasValidationErrors = validationErrorCount > 0;
 
-  // Ticket and price errors show inside "More details", so it stays open
-  // while one of them is what blocks saving.
-  const hasDetailsError = Boolean(ticketCountError || pricePaidError);
-  useEffect(() => {
-    if (hasDetailsError && !showMoreDetails) setShowMoreDetails(true);
-  }, [hasDetailsError, showMoreDetails]);
+  const chooseDateLater = useCallback((later: boolean) => {
+    setDateLater(later);
+    if (later) {
+      setDate("");
+      setEndDate("");
+      setLocalTime("");
+      setHasTickets(false);
+    }
+  }, []);
 
   const handleFormSave = useCallback(async () => {
     const needsHeadliner = kind !== "theatre" && kind !== "festival";
     const needsProductionName = kind === "theatre" || kind === "festival";
-    if (!kind || !venue.name || !venue.city || !date) return;
+    if (!kind || !venue.name || !venue.city || (!date && !undated)) return;
     if (needsHeadliner && !headliner.name) return;
     if (needsProductionName && !productionName) return;
     if (hasValidationErrors) return;
@@ -829,15 +947,27 @@ export function useAddShowForm() {
       ];
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setEarlierError(null);
+    draft.saveError = null;
+    let settle = () => {};
+    draft.saving = new Promise<void>((resolve) => (settle = resolve));
     try {
       let venueToSave = { ...venue };
 
       if (venueToSave.lat == null && venueToSave.name && venueToSave.city) {
         try {
-          const geo = await utils.enrichment.geocodeVenue.fetch({
-            venueName: venueToSave.name,
-            city: venueToSave.city,
-          });
+          // The server looks it up again when it has to, so a slow answer
+          // isn't worth holding the save for.
+          const geo = await Promise.race([
+            utils.enrichment.geocodeVenue.fetch({
+              venueName: venueToSave.name,
+              city: venueToSave.city,
+            }),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), GEOCODE_WAIT_MS)),
+          ]);
           if (geo) {
             venueToSave = {
               ...venueToSave,
@@ -861,28 +991,23 @@ export function useAddShowForm() {
         setlist: setlistsByPerformer[p.name] ?? undefined,
       }));
 
-      // The end date field only shows for a festival, so one left over from
-      // another kind isn't what the user sees.
-      const endDateToSave = kind === "festival" ? endDate : "";
-
       const payload = {
         kind,
         headliner: headliner.name
           ? { ...headliner, setlist: headlinerSetlist }
           : { name: productionName || "Unknown" },
         venue: venueToSave,
-        date,
-        endDate: endDateToSave || undefined,
-        seat: kind === "festival" ? undefined : (seat || undefined),
-        pricePaid: pricePaid.trim() || undefined,
-        ticketCount: parseValidTicketCount(ticketCount),
+        endDate: shownEndDate || undefined,
+        seat: kind !== "festival" && ticketFieldsShown ? seat || undefined : undefined,
+        pricePaid: ticketFieldsShown ? pricePaid.trim() || undefined : undefined,
+        ticketCount: ticketFieldsShown ? parseValidTicketCount(ticketCount) : undefined,
         tourName: kind === "festival" ? undefined : (tourName || undefined),
         productionName: productionName || undefined,
         notes: notes || undefined,
         performers: performersWithSetlists.length > 0 ? performersWithSetlists : undefined,
         // The tickets answer only means something for an upcoming date.
         hasTickets:
-          !isEditMode && classifyShowDate(date, undefined, endDateToSave) === "upcoming"
+          !isEditMode && upcoming
             ? hasTickets
             : undefined,
         // The server files the show against this day, so "today" means
@@ -893,24 +1018,49 @@ export function useAddShowForm() {
       let targetShowId: string;
       let targetShowPerformers: Array<{ performer?: { id?: string; name?: string } | null } | null | undefined>;
       if (isEditMode && editId) {
-        const updated = await updateShow.mutateAsync({ showId: editId, ...payload, opened: openedRef.current });
+        const updated = await updateShow.mutateAsync({
+          showId: editId,
+          ...payload,
+          date: undated ? null : date,
+          opened,
+        });
+        toast.success("Show updated");
         targetShowId = editId;
         targetShowPerformers = updated?.showPerformers ?? editQuery.data?.showPerformers ?? [];
       } else {
-        if (!pendingShowIdRef.current) {
-          pendingShowIdRef.current = makeClientShowId();
-        }
-        const created = await createShow.mutateAsync({
-          ...payload,
-          id: pendingShowIdRef.current,
-        });
+        draft.showId ??= makeClientShowId();
+        const sourceRefs =
+          localTime && kind !== "festival" && !undated ? { startTime: localTime } : undefined;
+        const sending = { ...payload, date: undated ? null : date, sourceRefs, id: draft.showId };
+        const sent = JSON.stringify(sending);
+        // Same id every time, so this finds the show if it was saved after all
+        // and makes it if it wasn't.
+        if (!draft.sent.includes(sent)) draft.sent = [...draft.sent, sent].slice(-10);
+        const created = await createShow.mutateAsync(sending);
+        // An earlier version may be what was saved, and the show may have been
+        // edited on another device since. The server writes what changed here.
+        const merged =
+          created && draft.sent.length > 1
+            ? await updateShow.mutateAsync({
+                ...sending,
+                showId: created.id,
+                hasTickets: payload.hasTickets ?? false,
+                sent: draft.sent.map((version) => JSON.parse(version) as typeof sending),
+              })
+            : null;
+        draft.sent = [sent];
         if (!created) {
           router.push("/home");
           return;
         }
         targetShowId = created.id;
-        targetShowPerformers = created.showPerformers ?? [];
+        targetShowPerformers = (merged ?? created).showPerformers ?? [];
+        confirmAdded(created);
+        if (merged?.keptNewer.length) toast.info(keptNewerMessage(merged.keptNewer));
       }
+      // It exists now. Whatever happens to its photos, Back must not bring it
+      // back as one still to add.
+      draft.done = true;
 
       const uploadResult = await media.runUploads({
         targetShowId,
@@ -920,23 +1070,50 @@ export function useAddShowForm() {
       });
       if (!uploadResult.ok) {
         // Show is saved; let user see the partial-failure summary before
-        // navigating. Keep pendingShowIdRef so a retried save maps to the same
-        // show rather than creating a second one.
+        // navigating, or hear of it if they have left.
+        if (leftRef.current) {
+          const count = uploadResult.errors.length;
+          toast.error(
+            `Your show was saved, but ${count === 1 ? "1 photo or video wasn't" : `${count} photos or videos weren't`}. Add ${count === 1 ? "it" : "them"} here.`,
+          );
+          router.push(`/shows/${targetShowId}`);
+        }
+        // Keep the id so a retried save maps to the same show rather than
+        // creating a second one.
         return;
       }
       // Fully saved — drop the id so a later add on this mount starts fresh.
-      pendingShowIdRef.current = null;
+      draft.showId = null;
+      draft.sent = [];
       router.push(`/shows/${targetShowId}`);
-    } catch {
+    } catch (err) {
       // Error is surfaced via mutation isError in the UI
       media.setMediaUploadStatus(null);
+      draft.saveError = err;
+      if (leftRef.current) {
+        const what = isEditMode ? "your changes were" : "your show was";
+        const back = isEditMode ? "" : " Press Back to try again.";
+        toast.error(
+          (isSaveUnanswered(err) ? `We couldn't confirm ${what} saved.` : isEditMode ? "Your changes weren't saved." : "Your show wasn't saved.") +
+            back,
+        );
+      }
+    } finally {
+      draft.saving = null;
+      settle();
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   }, [
     kind,
     headliner,
     venue,
     date,
-    endDate,
+    undated,
+    localTime,
+    shownEndDate,
+    upcoming,
+    ticketFieldsShown,
     seat,
     pricePaid,
     ticketCount,
@@ -950,6 +1127,7 @@ export function useAddShowForm() {
     openerName,
     createShow,
     updateShow,
+    confirmAdded,
     isEditMode,
     editId,
     editQuery.data,
@@ -958,6 +1136,7 @@ export function useAddShowForm() {
     completeUpload,
     router,
     media,
+    draft,
   ]);
 
   const handleVenueInput = useCallback((value: string) => {
@@ -1018,7 +1197,7 @@ export function useAddShowForm() {
         setProductionName("");
       }
       if (result.headliner) {
-        if (titled) setProductionName(result.headliner);
+        if (titled) handleProductionInput(result.headliner);
         else handleHeadlinerInput(result.headliner);
         filled.push("headliner");
       }
@@ -1032,13 +1211,13 @@ export function useAddShowForm() {
       }
       if (result.seat_hint) {
         setSeat(result.seat_hint);
-        setShowMoreDetails(true);
+        setHasTickets(true);
         filled.push("seat");
       }
       flashFilled(filled);
       return filled;
     },
-    [kind, handleHeadlinerInput, handleVenueInput, flashFilled],
+    [kind, handleHeadlinerInput, handleProductionInput, handleVenueInput, flashFilled],
   );
 
   const fetchPlaceDetails = venueSearch.fetchPlaceDetails;
@@ -1162,19 +1341,22 @@ export function useAddShowForm() {
   );
 
   const handleSelectArtistAsHeadliner = useCallback(
-    (artist: { tmAttractionId?: string | null; name: string; imageUrl: string | null; musicbrainzId: string | null }) => {
+    (artist: { tmAttractionId?: string | null; wikidataQid?: string | null; name: string; imageUrl: string | null; musicbrainzId: string | null }) => {
       setHeadlinerName(artist.name);
       setHeadliner({
         name: artist.name,
         tmAttractionId: artist.tmAttractionId ?? undefined,
         musicbrainzId: artist.musicbrainzId ?? undefined,
+        wikidataQid: artist.wikidataQid ?? undefined,
         imageUrl: artist.imageUrl ?? undefined,
       });
-      setSelectedTmEvent(null);
-      setTmEnriched(false);
+      if (kind !== "theatre") {
+        setSelectedTmEvent(null);
+        setTmEnriched(false);
+      }
       setDebouncedQuery("");
     },
-    [],
+    [kind],
   );
 
   const handleRemovePerformer = useCallback((index: number) => {
@@ -1222,15 +1404,27 @@ export function useAddShowForm() {
       musicbrainzId: undefined,
       imageUrl: undefined,
     });
-    setSelectedTmEvent(null);
-    setTmEnriched(false);
+    if (kind !== "theatre") {
+      setSelectedTmEvent(null);
+      setTmEnriched(false);
+    }
     clearHeadlinerSearch();
-  }, [headlinerName, clearHeadlinerSearch]);
+  }, [headlinerName, kind, clearHeadlinerSearch]);
 
   // Determine if form can save
   const hasValidVenue = venue.name.length > 0 && venue.city.length > 0;
   const hasIdentity = (kind === "theatre" || kind === "festival") ? productionName.length > 0 : headliner.name.length > 0;
-  const canSave = kind !== null && hasIdentity && hasValidVenue && date.length > 0 && !hasValidationErrors;
+  const canSave = kind !== null && hasIdentity && hasValidVenue && (date.length > 0 || undated) && !hasValidationErrors;
+
+  useKeepInDraft(draft, {
+    hasTickets, kind, headlinerName, headliner, venue, venueQuery, venuePicked, venueByHand, date,
+    endDate, localTime, dateLater, tmEnriched, selectedTmEvent, importedFrom, setlistsByPerformer,
+    tourName, performers, castMembers, openerName, productionName, notes, seat, pricePaid,
+    ticketCount, tmPrefillRef, autoSetlistsRef, autoTourNameRef,
+    supportSetlistAttemptedRef, importOpen, importUrlOpen, importUrlValue, venueSearchText,
+    performerSearchInput,
+    stagedMedia: media.stagedMedia,
+  });
 
   return {
     // routing
@@ -1241,7 +1435,7 @@ export function useAddShowForm() {
     // fields
     hasTickets, setHasTickets,
     recentlyFilled,
-    kind, setKind,
+    kind, changeKind,
     headlinerName, setHeadlinerName,
     headliner, setHeadliner,
     venue, setVenue,
@@ -1249,9 +1443,12 @@ export function useAddShowForm() {
     debouncedVenueQuery,
     date, setDate,
     endDate, setEndDate,
+    localTime, setLocalTime,
+    undated, chooseDateLater, ticketFieldsShown,
     dateError, endDateError, ticketCountError, pricePaidError, validationErrorCount,
     tmEnriched,
     selectedTmEvent,
+    importOpen, toggleImport, importedFrom,
     importUrlOpen, setImportUrlOpen,
     importUrlValue, setImportUrlValue,
     pdfImporting, pdfError, pdfLimit, pdfInputRef,
@@ -1267,31 +1464,32 @@ export function useAddShowForm() {
     seat, setSeat,
     pricePaid, setPricePaid,
     ticketCount, setTicketCount,
-    showMoreDetails, setShowMoreDetails,
 
     performerSearchInput,
     debouncedPerformerQuery,
-    debouncedQuery,
+    debouncedQuery, debouncedTitle,
 
     // queries / mutations
     utils,
-    tmSearch, tmSearchLimit, festivalHeadlinerSearch, performerArtistSearch,
+    tmSearch, tmSearchLimit, leadSearch, performerArtistSearch,
     fetchTMEvent,
     venueSearch, localVenueSearch,
     venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
     createShow, updateShow,
+    submitting,
+    saveErrorCause: createShow.error ?? updateShow.error ?? earlierError,
     askAi, aiConsentModal,
     extractCast, extractFromPdf,
     parseChat,
     scanGmailForShow,
     createUploadIntent, completeUpload,
 
+    draft,
     // derived
     isPastConcert, canStageMedia,
     fetchingSetlistFor, setFetchingSetlistFor,
     hasValidVenue, hasIdentity, canSave,
-    autoFilledCount,
 
     // festival
     festivalFlow,
@@ -1305,6 +1503,7 @@ export function useAddShowForm() {
 
     // handlers
     handleHeadlinerInput,
+    handleProductionInput, clearTitleSearch,
     handleDateChange,
     handleSelectTmResult,
     handleChatTmEventSelected,

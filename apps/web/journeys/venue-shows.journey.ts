@@ -66,12 +66,19 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   await page.keyboard.press('Escape');
   await expect(chooser).toHaveCount(0);
   expect(await savedPerformances(user, title)).toHaveLength(0);
+  // The pointer hasn't moved: the row's menu comes up beside Watch, not over it.
+  const menu = page.getByTestId('context-menu');
+  await expect(menu).toBeVisible();
+  const [menuBox, watchBox] = [(await menu.boundingBox())!, (await button.boundingBox())!];
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(watchBox.x);
 
   // A save that fails says so, and stays where it can be tried again.
   await button.click();
   await setFault('reject', 'discover.watchlist');
   await evening.click();
   await expect(chooser.getByRole('alert')).toContainText('didn’t save');
+  const toasts = page.locator('[data-sonner-toast]');
+  await expect(toasts, 'the list says it, once').toHaveCount(0);
   expect(await savedPerformances(user, title)).toHaveLength(0);
   await expect(evening, 'the keyboard is still on it').toBeFocused();
 
@@ -81,6 +88,7 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   const [saved, ...others] = await savedPerformances(user, title);
   expect(others).toHaveLength(0);
   expect(saved).toMatchObject({ state: 'watching', date: twoShows, day: twoShows, time: '19:00' });
+  await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
 
   const fresh = await signIn(browser, baseURL!);
   await fresh.goto(`/shows/${saved!.id}`);

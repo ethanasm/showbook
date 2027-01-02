@@ -22,7 +22,7 @@ import { TYPE_RAMP } from '@/lib/theme-utils';
 export interface TopBarProps {
   title: string;
   eyebrow?: string;
-  /** Optional muted line under the title (Shows: "5 upcoming: 2 with tickets, 3 saved"). */
+  /** Optional muted line under the title (Shows: "5 upcoming: 2 with tickets, 3 watching"). */
   subtitle?: string;
   rightAction?: React.ReactNode;
   leading?: React.ReactNode;
