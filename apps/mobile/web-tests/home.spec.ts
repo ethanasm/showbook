@@ -82,7 +82,7 @@ const SHOWS = [
     showPerformers: [],
   }),
   show('p1', 'comedy', 'past', daysFromToday(-44), 'Fred Armisen', 'The Castro Theatre', 'San Francisco'),
-  show('p2', 'concert', 'past', daysFromToday(-70), 'The National', 'The Fillmore', 'San Francisco'),
+  show('p2', 'concert', 'past', daysFromToday(-70), 'The National', 'The Fillmore', 'San Francisco', { attendance: 'missed' }),
   show('p3', 'festival', 'past', daysFromToday(-120), 'Outside Lands', 'Golden Gate Park', null, {
     productionName: 'Outside Lands',
     showPerformers: [],
@@ -210,6 +210,10 @@ for (const vp of VIEWPORTS) {
           expect((await rows.nth(n).boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
       }
+
+      // A narrow row has no room for every status, but always says this one.
+      await expect(page.getByTestId('home-row-p2')).toContainText('Missed');
+      await expect(page.getByTestId('home-row-p2')).toHaveAccessibleName(/Missed/);
 
       await expect(page.getByTestId('get-started-progress')).toHaveText('1 of 3');
       await page.getByRole('button', { name: 'Dismiss get started' }).click();

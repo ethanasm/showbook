@@ -1,4 +1,3 @@
-import { ATTENDANCE_LABELS } from '../constants/states';
 import { lastShowDay } from './add-show-timing';
 import { isOnToday, showDaysAway } from './dates';
 import { formatVenueLabel } from './format';
@@ -114,14 +113,13 @@ export function homeSections<T extends HomeShow>(shows: readonly T[], now: numbe
 export const homeRowDate = ({ date, schedule }: Pick<ShowNightInput, 'date' | 'schedule'>): string | null =>
   schedule === 'postponed' ? null : date;
 
-/** The line under a show's name in a list: "Missed", if it was, then "The Fillmore · San Francisco · 8 PM PT", without what isn't known. */
+/** The line under a show's name in a list: "The Fillmore · San Francisco · 8 PM PT", without what isn't known. */
 export function homeRowDetail(
-  show: Pick<ShowNightInput, 'clock' | 'schedule' | 'attendance'> & { venue: { name: string; city?: string | null } },
+  show: Pick<ShowNightInput, 'clock' | 'schedule'> & { venue: { name: string; city?: string | null } },
 ): string {
   const postponed = show.schedule === 'postponed';
   return [
     postponed && 'Postponed',
-    show.attendance && ATTENDANCE_LABELS[show.attendance],
     formatVenueLabel({ name: show.venue.name, city: show.venue.city }),
     !postponed && venueTime(show.clock?.start, show.clock?.zone),
   ]

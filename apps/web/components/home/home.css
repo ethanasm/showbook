@@ -175,6 +175,9 @@
 .hm-row__status-text {
   display: none;
 }
+.hm-row__status-text--always {
+  display: block;
+}
 @media (min-width: 900px) {
   .hm-row {
     min-height: 80px;

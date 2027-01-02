@@ -162,6 +162,7 @@ export default function HomeView() {
         showId={show.id}
         kind={show.kind}
         state={show.state}
+        attendance={show.attendance}
         title={getHeadliner(show)}
         date={homeRowDate(show)}
         detail={homeRowDetail(show)}

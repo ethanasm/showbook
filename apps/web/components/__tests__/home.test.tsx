@@ -18,6 +18,12 @@ describe('HomeRow', () => {
     assert.match(row.textContent!, /Feb20Golden Hour/);
   });
 
+  it('says Missed or Sold in place of Attended, at every width', () => {
+    const { getByTestId } = render(<HomeRow {...base} state="past" attendance="missed" date="2026-02-20" />);
+    assert.match(getByTestId('row').getAttribute('aria-label')!, /Berkeley, Missed$/);
+    assert.ok(getByTestId('row').querySelector('.hm-row__status-text--always'));
+  });
+
   it('says so when there is no date yet', () => {
     const { getByTestId } = render(<HomeRow {...base} state="watching" date={null} />);
     assert.match(getByTestId('row').getAttribute('aria-label')!, /No date yet, .*Watching$/);

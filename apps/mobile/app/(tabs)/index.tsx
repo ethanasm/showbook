@@ -166,6 +166,7 @@ export default function HomeScreen(): React.JSX.Element {
             id={row.id}
             kind={displayKind(row)}
             state={row.state}
+            attendance={row.attendance}
             title={getHeadliner(row)}
             date={homeRowDate(row)}
             detail={homeRowDetail(row)}

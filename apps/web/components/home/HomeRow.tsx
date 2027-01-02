@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Bookmark, Ticket } from "lucide-react";
-import { SHOW_STATE_LABELS, type ShowState } from "@showbook/shared";
+import { pastShowLabel, SHOW_STATE_LABELS, type Attendance, type ShowState } from "@showbook/shared";
 import { toDateParts } from "@/lib/date-parts";
 import "./home.css";
 
@@ -8,6 +8,8 @@ export interface HomeRowProps {
   showId: string;
   kind: string;
   state: ShowState;
+  /** Missed or sold, which every width says in words. */
+  attendance?: Attendance | null;
   title: string;
   /** YYYY-MM-DD, or null while the show has no date. */
   date: string | null;
@@ -20,9 +22,9 @@ export interface HomeRowProps {
  * A show on Home: its date on a tile in the kind's colour, its name and
  * place, and whether there are tickets. The whole row opens the show.
  */
-export function HomeRow({ showId, kind, state, title, date, detail, testId }: HomeRowProps) {
+export function HomeRow({ showId, kind, state, attendance, title, date, detail, testId }: HomeRowProps) {
   const parts = toDateParts(date);
-  const status = SHOW_STATE_LABELS[state];
+  const status = state === "past" ? pastShowLabel({ attendance }) : SHOW_STATE_LABELS[state];
   const Icon = state === "watching" ? Bookmark : Ticket;
   const day = date ? `${parts.dow}, ${parts.month} ${parts.day}, ${parts.year}` : "No date yet";
   return (
@@ -49,7 +51,7 @@ export function HomeRow({ showId, kind, state, title, date, detail, testId }: Ho
       </span>
       <span className="hm-row__status" title={status}>
         <Icon size={20} aria-hidden="true" />
-        <span className="hm-row__status-text">{status}</span>
+        <span className={`hm-row__status-text${attendance ? " hm-row__status-text--always" : ""}`}>{status}</span>
       </span>
     </Link>
   );

@@ -8,7 +8,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SHOW_STATE_LABELS, type ShowState } from '@showbook/shared';
+import { pastShowLabel, SHOW_STATE_LABELS, type Attendance, type ShowState } from '@showbook/shared';
 import { Bookmark, Ticket } from '@/lib/icons';
 import { useTheme, type Kind } from '@/lib/theme';
 import { dateTileParts } from '@/lib/date-tile';
@@ -19,6 +19,8 @@ export interface HomeShowRowProps {
   id: string;
   kind: Kind;
   state: ShowState;
+  /** Missed or sold, which every width says in words. */
+  attendance?: Attendance | null;
   title: string;
   /** YYYY-MM-DD, or null while the show has no date. */
   date: string | null;
@@ -38,6 +40,7 @@ export function HomeShowRow({
   id,
   kind,
   state,
+  attendance,
   title,
   date,
   detail,
@@ -49,7 +52,7 @@ export function HomeShowRow({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const parts = dateTileParts(date);
-  const status = SHOW_STATE_LABELS[state];
+  const status = state === 'past' ? pastShowLabel({ attendance }) : SHOW_STATE_LABELS[state];
   const Icon = state === 'watching' ? Bookmark : Ticket;
   const tileInk = { color: tokens.kindInk(kind) };
   return (
@@ -89,7 +92,7 @@ export function HomeShowRow({
       </View>
       <View style={styles.status}>
         <Icon size={20} color={colors.muted} strokeWidth={2} />
-        {wide ? <Text style={[styles.detail, { color: colors.muted }]}>{status}</Text> : null}
+        {wide || attendance ? <Text style={[styles.detail, { color: colors.muted }]}>{status}</Text> : null}
       </View>
     </Pressable>
   );
