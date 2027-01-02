@@ -68,41 +68,55 @@ export interface PlanCatchUp {
   changed: Partial<PlanValues>;
 }
 
-/**
- * A form after the show was read again: fields left alone follow it, and typed
- * ones stay. `moved` is for a show that has another date by now, whose times
- * say nothing about the ones typed.
- */
-export function catchUpPlan(
-  { draft, was }: { draft: PlanValues; was: Partial<PlanValues> },
-  latest: PlanValues,
-  { moved = false }: { moved?: boolean } = {},
-): PlanCatchUp {
+/** A form after the show was read again: fields left alone follow it, and typed ones stay. */
+export function catchUpPlan({ draft, was }: { draft: PlanValues; was: PlanValues }, latest: PlanValues): PlanCatchUp {
   const next: PlanCatchUp = { draft: { ...draft }, was: { ...latest }, changed: {} };
   for (const field of PLAN_FIELDS) {
-    if (moved && isTime(field)) next.was[field] = was[field] ?? null;
-    else if (draft[field] === was[field]) next.draft[field] = latest[field];
+    if (draft[field] === was[field]) next.draft[field] = latest[field];
     else if (latest[field] !== was[field] && latest[field] !== draft[field]) next.changed[field] = latest[field];
   }
   return next;
 }
 
-/** A form for changes the server turned down, in the order they were made. */
+/** The fields to show a newer value beside. A move clears the old times, which is no change to ask about. */
+export const newerFields = (changed: Partial<PlanValues>, draft: PlanValues, moved: boolean): PlanField[] =>
+  PLAN_FIELDS.filter(
+    (field) => changed[field] !== undefined && changed[field] !== draft[field] && !(moved && isTime(field) && changed[field] === null),
+  );
+
+/** Whether a save edited a time. Those are for one date. */
+export const editsTimes = (sent: Partial<PlanValues>, was: Partial<PlanValues>): boolean =>
+  PLAN_FIELDS.some((field) => isTime(field) && sent[field] !== undefined && sent[field] !== was[field]);
+
+/**
+ * A form for changes the server turned down, in the order they were made.
+ * `latest` may be the phone's own copy, which still shows them as saved.
+ */
 export function unsavedPlan(
   refused: readonly (Partial<PlanValues> & { forDate?: string | null; was?: Partial<PlanValues> })[],
   latest: PlanValues,
   date: string | null,
-): PlanCatchUp {
-  const form: PlanCatchUp = { draft: { ...latest }, was: latest, changed: {} };
-  for (const plan of refused) {
-    for (const field of PLAN_FIELDS) {
-      const mine = plan[field];
-      const before = plan.was?.[field];
-      if (mine === undefined || mine === before) continue;
-      if (isTime(field) && plan.forDate !== undefined && plan.forDate !== date) continue;
-      form.draft[field] = mine;
-      delete form.changed[field];
-      if (before !== undefined && latest[field] !== before && latest[field] !== mine) form.changed[field] = latest[field];
+): PlanCatchUp & { moved: boolean } {
+  const form = { draft: { ...latest }, was: { ...latest }, changed: {} as Partial<PlanValues>, moved: false };
+  const elsewhere = (plan: (typeof refused)[number]) => plan.forDate !== undefined && plan.forDate !== date;
+  for (const field of PLAN_FIELDS) {
+    const edits = refused.filter(
+      (plan) =>
+        plan[field] !== undefined &&
+        plan[field] !== plan.was?.[field] &&
+        // An older app doesn't say which times were edited, so only those for this date count.
+        !(isTime(field) && !plan.was && elsewhere(plan)),
+    );
+    const first = edits[0];
+    if (!first) continue;
+    const before = first.was?.[field];
+    form.draft[field] = edits.at(-1)![field]!;
+    if (isTime(field) && edits.some(elsewhere)) form.moved = true;
+    if (edits.some((plan) => plan[field] === latest[field])) {
+      // Perhaps only our own copy says so. Compared with what was there before, the save goes through or asks.
+      form.was[field] = before ?? null;
+    } else if (latest[field] !== before && latest[field] !== form.draft[field]) {
+      form.changed[field] = latest[field];
     }
   }
   return form;
@@ -120,7 +134,12 @@ export function planConflict(fields: readonly PlanField[]): string {
   return `Changed elsewhere too: ${fields.map((f) => PLAN_LABELS[f].toLowerCase()).join(', ')}. Open Doors and entry to choose.`;
 }
 
+/** The server's answer to times for a date the show has left. */
+export const PLAN_MOVED_ERROR = "The show's date changed. Open Doors and entry to check the times.";
+
 /** Over the form, once it has caught up. */
 export const PLAN_CATCH_UP = 'This was changed elsewhere while you were editing. Check the fields below, then save again.';
+/** Over the form, when times were typed for a date the show has left. */
+export const PLAN_MOVED = "The show's date changed. Check the times, then save again.";
 /** Over a form that opens with changes a phone couldn't save. */
 export const PLAN_UNSAVED = "These changes haven't been saved yet. Check them, then save again.";

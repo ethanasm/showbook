@@ -240,14 +240,20 @@ test('doors and entry: a mistake is named, a refusal keeps what was typed, and i
   expect(saves[1]).toEqual({ showId: 'golden-hour', forDate: '2027-02-20', start: '19:00', doors: '18:30', ends: null, entrance: 'North gate', entryNotes: null, was: { start: null, doors: null, ends: null, entrance: null, entryNotes: null } });
 });
 
+type Sent = PlanValues & { was?: PlanValues; forDate?: string };
+
 /** A server that keeps the plan and merges saves as the real one does. */
 async function planServer(page: Page) {
   const server = {
     plan: { ...PLAN, start: '19:00' } as PlanValues,
-    saves: [] as (PlanValues & { was?: PlanValues })[],
+    saves: [] as (Sent)[],
     down: false,
+    date: '2027-02-20',
     detail: () => {
       const { start, doors, ends, ...entry } = server.plan;
+      if (server.date !== '2027-02-20') {
+        return show({ date: server.date, listing: null, clock: { ...CLOCK, start: null, startsAt: null }, plan: { doors, ends, ...entry, updatedAt: '2027-02-21T01:40:00.000Z' } });
+      }
       const doorsAt = doors && `2027-02-21T0${Number(doors.slice(0, 2)) - 16}:${doors.slice(3)}:00.000Z`;
       return show({
         ...EVENING,
@@ -260,10 +266,14 @@ async function planServer(page: Page) {
   await open(page, server.detail(), THAT_EVENING, { 'shows.detail': () => server.detail() });
   await page.route('**/api/trpc/shows.setPlan**', async (route) => {
     if (server.down) return route.abort();
-    const body = route.request().postDataJSON() as Record<string, { json: PlanValues & { was?: PlanValues } }>;
+    const body = route.request().postDataJSON() as Record<string, { json: Sent }>;
     const batch = '0' in body;
-    const sent = batch ? body['0']!.json : (body as never as { json: PlanValues & { was?: PlanValues } }).json;
+    const sent = batch ? body['0']!.json : (body as never as { json: Sent }).json;
     server.saves.push(sent);
+    if (sent.forDate !== server.date) {
+      const gone = { error: { json: { message: 'Moved.', code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } } };
+      return route.fulfill({ status: 409, json: batch ? [gone] : gone });
+    }
     const { values, conflicts } = mergePlan(server.plan, sent, sent.was);
     if (conflicts.length === 0) server.plan = values;
     const answer =
@@ -337,6 +347,7 @@ test('doors and entry: an offline save never undoes a newer change, and is not l
     await openPlan(page);
     await page.getByTestId(`plan-${field}`).fill(text);
     await page.getByTestId('plan-save').click();
+    await expect(page.getByTestId('plan-save')).toHaveCount(0);
     await expect(card).toContainText(text);
   }
   await expect(card).toContainText('Bring photo ID');
@@ -366,6 +377,52 @@ test('doors and entry: an offline save never undoes a newer change, and is not l
   await openPlan(page);
   await expect(page.getByTestId('plan-newer-entrance')).toHaveCount(0);
   await expect(page.getByText(/wasn.t saved/)).toHaveCount(0);
+});
+
+test('doors and entry: a refused save is not taken for saved while the page cannot be read again', async ({ page }) => {
+  await useRealDatabase(page);
+  const server = await planServer(page);
+  const card = page.getByTestId('evening-card');
+  await goOffline(page);
+  server.down = true;
+  await openPlan(page);
+  await page.getByTestId('plan-entrance').fill('West gate');
+  await page.getByTestId('plan-save').click();
+  await expect(page.getByTestId('plan-save')).toHaveCount(0);
+  await expect(card).toContainText('West gate');
+
+  server.plan = { ...server.plan, entrance: 'South gate' };
+  server.down = false;
+  let unread = true;
+  await page.route('**/api/trpc/**shows.detail**', (route) => (unread ? route.abort() : route.fallback()));
+  await goOffline(page, false);
+  await page.clock.runFor(20_000);
+  await expect.poll(() => server.saves.length).toBe(1);
+  // The phone's own copy still says West gate, as if it had been saved.
+  await openPlan(page);
+  await expect(page.getByText(/haven't been saved yet/)).toBeVisible();
+  unread = false;
+  await page.getByTestId('plan-save').click();
+  await expect(page.getByTestId('plan-newer-entrance')).toContainText('South gate');
+  await page.getByTestId('plan-save').click();
+  await expect.poll(() => server.plan.entrance).toBe('West gate');
+});
+
+test('doors and entry: a time typed for a day the show has left is asked about', async ({ page }) => {
+  const server = await planServer(page);
+  await openPlan(page);
+  server.date = '2027-02-26';
+  server.plan = { ...server.plan, start: null, doors: null, ends: null };
+  await page.getByTestId('plan-doors').fill('6:15 PM');
+  await page.getByTestId('plan-save').click();
+  await expect(page.getByText("The show's date changed. Check the times, then save again.")).toBeVisible();
+  await expect(page.getByTestId('plan-doors')).toHaveValue('6:15 PM');
+  await expect(page.getByTestId('plan-ends')).toHaveValue('');
+  await expect(page.getByTestId('plan-newer-doors')).toHaveCount(0);
+  await page.getByTestId('plan-save').click();
+  await expect(page.getByTestId('plan-save')).toHaveCount(0);
+  expect(server.plan).toMatchObject({ doors: '18:15', ends: null, entrance: 'North gate' });
+  expect(server.saves.at(-1)).toMatchObject({ forDate: '2027-02-26' });
 });
 
 test('a ticket: a count that cannot be saved is named and kept, and the next one is sent once', async ({ page }) => {

@@ -1388,10 +1388,12 @@ describe('shows router', () => {
       (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
     );
 
-    // Moved: the old times count as none, and late ones for the old date change only the entry.
+    // Moved: the old times count as none, and a late note for the old date changes only that.
     await db.update(shows).set({ date: '2099-08-05' }).where(eq(shows.id, showId));
     await caller.shows.setPlan({ showId, forDate: '2099-08-05', start: '19:00', doors: '18:00', ends: null, entrance: 'East gate', entryNotes: null, was: { start: '19:00', doors: null, ends: null, entrance: 'East gate', entryNotes: 'Bring photo ID' } });
-    await caller.shows.setPlan({ showId, forDate: '2099-07-05', ...was, doors: '17:00', entryNotes: 'Late', was: { ...was, entryNotes: null } });
+    await caller.shows.setPlan({ showId, forDate: '2099-07-05', ...was, entryNotes: 'Late', was: { ...was, entryNotes: null } });
+    // Times typed for the day it has left are turned down, not dropped.
+    await assert.rejects(() => caller.shows.setPlan({ showId, forDate: '2099-07-05', ...was, doors: '17:00', was }), conflict);
     assert.deepEqual(await stored(), { start: '19:00', doors: '18:00', ends: null, entrance: 'East gate', entryNotes: 'Late' });
   });
 

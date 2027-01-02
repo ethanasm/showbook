@@ -13,8 +13,9 @@ import {
   changedElsewhere,
   formatClockTime,
   InputMaxLength,
+  newerFields,
   PLAN_CATCH_UP,
-  PLAN_FIELDS,
+  PLAN_MOVED,
   PLAN_UNSAVED,
   planProblem,
   planValues,
@@ -65,6 +66,7 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
   const [changed, setChanged] = React.useState<Partial<PlanValues>>({});
   // Earlier saves that were turned down. This form holds them until it saves.
   const [unsaved, setUnsaved] = React.useState<string[]>([]);
+  const [moved, setMoved] = React.useState(false);
   const [checked, setChecked] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [failed, setFailed] = React.useState<string | null>(null);
@@ -83,6 +85,7 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
     setDraft(draftOf(form.draft));
     setWas(form.was);
     setChanged(form.changed);
+    setMoved(form.moved);
     setUnsaved(refused.map((w) => w.id));
     forDate.current = now.show.date;
     setChecked(false);
@@ -106,7 +109,7 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
     entrance: draft.entrance.trim() || null,
     entryNotes: draft.entryNotes.trim() || null,
   };
-  const newer = PLAN_FIELDS.filter((name) => changed[name] !== undefined && changed[name] !== values[name]);
+  const newer = newerFields(changed, values, moved);
 
   const field = (name: PlanField) => ({
     value: draft[name],
@@ -170,12 +173,16 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
       // Changed elsewhere. Without reading it again the same save is refused for ever.
       const now = wasRefused(err) ? await utils.shows.detail.fetch({ showId: show.id }, { staleTime: 0 }).catch(() => null) : null;
       if (now) {
-        const form = catchUpPlan({ draft: values, was }, planValues(now), { moved: now.date !== forDate.current });
+        const form = catchUpPlan({ draft: values, was }, planValues(now));
         setDraft(draftOf(form.draft));
         setWas(form.was);
         setChanged(form.changed);
+        if (now.date !== forDate.current) setMoved(true);
+        forDate.current = now.date;
       }
-      setFailed(toUserMessage(err, "Couldn't save. What you typed is still here, so try again."));
+      // A conflict's own message sends people to this form.
+      const conflict = (err as { data?: { code?: string } | null }).data?.code === 'CONFLICT';
+      setFailed(toUserMessage(conflict ? null : err, "Couldn't save. What you typed is still here, so try again."));
       setSaving(false);
     }
   };
@@ -221,9 +228,9 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
       <Text style={[styles.hint, { color: colors.muted }]}>
         {zone ? `Times are at the venue (${zone}).` : 'Times are at the venue.'}
       </Text>
-      {newer.length > 0 || unsaved.length > 0 ? (
+      {moved || newer.length > 0 || unsaved.length > 0 ? (
         <Text accessibilityRole="alert" style={[styles.hint, { color: colors.danger }]}>
-          {newer.length > 0 ? PLAN_CATCH_UP : PLAN_UNSAVED}
+          {moved ? PLAN_MOVED : newer.length > 0 ? PLAN_CATCH_UP : PLAN_UNSAVED}
         </Text>
       ) : null}
       <View style={styles.times}>
@@ -247,7 +254,7 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
         {...field('entryNotes')}
       />
       {notices('entryNotes')}
-      {failed && newer.length === 0 ? (
+      {failed && !moved && newer.length === 0 ? (
         <Text accessibilityRole="alert" style={[styles.hint, { color: colors.danger }]}>
           {failed}
         </Text>

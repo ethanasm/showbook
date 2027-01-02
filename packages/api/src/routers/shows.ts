@@ -54,6 +54,8 @@ import {
   isSetlistEmpty,
   isShowDateInRange,
   mergePlan,
+  editsTimes,
+  PLAN_MOVED_ERROR,
   planConflict,
   planProblem,
   InputMaxCount,
@@ -1152,6 +1154,9 @@ export const showsRouter = router({
         if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
         const forDate = input.forDate === undefined ? show.date : input.forDate;
         const isCurrent = forDate === show.date;
+        if (!isCurrent && input.was && editsTimes(input, input.was)) {
+          throw new TRPCError({ code: 'CONFLICT', message: PLAN_MOVED_ERROR });
+        }
         const { startTime, startTimeTyped: _typed, ...rest } = (show.sourceRefs ?? {}) as Record<string, unknown>;
         const [saved] = await tx.select().from(showPlans).where(eq(showPlans.showId, input.showId));
         const [change] = scheduleChangesOn()

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { withPlan } from '../utils/show-night';
-import { catchUpPlan, changedElsewhere, mergePlan, planConflict, planValues, unsavedPlan, type PlanValues } from '../utils/show-plan';
+import { catchUpPlan, changedElsewhere, mergePlan, newerFields, planConflict, planValues, unsavedPlan, type PlanValues } from '../utils/show-plan';
 
 const was: PlanValues = { doors: '19:00', start: '20:00', ends: '22:30', entrance: 'North gate', entryNotes: 'Clear bags only' };
 const newer: PlanValues = { ...was, doors: '18:30', entrance: 'South gate' };
@@ -35,11 +35,10 @@ describe('catchUpPlan', () => {
     assert.deepEqual(mergePlan(newer, next.draft, next.was).conflicts, []);
   });
 
-  it('leaves the times alone when the show has moved', () => {
-    const draft = { ...was, doors: '19:15' };
-    const next = catchUpPlan({ draft, was }, { ...newer, doors: null, ends: null }, { moved: true });
-    assert.deepEqual([next.draft.doors, next.draft.ends, next.draft.entrance], ['19:15', '22:30', 'South gate']);
-    assert.equal(next.was.doors, '19:00');
+  it('keeps a typed time when the show has moved, for its new date', () => {
+    const next = catchUpPlan({ draft: { ...was, doors: '19:15' }, was }, { ...newer, doors: null, ends: null });
+    assert.deepEqual([next.draft.doors, next.draft.ends, next.draft.entrance], ['19:15', null, 'South gate']);
+    assert.equal(mergePlan({ ...newer, doors: null, ends: null }, next.draft, next.was).values.doors, '19:15');
   });
 });
 
@@ -51,13 +50,37 @@ describe('unsavedPlan', () => {
       draft: { ...newer, entrance: 'East gate', entryNotes: 'Bring photo ID' },
       was: newer,
       changed: { entrance: 'South gate' },
+      moved: false,
     });
   });
 
-  it('drops times typed for another date, and says nothing changed when nothing did', () => {
+  it('never takes the phone’s own copy for what the server has', () => {
+    // The page still shows "East gate" as saved. The server has "South gate".
+    const plan = { ...was, entrance: 'East gate', was };
+    const form = unsavedPlan([plan], { ...was, entrance: 'East gate' }, null);
+    assert.deepEqual([form.draft.entrance, form.was.entrance], ['East gate', 'North gate']);
+    assert.deepEqual(mergePlan(newer, form.draft, form.was).conflicts, ['entrance']);
+    assert.equal(mergePlan(was, form.draft, form.was).values.entrance, 'East gate');
+  });
+
+  it('compares a second edit of a field with what was there before the first', () => {
+    const first = { ...was, entryNotes: null, was };
+    const second = { ...was, entryNotes: 'Bring photo ID', was: { ...was, entryNotes: null } };
+    const form = unsavedPlan([first, second], newer, null);
+    assert.deepEqual([form.draft.entryNotes, form.changed], ['Bring photo ID', {}]);
+  });
+
+  it('shows what an older app would put back next to the newer value', () => {
+    const form = unsavedPlan([{ ...was, doors: '17:00', forDate: '2027-02-20' }], newer, '2027-03-01');
+    assert.deepEqual([form.draft.entrance, form.changed, form.moved], ['North gate', { entrance: 'South gate' }, false]);
+    assert.equal(form.draft.doors, newer.doors);
+  });
+
+  it('asks about times typed for another date', () => {
     const plan = { ...was, doors: '18:00', entryNotes: null, was, forDate: '2027-02-20' };
-    const form = unsavedPlan([plan], was, '2027-03-01');
-    assert.deepEqual([form.draft.doors, form.draft.entryNotes, form.changed], ['19:00', null, {}]);
+    const form = unsavedPlan([plan], { ...was, doors: null, ends: null }, '2027-03-01');
+    assert.deepEqual([form.moved, form.draft.doors, form.draft.entryNotes], [true, '18:00', null]);
+    assert.deepEqual(newerFields(form.changed, form.draft, true), []);
   });
 });
 

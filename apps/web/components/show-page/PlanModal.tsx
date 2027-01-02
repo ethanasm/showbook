@@ -5,15 +5,22 @@ import {
   catchUpPlan,
   changedElsewhere,
   InputMaxLength,
+  newerFields,
   PLAN_CATCH_UP,
-  PLAN_FIELDS,
+  PLAN_MOVED,
   planProblem,
   planValues,
   type PlanField,
+  type PlanValues,
 } from "@showbook/shared";
 import { Button, Field, FieldInput, Modal } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 import type { ShowEvening } from "./types";
+
+const written = ({ entrance, entryNotes }: PlanValues) => ({
+  entrance: entrance?.trim() || null,
+  entryNotes: entryNotes?.trim() || null,
+});
 
 /** Doors, the end, the entrance and notes for the door. An empty field clears it. */
 export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () => void }) {
@@ -21,7 +28,8 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
   // A listing's start wins over ours, so there is nothing to edit then.
   const ownStart = show.listing === null;
   // The date on screen when the form opened, which is the one the times are for.
-  const [forDate] = useState(show.date);
+  const [forDate, setForDate] = useState(show.date);
+  const [moved, setMoved] = useState(false);
   // `was` is what each field showed before it was edited, so a save changes only what was.
   const [form, setForm] = useState<ReturnType<typeof catchUpPlan>>(() => {
     const draft = planValues(show);
@@ -30,7 +38,7 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
   const { draft, was, changed } = form;
   const set = (field: PlanField, value: string | null) =>
     setForm((prev) => ({ ...prev, draft: { ...prev.draft, [field]: value || null } }));
-  const newer = PLAN_FIELDS.filter((field) => changed[field] !== undefined && changed[field] !== draft[field]);
+  const newer = newerFields(changed, draft, moved);
   const problem = planProblem(draft);
   const save = trpc.shows.setPlan.useMutation({
     // The form stays open with what was typed, and says so itself.
@@ -46,7 +54,10 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
       if (err.data?.code !== "CONFLICT" && err.data?.code !== "BAD_REQUEST") return;
       // Changed elsewhere. Without reading it again the same save is refused for ever.
       const latest = await utils.shows.detail.fetch({ showId: show.id }, { staleTime: 0 }).catch(() => null);
-      if (latest) setForm((prev) => catchUpPlan(prev, planValues(latest), { moved: latest.date !== forDate }));
+      if (!latest) return;
+      setForm(({ draft, was }) => catchUpPlan({ draft: { ...draft, ...written(draft) }, was }, planValues(latest)));
+      if (latest.date !== forDate) setMoved(true);
+      setForDate(latest.date);
     },
   });
 
@@ -61,8 +72,7 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
       ...(ownStart ? { start } : {}),
       doors,
       ends,
-      entrance: draft.entrance?.trim() || null,
-      entryNotes: draft.entryNotes?.trim() || null,
+      ...written(draft),
     });
   }
 
@@ -99,9 +109,9 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
     <Modal title="Doors and entry" onClose={onClose}>
       <form className="sp-form" onSubmit={submit} data-testid="plan-form">
         <p className="sp-small">{zone ? `Times are at the venue (${zone}).` : "Times are at the venue."}</p>
-        {newer.length > 0 && !save.isPending && (
+        {(moved || newer.length > 0) && !save.isPending && (
           <p role="alert" className="dbk-fld__error">
-            {PLAN_CATCH_UP}
+            {moved ? PLAN_MOVED : PLAN_CATCH_UP}
           </p>
         )}
         <div className="sp-form__row">
@@ -131,7 +141,7 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
           />
         </Field>
         {notices("entryNotes")}
-        {save.error && newer.length === 0 && (
+        {save.error && !moved && newer.length === 0 && (
           <p role="alert" className="dbk-fld__error">
             Couldn&apos;t save. What you typed is still here, so try again.
           </p>
