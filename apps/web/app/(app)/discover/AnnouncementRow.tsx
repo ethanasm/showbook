@@ -16,10 +16,9 @@ import { formatRunRange } from "@/lib/catalog-format";
 import {
   FEED_REASON_LABELS,
   feedRowWords,
-  isProduction,
   isTicketmasterUrl,
   performanceCount,
-  runRangeWords,
+  unsaidDates,
   onSaleDay,
   type FeedReason,
 } from "@showbook/shared";
@@ -163,9 +162,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   const range = runRange(a);
   const support = a.support && a.support.length > 0 ? `with ${a.support.join(", ")}` : null;
   const words = feedRowWords(a, today);
-  // A run whose nights aren't known has its dates there already.
-  const saysRange =
-    runMode && words.rest === runRangeWords(a.runStartDate!, a.runEndDate!);
+  const dates = showDate ? unsaidDates(a, today) : null;
   const watchable = !isNonWatchableKind(a.kind);
 
   const menuItems: RowMenuItem[] = [];
@@ -194,8 +191,6 @@ export const AnnouncementRow = memo(function AnnouncementRow({
     "discover-row",
     `discover-row--${a.kind}`,
     isWatching && "discover-row--watched",
-    runMode && "discover-row--run",
-    a.listing && "discover-row--listed",
     isSoldOut && "discover-row--sold-out",
     isCancelled && "discover-row--cancelled",
     tapForDetails && "discover-row--tap",
@@ -251,9 +246,9 @@ export const AnnouncementRow = memo(function AnnouncementRow({
       </div>
 
       <div className="discover-row__meta">
-        {/* No day heading above it. A production's own words start with its dates. */}
-        {showDate && !isProduction(a) && !saysRange && (
-          <span data-testid="discover-row-date">{`${range ?? shortDate(a.showDate, today)} · `}</span>
+        {/* No day heading above it, and the words after this don't say when. */}
+        {dates && (
+          <span data-testid="discover-row-date">{`${dates.start === dates.end ? shortDate(dates.start, today) : formatRunRange(dates.start, dates.end)} · `}</span>
         )}
         <span className={`discover-row__tone--${words.tone}`} data-testid="discover-row-status">
           {words.unsaid && <span className="sr-only">{words.unsaid}, </span>}

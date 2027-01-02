@@ -217,3 +217,16 @@ export function feedRowWords(
     ? { lead: range, tone, rest: count ?? 'Run only', unsaid: status }
     : { lead: sale, tone, rest: [range, count].filter(Boolean).join(' · ') };
 }
+
+/**
+ * The dates a row still has to give when no day heading stands above it: one
+ * day, or a run's first and last. Null when `feedRowWords` gives them already.
+ */
+export function unsaidDates(a: Dated, today: string): { start: string; end: string } | null {
+  if (isProduction(a)) return null;
+  const run = runDates(a);
+  if (!run) return { start: a.showDate, end: a.showDate };
+  const left = datesLeft(a, today);
+  if (!left?.length) return null;
+  return left.length === 1 ? { start: left[0]!, end: left[0]! } : run;
+}

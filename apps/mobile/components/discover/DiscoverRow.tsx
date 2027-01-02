@@ -12,7 +12,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { addFormDate } from '@/lib/discover/day-sections';
 import { localToday } from '@/lib/discover/upcoming';
-import { feedRowWords, isNonWatchableKind, isProduction, nextDay, runRangeWords, type FeedTone } from '@showbook/shared';
+import { feedRowWords, isNonWatchableKind, isProduction, nextDay, unsaidDates, type FeedTone } from '@showbook/shared';
 import { useTheme, type Kind } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
@@ -102,10 +102,8 @@ export const DiscoverRow = React.memo(function DiscoverRow({
     if (savedShow) router.push(`/show/${savedShow.showId}`);
   };
   const line = feedRowWords(item, localToday());
-  // No day heading above it. A production's own words start with its dates, and
-  // a run whose nights aren't known has them there too.
-  const saysRange = runMode && line.rest === runRangeWords(item.runStartDate!, item.runEndDate!);
-  const date = showDate && !isProduction(item) && !saysRange ? rowDate(item) : '';
+  const dates = showDate ? unsaidDates(item, localToday()) : null;
+  const date = dates ? rowDate({ showDate: dates.start, runStartDate: dates.start, runEndDate: dates.end }) : '';
   // The company and the room it plays in, when the room has its own name.
   const named = item.listing?.room ?? item.room;
   const room = named && named !== item.venue.name ? named : null;

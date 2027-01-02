@@ -12,6 +12,7 @@ import {
   runRangeWords,
   onSaleDay,
   stripDayWords,
+  unsaidDates,
   stripDays,
   type FeedRowInput,
 } from '../discover-sections';
@@ -100,6 +101,19 @@ describe('the day strip', () => {
     assert.deepEqual(stripDayWords('2027-02-13', TODAY), { top: 'Sat', num: '13', label: 'Sat 13, Saturday, February 13' });
     assert.equal(stripDayWords(TODAY, TODAY).label, 'Today 5, Friday, February 5');
     assert.equal(feedDayHeading('2027-02-06'), 'Sat, Feb 6, 2027');
+  });
+});
+
+describe('unsaidDates', () => {
+  const day = (iso: string) => ({ start: iso, end: iso });
+  it('gives the day or the run, and never what the row says already', () => {
+    assert.deepEqual(unsaidDates(row(), TODAY), day(row().showDate));
+    assert.deepEqual(unsaidDates(COMIC, TODAY), { start: COMIC.runStartDate, end: COMIC.runEndDate });
+    // One night left is a show like any other, whatever the run was.
+    assert.deepEqual(unsaidDates({ ...COMIC, performanceDates: ['2027-02-01', '2027-02-13'] }, '2027-02-10'), day('2027-02-13'));
+    // Its words are the range already.
+    assert.equal(unsaidDates({ ...COMIC, performanceDates: null }, TODAY), null);
+    assert.equal(unsaidDates(RENT, TODAY), null);
   });
 });
 
