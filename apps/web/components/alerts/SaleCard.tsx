@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight, Bell, CalendarSync, ChevronDown, ClockAlert } from "lucide-react";
-import { remindableSales, saleCard } from "@showbook/shared";
+import { ArrowUpRight, Bell, BellOff, CalendarSync, ChevronDown, ClockAlert } from "lucide-react";
+import { remindableSales, saleCard, saleCardStaysFor } from "@showbook/shared";
 import { Button } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 import { AlertNote } from "./AlertNote";
 import { SaleReminderDialog } from "./SaleReminderDialog";
 import "./alerts.css";
+
+const ICONS = { moved: CalendarSync, delayed: ClockAlert, silent: BellOff };
 
 const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 
@@ -18,7 +20,10 @@ const external = { target: "_blank", rel: "noopener noreferrer" } as const;
  */
 export function SaleCard({ showId }: { showId: string }) {
   const [editing, setEditing] = useState(false);
-  const { data } = trpc.sales.forShow.useQuery({ showId }, { refetchOnWindowFocus: true });
+  const { data } = trpc.sales.forShow.useQuery({ showId }, {
+    refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) => saleCardStaysFor(state.data),
+  });
   const card = data ? saleCard(data) : null;
   if (!data || !card) return null;
   const remind = card.main === "remind" || card.main === "edit";
@@ -29,7 +34,7 @@ export function SaleCard({ showId }: { showId: string }) {
       {card.notes.map((note) => (
         <AlertNote
           key={note.kind}
-          icon={note.kind === "moved" ? CalendarSync : ClockAlert}
+          icon={ICONS[note.kind]}
           title={note.title}
           text={note.text}
         />

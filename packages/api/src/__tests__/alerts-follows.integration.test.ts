@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { db, performers, shows, userPerformerFollows, userPreferences, userVenueFollows } from '@showbook/db';
 import { activeFollowIds, followImported } from '../active-follows';
+import { appRouter } from '../root';
+import { createContext } from '../trpc';
 import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
 
 const PREFIX = 'b05b0003';
@@ -120,6 +122,16 @@ describe('alert settings', () => {
     await api.alerts.save({});
     const [row] = await db.select().from(userPreferences).where(eq(userPreferences.userId, id));
     assert.equal(row!.emailNotifications, false);
+  });
+
+  it('quiet hours go by the stored clock, which a browser only fills in', async () => {
+    const { id } = await user('zones');
+    process.env.SHOW_ALERTS = 'on';
+    const from = (timeZone: string) => appRouter.createCaller(createContext({ session: { user: { id } }, timeZone }));
+    assert.equal((await from('America/Denver').alerts.get())!.timeZone, 'America/Denver');
+    await from('America/Denver').alerts.save({ quietStart: '21:00' });
+    await from('Europe/Paris').alerts.save({ quietStart: '20:00' });
+    assert.equal((await from('Europe/Paris').alerts.get())!.timeZone, 'America/Denver');
   });
 
   it('say what a plan covers', async () => {

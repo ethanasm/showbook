@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alertServer, DELAYED, MOVED, OFF_SALE, PRESALE_ID, SETTINGS, SHOW_ID, shoot } from './alerts-fixtures';
+import { alertServer, DELAYED, MOVED, OFF_SALE, PRESALE_ID, SALES, SETTINGS, SHOW_ID, shoot } from './alerts-fixtures';
 
 // The sale card on a watched show, its reminder, and the Show alerts screen,
 // against a stand-in server (alerts-fixtures.ts).
@@ -85,13 +85,73 @@ test('a moved sale, a silent source and an off-sale listing each say what they a
 });
 
 test('nothing shows while the screens are off', async ({ page }) => {
-  await alertServer(page, { sales: null, settings: null });
+  const server = await alertServer(page, { sales: null, settings: null });
   await page.goto(`/show/${SHOW_ID}`);
   await expect(page.getByTestId('show-tab-overview').first()).toBeVisible();
+  await expect.poll(() => server.asked['sales.forShow']).toBe(1);
+  await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('sale-card')).toHaveCount(0);
   await page.goto('/me');
+  await expect.poll(() => server.asked['alerts.get']).toBe(1);
+  await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('me-daily-email')).toBeVisible();
   await expect(page.getByTestId('me-alerts-row')).toHaveCount(0);
+});
+
+test('saves only what was touched, and quiet hours around noon', async ({ page }) => {
+  const server = await alertServer(page, { settings: { ...SETTINGS, quietEnd: '10:00' } });
+  await page.goto(`/alerts?show=${SHOW_ID}`);
+  const until = page.getByTestId('alerts-quiet-end');
+  await expect(until).toHaveValue('10 AM');
+  // Unsubscribed by a link in an email since this screen was opened.
+  server.settings = { ...SETTINGS, quietEnd: '10:00', dailyEmail: false };
+  await page.getByTestId('alerts-muted').click();
+  await page.getByTestId('alerts-save').click();
+  await expect(page.getByText('Preferences saved')).toBeVisible();
+  expect(server.writes).toEqual([{ path: 'alerts.muteShow', input: { showId: SHOW_ID, muted: true } }]);
+
+  await until.fill('11:30');
+  await page.getByTestId('alerts-save').click();
+  await expect(page.getByText('Try 7:30 PM')).toBeVisible();
+  await until.fill('12 PM');
+  await page.getByTestId('alerts-save').click();
+  await expect.poll(() => server.writes.at(-1)).toEqual({ path: 'alerts.save', input: { quietEnd: '12:00' } });
+});
+
+test('a save that half works says so, and a change made meanwhile is kept', async ({ page }) => {
+  const server = await alertServer(page);
+  await page.goto(`/alerts?show=${SHOW_ID}`);
+  await page.getByTestId('alerts-follows').click();
+  await page.getByTestId('alerts-muted').click();
+  let go = () => {};
+  server.hold = new Promise((done) => { go = done; });
+  server.refuse = 'alerts.muteShow';
+  await page.getByTestId('alerts-save').click();
+  await expect.poll(() => server.writes.length).toBe(1);
+  await page.getByTestId('alerts-seenArtists').click();
+  go();
+  await expect(page.getByRole('alert')).toContainText('this show’s setting isn’t');
+  await expect(page.getByTestId('alerts-follows')).not.toBeChecked();
+  await expect(page.getByTestId('alerts-seenArtists')).toBeChecked();
+  await expect(page.getByTestId('alerts-muted')).toBeChecked();
+  server.refuse = null;
+  await page.getByTestId('alerts-save').click();
+  await expect.poll(() => server.writes.slice(1)).toEqual([
+    { path: 'alerts.save', input: { seenArtists: true } },
+    { path: 'alerts.muteShow', input: { showId: SHOW_ID, muted: true } },
+  ]);
+});
+
+test('a sale that opens while its popup is up says so', async ({ page }) => {
+  const server = await alertServer(page, { sales: { ...SALES, sales: [SALES.sales[0]] } });
+  await page.goto(`/show/${SHOW_ID}`);
+  await page.getByTestId('sale-remind').click();
+  server.sales = { ...SALES, sales: [{ ...SALES.sales[0]!, state: 'open', startsAt: '2027-03-01T16:00:00Z' }] };
+  server.refuse = 'sales.setReminder';
+  await page.getByTestId('sale-reminder-save').click();
+  await expect(page.getByTestId('sale-reminder-sheet').getByRole('alert')).toContainText('has opened');
+  await page.getByTestId('sale-reminder-close').click();
+  await expect(page.getByTestId('sale-official')).toBeVisible();
 });
 
 test('Me leads to the settings, without a show to mute', async ({ page }) => {

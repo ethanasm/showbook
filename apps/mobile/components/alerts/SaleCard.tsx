@@ -7,23 +7,28 @@
 
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { remindableSales, saleCard } from '@showbook/shared';
+import { remindableSales, saleCard, saleCardStaysFor } from '@showbook/shared';
 
 import { Button } from '../design-system';
 import { AlertCard, AlertHeading, AlertLink, AlertNote, AlertSmall } from './AlertParts';
 import { SaleReminderSheet } from './SaleReminderSheet';
-import { ArrowUpRight, Bell, CalendarSync, ChevronDown, ChevronUp, ClockAlert } from '@/lib/icons';
+import { ArrowUpRight, Bell, BellOff, CalendarSync, ChevronDown, ChevronUp, ClockAlert } from '@/lib/icons';
 import { useFeedback } from '@/lib/feedback';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
+
+const ICONS = { moved: CalendarSync, delayed: ClockAlert, silent: BellOff };
 
 export function SaleCard({ showId }: { showId: string }): React.JSX.Element | null {
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
   const [editing, setEditing] = React.useState(false);
   const [all, setAll] = React.useState(false);
-  const { data } = trpc.sales.forShow.useQuery({ showId });
+  const { data } = trpc.sales.forShow.useQuery(
+    { showId },
+    { refetchInterval: ({ state }) => saleCardStaysFor(state.data) },
+  );
   const card = data ? saleCard(data) : null;
   if (!data || !card) return null;
 
@@ -40,7 +45,7 @@ export function SaleCard({ showId }: { showId: string }): React.JSX.Element | nu
       {card.notes.map((note) => (
         <AlertNote
           key={note.kind}
-          Icon={note.kind === 'moved' ? CalendarSync : ClockAlert}
+          Icon={ICONS[note.kind]}
           title={note.title}
           text={note.text}
         />

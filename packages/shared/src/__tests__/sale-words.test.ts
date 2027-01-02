@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  programsFrom, remindableSales, reminderChoices, saleCard, saleMoment, zoneLetters, zoneWords,
+  programsFrom, remindableSales, reminderChoices, saleCard as cardAt, saleCardStaysFor, saleMoment, zoneLetters, zoneWords,
   type SaleFacts, type SalesFacts,
 } from '../sale-words';
 
 const PT = 'America/Los_Angeles';
+const NOW = new Date('2027-03-01T17:00:00Z');
+const saleCard = (read: SalesFacts, now = NOW) => cardAt(read, now);
 const sale = (over: Partial<SaleFacts> = {}): SaleFacts => ({
   id: 'presale', kind: 'presale', name: 'Member presale',
   startsAt: new Date('2027-03-03T18:00:00Z'), endsAt: new Date('2027-03-05T02:00:00Z'),
@@ -16,7 +18,7 @@ const general = (over: Partial<SaleFacts> = {}) =>
   sale({ id: 'public', kind: 'public', name: null, startsAt: new Date('2027-03-05T18:00:00Z'), endsAt: null, ...over });
 const facts = (over: Partial<SalesFacts> = {}): SalesFacts => ({
   sales: [sale(), general()], nextId: 'presale', checkedAt: new Date('2027-03-01T17:00:00Z'), delayed: false,
-  offSale: false, officialUrl: 'https://tickets.example/north-coast', canRemind: true, ...over,
+  offSale: false, officialUrl: 'https://tickets.example/north-coast', canRemind: true, muted: false, pushOn: true, ...over,
 });
 
 describe('the sale card', () => {
@@ -28,7 +30,7 @@ describe('the sale card', () => {
       notes: [],
       main: 'remind',
       mainLabel: 'Remind me',
-      windows: [{ id: 'public', label: 'General sale', value: 'Mar 5 · 10 AM PT', url: null }],
+      windows: [{ id: 'public', label: 'General sale', value: 'Mar 5 · 10 AM PT' }],
       windowsNote: 'All dates in 2027.',
     });
   });
@@ -47,6 +49,36 @@ describe('the sale card', () => {
       const card = saleCard(facts({ sales }))!;
       assert.deepEqual([card.main, card.mainLabel], ['edit', 'Reminder on · Edit']);
     }
+  });
+
+  it('does not count a reminder that has been sent already', () => {
+    const card = saleCard(facts({
+      sales: [sale({ state: 'open', startsAt: '2027-02-28T18:00:00Z', reminder: true }), general()], nextId: 'public',
+    }))!;
+    assert.deepEqual([card.main, card.mainLabel], ['remind', 'Remind me']);
+  });
+
+  it('says when a reminder will not arrive, and why', () => {
+    const notes = (over: Partial<SalesFacts>) => saleCard(facts({ sales: [sale({ reminder: true })], ...over }))!.notes;
+    assert.deepEqual(notes({ muted: true }), [
+      { kind: 'silent', title: 'Your reminder won’t arrive', text: 'This show is muted.' },
+    ]);
+    assert.match(notes({ pushOn: false })[0]!.text, /alert preferences/);
+    assert.deepEqual(saleCard(facts({ muted: true }))!.notes, []);
+  });
+
+  it('moves on by itself when a sale opens or ends', () => {
+    const read = facts({ sales: [sale({ movedFrom: '2027-03-02T18:00:00Z' }), general()] });
+    assert.equal(saleCard(read, new Date('2027-03-03T17:59:00Z'))!.notes[0]!.kind, 'moved');
+    const opened = saleCard(read, new Date('2027-03-03T18:00:00Z'))!;
+    assert.deepEqual([opened.when, opened.notes, opened.windows[0]!.value], ['Mar 5 · 10 AM PT', [], 'Open until Mar 4 · 6 PM PT']);
+    assert.equal(saleCard(read, new Date('2027-03-05T18:00:00Z'))!.title, 'Your watch');
+    const gone = saleCard(facts({ sales: [sale()] }), new Date('2027-03-05T02:00:00Z'))!;
+    assert.deepEqual([gone.title, gone.lines], ['Your watch', []]);
+
+    assert.equal(saleCardStaysFor(read, new Date('2027-03-03T17:59:00Z')), 61_000);
+    assert.equal(saleCardStaysFor(read, NOW), false);
+    assert.equal(saleCardStaysFor(undefined), false);
   });
 
   it('says when a sale moved, and that the reminder went with it', () => {
@@ -74,6 +106,13 @@ describe('the sale card', () => {
     assert.deepEqual([card.title, card.main, card.mainLabel], ['Currently off sale', 'official', 'Check official seller']);
     assert.doesNotMatch(JSON.stringify(card), /sold out/i);
     assert.equal(saleCard(facts({ sales: [], nextId: null, offSale: true, officialUrl: null }))!.main, null);
+  });
+
+  it('believes an off-sale listing over its published times, but not over a sale still to come', () => {
+    const open = general({ state: 'open', startsAt: '2027-02-01T18:00:00Z' });
+    const card = saleCard(facts({ sales: [open], nextId: 'public', offSale: true }))!;
+    assert.deepEqual([card.title, card.windows], ['Currently off sale', []]);
+    assert.equal(saleCard(facts({ sales: [open, sale()], offSale: true }))!.title, 'Next sale');
   });
 
   it('leads to the seller once a sale is open, or when no reminder can be set', () => {
@@ -120,6 +159,10 @@ describe('zones', () => {
     assert.equal(zoneLetters(new Date('2027-07-01T00:00:00Z'), 'America/New_York'), 'ET');
     assert.equal(zoneLetters(new Date('2027-07-01T00:00:00Z'), 'Etc/UTC'), 'UTC');
     assert.equal(zoneWords(PT), 'Pacific time');
+    // An hour off Denver in summer.
+    assert.equal(zoneLetters(new Date('2027-07-01T00:00:00Z'), 'America/Phoenix'), 'MST');
+    assert.equal(zoneLetters(new Date('2027-07-01T00:00:00Z'), 'America/Denver'), 'MT');
+    assert.equal(zoneWords('America/Phoenix'), 'Mountain Standard time');
     assert.match(saleMoment('2027-03-03T18:00:00Z', 'Not/AZone'), /^Mar \d · /);
   });
 });

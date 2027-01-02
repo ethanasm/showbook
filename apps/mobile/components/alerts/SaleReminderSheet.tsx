@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   NO_PHONE_WORDS,
+  SALE_GONE_WORDS,
   reminderChoices,
   saleMoment,
   saleName,
@@ -70,7 +71,7 @@ function ReminderForm({
   sales,
   nextId,
   hasPhone,
-}: SaleReminderSheetProps & { onSettings: () => void }): React.JSX.Element | null {
+}: SaleReminderSheetProps & { onSettings: () => void }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const utils = trpc.useUtils();
   const { showToast } = useFeedback();
@@ -80,6 +81,8 @@ function ReminderForm({
   const [before, setBefore] = React.useState<RemindBefore | null>(null);
   const save = trpc.sales.setReminder.useMutation({
     onSuccess: async (_, { on }) => {
+      // It also unmutes the show.
+      void utils.alerts.invalidate();
       await utils.sales.forShow.invalidate({ showId });
       showToast({ kind: 'success', text: on ? 'Reminder saved' : 'Reminder removed' });
       onClose();
@@ -88,7 +91,16 @@ function ReminderForm({
     onError: () => void utils.sales.forShow.invalidate({ showId }),
   });
   const sale = sales.find((s) => s.id === saleId);
-  if (!sale) return null;
+  // It opened, or was taken down, while this was up.
+  if (!sale) {
+    return (
+      <>
+        <AlertHeading>Sale reminder</AlertHeading>
+        <AlertError>{SALE_GONE_WORDS}</AlertError>
+        <Button label="Close" size="lg" fullWidth onPress={onClose} testID="sale-reminder-close" />
+      </>
+    );
+  }
   const choice = reminderChoices(sale);
   const minutesBefore = choice.options.find((o) => o.value === before)?.value ?? choice.selected;
 

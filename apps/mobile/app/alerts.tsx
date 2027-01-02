@@ -15,6 +15,7 @@ import {
   alertPlan,
   alertProblem,
   alertSave,
+  alertsLeft,
   zoneWords,
   type AlertDraft,
 } from '@showbook/shared';
@@ -30,7 +31,8 @@ import { toUserMessage } from '@/lib/errors';
 import { useFeedback } from '@/lib/feedback';
 import { BellOff } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
-import { parseTime } from '@/lib/timeInput';
+import { TIME_ERROR } from '@/lib/timeInput';
+import { isClock, quietTime } from '@/lib/quietTime';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 
@@ -74,35 +76,49 @@ export default function ShowAlertsScreen(): React.JSX.Element {
     setFailed(null);
   };
   const submit = async () => {
-    // The save button can be pressed while a time is still being typed.
-    const typed = {
-      ...draft,
-      quietStart: parseTime(draft.quietStart) ?? '',
-      quietEnd: parseTime(draft.quietEnd) ?? '',
-    };
-    const problem = alertProblem(typed);
+    const problem = alertProblem(draft);
     setFailed(problem);
     if (problem) return;
+    const input = alertSave(changes, draft);
+    const { muted, ...others } = changes;
     try {
-      await save.mutateAsync(alertSave(typed));
-      if (settings.show && typed.muted !== settings.show.muted) {
-        await mute.mutateAsync({ showId: settings.show.id, muted: typed.muted });
-      }
+      if (input) await save.mutateAsync(input);
+      setChanges((now) => alertsLeft(now, others));
     } catch (err) {
       setFailed(toUserMessage(err, ALERT_WORDS.failed));
+      return;
+    }
+    try {
+      if (settings.show && muted !== undefined) await mute.mutateAsync({ showId: settings.show.id, muted });
+    } catch (err) {
+      setFailed(input ? ALERT_WORDS.muteFailed : toUserMessage(err, ALERT_WORDS.failed));
       return;
     } finally {
       void utils.sales.invalidate();
       void utils.preferences.invalidate();
       await utils.alerts.get.invalidate();
     }
-    setChanges({});
+    setChanges((now) => alertsLeft(now, { muted }));
     showToast({ kind: 'success', text: ALERT_WORDS.saved });
   };
   const check = (
     key: 'push' | 'dailyEmail' | 'follows' | 'seenArtists' | 'presales' | 'muted',
     label: string,
   ) => <CheckRow label={label} checked={draft[key]} onChange={(on) => set({ [key]: on })} testID={`alerts-${key}`} />;
+  const hour = (key: 'quietStart' | 'quietEnd', label: string, testID: string) => (
+    <TimeField
+      label={label}
+      flex={1}
+      value={draft[key]}
+      onChange={(typed) => {
+        const value = quietTime(typed, draft[key]);
+        // Only looking at it isn't a change.
+        if (value !== draft[key]) set({ [key]: value });
+      }}
+      error={failed === ALERT_WORDS.quietMissing && !isClock(draft[key]) ? TIME_ERROR : undefined}
+      testID={testID}
+    />
+  );
   const here = permission === 'granted';
   const reachable = here || (permission === 'unavailable' && settings.hasPhone);
 
@@ -116,12 +132,16 @@ export default function ShowAlertsScreen(): React.JSX.Element {
             <AlertNote
               Icon={BellOff}
               title={ALERT_WORDS.noPhone}
-              text={permission === 'unavailable'
-                ? ALERT_WORDS.noPhoneText
-                : 'Check changes in the app. Your reminders won’t reach this device until enabled.'}
+              text={
+                permission === 'unavailable'
+                  ? ALERT_WORDS.noPhoneText
+                  : permission === 'unregistered'
+                    ? 'iOS allows them, but Showbook couldn’t set up this device. Check your connection.'
+                    : 'Check changes in the app. Your reminders won’t reach this device until enabled.'
+              }
             />
             {permission === 'unavailable' ? null : (
-              <AlertLink label="Allow on this device" onPress={() => void allow()} testID="alerts-allow" />
+              <AlertLink label={permission === 'unregistered' ? 'Try again' : 'Allow on this device'} onPress={() => void allow()} testID="alerts-allow" />
             )}
           </View>
         )}
@@ -152,8 +172,8 @@ export default function ShowAlertsScreen(): React.JSX.Element {
           {settings.show ? check('muted', ALERT_WORDS.mute) : null}
           <AlertHeading>{ALERT_WORDS.quiet}</AlertHeading>
           <View style={styles.hours}>
-            <TimeField label="From" flex={1} value={draft.quietStart} onChange={(quietStart) => set({ quietStart })} testID="alerts-quiet-start" />
-            <TimeField label="Until" flex={1} value={draft.quietEnd} onChange={(quietEnd) => set({ quietEnd })} testID="alerts-quiet-end" />
+            {hour('quietStart', 'From', 'alerts-quiet-start')}
+            {hour('quietEnd', 'Until', 'alerts-quiet-end')}
           </View>
           <AlertSmall>
             {zoneWords(settings.timeZone)} · {ALERT_WORDS.quietText}

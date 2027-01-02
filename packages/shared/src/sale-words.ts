@@ -32,10 +32,14 @@ export interface SalesFacts {
   offSale: boolean;
   officialUrl: string | null;
   canRemind: boolean;
+  /** Alerts for this show are muted. */
+  muted: boolean;
+  /** Notifications aren't switched off in their alert settings. */
+  pushOn: boolean;
 }
 
 export interface SaleNote {
-  kind: 'delayed' | 'moved';
+  kind: 'delayed' | 'moved' | 'silent';
   title: string;
   text: string;
 }
@@ -50,7 +54,7 @@ export interface SaleCard {
   main: 'remind' | 'edit' | 'official' | null;
   mainLabel: string;
   /** Every other sale, folded away. */
-  windows: { id: string; label: string; value: string; url: string | null }[];
+  windows: { id: string; label: string; value: string }[];
   /** Said once under them when all fall in one year. */
   windowsNote: string | null;
 }
@@ -65,16 +69,23 @@ function part(moment: Date, timeZone: string | null, options: Intl.DateTimeForma
   }
 }
 
+const letters = (moment: Date, timeZone: string | null) =>
+  part(moment, timeZone, { timeZoneName: 'short', hour: 'numeric' }).split(/\s/).pop() ?? '';
+
+/** Phoenix keeps MST all year, so calling it "MT" would be an hour off Denver's in summer. */
+const changesClocks = (moment: Date, timeZone: string | null) =>
+  letters(moment, timeZone) !== letters(new Date(moment.getTime() + 182 * 86_400_000), timeZone);
+
 /** "PT" for PST and PDT: people say when it is, not which half of the year. */
 export function zoneLetters(moment: Date, timeZone: string | null): string {
-  const long = part(moment, timeZone, { timeZoneName: 'short', hour: 'numeric' }).split(/\s/).pop() ?? '';
-  return long.replace(/^([ACEMP])[SD]T$/, '$1T');
+  const short = letters(moment, timeZone);
+  return changesClocks(moment, timeZone) ? short.replace(/^([ACEMP])[SD]T$/, '$1T') : short;
 }
 
 /** "Pacific time", for a line that explains whose clock it is. */
 export function zoneWords(timeZone: string | null, now: Date = new Date()): string {
   const long = part(now, timeZone, { timeZoneName: 'long', hour: 'numeric' }).replace(/^\d+\s*[AP]M\s*/, '');
-  return long.replace(/ (Standard|Daylight) Time$/, ' time');
+  return changesClocks(now, timeZone) ? long.replace(/ (Standard|Daylight) Time$/, ' time') : long.replace(/ Time$/, ' time');
 }
 
 export const saleDay = (moment: Moment, timeZone: string | null) =>
@@ -100,8 +111,34 @@ export function saleName(sale: Pick<SaleFacts, 'kind' | 'name'>): string {
 export const remindableSales = <S extends Pick<SaleFacts, 'state'>>(sales: readonly S[]): S[] =>
   sales.filter((sale) => sale.state === 'upcoming' || sale.state === 'unknown');
 
+/** The sales as they are now: what was read a while ago can have opened or ended since. */
+function salesNow(facts: SalesFacts, now: Date): Pick<SalesFacts, 'nextId'> & { sales: SaleFacts[] } {
+  const passed = (moment: Moment | null) => moment !== null && at(moment) <= now;
+  const sales = facts.sales.map((sale) => ({
+    ...sale,
+    state: sale.state === 'ended' || passed(sale.endsAt) ? ('ended' as const)
+      : sale.state === 'upcoming' && passed(sale.startsAt) ? ('open' as const) : sale.state,
+  }));
+  const next = sales.find((sale) => sale.id === facts.nextId);
+  if (next?.state === facts.sales.find((sale) => sale.id === facts.nextId)?.state) return { sales, nextId: facts.nextId };
+  // In the order the server picks it.
+  const lead = (['upcoming', 'open', 'unknown'] as const).flatMap((state) => sales.filter((sale) => sale.state === state))[0];
+  return { sales, nextId: lead?.id ?? null };
+}
+
+/** How long until what the card says changes, to ask again then. False when nothing does today. */
+export function saleCardStaysFor(facts: SalesFacts | null | undefined, now: Date = new Date()): number | false {
+  const ahead = (facts?.sales ?? [])
+    .flatMap((sale) => [sale.startsAt, sale.endsAt])
+    .flatMap((moment) => (moment ? [at(moment).getTime() - now.getTime()] : []))
+    .filter((ms) => ms > 0);
+  const first = Math.min(...ahead);
+  return first < 86_400_000 ? first + 1000 : false;
+}
+
 /** Null when there is nothing worth a card. */
-export function saleCard(facts: SalesFacts): SaleCard | null {
+export function saleCard(read: SalesFacts, now: Date = new Date()): SaleCard | null {
+  const facts = { ...read, ...salesNow(read, now) };
   const next = facts.sales.find((sale) => sale.id === facts.nextId) ?? null;
   if (!next && !facts.officialUrl && !facts.offSale) return null;
 
@@ -114,13 +151,18 @@ export function saleCard(facts: SalesFacts): SaleCard | null {
       text: `Last successful check · ${saleDay(facts.checkedAt, zone)}, ${saleClock(facts.checkedAt, zone)}. Your watch stays in place.`,
     });
   }
-  if (next?.movedFrom) {
+  // A reminder on any sale still ahead: the same button opens them all.
+  const set = remindableSales(facts.sales).some((sale) => sale.reminder);
+  const silent = facts.muted ? 'This show is muted.' : facts.pushOn ? null : 'Notifications are off in your alert preferences.';
+  if (next?.state === 'upcoming' && next.movedFrom) {
     notes.push({
       kind: 'moved',
       title: `Sale moved from ${saleMoment(next.movedFrom, next.timeZone)}`,
-      text: next.reminder ? 'Your reminder now follows the new time.' : 'The time below is the new one.',
+      text: next.reminder && !silent ? 'Your reminder now follows the new time.' : 'The time below is the new one.',
     });
   }
+
+  if (set && silent) notes.push({ kind: 'silent', title: 'Your reminder won’t arrive', text: silent });
 
   const others = facts.sales.filter((sale) => sale.id !== next?.id && sale.state !== 'ended');
   const windows = others.map((sale) => ({
@@ -129,7 +171,6 @@ export function saleCard(facts: SalesFacts): SaleCard | null {
     value: sale.state === 'open'
       ? sale.endsAt ? `Open until ${saleMoment(sale.endsAt, sale.timeZone)}` : 'Open now'
       : sale.startsAt ? saleMoment(sale.startsAt, sale.timeZone) : 'Time not announced',
-    url: sale.url,
   }));
   const years = new Set(
     others.flatMap((sale) => [sale.startsAt, sale.state === 'open' ? sale.endsAt : null]
@@ -138,13 +179,16 @@ export function saleCard(facts: SalesFacts): SaleCard | null {
   const rest = { notes, windows, windowsNote: years.size === 1 ? `All dates in ${[...years][0]}.` : null };
   const official = { main: facts.officialUrl ? ('official' as const) : null, mainLabel: 'Official booking' };
 
-  if (!next) {
+  // Its published times can still say a sale is open. The listing knows better.
+  if (!next || (facts.offSale && next.state !== 'upcoming')) {
     if (!facts.offSale) return { title: 'Your watch', when: null, lines: [], ...official, ...rest };
     return {
       title: 'Currently off sale',
       when: null,
       lines: ['The official listing has no purchase option right now.'],
-      ...rest,
+      notes,
+      windows: [],
+      windowsNote: null,
       ...official,
       mainLabel: 'Check official seller',
     };
@@ -159,8 +203,6 @@ export function saleCard(facts: SalesFacts): SaleCard | null {
 
   const upcoming = next.state === 'upcoming' && next.startsAt !== null;
   const remind = facts.canRemind && next.state !== 'open';
-  // One set for another of the sales counts: the same button opens both.
-  const set = facts.sales.some((sale) => sale.reminder && sale.state !== 'ended');
   return {
     title: next.state === 'open' ? 'Your watch' : 'Next sale',
     when: upcoming ? saleMoment(next.startsAt!, next.timeZone) : null,

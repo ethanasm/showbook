@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { NO_PHONE_WORDS, reminderChoices, saleMoment, saleName, type RemindBefore, type SaleFacts } from "@showbook/shared";
+import { NO_PHONE_WORDS, SALE_GONE_WORDS, reminderChoices, saleMoment, saleName, type RemindBefore, type SaleFacts } from "@showbook/shared";
 import { Button, Field, Modal } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 
@@ -30,6 +30,8 @@ export function SaleReminderDialog({
   const save = trpc.sales.setReminder.useMutation({
     meta: { errorToast: false },
     onSuccess: async (_, { on }) => {
+      // It also unmutes the show.
+      void utils.alerts.invalidate();
       await utils.sales.forShow.invalidate({ showId });
       toast.success(on ? "Reminder saved" : "Reminder removed");
       onClose();
@@ -37,7 +39,19 @@ export function SaleReminderDialog({
     // The sale may have moved or opened meanwhile: show what it is now.
     onError: () => void utils.sales.forShow.invalidate({ showId }),
   });
-  if (!sale) return null;
+  // It opened, or was taken down, while this was up.
+  if (!sale) {
+    return (
+      <Modal title="Sale reminder" size="sm" onClose={onClose}>
+        <div className="al-form">
+          <p role="alert">{SALE_GONE_WORDS}</p>
+          <Button variant="accent" className="al-main" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
   const choice = reminderChoices(sale);
   const minutesBefore = choice.options.find((o) => o.value === before)?.value ?? choice.selected;
 

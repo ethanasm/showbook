@@ -24,12 +24,16 @@ export const ALERT_WORDS = {
   noPhoneText: 'Open Showbook on your iPhone and allow notifications. Until then, check changes here.',
   save: 'Save preferences',
   saved: 'Preferences saved',
+  muteFailed: 'Your preferences are saved, but this show’s setting isn’t. Try again.',
   failed: 'That didn’t save. Check your connection and try again.',
 } as const;
 
 /** Under the reminder popup when no phone can get it. */
 export const NO_PHONE_WORDS =
   'Reminders arrive on your iPhone. Open Showbook there and allow notifications.';
+
+/** In the reminder popup, when its sale opened or disappeared while it was up. */
+export const SALE_GONE_WORDS = 'This sale has opened or is no longer listed, so there is nothing to be reminded of.';
 
 export interface AlertFacts {
   push: boolean;
@@ -75,7 +79,8 @@ export function alertPlan(s: AlertFacts): { title: string; text: string | null; 
   if (s.tier === 'pass' && s.show && s.show.id === s.passShowId) {
     return { title: 'This performance', text: `${s.show.title} · Only this performance. Daily email requires Pro.`, everything: false };
   }
-  return { title: 'This performance', text: 'Free Logbook includes browsing in Discover.', everything: false };
+  if (s.tier === 'pass') return { title: 'What to send', text: 'Your pass covers another show. Daily email requires Pro.', everything: false };
+  return { title: s.show ? 'This performance' : 'What to send', text: 'Free Logbook includes browsing in Discover.', everything: false };
 }
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -90,12 +95,20 @@ export function alertProblem(draft: AlertDraft): string | null {
   return fits ? null : ALERT_WORDS.programsTooMany;
 }
 
-export const alertSave = (draft: AlertDraft) => ({
-  push: draft.push,
-  dailyEmail: draft.dailyEmail,
-  follows: draft.follows,
-  seenArtists: draft.seenArtists,
-  presalePrograms: draft.presales ? programsFrom(draft.programs) : [],
-  quietStart: draft.quietStart,
-  quietEnd: draft.quietEnd,
-});
+/**
+ * What was changed, for the server: only that, because the rest may have been
+ * changed elsewhere since the screen was opened. Null when it is nothing.
+ * Muting a show is saved by itself.
+ */
+export function alertSave(changes: Partial<AlertDraft>, draft: AlertDraft) {
+  const { presales, programs, muted: _, ...plain } = changes;
+  const named = presales !== undefined || programs !== undefined;
+  const input = { ...plain, ...(named && { presalePrograms: draft.presales ? programsFrom(draft.programs) : [] }) };
+  return Object.keys(input).length > 0 ? input : null;
+}
+
+/** What is left to save once `saved` is: anything changed again in the meantime. */
+export function alertsLeft(changes: Partial<AlertDraft>, saved: Partial<AlertDraft>): Partial<AlertDraft> {
+  const keys = Object.keys(changes) as (keyof AlertDraft)[];
+  return Object.fromEntries(keys.filter((key) => changes[key] !== saved[key]).map((key) => [key, changes[key]]));
+}

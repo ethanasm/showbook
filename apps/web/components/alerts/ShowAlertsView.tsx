@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, BellOff } from "lucide-react";
 import { toast } from "sonner";
-import { ALERT_WORDS, alertDraft, alertPlan, alertProblem, alertSave, zoneWords, type AlertDraft } from "@showbook/shared";
+import { ALERT_WORDS, alertDraft, alertPlan, alertProblem, alertSave, alertsLeft, zoneWords, type AlertDraft } from "@showbook/shared";
 import { Button, CenteredMessage, Field, FieldInput } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 import { AlertNote } from "./AlertNote";
@@ -54,20 +54,26 @@ export function ShowAlertsView({ showId }: { showId: string | null }) {
     const problem = alertProblem(draft);
     setFailed(problem);
     if (problem) return;
+    const input = alertSave(changes, draft);
+    const { muted, ...others } = changes;
     try {
-      await save.mutateAsync(alertSave(draft));
-      if (settings.show && draft.muted !== settings.show.muted) {
-        await mute.mutateAsync({ showId: settings.show.id, muted: draft.muted });
-      }
+      if (input) await save.mutateAsync(input);
+      setChanges((now) => alertsLeft(now, others));
     } catch {
       setFailed(ALERT_WORDS.failed);
+      return;
+    }
+    try {
+      if (settings.show && muted !== undefined) await mute.mutateAsync({ showId: settings.show.id, muted });
+    } catch {
+      setFailed(input ? ALERT_WORDS.muteFailed : ALERT_WORDS.failed);
       return;
     } finally {
       void utils.sales.invalidate();
       void utils.preferences.invalidate();
       await utils.alerts.get.invalidate();
     }
-    setChanges({});
+    setChanges((now) => alertsLeft(now, { muted }));
     toast.success(ALERT_WORDS.saved);
   };
   const check = (key: "push" | "dailyEmail" | "follows" | "seenArtists" | "presales" | "muted", label: string) => (

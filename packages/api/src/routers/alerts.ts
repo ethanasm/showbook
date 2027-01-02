@@ -20,7 +20,7 @@ export const alertsRouter = router({
   get: protectedProcedure
     .input(z.object({ showId: z.string().uuid() }).optional())
     .query(({ ctx, input }) =>
-      showAlertsOn() ? getAlertSettings(ctx.db, ctx.session.user.id, input?.showId) : null),
+      showAlertsOn() ? getAlertSettings(ctx.db, ctx.session.user.id, input?.showId, ctx.timeZone) : null),
 
   save: alertsProcedure
     .input(

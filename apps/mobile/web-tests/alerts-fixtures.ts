@@ -32,7 +32,7 @@ const sale = (over: object) => ({
 
 export const SALES = {
   sales: [sale({}), sale({ id: PUBLIC_ID, kind: 'public', name: null, startsAt: '2027-03-05T18:00:00Z', endsAt: null, ownProgram: false })],
-  nextId: PRESALE_ID, checkedAt: NOW, delayed: false, offSale: false, officialUrl: SHOW.ticketUrl, canRemind: true, hasPhone: true, muted: false,
+  nextId: PRESALE_ID, checkedAt: NOW, delayed: false, offSale: false, officialUrl: SHOW.ticketUrl, canRemind: true, hasPhone: true, muted: false, pushOn: true,
 };
 export const MOVED = {
   ...SALES,
@@ -52,6 +52,10 @@ export interface AlertServer {
   settings: unknown;
   /** This procedure fails until it is cleared. */
   refuse: string | null;
+  /** How often each procedure was answered. */
+  asked: Record<string, number>;
+  /** Saves wait for this. */
+  hold: Promise<void> | null;
   writes: { path: string; input: Record<string, unknown> }[];
 }
 
@@ -59,7 +63,7 @@ export async function alertServer(
   page: Page,
   { sales = SALES, settings = SETTINGS }: { sales?: unknown; settings?: unknown } = {},
 ): Promise<AlertServer> {
-  const server: AlertServer = { sales, settings, refuse: null, writes: [] };
+  const server: AlertServer = { sales, settings, refuse: null, asked: {}, hold: null, writes: [] };
   await page.clock.setFixedTime(NOW);
   await page.addInitScript((user) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'alerts-token');
@@ -121,6 +125,8 @@ export async function alertServer(
       if (/^(sales|alerts)\./.test(path) && request.method() === 'POST') server.writes.push({ path, input });
       return { result: { data: { json: answer(path, input) } } };
     });
+    for (const path of (url.pathname.split('/api/trpc/')[1] ?? '').split(',')) server.asked[path] = (server.asked[path] ?? 0) + 1;
+    if (request.method() === 'POST') await server.hold;
     await route.fulfill({
       status: server.refuse && !batch && 'error' in answers[0]! ? 500 : 200,
       contentType: 'application/json',
