@@ -509,6 +509,7 @@ export {
   appleConfig,
   exchangeAppleAppCode,
 } from './apple-auth';
+export { venueGuide } from './venue-guide';
 export { saveAppleToken } from './apple-tokens';
 export { ensureDemoUser } from './demo';
 export type { DemoUser } from './demo';

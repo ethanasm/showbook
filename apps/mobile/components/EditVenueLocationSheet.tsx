@@ -33,13 +33,14 @@ export interface EditVenueLocationSheetProps {
   city: string;
   stateRegion?: string | null;
   country: string;
+  outdoorSource?: string | null;
 }
 
 
 // First-frame guess for Sheet `fit` (it measures after): padding 4 + 16,
-// title 24, hint 23, three fields of 69 (label + gap + 48 input), actions
-// 50, and 12pt gaps between the six blocks.
-const ESTIMATED_BODY_HEIGHT = 4 + 24 + 23 + 3 * 69 + 50 + 5 * 12 + 16;
+// title 24, hint 23, four fields of 69 (label + gap + 48 input), actions
+// 50, and 12pt gaps between the seven blocks.
+const ESTIMATED_BODY_HEIGHT = 4 + 24 + 23 + 4 * 69 + 50 + 6 * 12 + 16;
 
 export function EditVenueLocationSheet({
   open,
@@ -48,6 +49,7 @@ export function EditVenueLocationSheet({
   city,
   stateRegion,
   country,
+  outdoorSource,
 }: EditVenueLocationSheetProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -57,6 +59,7 @@ export function EditVenueLocationSheet({
   const [cityDraft, setCityDraft] = React.useState(city);
   const [regionDraft, setRegionDraft] = React.useState(stateRegion ?? '');
   const [countryDraft, setCountryDraft] = React.useState(country);
+  const [outdoorDraft, setOutdoorDraft] = React.useState(outdoorSource ?? '');
   const [submitting, setSubmitting] = React.useState(false);
 
   React.useEffect(() => {
@@ -64,9 +67,10 @@ export function EditVenueLocationSheet({
       setCityDraft(city);
       setRegionDraft(stateRegion ?? '');
       setCountryDraft(country);
+      setOutdoorDraft(outdoorSource ?? '');
       setSubmitting(false);
     }
-  }, [open, city, stateRegion, country]);
+  }, [open, city, stateRegion, country, outdoorSource]);
 
   const trimmedCity = cityDraft.trim();
   const trimmedCountry = countryDraft.trim();
@@ -84,6 +88,7 @@ export function EditVenueLocationSheet({
         city: trimmedCity,
         stateRegion: regionDraft.trim() || null,
         country: trimmedCountry,
+        outdoorSource: outdoorDraft.trim() || null,
       });
       void utils.venues.detail.invalidate({ venueId });
       void utils.venues.followed.invalidate();
@@ -159,9 +164,25 @@ export function EditVenueLocationSheet({
           maxLength={InputMaxLength.venueCountry}
           placeholder="Country"
           placeholderTextColor={colors.faint}
+          testID="edit-location-country"
+          style={fieldInputStyle}
+        />
+      </View>
+
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: colors.muted }]}>OUTDOORS, SAYS THIS PAGE</Text>
+        <TextInput
+          value={outdoorDraft}
+          onChangeText={setOutdoorDraft}
+          keyboardType="url"
+          autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={500}
+          placeholder="https://, or empty for indoors"
+          placeholderTextColor={colors.faint}
           returnKeyType="done"
           onSubmitEditing={() => void submit()}
-          testID="edit-location-country"
+          testID="edit-location-outdoor"
           style={fieldInputStyle}
         />
       </View>

@@ -45,6 +45,10 @@ import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-looku
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { matchTicket } from '../ticket-match';
 import { clockTime, loadEvenings } from '../show-clock';
+import { newsOfShow } from '../show-news';
+import { inboundEmailConfig } from '../inbound-email/config';
+import { emailUpdatesOn } from '../inbound-email/update';
+import { showForecast } from '../weather';
 import { wasThere } from '../was-there';
 import { child } from '@showbook/observability';
 import {
@@ -72,6 +76,7 @@ import {
   TICKET_COUNT_MAX,
   TICKET_COUNT_MIN,
   withMemory,
+  venueInfo,
 } from '@showbook/shared';
 
 const clientTodaySchema = z
@@ -691,7 +696,7 @@ export const showsRouter = router({
 
       const show = await ctx.db.query.shows.findFirst({
         where: and(eq(shows.id, input.showId), eq(shows.userId, userId)),
-        with: showsWithRelationsShape,
+        with: { ...showsWithRelationsShape, venue: { columns: { photoCredit: false, guideTriedAt: false } } },
       });
 
       if (!show) {
@@ -717,9 +722,23 @@ export const showsRouter = router({
             : sp;
         });
       }
-      const evening = (await loadEvenings(ctx.db, [show])).get(show.id)!;
-      return { ...resolved, showTime: evening.clock?.start ?? null, ...evening };
+      const [evenings, news] = await Promise.all([loadEvenings(ctx.db, [show]), newsOfShow(ctx.db, userId, show.id)]);
+      const evening = evenings.get(show.id)!;
+      const { entryGuide: _guide, guideCheckedAt: _checked, ...venue } = resolved.venue;
+      return { ...resolved, venue, showTime: evening.clock?.start ?? null, ...evening, news, venueInfo: venueInfo(show.venue, news), takesVenueEmail: emailUpdatesOn() && inboundEmailConfig() !== null };
     }),
+
+  /** The weather for an outdoor show on its way, or null where there is nothing to say. */
+  forecast: protectedProcedure.input(z.object({ showId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const show = await ctx.db.query.shows.findFirst({
+      where: and(eq(shows.id, input.showId), eq(shows.userId, ctx.session.user.id)),
+      with: { venue: true },
+    });
+    if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+    if (!show.venue.outdoorSource || show.ticketStatus === 'cancelled') return null;
+    const { clock } = (await loadEvenings(ctx.db, [show])).get(show.id)!;
+    return runForTarget({ showId: show.id }, () => showForecast(ctx.db, show.venue, clock));
+  }),
 
   create: protectedProcedure
     .input(

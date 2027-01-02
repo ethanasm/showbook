@@ -71,6 +71,8 @@ export interface ShowHeroProps {
   /** For a ticket that has its actions on a long press. */
   onLongPress?: () => void;
   onVenue?: () => void;
+  /** The days a show without a date yet runs, in place of its date. */
+  run?: string | null;
   photo: ImageSource | null;
   offline?: boolean;
   /** The one main button, on the stub. */
@@ -79,7 +81,7 @@ export interface ShowHeroProps {
   watchStub?: boolean;
 }
 
-export function ShowHero({ show, night, title, onTitle, titleHint = 'Opens the artist', onLongPress, onVenue, photo, offline = false, action, watchStub = false }: ShowHeroProps): React.JSX.Element {
+export function ShowHero({ show, night, title, onTitle, titleHint = 'Opens the artist', onLongPress, onVenue, run, photo, offline = false, action, watchStub = false }: ShowHeroProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const window = useWindowDimensions();
@@ -187,7 +189,7 @@ export function ShowHero({ show, night, title, onTitle, titleHint = 'Opens the a
             {art && !staged ? <View style={[styles.thumb, thumb]}>{picture}</View> : null}
           </View>
           <Text style={[styles.when, { color: soft }]}>
-            {ticketDate({ ...show, clock: show.clock ?? null }, { withYear: !ahead && show.state !== 'watching' })}
+            {(!show.date && run) || ticketDate({ ...show, clock: show.clock ?? null }, { withYear: !ahead && show.state !== 'watching' })}
           </Text>
           {night.look === 'night' && seatLine ? <Text style={[styles.seat, { color: ink }]}>{seatLine}</Text> : null}
         </View>

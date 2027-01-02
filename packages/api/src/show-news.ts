@@ -11,7 +11,7 @@
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { emailImports, shows, type Database, type EmailUpdate } from '@showbook/db';
+import { emailImports, showPlans, shows, type Database, type EmailUpdate } from '@showbook/db';
 import { instantInZone, isTimeZone, parseClockTime } from '@showbook/shared';
 import { withoutCode } from './inbound-email/update';
 import { applyEmailChange, saysWhatChanged } from './schedule/email';
@@ -25,6 +25,10 @@ type Info = Extract<EmailUpdate, { kind: 'info' }>;
 export type ShownUpdate = Exclude<EmailUpdate, { kind: 'sale' }> | (Omit<Extract<EmailUpdate, { kind: 'sale' }>, 'code'> & { hasCode: boolean });
 
 export function shown(update: EmailUpdate): ShownUpdate {
+  if (update.kind === 'info') {
+    const { gave: _gave, night: _night, ...rest } = update;
+    return rest;
+  }
   if (update.kind !== 'sale') return update;
   const { code, ...rest } = withoutCode(update);
   return { ...rest, hasCode: code !== null };
@@ -69,7 +73,7 @@ function onlyDoors(line: string): string | null {
 /** What is saved on a show from an earlier email. */
 async function savedInfo(db: Database, userId: string, showId: string, exceptId: string) {
   const [row] = await db
-    .select({ update: emailImports.update })
+    .select({ update: emailImports.update, savedAt: emailImports.resolvedAt })
     .from(emailImports)
     .where(
       and(
@@ -82,8 +86,20 @@ async function savedInfo(db: Database, userId: string, showId: string, exceptId:
     )
     .orderBy(desc(emailImports.resolvedAt))
     .limit(1);
+  const [plan] = await db
+    .select({ doors: showPlans.doorsTime, entrance: showPlans.entrance, updatedAt: showPlans.updatedAt, current: sql<boolean>`${showPlans.forDate} IS NOT DISTINCT FROM ${shows.date}` })
+    .from(showPlans)
+    .innerJoin(shows, and(eq(shows.id, showPlans.showId), eq(shows.userId, userId)))
+    .where(eq(showPlans.showId, showId));
   const info = row?.update as Info | undefined;
-  return { doors: info?.doors ?? null, entrance: info?.entrance ?? null, instructions: info?.instructions ?? [] };
+  return {
+    planAt: plan?.updatedAt ?? null,
+    /** What is still as the earlier email left it. An edit since makes it the person's. */
+    gave: ((plan && row?.savedAt?.getTime() === plan.updatedAt.getTime() && info?.gave) || {}) as NonNullable<Info['gave']>,
+    info: {
+      doors: (plan?.current && plan.doors?.slice(0, 5)) || null, entrance: plan?.entrance ?? null, instructions: info?.instructions ?? [],
+    },
+  };
 }
 
 /**
@@ -102,6 +118,7 @@ async function findRow(db: Database, userId: string, id: string) {
       update: emailImports.update,
       showId: emailImports.showId,
       receivedAt: emailImports.receivedAt,
+      resolvedAt: emailImports.resolvedAt,
     })
     .from(emailImports)
     .where(and(eq(emailImports.id, id), eq(emailImports.userId, userId)));
@@ -142,7 +159,7 @@ export async function reviewNews(db: Database, userId: string, id: string, chose
     choices: show ? [] : details,
     applies: step === 'save' && show?.state !== 'past' && update.kind === 'change' && scheduleChangesOn() && saysWhatChanged(update),
     /** What an earlier email, or the person, put on the show. */
-    current: show && update.kind === 'info' ? await savedInfo(db, userId, show.id, id) : { doors: null, entrance: null, instructions: [] as string[] },
+    current: show && update.kind === 'info' ? (await savedInfo(db, userId, show.id, id)).info : { doors: null, entrance: null, instructions: [] as string[] },
   };
 }
 export type NewsReview = Extract<Awaited<ReturnType<typeof reviewNews>>, { open: true }>;
@@ -185,6 +202,7 @@ export async function saveNews(
     const tx = transaction as unknown as Database;
     // Two emails saved at once take turns, so the second one sees the first.
     await tx.select({ id: shows.id }).from(shows).where(and(eq(shows.id, input.showId), eq(shows.userId, userId))).for('update');
+    const before = await findRow(tx, userId, input.id);
     const review = await reviewNews(tx, userId, input.id, input.showId, now);
     if (!review.open) throw conflict('This was taken care of somewhere else.');
     const { update, current } = review;
@@ -193,6 +211,9 @@ export async function saveNews(
     }
     let settled = {};
     if (update.kind === 'info') {
+      // Sent again after a lost answer, or from a second device. What it gave the plan is still its own.
+      const own = review.saved && before.showId === input.showId;
+      if (own && (input.doors === undefined || input.doors === update.doors) && (input.entrance === undefined || (input.entrance || null) === update.entrance)) return;
       if (input.doors === undefined && update.doors && current.doors && update.doors !== current.doors) {
         throw conflict('Other doors were saved since.');
       }
@@ -201,9 +222,34 @@ export async function saveNews(
       // Except a sentence that only says doors open at a time that wasn't kept.
       const still = (from: { doors?: string | null; instructions: string[] }) =>
         from.instructions.filter((line) => !from.doors || from.doors === doors || onlyDoors(line) !== from.doors);
+      const entry = { doors, entrance: input.entrance === undefined ? (update.entrance ?? current.entrance) : input.entrance || null };
+      const earlier = await savedInfo(tx, userId, input.showId, input.id);
+      const untouched = own && before.update?.kind === 'info' && before.resolvedAt?.getTime() === earlier.planAt?.getTime();
+      const given = (untouched && (before.update as Info).gave) || earlier.gave;
+      const gave: NonNullable<Info['gave']> = {};
+      for (const field of ['doors', 'entrance'] as const) {
+        if (entry[field] !== current[field]) gave[field] = { was: given[field] ? given[field].was : current[field] };
+        else if (given[field]) gave[field] = given[field];
+      }
+      const [night] = await tx.select({ date: shows.date, venueId: shows.venueId }).from(shows).where(eq(shows.id, input.showId));
+      const { date } = night!;
+      // What somebody typed stays theirs when the email says nothing else.
+      if (gave.doors || gave.entrance) {
+        // The evening reads one plan. The same instant as the email's says who wrote it last (`eveningSource`).
+        const set = { forDate: date, doorsTime: entry.doors, entrance: entry.entrance, updatedAt: now };
+        await tx
+          .insert(showPlans)
+          .values({ showId: input.showId, ...set })
+          .onConflictDoUpdate({
+            target: showPlans.showId,
+            // An end given for another day doesn't come along.
+            set: { ...set, endsTime: sql`CASE WHEN ${showPlans.forDate} IS NOT DISTINCT FROM ${date}::date THEN ${showPlans.endsTime} END` },
+          });
+      }
       settled = {
-        doors,
-        entrance: input.entrance === undefined ? (update.entrance ?? current.entrance) : input.entrance || null,
+        ...entry,
+        gave,
+        night,
         instructions: [...new Set([...still(update), ...still(current)])].slice(0, MAX_INSTRUCTIONS),
       };
     }
@@ -235,12 +281,31 @@ export async function saveNews(
 
 /** Skip it, or take it off the show. What the email said is deleted. */
 export async function dropNews(db: Database, userId: string, id: string, now: Date = new Date()): Promise<boolean> {
-  const dropped = await db
-    .update(emailImports)
-    .set({ status: 'dismissed', update: null, resolvedAt: now })
-    .where(and(eq(emailImports.userId, userId), eq(emailImports.id, id), inArray(emailImports.status, ['update', 'update_saved'])))
-    .returning({ id: emailImports.id });
-  return dropped.length > 0;
+  return db.transaction(async (tx) => {
+    const mine = and(eq(emailImports.userId, userId), eq(emailImports.id, id), inArray(emailImports.status, ['update', 'update_saved']));
+    // The show first, as saving does, so the two never wait for each other.
+    await tx
+      .select({ id: shows.id })
+      .from(shows)
+      .where(and(eq(shows.userId, userId), inArray(shows.id, tx.select({ id: sql<string>`${emailImports.showId}` }).from(emailImports).where(mine))))
+      .for('update');
+    const [row] = await tx
+      .select({ showId: emailImports.showId, savedAt: emailImports.resolvedAt, status: emailImports.status, update: emailImports.update })
+      .from(emailImports)
+      .where(mine)
+      .for('update');
+    if (!row) return false;
+    await tx.update(emailImports).set({ status: 'dismissed', update: null, resolvedAt: now }).where(eq(emailImports.id, id));
+    // What it put in the plan goes too, back to what was there, unless the person has edited the plan since.
+    const gave = (row.status === 'update_saved' && row.update?.kind === 'info' && row.update.gave) || {};
+    if (row.showId && row.savedAt && (gave.doors || gave.entrance)) {
+      await tx
+        .update(showPlans)
+        .set({ ...(gave.doors && { doorsTime: gave.doors.was }), ...(gave.entrance && { entrance: gave.entrance.was }), updatedAt: now })
+        .where(and(eq(showPlans.showId, row.showId), eq(showPlans.updatedAt, row.savedAt)));
+    }
+    return true;
+  });
 }
 
 /** The code, for the one person whose mail it was in. */
@@ -252,15 +317,24 @@ export async function revealCode(db: Database, userId: string, id: string): Prom
 /** What is kept on a show, the newest first. A sale is left out once there is a ticket, or it is over. */
 export async function newsOfShow(db: Database, userId: string, showId: string, now: Date = new Date()) {
   const rows = await db
-    .select({ id: emailImports.id, update: emailImports.update, savedAt: emailImports.resolvedAt, state: shows.state })
+    .select({ id: emailImports.id, update: emailImports.update, savedAt: emailImports.resolvedAt, state: shows.state, date: shows.date, venueId: shows.venueId })
     .from(emailImports)
     .innerJoin(shows, and(eq(shows.id, emailImports.showId), eq(shows.userId, userId)))
     .where(and(eq(emailImports.userId, userId), eq(emailImports.showId, showId), eq(emailImports.status, 'update_saved')))
     .orderBy(desc(emailImports.resolvedAt));
-  return rows.flatMap(({ update, state, ...row }) =>
+  return rows.flatMap(({ update, state, date, venueId, ...row }) =>
     !update || (update.kind === 'sale' && (state !== 'watching' || saleEnded(update, null, now)))
       ? []
-      : [{ ...row, update: shown(update) }],
+      : [
+          {
+            ...row,
+            update: shown(update),
+            ...(update.kind === 'info' && {
+              gave: { doors: Boolean(update.gave?.doors), entrance: Boolean(update.gave?.entrance) },
+              otherNight: Boolean(update.night && (update.night.date !== date || update.night.venueId !== venueId)),
+            }),
+          },
+        ],
   );
 }
 

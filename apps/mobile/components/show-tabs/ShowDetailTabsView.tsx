@@ -25,6 +25,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { newsRoute } from '@/lib/email-forwarding';
 import { hapticSelection } from '@/lib/haptics';
 import { useFeedback } from '@/lib/feedback';
 
@@ -42,7 +43,7 @@ import { showCoverImageSource } from '@/lib/images';
 import { ArrowLeft, MoreHorizontal, RefreshCw, WifiOff } from '@/lib/icons';
 import { useSelectedShow } from '../SplitViewLayout';
 import { ShowActionSheet } from '../ShowActionSheet';
-import { AttendanceSheet, withAttendance, PlanSheet, ShowHero, type HeroAction, type ShowEvening } from '../show-page';
+import { AttendanceSheet, withAttendance, EntrySheet, PlanSheet, ShowHero, type HeroAction, type ShowEvening } from '../show-page';
 import { useMarkWent } from '@/lib/useMarkWent';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { ShowTabBar } from './ShowTabBar';
@@ -76,6 +77,7 @@ import {
   type Attendance,
   type AttendanceChoice,
   type PlanInput,
+  runRange,
 } from '@showbook/shared';
 import { useNow, type CopyState } from '@showbook/shared/hooks';
 import { noteWithWaiting, waitingFor } from '@/lib/cache/waiting';
@@ -133,6 +135,9 @@ export interface ShowDetail {
   schedule?: 'postponed' | 'cancelled' | null;
   plan?: ShowEvening['plan'];
   listing?: ShowEvening['listing'];
+  venueInfo?: ShowEvening['venueInfo'];
+  news?: ShowEvening['news'];
+  takesVenueEmail?: boolean;
 }
 
 export interface ShowDetailTabsViewProps {
@@ -191,6 +196,7 @@ export function ShowDetailTabsView({
 
   const schedule = useShowSchedule(saved.id)?.status ?? show.schedule;
   const night = showNight({ ...show, schedule }, now);
+  const undated = trpc.sales.undated.useQuery({ showId: show.id }, { enabled: !show.date }).data;
   // Over by its venue's clock, without waiting for the nightly job. Uploads
   // open earlier, all day from the first day.
   const isPast = night.phase === 'past';
@@ -219,7 +225,7 @@ export function ShowDetailTabsView({
     if (hiddenTabs.includes(active)) setActive('overview');
   }, [active, hiddenTabs]);
   const markWent = useMarkWent();
-  const [open, setOpen] = React.useState<'menu' | 'plan' | 'ticket' | 'attendance' | null>(null);
+  const [open, setOpen] = React.useState<'menu' | 'plan' | 'ticket' | 'attendance' | 'entry' | null>(null);
   // iOS can't show a second sheet until the first has gone.
   const next = React.useRef<'plan' | 'ticket' | null>(null);
   const close = () => setOpen(null);
@@ -381,6 +387,11 @@ export function ShowDetailTabsView({
   const isMusicKind = show.kind === 'concert' || isFestival;
   const went = show.state === 'ticketed' && dayArrived && night.phase !== 'postponed' ? () => void markWent(show.id) : undefined;
 
+  const openTickets = () => {
+    void hapticSelection();
+    Linking.openURL(show.ticketUrl!).catch(() => showToast({ kind: 'error', text: "Couldn't open the ticket page." }));
+  };
+
   // The one thing to do next, on the ticket's stub.
   const action: HeroAction | null =
     night.phase === 'wrap' && went
@@ -392,10 +403,7 @@ export function ShowDetailTabsView({
               label: 'Open tickets',
               external: true,
               testID: 'action-open-tickets',
-              onPress: () => {
-                void hapticSelection();
-                Linking.openURL(show.ticketUrl!).catch(() => showToast({ kind: 'error', text: "Couldn't open the ticket page." }));
-              },
+              onPress: openTickets,
             }
           : !show.seat
             ? { label: 'Add ticket details', testID: 'action-add-ticket-details', onPress: () => setOpen('ticket') }
@@ -419,11 +427,14 @@ export function ShowDetailTabsView({
       onOpenTab={setActive}
       onOpenPerformer={(id) => router.push(`/artists/${id}`)}
       onOpenVenue={openVenue}
+      onOpenNews={(id) => router.push(newsRoute(id))}
       photo={firstPhoto}
       onEditAttendance={() => setOpen('attendance')}
       onAddMemory={() => router.push(`/show/${show.id}/memory`)}
       onEditTicket={() => setOpen('ticket')}
       onEditPlan={() => setOpen('plan')}
+      onAddVenueEmail={() => router.push('/integrations/email')}
+      onPrepare={() => setOpen('entry')}
     />
   );
 
@@ -585,6 +596,7 @@ export function ShowDetailTabsView({
               title={headlinerName}
               onTitle={openHeadliner}
               onVenue={openVenue}
+              run={undated && runRange(undated.runStart, undated.runEnd)}
               photo={photo}
               offline={copy === 'offline'}
               action={action}
@@ -628,6 +640,7 @@ export function ShowDetailTabsView({
         }}
       />
       <AttendanceSheet open={open === 'attendance'} onClose={close} show={show} />
+      <EntrySheet open={open === 'entry'} onClose={close} onOpenTickets={show.ticketUrl ? openTickets : undefined} />
       <PlanSheet open={open === 'plan'} onClose={close} show={show} />
       <MarkTicketedSheet
         {...isIt}

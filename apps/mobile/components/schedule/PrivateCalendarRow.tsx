@@ -7,12 +7,13 @@ import { TileRow } from './parts';
 import { useShowSchedule } from './useShowSchedule';
 
 /** Opens the private calendar from a show. */
-export function PrivateCalendarRow({ showId }: { showId: string }): React.JSX.Element | null {
+export function PrivateCalendarRow({ showId, ruled }: { showId: string; ruled?: boolean }): React.JSX.Element | null {
   const router = useRouter();
   const calendar = useShowSchedule(showId)?.calendar;
   if (!calendar) return null;
   return (
     <ShowRowLink
+      ruled={ruled}
       icon={CalendarDays}
       title="Private calendar"
       sub={calendar.label}

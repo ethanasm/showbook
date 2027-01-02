@@ -3,6 +3,7 @@ import { listedPerformances, listedProductions, performances, showPlans, shows a
 import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock, type StagePlace } from '@showbook/shared';
 import { nightOf, scheduleChangesOn } from './schedule/night';
 import { showAlertsOn } from './show-alerts';
+import { isOnePerformance } from './show-sales';
 import { timeZoneAt } from './venue-time-zone';
 
 type Performance = Pick<
@@ -115,37 +116,35 @@ export async function placesOf(db: Pick<Database, 'select'>, showIds: string[]):
 /** The evening of each show, by its id. */
 export async function loadEvenings(db: Database, shows: readonly ClockedShow[]): Promise<Map<string, ShowEvening>> {
   if (shows.length === 0) return new Map();
-  const performanceIds = [...new Set(shows.flatMap((s) => s.performanceId ?? []))];
   const showIds = shows.map((s) => s.id);
   const [listed, plans, changes, places] = await Promise.all([
-    performanceIds.length
-      ? db
-          .select({
-            id: performances.id,
-            localDate: performances.localDate,
-            localTime: performances.localTime,
-            timeZone: performances.timeZone,
-            endsAt: performances.endsAt,
-            source: performances.source,
-            lastSeenAt: performances.lastSeenAt,
-            room: listedPerformances.room,
-            venueId: performances.venueId,
-            status: performances.status,
-          })
-          .from(performances)
-          .leftJoin(listedPerformances, sql`${listedPerformances.id}::text = ${performances.sourceId}`)
-          .where(inArray(performances.id, performanceIds))
-      : [],
+    db
+      .select({
+        showId: savedShows.id,
+        localDate: performances.localDate,
+        localTime: performances.localTime,
+        timeZone: performances.timeZone,
+        endsAt: performances.endsAt,
+        source: performances.source,
+        lastSeenAt: performances.lastSeenAt,
+        status: performances.status,
+        room: listedPerformances.room,
+        venueId: performances.venueId,
+      })
+      .from(savedShows)
+      .innerJoin(performances, isOnePerformance())
+      .leftJoin(listedPerformances, sql`${listedPerformances.id}::text = ${performances.sourceId}`)
+      .where(and(inArray(savedShows.id, showIds), isNotNull(savedShows.date))),
     db.select().from(showPlans).where(inArray(showPlans.showId, showIds)),
     scheduleChangesOn() ? db.select().from(showSchedules).where(inArray(showSchedules.showId, showIds)) : [],
     placesOf(db, showIds),
   ]);
-  const byPerformance = new Map(listed.map((p) => [p.id, p]));
+  const performanceOf = new Map(listed.map((p) => [p.showId, p]));
   const byShow = new Map(plans.map((p) => [p.showId, p]));
   const changeOf = new Map(changes.map((c) => [c.showId, c]));
   return new Map(
     shows.map((show) => {
-      const performance = (show.performanceId && byPerformance.get(show.performanceId)) || null;
+      const performance = performanceOf.get(show.id) ?? null;
       const plan = byShow.get(show.id) ?? null;
       const change = changeOf.get(show.id) ?? null;
       const clock = showClock(show, performance, plan, change);

@@ -28,6 +28,9 @@ const json = (body, status = 200) =>
 const ANSWERS = {
   // What the test says is listed at the venue asked about (`sellerLists`).
   'app.ticketmaster.com': (url) => {
+    if (url.pathname.includes('/venues/')) {
+      return json({ id: 'journey', name: 'Venue', address: { line1: '2001 Gayley Rd' }, generalInfo: { generalRule: 'Clear bags only. No glass.' } });
+    }
     const listed = url.pathname.endsWith('/events.json') && fs.existsSync(sellerPath) ? fs.readFileSync(sellerPath, 'utf8') : '';
     const venue = url.searchParams.get('venueId');
     const events = (listed ? JSON.parse(listed) : []).filter((e) => venue && e._embedded.venues[0].id === venue);
@@ -35,6 +38,16 @@ const ANSWERS = {
       ...(events.length > 0 && { _embedded: { events } }),
       page: { size: events.length, totalElements: events.length, totalPages: events.length > 0 ? 1 : 0, number: 0 },
     });
+  },
+  // A day that cools down, with rain from 9 PM.
+  'weatherkit.apple.com': (url) => {
+    const midnight = Date.parse(url.searchParams.get('hourlyStart'));
+    const hours = [16, 14.4, 13, 11, 9, 7.8, 6, 5].map((temperature, i) => ({
+      forecastStart: new Date(midnight + (17 + i) * 3_600_000).toISOString(),
+      temperature,
+      ...(i >= 4 && { precipitationChance: 0.7, precipitationType: 'rain', precipitationIntensity: 0.8 }),
+    }));
+    return json({ forecastHourly: { hours } });
   },
   'places.googleapis.com': (url) => json(url.pathname.includes('autocomplete') ? { suggestions: [] } : { places: [] }),
   'nominatim.openstreetmap.org': () => json([]),
@@ -110,5 +123,14 @@ if (clockPath) {
   });
   RealDate.prototype.constructor = JourneyDate;
   globalThis.Date = JourneyDate;
+
+  // A job worker measures each look at its queue with Date. A clock put back in
+  // the middle of one adds the whole jump to its next wait, and that queue then
+  // does nothing for days.
+  const realSetTimeout = globalThis.setTimeout;
+  const journeySetTimeout = (fn, ms, ...args) =>
+    realSetTimeout(fn, ms > 60_000 && /pg-boss[^\n]*worker\.js/.test(new Error().stack) ? 1_000 : ms, ...args);
+  // With its own properties: util.promisify needs one of them.
+  globalThis.setTimeout = Object.defineProperties(journeySetTimeout, Object.getOwnPropertyDescriptors(realSetTimeout));
   setInterval(read, 100).unref();
 }

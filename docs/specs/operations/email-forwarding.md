@@ -296,10 +296,14 @@ are in `packages/api/src/show-news.ts`:
   no end given it goes by the day of the show, and with neither by 180 days from
   when the mail came. News whose show is gone goes too.
 
+Saved news is on the show page: a row that opens its review, or on the night the
+"Venue & evening" card. Saving a venue's email writes its doors and entrance into
+`show_plans`, where the countdown reads them. Removing it clears them, unless the
+person has edited the plan since (`updated_at` is then later than the email's
+`resolved_at`, which is also how the card tells "Venue email" from "Edited by you").
+
 Before switching it on:
 
-- saved news on the show page itself (`newsOfShow`; until then only its review
-  page shows it);
 - whoever turned forwarding on before the permission text named presales and
   venue news (PR 1045) agreed to ticket details only. Look for a `created_at`
   in `email_forwarding_addresses` from before it went live, and have them turn

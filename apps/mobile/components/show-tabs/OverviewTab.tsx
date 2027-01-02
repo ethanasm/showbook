@@ -7,9 +7,9 @@
 import React from 'react';
 import { Image } from 'expo-image';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { countsAsSeen, isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type Attendance, type ShowNight } from '@showbook/shared';
+import { countsAsSeen, ENTRY_WORDS, isVenuePlaceholder, newsRow, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type Attendance, type ShowNight } from '@showbook/shared';
 
-import { ArrowUpRight, ChevronRight, ListMusic, MapPin, Pencil, Plus, Ticket } from '@/lib/icons';
+import { ArrowUpRight, ChevronRight, ListMusic, Mail, MapPin, Pencil, Plus, Ticket } from '@/lib/icons';
 import { useFeedback } from '@/lib/feedback';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
@@ -19,7 +19,7 @@ import { SaleCard } from '../alerts/SaleCard';
 import { UndatedCard } from '../alerts/UndatedCard';
 import { DeliveryReminder, PrivateCalendarRow, ScheduleChange, useShowSchedule } from '../schedule';
 import { Button, RemoteImage } from '../design-system';
-import { CardLines, CardLink, CardText, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from '../show-page';
+import { CardLines, CardLink, CardText, EveningCard, ForecastCard, ShowCard, ShowRowLink, type ShowEvening } from '../show-page';
 
 export interface OverviewLineupEntry {
   performerId: string;
@@ -52,18 +52,22 @@ export interface OverviewTabProps {
   onOpenTab: (tab: 'notes' | 'media' | 'setlist') => void;
   onOpenPerformer: (performerId: string) => void;
   onOpenVenue: () => void;
+  onOpenNews: (id: string) => void;
   /** The first photo of the night, once there is one. */
   photo?: string | null;
   onEditAttendance: () => void;
   onAddMemory: () => void;
   onEditTicket: () => void;
   onEditPlan: () => void;
+  onAddVenueEmail: () => void;
+  /** "Get ready for entry". */
+  onPrepare: () => void;
 }
 
 const ROLE_LABEL: Record<string, string> = { headliner: 'Headliner', support: 'Support', cast: 'Cast' };
 
 export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
-  const { show, night, now, note, lineup, songs, photo, twoColumns, onOpenTab, onOpenPerformer, onOpenVenue, onEditAttendance, onAddMemory, onEditTicket, onEditPlan } =
+  const { show, night, now, note, lineup, songs, photo, twoColumns, onOpenTab, onOpenPerformer, onOpenVenue, onOpenNews, onEditAttendance, onAddMemory, onEditTicket, onEditPlan, onAddVenueEmail, onPrepare } =
     props;
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
@@ -90,6 +94,10 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
       {note ? <CardText>{note}</CardText> : null}
     </ShowCard>
   );
+  const newsRows = (news: typeof show.news) =>
+    news?.map((n, i) => (
+      <ShowRowLink key={n.id} ruled={i > 0} icon={Mail} {...newsRow(n)} onPress={() => onOpenNews(n.id)} testID="news-row" />
+    ));
   const page = (main: React.ReactNode, side: React.ReactNode) => (
     <View testID="show-tab-overview" style={[styles.page, twoColumns && styles.pair]}>
       <View style={[styles.pile, twoColumns && styles.main]}>{main}</View>
@@ -155,14 +163,27 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
   }
 
   if (night.look === 'night') {
+    const changes = show.news?.filter((n) => n.update.kind === 'change') ?? [];
+    const asksForEmail =
+      night.phase === 'today' && Boolean(show.takesVenueEmail) && !show.clock?.doors && !show.news?.some((n) => n.update.kind === 'info');
     return page(
       <>
         <ScheduleChange showId={show.id} />
-        <EveningCard show={show} now={now} onEdit={onEditPlan} />
+        <EveningCard show={show} now={now} onEdit={onEditPlan} onOpenNews={onOpenNews} />
+        <ForecastCard show={show} now={now} />
         {lineupCard}
       </>,
       <>
         <Text style={[styles.small, { color: colors.muted }]}>Saved plan only. Present your official ticket for entry.</Text>
+        <View>
+          {newsRows(changes)}
+          {asksForEmail ? (
+            <ShowRowLink ruled={changes.length > 0} icon={Mail} title={ENTRY_WORDS.email} sub={ENTRY_WORDS.emailSub} onPress={onAddVenueEmail} testID="add-venue-email" />
+          ) : null}
+          {night.phase === 'today' ? (
+            <ShowRowLink ruled={changes.length > 0 || asksForEmail} icon={Ticket} title={ENTRY_WORDS.row} sub={ENTRY_WORDS.sub} onPress={onPrepare} testID="entry-row" />
+          ) : null}
+        </View>
         {noteCard}
         <ShowPassCard showId={show.id} date={show.date} over={false} />
       </>,
@@ -230,8 +251,9 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
     <>
       {changed && show.state !== 'watching' ? ticket : null}
       <View>
-        <PrivateCalendarRow showId={show.id} />
-        <ShowRowLink ruled={inCalendar} icon={MapPin} title={show.venue.name} sub={city ?? undefined} onPress={onOpenVenue} testID="venue-row" />
+        {newsRows(show.news)}
+        <PrivateCalendarRow showId={show.id} ruled={Boolean(show.news?.length)} />
+        <ShowRowLink ruled={inCalendar || Boolean(show.news?.length)} icon={MapPin} title={show.venue.name} sub={city ?? undefined} onPress={onOpenVenue} testID="venue-row" />
         {show.state === 'watching' && !stopped ? (
           <ShowRowLink
             ruled

@@ -566,6 +566,7 @@ function AdminLocationLink({
         city={venue.city}
         stateRegion={venue.stateRegion}
         country={venue.country}
+        outdoorSource={venue.outdoorSource}
       />
     </View>
   );

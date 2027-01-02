@@ -27,6 +27,7 @@ export * from './photo-credit';
 export * from './import-review';
 export * from './show-alerts';
 export * from './news-review';
+export * from './utils/venue-info';
 export * from './sale-words';
 export * from './venue-words';
 export * from './alert-words';

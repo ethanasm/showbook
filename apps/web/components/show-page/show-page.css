@@ -368,7 +368,9 @@
   font-size: var(--fs-body);
   line-height: 1.45;
 }
+/* Long rules wrap anywhere, links in them included. */
 .sp-note {
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .sp-line {
@@ -432,6 +434,9 @@
   min-height: 48px;
   border-radius: var(--r-sm);
   white-space: normal;
+}
+.sp-sky {
+  color: var(--muted);
 }
 .sp-rows {
   display: flex;

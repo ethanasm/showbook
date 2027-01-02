@@ -72,6 +72,7 @@ for (const [size, width, height] of SIZES) {
     const card = page.getByTestId('undated-card');
     await expect(card).toContainText('No performance selected');
     await expect(card).toContainText('Feb 11 – Apr 6, 2027');
+    await expect(page.getByTestId('show-hero')).toContainText('Feb 11 – Apr 6, 2027');
     await expect(card).toContainText('Creativity Theater · 221 4th Street');
     await expect(page.getByText(/days to go/)).toHaveCount(0);
     await shoot(page, `${size}-undated`);

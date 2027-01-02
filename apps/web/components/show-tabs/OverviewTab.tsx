@@ -2,15 +2,15 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, ListMusic, MapPin, Pencil, Plus, Ticket } from "lucide-react";
-import { type Attendance, countsAsSeen, isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
+import { ArrowUpRight, CalendarDays, ListMusic, Mail, MapPin, Pencil, Plus, Ticket } from "lucide-react";
+import { type Attendance, countsAsSeen, ENTRY_WORDS, isVenuePlaceholder, newsRow, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
 import { Button } from "@/components/design-system";
 import { DeliveryReminder, PrivateCalendarRow, ScheduleChange, useShowSchedule } from "@/components/schedule";
 import { SaleCard } from "@/components/alerts/SaleCard";
 import { UndatedCard } from "@/components/alerts/UndatedCard";
 import { ShowPassCard } from "@/components/ShowPassCard";
 import { MediaPhoto } from "@/components/media/MediaPhoto";
-import { CardLine, CardLink, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from "@/components/show-page";
+import { CardLine, CardLink, EntryRow, EveningCard, ForecastCard, ShowCard, ShowRowLink, type ShowEvening } from "@/components/show-page";
 import "./show-tabs.css";
 
 export interface OverviewLineupEntry {
@@ -118,6 +118,8 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, phot
     />
   );
   const lineupCard = <LineupCard kind={show.kind} lineup={lineup} />;
+  const newsRows = (news: typeof show.news) =>
+    news.map((n) => <ShowRowLink key={n.id} icon={<Mail size={20} />} {...newsRow(n)} href={`/add/news/${n.id}`} testId="news-row" />);
 
   if (night.phase === "past" || night.phase === "wrap") {
     return (
@@ -179,10 +181,25 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, phot
         <div className="sp-pile">
           <ScheduleChange showId={show.id} />
           <EveningCard show={show} now={now} onEdit={onEditPlan} />
+          <ForecastCard show={show} now={now} />
           {lineupCard}
         </div>
         <div className="sp-pile">
           <p className="sp-small">Saved plan only. Present your official ticket for entry.</p>
+          {/* Until the show starts, what is left to sort out. */}
+          <div className="sp-rows">
+            {newsRows(show.news.filter((n) => n.update.kind === "change"))}
+            {night.phase === "today" && show.takesVenueEmail && !show.clock?.doors && !show.news.some((n) => n.update.kind === "info") && (
+              <ShowRowLink
+                icon={<Mail size={20} />}
+                title={ENTRY_WORDS.email}
+                sub={ENTRY_WORDS.emailSub}
+                href="/preferences#email-forwarding"
+                testId="add-venue-email"
+              />
+            )}
+            {night.phase === "today" && <EntryRow ticketUrl={show.ticketUrl} />}
+          </div>
           {noteCard}
           <ShowPassCard showId={show.id} date={show.date} over={false} />
         </div>
@@ -246,6 +263,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, phot
       <div className="sp-pile">
         {changed && show.state !== "watching" && ticket}
         <div className="sp-rows">
+          {newsRows(show.news)}
           <PrivateCalendarRow showId={show.id}>
             {show.date && !stopped && (
               <ShowRowLink

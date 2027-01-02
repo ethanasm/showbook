@@ -35,6 +35,21 @@ export const isOfShow = (): SQL => sql`(
     )
   ))`;
 
+/**
+ * To join the one performance a show is: the one it is tied to, or the only one
+ * of its day in the listing it was saved from, as when somebody watches a
+ * concert in Discover. Plain and VIP tickets listed apart are one performance,
+ * which is on while either is. With a matinee and an evening nobody said which,
+ * unless the ticket names the time, and a festival's start isn't one
+ * performance's, so those have none.
+ */
+export const isOnePerformance = (): SQL => sql`${performances.id} = coalesce(${shows.performanceId}, (
+  select (array_agg(${performances.id} order by ${performances.status} = 'cancelled', ${performances.lastSeenAt} desc, ${performances.id}))[1] from ${performances}
+  where ${shows.performanceId} is null and ${shows.kind} <> 'festival' and ${performances.venueId} = ${shows.venueId}
+    and ${performances.localDate} = ${shows.date} and ${isOfShow()}
+    and coalesce(substring(${shows.sourceRefs}->>'startTime' from '^(?:[01][0-9]|2[0-3]):[0-5][0-9]') = left(${performances.localTime}::text, 5), true)
+  having count(distinct coalesce(left(${performances.localTime}::text, 5), '')) = 1))`;
+
 /** A sale that is still listed, for a performance that is still on. */
 export const isListed = (): SQL =>
   and(isNull(performanceSales.missingSince), ne(performances.status, 'cancelled'))!;

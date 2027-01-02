@@ -66,6 +66,29 @@ const show = (over: Record<string, unknown> = {}) => ({
   listing: { source: 'ticketmaster', checkedAt: '2027-02-10T04:10:00.000Z' },
   ...over,
 });
+const EMAIL = {
+  id: 'n1', savedAt: '2027-02-21T01:34:00.000Z',
+  update: {
+    headliner: 'Golden Hour', production_name: null, venue_name: 'Greek Theatre', venue_city: 'Berkeley', date: '2027-02-20', time: null,
+    link: null, kind: 'info', instructions: ['Clear bags only', 'Curfew 11 PM'], doors: '18:30', entrance: 'North gate',
+  },
+};
+const OUTDOORS = show({
+  ...EVENING,
+  clock: { ...EVENING.clock, ends: null, endsAt: null },
+  plan: { ...EVENING.plan, ends: null, entryNotes: null },
+  news: [EMAIL],
+  venueInfo: {
+    address: '2001 Gayley Rd',
+    curfew: '23:00',
+    rules: { text: 'Clear bags only', full: 'Clear bags only\nCurfew 11 PM', from: 'email', checkedAt: EMAIL.savedAt },
+  },
+});
+Object.assign(OUTDOORS.venue, { outdoorSource: 'https://greek.test/about' });
+const FORECAST = {
+  line: '58° → 46°F · Light rain after 9 PM', validUntil: '2027-02-21T02:40:00.000Z', legalUrl: 'https://weatherkit.apple.com/legal-attribution.html',
+};
+
 const noPhoto = [
   { role: 'headliner', sortOrder: 0, characterName: null, performer: { id: 'p-gh', name: 'Golden Hour', imageUrl: null } },
 ];
@@ -162,6 +185,32 @@ test('on the night: the wide photo, the wait for doors, and where times came fro
   await expect(page.getByTestId('show-stub')).toContainText('Doors open');
 });
 
+test('the venue’s street, curfew and rules, and the weather only outdoors and online', async ({ page }) => {
+  await open(page, OUTDOORS, THAT_EVENING, { 'shows.forecast': FORECAST });
+  const card = page.getByTestId('evening-card');
+  await expect(card).toContainText('2001 Gayley Rd · Berkeley');
+  await expect(card).toContainText('11 PM PT');
+  await expect(card).toContainText("Clear bags only. From the venue's email.");
+  const forecast = page.getByTestId('forecast-card');
+  await expect(forecast).toContainText('58° → 46°F · Light rain after 9 PM');
+  await expect(forecast).toContainText('Apple Weather · Legal');
+  await page.getByTestId('evening-source').click();
+  await expect(card.getByTestId('venue-email')).toBeVisible();
+
+  await goOffline(page);
+  await expect(forecast).toHaveCount(0);
+  await expect(card).toContainText('11 PM PT');
+});
+
+test('before leaving: the ticket is checked, and doors nobody knows are asked of the venue’s email', async ({ page }) => {
+  const unknown = { ...EVENING, clock: { ...EVENING.clock, doors: null, doorsAt: null }, plan: null };
+  await open(page, show({ ...unknown, takesVenueEmail: true }), THAT_EVENING);
+  await expect(page.getByTestId('add-venue-email')).toContainText('For doors and entry instructions');
+  await page.getByTestId('entry-row').click();
+  await expect(page.getByTestId('entry-sheet')).toContainText('Open your official ticket while you’re online.');
+  await expect(page.getByTestId('entry-open-tickets')).toBeVisible();
+});
+
 test('a photo that will not load leaves the yellow ticket', async ({ page }) => {
   await open(page, show(EVENING), THAT_EVENING, {}, 'broken');
   await expect(page.getByTestId('show-hero-stage')).toHaveCount(0);
@@ -199,22 +248,11 @@ test('doors and entry: a mistake is named, a refusal keeps what was typed, and i
   let refuse = true;
   let detail = show({ listing: null, clock: { ...CLOCK, start: null, startsAt: null } });
   await open(page, detail, THAT_EVENING, { 'shows.detail': () => detail });
-  await page.route('**/api/trpc/shows.setPlan**', async (route) => {
-    const body = route.request().postDataJSON() as Record<string, { json: Record<string, unknown> }>;
-    saves.push((body['0'] ?? (body as never as { json: never })).json);
-    if (refuse) {
-      await route.fulfill({
-        status: 400,
-        contentType: 'application/json',
-        body: JSON.stringify([{ error: { json: { message: 'No', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } } }]),
-      });
-      return;
-    }
+  await onSave(page, 'shows.setPlan', (input) => {
+    saves.push(input);
+    if (refuse) return false;
     detail = show(EVENING);
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify([{ result: { data: { json: EVENING } } }]),
-    });
+    return EVENING;
   });
 
   await expect(page.getByTestId('evening-card')).toContainText('Entry details pending');
@@ -242,6 +280,35 @@ test('doors and entry: a mistake is named, a refusal keeps what was typed, and i
 
 type Sent = PlanValues & { was?: PlanValues; forDate?: string };
 
+type Answer = { status: number; answer: unknown };
+
+/** Answer every call of one procedure. The app can send it in one request with others, in any place. */
+async function answerSaves(
+  page: Page,
+  procedure: string,
+  handle: (input: Record<string, unknown>) => Answer | 'no answer',
+): Promise<void> {
+  await page.route((url) => url.pathname.startsWith('/api/trpc/') && url.pathname.includes(procedure), async (route) => {
+    const url = new URL(route.request().url());
+    const names = url.pathname.split('/').pop()!.split(',');
+    const body = route.request().postDataJSON() as Record<string, { json: Record<string, unknown> }>;
+    const batch = url.searchParams.has('batch');
+    const answers: Answer[] = [];
+    for (const [n, name] of names.entries()) {
+      const answer = name === procedure
+        ? handle(batch ? body[n]!.json : (body as never as { json: Record<string, unknown> }).json)
+        : { status: 200, answer: { result: { data: { json: null } } } };
+      if (answer === 'no answer') return route.abort();
+      answers.push(answer);
+    }
+    const same = answers.every(({ status }) => status === answers[0]!.status);
+    await route.fulfill({
+      status: same ? answers[0]!.status : 207,
+      json: batch ? answers.map(({ answer }) => answer) : answers[0]!.answer,
+    });
+  });
+}
+
 /** A server that keeps the plan and merges saves as the real one does. */
 async function planServer(page: Page) {
   const server = {
@@ -265,7 +332,9 @@ async function planServer(page: Page) {
     },
   };
   await open(page, server.detail(), THAT_EVENING, { 'shows.detail': () => server.detail() });
-  const save = (sent: Sent): { status: number; answer: unknown } => {
+  await answerSaves(page, 'shows.setPlan', (input) => {
+    if (server.down) return 'no answer';
+    const sent = input as unknown as Sent;
     server.saves.push(sent);
     const refusal = (message: string) => ({
       status: 409, answer: { error: { json: { message, code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } } },
@@ -275,21 +344,6 @@ async function planServer(page: Page) {
     if (conflicts.length > 0) return refusal(`Changed elsewhere too: ${conflicts.join()}.`);
     server.plan = values;
     return { status: 200, answer: { result: { data: { json: EVENING } } } };
-  };
-  // The save can share a request with others, in any place.
-  await page.route(/\/api\/trpc\/[^?]*shows\.setPlan/, async (route) => {
-    if (server.down) return route.abort();
-    const url = new URL(route.request().url());
-    const names = url.pathname.split('/').pop()!.split(',');
-    const body = route.request().postDataJSON() as Record<string, { json: Sent }>;
-    if (!url.searchParams.has('batch')) {
-      const { status, answer } = save((body as never as { json: Sent }).json);
-      return route.fulfill({ status, json: answer });
-    }
-    const answers = names.map((name, n) =>
-      name === 'shows.setPlan' ? save(body[n]!.json) : { status: 200, answer: { result: { data: { json: null } } } });
-    const same = answers.every(({ status }) => status === answers[0]!.status);
-    await route.fulfill({ status: same ? answers[0]!.status : 207, json: answers.map(({ answer }) => answer) });
   });
   return server;
 }
@@ -463,13 +517,10 @@ test('a ticket: a count that cannot be saved is named and kept, and the next one
   let detail = show();
   const saves: { ticketCount: number }[] = [];
   await open(page, detail, WEEK_BEFORE, { 'shows.detail': () => detail });
-  await page.route('**/api/trpc/shows.updateState**', async (route) => {
-    const body = route.request().postDataJSON() as Record<string, { json: { ticketCount: number } }>;
-    const batch = '0' in body;
-    saves.push(batch ? body['0']!.json : (body as never as { json: { ticketCount: number } }).json);
+  await onSave(page, 'shows.updateState', (input) => {
+    saves.push(input as { ticketCount: number });
     detail = show({ ticketCount: saves.at(-1)!.ticketCount });
-    const answer = { result: { data: { json: {} } } };
-    await route.fulfill({ json: batch ? [answer] : answer });
+    return {};
   });
   await page.getByTestId('edit-ticket').click();
   const count = page.getByTestId('mark-ticketed-count-input');
@@ -505,18 +556,11 @@ test('afterwards: the note, the songs and the visit', async ({ page }) => {
 
 /** Answers a save, and lets `handle` refuse it by returning false. */
 async function onSave(page: Page, procedure: string, handle: (input: Record<string, unknown>) => unknown): Promise<void> {
-  await page.route(`**/api/trpc/${procedure}**`, async (route) => {
-    const body = route.request().postDataJSON() as Record<string, { json: Record<string, unknown> }>;
-    const answer = handle((body['0'] ?? (body as never as { json: never })).json);
-    await route.fulfill(
-      answer === false
-        ? {
-            status: 400,
-            contentType: 'application/json',
-            body: JSON.stringify([{ error: { json: { message: 'No', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } } }]),
-          }
-        : { contentType: 'application/json', body: JSON.stringify([{ result: { data: { json: answer } } }]) },
-    );
+  await answerSaves(page, procedure, (input) => {
+    const answer = handle(input);
+    return answer === false
+      ? { status: 400, answer: { error: { json: { message: 'No', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400 } } } } }
+      : { status: 200, answer: { result: { data: { json: answer } } } };
   });
 }
 
@@ -599,6 +643,7 @@ const past = () =>
 const SCENES: [name: string, detail: ReturnType<typeof show>, at: string, offline?: boolean][] = [
   ['paid', show(), WEEK_BEFORE],
   ['night', show(EVENING), THAT_EVENING],
+  ['outdoors', OUTDOORS, THAT_EVENING],
   ['noart', show({ ...EVENING, showPerformers: noPhoto }), THAT_EVENING],
   ['offline', show(EVENING), THAT_EVENING, true],
   ['sparse', show({ seat: null, ticketUrl: null, listing: null, notes: null, kind: 'comedy', showPerformers: noPhoto, clock: { ...CLOCK, start: null, startsAt: null } }), THAT_EVENING],
@@ -618,7 +663,7 @@ test.describe('captures', () => {
         mkdirSync(SHOT_DIR!, { recursive: true });
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: 'dark' });
-        await open(page, detail, at);
+        await open(page, detail, at, { 'shows.forecast': FORECAST });
         if (offline) await goOffline(page);
         if (name === 'memory') await page.getByTestId('add-memory').click();
         await page.waitForTimeout(900);

@@ -149,6 +149,24 @@ describe('the evening in words', () => {
         { label: 'Doors, Entrance', text: 'Edited by you · 5:12 PM PT' },
       ],
     });
+    const email = { savedAt: plan.updatedAt };
+    assert.deepEqual(eveningSource({ ...show, plan: { ...plan, entryNotes: 'Bring ID' }, listing, email }, now), {
+      title: 'From the venue',
+      sub: 'Venue email · 5:12 PM PT',
+      sources: [
+        { label: 'Start', text: 'Ticketmaster · Checked Feb 19, 8:10 PM PT' },
+        { label: 'Doors, Entrance', text: 'Venue email · 5:12 PM PT' },
+        { label: 'Notes', text: 'Your own entry' },
+      ],
+    });
+    // The email named only the door to use.
+    const half = eveningSource({ ...show, plan, listing: null, email: { ...email, gave: { doors: false, entrance: true } } }, now);
+    assert.deepEqual([half.title, half.sources.slice(1)], ['From the venue', [
+      { label: 'Entrance', text: 'Venue email · 5:12 PM PT' },
+      { label: 'Doors', text: 'Your own entry' },
+    ]]);
+    // Edited after the email was saved.
+    assert.equal(eveningSource({ ...show, plan, listing, email: { savedAt: '2027-02-20T20:00:00Z' } }, now).title, 'Your schedule');
     assert.equal(eveningSource({ ...show, plan: null, listing }, now).title, 'Event timing');
     assert.deepEqual(eveningSource({ date: ticket.date, clock: null, plan: null, listing: null }, now), {
       title: 'Entry details pending', sub: 'No times confirmed yet', sources: [],

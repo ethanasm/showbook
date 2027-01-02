@@ -29,6 +29,7 @@ export { homeRowDate, homeRowDetail, homeSections, type HomeSections, type HomeS
 export { addDays, instantInZone, isShowOver, isTimeZone, showOverAt, type ShowSpan } from './venue-time';
 export {
   directionsUrl,
+  ENTRY_WORDS,
   placeOf,
   type StagePlace,
   eveningSource,

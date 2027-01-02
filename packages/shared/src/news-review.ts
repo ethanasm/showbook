@@ -90,9 +90,9 @@ export function newsHeader({ show, step, update }: NewsReview): ImportHeader {
   };
 }
 
-/** The email gives other doors than the ones on the show, so the person picks. */
-export function doorsToChoose({ update, current }: NewsReview): { fresh: string; kept: string } | null {
-  if (update.kind !== 'info' || !update.doors || !current.doors || update.doors === current.doors) return null;
+/** The email gives other doors than the ones on the show, so the person picks. Once it is saved they have: the plan may be edited since. */
+export function doorsToChoose({ update, current, saved }: NewsReview): { fresh: string; kept: string } | null {
+  if (saved || update.kind !== 'info' || !update.doors || !current.doors || update.doors === current.doors) return null;
   return { fresh: update.doors, kept: current.doors };
 }
 
@@ -126,7 +126,7 @@ export function newsCopy(review: NewsReview): { title: string; intro: string; sa
       ? { title: CHANGE[update.change], intro: 'Check it before your show changes. Your ticket, seat and notes stay.', save: 'Update my show' }
       : { title: CHANGE[update.change], intro: 'Your saved show stays as it is until you change it.', save: null };
   }
-  const entry = doorsToChoose(review) !== null || Boolean(review.current.entrance && update.entrance && review.current.entrance !== update.entrance);
+  const entry = doorsToChoose(review) !== null || savedEntrance(review) !== undefined;
   return entry
     ? { title: 'Your entry has changed', intro: 'Review the venue’s latest message before updating your plan.', save: 'Update plan' }
     : {
@@ -145,8 +145,8 @@ export function doorsCopy({ fresh, kept }: { fresh: string; kept: string }, show
 }
 
 /** The saved entrance, where the email names another one. */
-export function savedEntrance({ update, current }: NewsReview): string | undefined {
-  return update.kind === 'info' && update.entrance && current.entrance && current.entrance !== update.entrance
+export function savedEntrance({ update, current, saved }: NewsReview): string | undefined {
+  return !saved && update.kind === 'info' && update.entrance && current.entrance && current.entrance !== update.entrance
     ? `You saved: ${current.entrance}`
     : undefined;
 }

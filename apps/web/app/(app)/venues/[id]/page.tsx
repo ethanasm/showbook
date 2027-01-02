@@ -414,6 +414,7 @@ export default function VenueDetailPage() {
                     city={venue.city}
                     stateRegion={venue.stateRegion}
                     country={venue.country}
+                    outdoorSource={venue.outdoorSource}
                     namePending={adminRenameMutation.isPending}
                     locationPending={adminUpdateLocationMutation.isPending}
                     onSaveName={(name) => adminRenameMutation.mutate({ venueId: venue.id, name })}
@@ -449,7 +450,7 @@ export default function VenueDetailPage() {
   );
 }
 
-type Location = { city: string; stateRegion: string | null; country: string };
+type Location = { city: string; stateRegion: string | null; country: string; outdoorSource: string | null };
 
 /**
  * Admin-only edits to the shared venue record everyone sees: the
@@ -460,6 +461,7 @@ function AdminCard({
   city,
   stateRegion,
   country,
+  outdoorSource,
   namePending,
   locationPending,
   onSaveName,
@@ -476,6 +478,7 @@ function AdminCard({
   const [cityDraft, setCityDraft] = useState(city);
   const [regionDraft, setRegionDraft] = useState(stateRegion ?? "");
   const [countryDraft, setCountryDraft] = useState(country);
+  const [outdoorDraft, setOutdoorDraft] = useState(outdoorSource ?? "");
   const needsCity = isVenuePlaceholder(city);
   const location = formatVenueLocation({ city, stateRegion, country });
 
@@ -490,13 +493,15 @@ function AdminCard({
       city: cityDraft.trim(),
       stateRegion: regionDraft.trim() || null,
       country: countryDraft.trim(),
+      outdoorSource: outdoorDraft.trim() || null,
     };
     setEditing(null);
     if (!next.city || !next.country) return;
     const unchanged =
       next.city === city &&
       next.stateRegion === (stateRegion ?? null) &&
-      next.country === country;
+      next.country === country &&
+      next.outdoorSource === outdoorSource;
     if (!unchanged) onSaveLocation(next);
   }
 
@@ -575,6 +580,15 @@ function AdminCard({
           <Field label="Country">
             <FieldInput value={countryDraft} onChange={(e) => setCountryDraft(e.target.value)} />
           </Field>
+          <Field label="Outdoors, says this page">
+            <FieldInput
+              type="url"
+              pattern="https://.*"
+              placeholder="https://, or empty for indoors"
+              value={outdoorDraft}
+              onChange={(e) => setOutdoorDraft(e.target.value)}
+            />
+          </Field>
           <div className="cat-card__actions">
             <Button type="submit" size="sm">
               Save
@@ -591,7 +605,7 @@ function AdminCard({
             {needsCity ? (
               <span className="cat-card__warn">Location missing, add a city</span>
             ) : (
-              location
+              [location, outdoorSource && "outdoors"].filter(Boolean).join(" · ")
             )}
           </span>
           <Button
@@ -603,6 +617,7 @@ function AdminCard({
               setCityDraft(city);
               setRegionDraft(stateRegion ?? "");
               setCountryDraft(country);
+              setOutdoorDraft(outdoorSource ?? "");
               setEditing("location");
             }}
           >
