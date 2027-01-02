@@ -838,7 +838,8 @@ describe('shows router', () => {
       name: `${PREFIX} ${name}`, role, sortOrder,
     });
     const base = { venue: { name: `${PREFIX} Venue`, city: 'NYC' }, date: '2099-04-04', ticketCount: 1, hasTickets: false };
-    const wallet = { wallet: { serialNumber: `${PREFIX}-w4` } };
+    // A pass is one ticket to one show.
+    const passFor = (show: string) => ({ wallet: { serialNumber: `${PREFIX}-${show}` } });
     const lineup = (show: { showPerformers: Array<{ role: string; performer: { name: string } }> }) =>
       show.showPerformers.map((p) => `${p.performer.name.replace(`${PREFIX} `, '')} ${p.role}`).sort();
 
@@ -846,7 +847,7 @@ describe('shows router', () => {
     const watched = (await caller.shows.create(gig))!;
     // "Not yet" with no seat or price stays watching, as it would on a new show.
     const gigPass = {
-      ...gig, tourName: 'The Tour', sourceRefs: wallet, performers: [act('Opener', 'support', 1), act('Second', 'support', 2)],
+      ...gig, tourName: 'The Tour', sourceRefs: passFor('gig'), performers: [act('Opener', 'support', 1), act('Second', 'support', 2)],
     };
     for (let sent = 0; sent < 2; sent++) {
       const show = (await caller.shows.create(gigPass))!;
@@ -857,7 +858,7 @@ describe('shows router', () => {
     const fest = { ...base, kind: 'festival' as const, headliner: { name: `${PREFIX} Fest` }, date: '2099-04-10' };
     const festival = (await caller.shows.create(fest))!;
     const festPass = (await caller.shows.create({
-      ...fest, endDate: '2099-04-12', sourceRefs: wallet, hasTickets: true,
+      ...fest, endDate: '2099-04-12', sourceRefs: passFor('fest'), hasTickets: true,
       performers: [act('Top', 'headliner', 0), act('Low', 'support', 1)],
     }))!;
     assert.deepEqual([festPass.id, festPass.state, festPass.endDate], [festival.id, 'ticketed', '2099-04-12']);
@@ -867,14 +868,14 @@ describe('shows router', () => {
     // It never goes back to watching, where it would be deleted after its last day.
     for (const hasTickets of [true, false]) {
       await db.update(shows).set({ state: 'past', endDate: null, attendance: 'missed' }).where(eq(shows.id, festival.id));
-      const stillOn = (await caller.shows.create({ ...fest, endDate: '2099-04-12', sourceRefs: wallet, hasTickets }))!;
+      const stillOn = (await caller.shows.create({ ...fest, endDate: '2099-04-12', sourceRefs: passFor('fest'), hasTickets }))!;
       assert.deepEqual([stillOn.id, stillOn.state, stillOn.attendance], [festival.id, 'ticketed', null]);
     }
 
     // The form opens as a concert; a play's people are its cast.
     const play = (await caller.shows.create({ ...base, kind: 'theatre', headliner: { name: `${PREFIX} Drama` }, date: '2099-04-20' }))!;
     const playPass = (await caller.shows.create({
-      ...base, kind: 'concert', headliner: { name: `${PREFIX} Drama` }, date: '2099-04-20', sourceRefs: wallet,
+      ...base, kind: 'concert', headliner: { name: `${PREFIX} Drama` }, date: '2099-04-20', sourceRefs: passFor('drama'),
       performers: [act('Lead', 'support', 1)],
     }))!;
     assert.equal(playPass.id, play.id);

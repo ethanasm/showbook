@@ -235,6 +235,10 @@ export function formPatchFromParams(
   if (endDate) patch.endDate = normalizeDateInput(endDate);
   const seat = paramString(params.seatHint);
   if (seat) patch.seat = seat;
+  const price = paramString(params.priceHint);
+  if (price) patch.pricePaid = price;
+  const count = paramString(params.countHint);
+  if (count) patch.ticketCount = count;
   const performers = parsePerformersJson(paramString(params.performersJson), newRowId);
   if (performers.length > 0) patch.performers = performers;
   return patch;
