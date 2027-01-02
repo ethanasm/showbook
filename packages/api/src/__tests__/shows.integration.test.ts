@@ -16,6 +16,7 @@ import { markSaved } from '../saved-show-tickets';
 import {
   db,
   shows,
+  showPlans,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -1419,6 +1420,13 @@ describe('shows router', () => {
     assert.deepEqual(await refs(), {});
 
     await db.update(shows).set({ sourceRefs: { startTime: '19:30' } }).where(eq(shows.id, showId));
+    // No plan yet, but an older app's old start still doesn't replace this one.
+    await db.delete(showPlans).where(eq(showPlans.showId, showId));
+    await assert.rejects(
+      () => caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:00' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'CONFLICT',
+    );
+    assert.deepEqual(await refs(), { startTime: '19:30' });
     await caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:30', was: { start: '19:30', doors: null } });
     assert.deepEqual(await refs(), { startTime: '19:30' });
   });

@@ -1139,7 +1139,7 @@ export const showsRouter = router({
         ends: planTimeSchema.nullable(),
         entrance: z.string().trim().max(InputMaxLength.entrance).nullable(),
         entryNotes: z.string().trim().max(InputMaxLength.entryNotes).nullable(),
-        /** Missing from older apps, which can fill in a plan but not change a saved one. */
+        /** Missing from older apps, which can save a first plan but not change what is stored. */
         was: z
           .object({
             start: planTimeSchema.nullable(),
@@ -1191,7 +1191,8 @@ export const showsRouter = router({
         };
         // An older app sends its whole form without saying what was edited, so
         // an old gate in it can't be told from a new one.
-        if (!input.was && saved && replacesPlan(stored, sent)) {
+        // Without a plan, the only thing it could undo is the start.
+        if (!input.was && (saved || stored.start) && replacesPlan(stored, saved ? sent : { start: sent.start })) {
           throw new TRPCError({ code: 'CONFLICT', message: PLAN_OLDER_APP_ERROR });
         }
         const { values, conflicts } = mergePlan(stored, sent, input.was);
