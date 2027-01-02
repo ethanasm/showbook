@@ -93,6 +93,8 @@ interface ScheduledExpectation {
   needsBilling?: true;
   /** Only scheduled where Apple's push key is set. */
   needsPush?: true;
+  /** Without them it has next to nothing to do. */
+  needsAlerts?: true;
 }
 
 const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
@@ -100,6 +102,7 @@ const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
   { label: 'setlist-retry', queueName: 'enrichment/setlist-retry' },
   { label: 'backfill-performer-images', queueName: 'backfill/performer-images' },
   { label: 'backfill-venue-photos', queueName: 'backfill/venue-photos' },
+  { label: 'find-notices', queueName: 'notices/find', needsAlerts: true },
   { label: 'daily-digest', queueName: 'notifications/daily-digest' },
   // Discover ingest is now scheduled `0 5 * * *` — daily (was weekly,
   // Mondays only). Treated like any other daily cron: a missing firing in
@@ -140,10 +143,11 @@ export async function checkMissedSchedules(
   now: Date = new Date(),
   billing = false,
   push = false,
+  alerts = false,
 ): Promise<CheckResult> {
   const etDow = etDayOfWeek(now);
   const expected = SCHEDULED_EXPECTATIONS.filter(
-    (e) => (e.expectedOnDay?.(etDow) ?? true) && (billing || !e.needsBilling) && (push || !e.needsPush),
+    (e) => (e.expectedOnDay?.(etDow) ?? true) && (billing || !e.needsBilling) && (push || !e.needsPush) && (alerts || !e.needsAlerts),
   );
 
   if (expected.length === 0) {

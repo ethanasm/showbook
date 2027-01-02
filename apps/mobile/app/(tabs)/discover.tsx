@@ -42,7 +42,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import {
   EMPTY_SELECTION,
   activeFilterCount,
@@ -78,6 +78,7 @@ import { AddToDiscoverSheet } from '../../components/discover/AddToDiscoverSheet
 import { useUnfollow } from '../../components/discover/useUnfollow';
 import { UnfollowChipSheet } from '../../components/discover/UnfollowChipSheet';
 import { DiscoverRow } from '../../components/discover/DiscoverRow';
+import { FromAlert } from '../../components/discover/FromAlert';
 import { type FacetOption } from '../../components/discover/FacetList';
 import { DatePickerSheet } from '../../components/DateField';
 import { FiltersButton, FilterSheet } from '../../components/discover/FilterSheet';
@@ -163,6 +164,13 @@ export default function DiscoverScreen(): React.JSX.Element {
   // What the filters ask for. Picks the user no longer follows are dropped
   // below, once the follow lists are in.
   const [requested, setRequested] = React.useState<DiscoverSelection>(EMPTY_SELECTION);
+  // A notification about several things at once opens what is new.
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  React.useEffect(() => {
+    if (tab !== 'new') return;
+    setRequested({ ...EMPTY_SELECTION, newOnly: true });
+    router.setParams({ tab: undefined });
+  }, [tab, router]);
   // The tablet panel's section.
   const [menu, setMenu] = React.useState<FacetKey>('venues');
   const [filtersOpen, setFiltersOpen] = React.useState(false);
@@ -849,6 +857,8 @@ export default function DiscoverScreen(): React.JSX.Element {
           style={styles.search}
         />
       ) : null}
+
+      {token ? <FromAlert watched={watchedSet} saved={savedShows} onToggleWatch={onToggleWatch} /> : null}
 
       {showContent && filterCount > 0 ? (
         <View style={styles.stripWrap}>

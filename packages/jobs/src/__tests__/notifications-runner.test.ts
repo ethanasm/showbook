@@ -149,6 +149,8 @@ mock.module('@showbook/api', {
     loadPerformerNameOverrides: async () => new Map(),
     recordEmailsSent: async (n: number) => void EMAILS_COUNTED.push(n),
     canUseApp: async (_db: unknown, userId: string) => userId !== 'locked',
+    showAlertsOn: () => false,
+    noticesSince: async () => ({ notices: [], more: false }),
   },
 });
 

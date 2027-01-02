@@ -1,4 +1,4 @@
-import { boolean, pgEnum, pgTable, text, time, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, date, pgEnum, pgTable, text, time, timestamp } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { users } from './users';
 
@@ -36,6 +36,8 @@ export const userPreferences = pgTable('user_preferences', {
   // Presale programs they belong to, names only. Nothing here proves it.
   presalePrograms: text('presale_programs').array().notNull().default(sql`'{}'`),
   lastDigestSentAt: timestamp('last_digest_sent_at', { withTimezone: true }),
+  /** The day that email was for, where they were. */
+  lastDigestDay: date('last_digest_day'),
   // Snapshot idempotency guard for the Discover "New for you" tab, distinct
   // from `lastDigestSentAt` (email only). The digest job advances this for
   // EVERY user (regardless of `emailNotifications`) once it has computed and
