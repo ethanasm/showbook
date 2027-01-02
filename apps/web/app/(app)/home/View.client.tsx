@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronRight, Eye, MapPin, Ticket } from "lucide-react";
-import { homeRowDetail, homeSections } from "@showbook/shared";
+import { ArrowUpRight, ChevronRight, Eye, MapPin, Ticket, WifiOff } from "lucide-react";
+import { homeRowDate, homeRowDetail, homeSections, savedCopyLine } from "@showbook/shared";
 import { useNow } from "@showbook/shared/hooks";
 import { trpc } from "@/lib/trpc";
 import { Button, EmptyState, RowMenu } from "@/components/design-system";
@@ -95,7 +95,7 @@ function List({ title, more, children }: { title: string; more?: string; childre
 }
 
 export default function HomeView() {
-  const { data: shows, isLoading, isError, refetch } = trpc.shows.list.useQuery({});
+  const { data: shows, isError, dataUpdatedAt, refetch } = trpc.shows.list.useQuery({});
   const { data: followedArtists } = trpc.performers.followed.useQuery();
   const { data: followedVenues } = trpc.venues.followed.useQuery();
   const { data: prefs } = trpc.preferences.get.useQuery();
@@ -114,8 +114,8 @@ export default function HomeView() {
 
   const home = useMemo(() => homeSections(shows ?? [], now), [shows, now]);
 
-  if (isLoading) return <Skeleton />;
-  if (isError && !shows) {
+  if (!shows && !isError) return <Skeleton />;
+  if (!shows) {
     return (
       <div className="hm-page">
         <h1 className="sr-only">Home</h1>
@@ -132,7 +132,7 @@ export default function HomeView() {
       </div>
     );
   }
-  if (shows?.length === 0) return <FirstVisit />;
+  if (shows.length === 0) return <FirstVisit />;
   if (!mounted) return <Skeleton />;
 
   // The setup steps, each checked against live data, so one finished
@@ -163,7 +163,7 @@ export default function HomeView() {
         kind={show.kind}
         state={show.state}
         title={getHeadliner(show)}
-        date={show.date}
+        date={homeRowDate(show)}
         detail={homeRowDetail(show)}
         testId={testId}
       />
@@ -187,6 +187,12 @@ export default function HomeView() {
         </div>
         {hero ? (
           <>
+            {!online && hero.night.look === "night" && (
+              <div className="sp-strip" role="status" data-testid="home-offline">
+                <WifiOff size={18} aria-hidden="true" />
+                <b>{savedCopyLine(dataUpdatedAt, "offline", hero.show, now)}</b>
+              </div>
+            )}
             <div className="hm-next" data-testid="hero-card" data-show-id={hero.show.id}>
               <ShowHero
                 watchStub

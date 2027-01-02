@@ -89,7 +89,7 @@ export function GetStartedCard({
               <View style={[styles.stepMark, { backgroundColor: colors.positive }]}>
                 <Check size={12} color={colors.bg} strokeWidth={3} />
               </View>
-              <Text numberOfLines={1} style={[styles.cardStepLabel, { color: colors.muted }]}>
+              <Text style={[styles.cardStepLabel, { color: colors.muted }]}>
                 {s.label}
               </Text>
             </View>
@@ -103,7 +103,7 @@ export function GetStartedCard({
               style={({ pressed }) => [styles.cardStep, pressed && styles.pressed]}
             >
               <Circle size={20} color={colors.faint} strokeWidth={2} />
-              <Text numberOfLines={1} style={[styles.cardStepLabel, styles.todo, { color: colors.ink }]}>
+              <Text style={[styles.cardStepLabel, styles.todo, { color: colors.ink }]}>
                 {s.label}
               </Text>
               <ChevronRight size={16} color={colors.muted} strokeWidth={2} />

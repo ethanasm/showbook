@@ -20,6 +20,7 @@ import { useRouter, type Href } from 'expo-router';
 import {
   getHeadliner,
   hasProductionLabel,
+  homeRowDate,
   homeRowDetail,
   homeSections,
   isNonWatchableKind,
@@ -166,7 +167,7 @@ export default function HomeScreen(): React.JSX.Element {
             kind={displayKind(row)}
             state={row.state}
             title={getHeadliner(row)}
-            date={row.date}
+            date={homeRowDate(row)}
             detail={homeRowDetail(row)}
             wide={wide}
             ruled={i > 0}
@@ -205,6 +206,11 @@ export default function HomeScreen(): React.JSX.Element {
         }
       : { label: 'Show details', onward: true, testID: 'home-show-details', onPress: () => open(hero.show) };
 
+  const holdTicket = () => {
+    if (!hero) return;
+    void hapticImpactMedium();
+    openSheet(hero.show);
+  };
   const ticket = hero ? (
     <View>
       {online || !night || !showsQuery.dataUpdatedAt ? null : (
@@ -221,10 +227,7 @@ export default function HomeScreen(): React.JSX.Element {
         testID="home-next-up"
         accessible={false}
         onPress={() => open(hero.show)}
-        onLongPress={() => {
-          void hapticImpactMedium();
-          openSheet(hero.show);
-        }}
+        onLongPress={holdTicket}
         delayLongPress={300}
       >
         <ShowHero
@@ -233,6 +236,8 @@ export default function HomeScreen(): React.JSX.Element {
           night={hero.night}
           title={getHeadliner(hero.show)}
           onTitle={() => open(hero.show)}
+          titleHint="Opens the show"
+          onLongPress={holdTicket}
           onVenue={() => router.push(`/venues/${hero.show.venue.id}`)}
           photo={ticketPhoto(hero.show, token)}
           offline={!online}
@@ -276,7 +281,7 @@ export default function HomeScreen(): React.JSX.Element {
     prefsQuery.data !== undefined;
 
   let body: React.ReactNode;
-  if (showsQuery.isLoading) {
+  if (showsQuery.isLoading || (!shows && !showsQuery.isError)) {
     body = <ShowCardListSkeleton count={4} />;
   } else if (showsQuery.isError && !shows) {
     body = (

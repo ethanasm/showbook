@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { eq, like } from 'drizzle-orm';
 import {
-  announcements, calendarFeeds, db, emailImports, performances, showAnnouncementLinks, showChanges, showPasses, shows, users, venues,
+  announcements, calendarFeeds, db, emailImports, performances, showAnnouncementLinks, showChanges, showPasses, shows, showSchedules, users, venues,
   type EmailUpdate,
 } from '@showbook/db';
 import { recordPerformance, type PerformanceInput } from '../performances';
@@ -526,6 +526,12 @@ describe('a change somebody forwarded', () => {
     assert.equal((await api.setPlan({ ...plan, forDate: '2031-03-20', start: '21:00', was: { start: '20:30' } })).clock?.start, '21:00');
     await applyEmailChange(db, t.userId, await forward(t.userId, t.showId, 'b', change({ date: '2031-03-20', change: 'postponed' })));
     assert.equal((await api.detail({ showId: t.showId })).schedule, 'postponed');
+    // Home reads the list, also once the old date has passed.
+    const listed = async () => (await api.list({})).find((show) => show.id === t.showId)?.schedule;
+    assert.equal(await listed(), 'postponed');
+    await db.update(shows).set({ date: '2024-02-20' }).where(eq(shows.id, t.showId));
+    await db.update(showSchedules).set({ forDate: '2024-02-20' }).where(eq(showSchedules.showId, t.showId));
+    assert.equal(await listed(), 'postponed');
     process.env.SCHEDULE_CHANGES = 'off';
     assert.equal((await api.detail({ showId: t.showId })).schedule, null);
   });

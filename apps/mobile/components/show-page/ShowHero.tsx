@@ -66,6 +66,10 @@ export interface ShowHeroProps {
   title: string;
   /** Opens the artist, for a show that is one artist's. */
   onTitle?: () => void;
+  /** What VoiceOver says the title does. */
+  titleHint?: string;
+  /** For a ticket that has its actions on a long press. */
+  onLongPress?: () => void;
   onVenue?: () => void;
   photo: ImageSource | null;
   offline?: boolean;
@@ -75,7 +79,7 @@ export interface ShowHeroProps {
   watchStub?: boolean;
 }
 
-export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline = false, action, watchStub = false }: ShowHeroProps): React.JSX.Element {
+export function ShowHero({ show, night, title, onTitle, titleHint = 'Opens the artist', onLongPress, onVenue, photo, offline = false, action, watchStub = false }: ShowHeroProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const window = useWindowDimensions();
@@ -157,11 +161,12 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
           <View style={styles.between}>
             <View style={styles.names}>
               {/* Still read as the page's heading; the room around it is only for fingers. */}
-              <Pressable onPress={onTitle} disabled={!onTitle} accessible={false} hitSlop={{ top: 12, bottom: 2 }}>
+              <Pressable onPress={onTitle} onLongPress={onLongPress} disabled={!onTitle} accessible={false} hitSlop={{ top: 12, bottom: 2 }}>
                 <Text
                   accessibilityRole="header"
-                  accessibilityHint={onTitle ? 'Opens the artist' : undefined}
+                  accessibilityHint={onTitle ? titleHint : undefined}
                   onPress={onTitle}
+                  onLongPress={onLongPress}
                   style={[styles.title, wide && styles.titleWide, { color: ink }]}
                 >
                   {title}
@@ -169,6 +174,7 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
               </Pressable>
               <Pressable
                 onPress={onVenue}
+                onLongPress={onLongPress}
                 accessibilityRole="link"
                 accessibilityLabel={`${show.venue.name}${city ? `, ${city}` : ''}`}
                 hitSlop={{ top: 6, bottom: 16 }}

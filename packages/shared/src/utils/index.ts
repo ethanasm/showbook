@@ -25,7 +25,7 @@ export {
   type DateParts,
 } from './dates';
 export { formatClockTime, formatPerformanceDay, groupByMonth, performanceCount } from './performance-label';
-export { homeRowDetail, homeSections, type HomeSections, type HomeShow } from './home';
+export { homeRowDate, homeRowDetail, homeSections, type HomeSections, type HomeShow } from './home';
 export { addDays, instantInZone, isShowOver, isTimeZone, showOverAt, type ShowSpan } from './venue-time';
 export {
   directionsUrl,

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { homeRowDetail, homeSections, type HomeShow } from '../utils/home';
+import { homeRowDate, homeRowDetail, homeSections, type HomeShow } from '../utils/home';
 import type { ShowClock } from '../utils/show-night';
 
 const at = (iso: string) => Date.parse(iso);
@@ -48,8 +48,9 @@ describe('homeSections', () => {
     assert.deepEqual(look(shows), ['t', 'Tonight', 'ticketed']);
     assert.deepEqual(look(shows, at('2027-02-21T04:00:00Z')), ['t', 'Tonight', 'ticketed']);
     assert.deepEqual(look(shows, at('2027-02-21T06:30:00Z')), ['t', 'After the show', 'ticketed']);
-    // Past midnight the ended show gives the ticket to the new day's.
-    assert.deepEqual(look([tonight], at('2027-02-21T09:00:00Z')), ['t', 'After the show', 'ticketed']);
+    // It stays tonight's past midnight, until 4 AM.
+    assert.deepEqual(look(shows, at('2027-02-21T09:00:00Z')), ['t', 'After the show', 'ticketed']);
+    assert.equal(look(shows, at('2027-02-21T12:30:00Z'))[0], 'n');
     const matinee = show('m', 'ticketed', '2027-02-20', {
       clock: { ...clockFor('2027-02-20'), start: '14:00', startsAt: '2027-02-20T22:00:00Z', doors: null, doorsAt: null },
     });
@@ -60,6 +61,38 @@ describe('homeSections', () => {
     const ended = show('a', 'ticketed', '2027-02-20', { clock: { ...clockFor('2027-02-20', '11:00'), startsAt: '2027-02-20T17:00:00Z', endsAt: '2027-02-20T19:00:00Z' } });
     assert.equal(homeSections([ended, show('b', 'ticketed', '2027-02-20')], NOON).hero?.show.id, 'b');
     assert.equal(homeSections([show('w', 'past', '2027-02-20'), show('b', 'ticketed', '2027-02-20')], NOON).hero?.show.id, 'b');
+  });
+
+  it('takes two shows on one date in the order they start, whatever order they come in', () => {
+    const early = show('early', 'ticketed', '2027-02-20', { clock: { ...clockFor('2027-02-20'), start: '14:00', startsAt: '2027-02-20T22:00:00Z', doors: null, doorsAt: null } });
+    const late = show('late', 'ticketed', '2027-02-20');
+    for (const shows of [[early, late], [late, early]]) {
+      const at2 = (iso: string) => homeSections(shows, at(iso));
+      assert.deepEqual([at2('2027-02-20T20:00:00Z').hero?.show.id, ids(at2('2027-02-20T20:00:00Z').upcoming)], ['early', ['late']]);
+      assert.equal(at2('2027-02-20T23:00:00Z').hero?.show.id, 'early', 'an hour in');
+      assert.equal(at2('2027-02-21T01:30:00Z').hero?.show.id, 'late', 'nobody said when the matinee ends');
+      // The same a day ahead.
+      assert.deepEqual([at2('2027-02-19T20:00:00Z').hero?.show.id, ids(at2('2027-02-19T20:00:00Z').upcoming)], ['early', ['late']]);
+    }
+  });
+
+  it("goes by the venue's clock, wherever the phone is", () => {
+    // 1:30 AM in Los Angeles; the New York night was over half an hour before.
+    const day = at('2027-02-20T05:00:00Z');
+    const iso = (hours: number) => new Date(day + hours * 3_600_000).toISOString();
+    const newYork = show('ny', 'watching', '2027-02-20', { clock: { ...clockFor('2027-02-20'), zone: 'ET', dayStartsAt: iso(0), startsAt: iso(19), overAt: iso(28) } });
+    assert.equal(look([newYork, show('next', 'ticketed', '2027-03-01')], at('2027-02-21T09:30:00Z'))[0], 'next');
+    assert.equal(look([newYork], at('2027-02-21T08:30:00Z'))[0], 'ny');
+  });
+
+  it('keeps a postponed show with those that wait for a date', () => {
+    const off = show('off', 'ticketed', '2027-02-22', { schedule: 'postponed' });
+    for (const now of [NOON, at('2027-02-25T20:00:00Z')]) {
+      const home = homeSections([off, show('next', 'ticketed', '2027-02-27')], now);
+      assert.deepEqual([home.hero?.show.id, ids(home.upcoming), ids(home.undated)], ['next', [], ['off']]);
+    }
+    assert.equal(homeRowDate(off), null);
+    assert.equal(homeRowDate({ ...off, schedule: null }), '2027-02-22');
   });
 
   it('calls a show past once its night is over, whatever the nightly job has done', () => {
@@ -112,6 +145,7 @@ describe('homeSections', () => {
 it('homeRowDetail leaves out what is not known', () => {
   const venue = { name: 'The Fillmore', city: 'San Francisco' };
   assert.equal(homeRowDetail({ venue, clock: clockFor('2027-02-20') }), 'The Fillmore · San Francisco · 7 PM PT');
+  assert.equal(homeRowDetail({ venue, clock: clockFor('2027-02-20'), schedule: 'postponed' }), 'Postponed · The Fillmore · San Francisco');
   assert.equal(homeRowDetail({ venue, clock: null }), 'The Fillmore · San Francisco');
   assert.equal(homeRowDetail({ venue: { name: 'The Fillmore' } }), 'The Fillmore');
 });
