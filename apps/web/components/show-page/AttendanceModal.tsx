@@ -40,8 +40,11 @@ export function AttendanceModal({
             type="button"
             aria-pressed={choice === now}
             className="sp-row"
-            disabled={save.isPending}
-            onClick={() => save.mutate({ showId: show.id, attendance: choice })}
+            // Not `disabled`, which would drop the focus while it saves.
+            aria-disabled={save.isPending || undefined}
+            onClick={() => {
+              if (!save.isPending) save.mutate({ showId: show.id, attendance: choice });
+            }}
             data-testid={`attendance-${choice}`}
           >
             <span className="sp-row__icon" aria-hidden="true">

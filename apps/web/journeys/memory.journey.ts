@@ -157,6 +157,60 @@ test('a show its seller wrongly called off can be changed back once it is over',
   await expect(page.getByTestId('action-mark-cancelled')).toHaveCount(0);
 });
 
+test('the keyboard keeps its place while attendance and a memory are saved', async ({ browser, baseURL }) => {
+  const page = await signIn(browser, baseURL!);
+  const id = await pastShow(page);
+  await page.goto(`/shows/${id}`);
+  let sent = 0;
+  let answer = () => {};
+  const hold = async (procedure: string) => {
+    sent = 0;
+    await page.route(`**/api/trpc/${procedure}*`, async (route) => {
+      sent += 1;
+      await new Promise<void>((resolve) => (answer = resolve));
+      await route.continue();
+    });
+  };
+
+  await hold('shows.setAttendance');
+  await setFault('reject', 'shows.setAttendance');
+  await page.getByTestId('attendance-change').focus();
+  await page.keyboard.press('Enter');
+  const missed = page.getByTestId('attendance-missed');
+  await missed.focus();
+  await page.keyboard.press('Enter');
+  await expect(missed).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  await expect(missed).toBeFocused();
+  await expect.poll(() => sent).toBe(1);
+  answer();
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  expect(sent).toBe(1);
+  await expect(missed).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('attendance-change')).toBeFocused();
+
+  await hold('shows.addMemory');
+  await setFault('reject', 'shows.addMemory');
+  await page.getByTestId('add-memory').click();
+  await page.getByTestId('memory-text').fill('The whole room sang.');
+  const save = page.getByTestId('memory-save');
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent).toBe(1);
+  answer();
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  expect(sent).toBe(1);
+  await expect(save).toBeFocused();
+  await page.unrouteAll();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await stored(id))?.notes).toContain('The whole room sang.');
+});
+
 test('a missed show is kept, says so everywhere, and can be changed back', async ({ browser, baseURL }) => {
   const page = await signIn(browser, baseURL!);
   const id = await pastShow(page);

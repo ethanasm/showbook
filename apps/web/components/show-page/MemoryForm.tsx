@@ -214,7 +214,7 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
           {failed}
         </p>
       )}
-      <Button type="submit" variant="accent" disabled={saving} data-testid="memory-save">
+      <Button type="submit" variant="accent" busy={saving} data-testid="memory-save">
         {!saving && <Check size={20} aria-hidden="true" />}
         <span role="status">{status ?? "Save memory"}</span>
       </Button>
