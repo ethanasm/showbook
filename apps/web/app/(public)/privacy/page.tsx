@@ -91,12 +91,29 @@ export default function PrivacyPage() {
           email forwarding, we create a private address for you and
           store it. When mail arrives there we keep the ticket details
           found in it (artist, venue, date, seat, price) until you add
-          or dismiss them, and a record that the message was handled:
-          one-way fingerprints of its ID and its contents, the time, and the outcome, so a repeat is skipped and the daily limit can be counted. If
-          Gmail sends a forwarding confirmation to the address, we keep
+          or dismiss them. From an email about ticket sales, a visit to
+          the venue or a change to a show we keep the show it is about,
+          the sale times, the presale code, a link, the domain it says
+          it came from, the venue&apos;s instructions (with door times
+          and entrance), and what changed (with the refund deadline).
+          We also keep a record that the message was handled: one-way
+          fingerprints of its ID and its contents, the time, and the
+          outcome, so a repeat is skipped and the daily limit can be
+          counted. If Gmail sends a forwarding confirmation to the address, we keep
           its code and link until you dismiss them. We do not keep the
-          email itself, its subject, or its sender. Turning forwarding
-          off deletes the address.
+          email itself, its subject, or the sender&apos;s name or
+          address. Turning forwarding off deletes the address.
+        </li>
+        <li>
+          <strong>Private calendar (optional)</strong> — if you turn on
+          the calendar link, we create a private address and store it.
+          Anyone who has the address can read the shows you have tickets
+          for{accessPolicyOn() ? ", the show your pass is for," : ""} and
+          those of about the last year: the name, date, time, venue (by
+          your own name for it, if you gave it one), city and state or
+          country, whether the show was postponed or cancelled, and a link
+          that only opens for you. Your seats, prices, notes and name
+          are never in it. We don&apos;t read your own calendar.
         </li>
         <li>
           <strong>Days you use Showbook</strong> — the dates (in UTC)
@@ -143,8 +160,8 @@ export default function PrivacyPage() {
         <li>
           <strong>Because you said yes</strong> (consent) — AI help,
           Gmail import and email forwarding, the AI request records those
-          three leave, location, and connecting a music service or an AI
-          assistant. You can change your mind at any time by
+          three leave, location, the private calendar link, and connecting
+          a music service or an AI assistant. You can change your mind at any time by
           turning it off or disconnecting it. That doesn&apos;t undo what
           was done before.
         </li>
@@ -201,8 +218,10 @@ export default function PrivacyPage() {
             <li>
               Email forwarding: the same parts of each email you
               forward to your Showbook address (subject, sender, date,
-              body, or the text of an attached PDF ticket), to extract
-              ticket details. You consent to this when you turn
+              body, or the text of an attached PDF ticket), plus the
+              text of its links and the sites they go to, to
+              extract ticket details, presale times and codes, and news
+              from the venue. You consent to this when you turn
               forwarding on.
             </li>
             <li>
@@ -285,6 +304,12 @@ export default function PrivacyPage() {
         <li>
           <strong>Resend (email)</strong> — sends the optional daily
           digest. Every digest includes a one-click unsubscribe.
+        </li>
+        <li>
+          <strong>Your calendar app</strong> — if you add your private
+          calendar to one, such as Apple Calendar or Google Calendar, its
+          provider gets the address and the shows in it, and checks it for
+          changes.
         </li>
         <li>
           <strong>Cloudflare</strong> — fronts the app via Cloudflare
@@ -487,9 +512,18 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Email forwarding</strong> — ticket details wait
-          until you add or dismiss them, then they are cleared. The
-          record that a message was handled (fingerprints, time,
+          until you add or dismiss them, then they are cleared. News
+          about a show waits until you save or skip it, and saved news
+          is deleted within a day of the show being deleted. A presale
+          code is deleted about two days after the sale ends, or after
+          the show if we found no end, and after about six months if we
+          found neither. The record that a message was handled (fingerprints, time,
           outcome) is kept until you delete your account.
+        </li>
+        <li>
+          <strong>Private calendar</strong> — the address stops working
+          and is deleted when you revoke it or delete your account. Your
+          calendar app can keep copies it already made.
         </li>
         <li>
           <strong>Completed background jobs</strong> — deleted after 7
@@ -507,7 +541,8 @@ export default function PrivacyPage() {
           <strong>Access / portability</strong> — &quot;Download your
           data&quot; gives you a JSON file of what our database holds
           about you. It lists your photos and videos but doesn&apos;t
-          include the files, and it leaves out sign-in tokens, logs, AI
+          include the files, and it leaves out sign-in tokens, the address
+          of your private calendar, logs, AI
           request records, usage counters, background job records and
           the fingerprints of forwarded emails and free trials. Email us
           if you want any of those.
@@ -523,8 +558,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Integration revoke</strong> — disconnect a
-          music service, Gmail, or any connected AI assistant, or turn off email
-          forwarding, any time from Settings.
+          music service, Gmail, or any connected AI assistant, turn off email
+          forwarding, or revoke your calendar link, any time from Settings.
         </li>
       </ul>
       <p>

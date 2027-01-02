@@ -423,6 +423,9 @@ describe('who can read a calendar', () => {
     await db.update(users).set({ approved: false }).where(eq(users.id, t.userId));
     assert.equal(await readFeed(db, token, SEEN), null);
     await db.update(users).set({ approved: true }).where(eq(users.id, t.userId));
+    process.env.BILLING_MODE = 'test';
+    assert.equal(await readFeed(db, token, SEEN), null, 'they have to subscribe first, so Settings is closed to them');
+    delete process.env.BILLING_MODE;
     for (let i = 1; i < 30; i++) await readFeed(db, token, SEEN);
     await assert.rejects(readFeed(db, token, SEEN), FeedBusyError);
   });
