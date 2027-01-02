@@ -44,6 +44,13 @@ function item(id: string, f: File, extra: Partial<StagedMediaItem> = {}): Staged
 }
 
 describe('AddShowMediaStaging', () => {
+  it('makes the previews again when the list comes back with files in it', () => {
+    let next: StagedMediaItem[] = [];
+    render(<AddShowMediaStaging staged={[item('old', file('a.jpg', 'image/jpeg'))]} onChange={(n) => { next = n; }} />);
+    assert.equal(next.length, 1);
+    assert.match(next[0]!.previewUrl, /^blob:\d+$/);
+  });
+
   it('stages photos and videos, skipping other files, and tags a solo act', () => {
     let next: StagedMediaItem[] = [];
     const { getByTestId } = render(

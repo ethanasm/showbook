@@ -31,6 +31,7 @@ import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { getDailyLimit } from "@/lib/daily-limit";
 import { MediaUploadSection } from "@/components/add/MediaUploadSection";
 import "@/components/add/add.css";
+import { useKeepInDraft } from "@/lib/kept-draft";
 import { useAddShowForm } from "./useAddShowForm";
 import {
   classifyShowDate,
@@ -59,6 +60,7 @@ export default function AddPage() {
   const form = useAddShowForm();
   const {
     router,
+    draft,
     isEditMode,
     editQuery,
     hasTickets, setHasTickets,
@@ -176,10 +178,11 @@ export default function AddPage() {
   const uploading = Boolean(media.mediaUploadStatus);
 
   // Adding is two screens: the show, then the ticket and notes. Editing is one.
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2>(() => (draft.restored && onTicketStep() ? 2 : 1));
   // Everything past the ticket and a note. A show already seen opens with it,
   // for the setlist and the photos.
-  const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
+  const [moreOpen, setMoreOpen] = useState<boolean | null>(() => draft.get("moreOpen", null));
+  useKeepInDraft(draft, { moreOpen });
   const [showMissing, setShowMissing] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [venueFocused, setVenueFocused] = useState(false);

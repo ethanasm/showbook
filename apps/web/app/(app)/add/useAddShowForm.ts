@@ -19,6 +19,7 @@ import {
 } from "@showbook/shared";
 import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
+import { useKeepInDraft, useKeptDraft } from "@/lib/kept-draft";
 import { keptNewerMessage } from "@/lib/kept-newer";
 import { trpc } from "@/lib/trpc";
 import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
@@ -94,19 +95,21 @@ export function useAddShowForm() {
 
   const editId = searchParams.get("editId");
   const isEditMode = !!editId;
+  // Leaving for Ticket emails or a saved show and pressing Back keeps what was typed.
+  const draft = useKeptDraft(isEditMode);
 
   // Form state. Past vs upcoming comes from the date alone; for an
   // upcoming date the only open question is whether the user has
   // tickets: no until they say so, or until an import brings one.
-  const [hasTickets, setHasTickets] = useState(false);
+  const [hasTickets, setHasTickets] = useState(() => draft.get("hasTickets", false));
   // Fields the chat just filled, for a short highlight in the form.
   const [recentlyFilled, setRecentlyFilled] = useState<ReadonlySet<ChatFilledField>>(new Set());
   const filledTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [kind, setKind] = useState<ShowKind | null>(null);
-  const [headlinerName, setHeadlinerName] = useState("");
-  const [headliner, setHeadliner] = useState<HeadlinerData>({ name: "" });
-  const [venue, setVenue] = useState<VenueData>({ name: "", city: "" });
-  const [venueQuery, setVenueQuery] = useState("");
+  const [kind, setKind] = useState<ShowKind | null>(() => draft.get("kind", null));
+  const [headlinerName, setHeadlinerName] = useState(() => draft.get("headlinerName", ""));
+  const [headliner, setHeadliner] = useState<HeadlinerData>(() => draft.get("headliner", { name: "" }));
+  const [venue, setVenue] = useState<VenueData>(() => draft.get("venue", { name: "", city: "" }));
+  const [venueQuery, setVenueQuery] = useState(() => draft.get("venueQuery", ""));
   // What the venue search box is searching for: the text the user typed
   // (or the chat filled in), "" once a venue is picked. Kept apart from
   // `venueQuery` because imports and prefills set the visible text
@@ -114,22 +117,22 @@ export function useAddShowForm() {
   const [venueSearchText, setVenueSearchText] = useState("");
   // True once the venue came from a pick (a Showbook venue or a Places
   // suggestion) rather than typed text.
-  const [venuePicked, setVenuePicked] = useState(false);
+  const [venuePicked, setVenuePicked] = useState(() => draft.get("venuePicked", false));
   // The user chose to keep the typed name: ask for its city.
-  const [venueByHand, setVenueByHand] = useState(false);
+  const [venueByHand, setVenueByHand] = useState(() => draft.get("venueByHand", false));
   // A daily limit hit by the details call for a picked suggestion.
   const [venuePickLimit, setVenuePickLimit] = useState<DailyLimitInfo | null>(null);
-  const [date, setDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [date, setDate] = useState(() => draft.get("date", ""));
+  const [endDate, setEndDate] = useState(() => draft.get("endDate", ""));
   /** HH:MM at the venue, as typed or read from a ticket. */
-  const [localTime, setLocalTime] = useState("");
+  const [localTime, setLocalTime] = useState(() => draft.get("localTime", ""));
   // "Choose the performance later": a show or a run saved without a date.
-  const [dateLater, setDateLater] = useState(false);
-  const [tmEnriched, setTmEnriched] = useState(false);
-  const [selectedTmEvent, setSelectedTmEvent] = useState<TMResult | null>(null);
+  const [dateLater, setDateLater] = useState(() => draft.get("dateLater", false));
+  const [tmEnriched, setTmEnriched] = useState(() => draft.get("tmEnriched", false));
+  const [selectedTmEvent, setSelectedTmEvent] = useState<TMResult | null>(() => draft.get("selectedTmEvent", null));
   const [importOpen, setImportOpen] = useState(false);
   // Where the form's contents came from, once an import has filled it in.
-  const [importedFrom, setImportedFrom] = useState<ImportedFrom | null>(null);
+  const [importedFrom, setImportedFrom] = useState<ImportedFrom | null>(() => draft.get("importedFrom", null));
   const [importUrlOpen, setImportUrlOpen] = useState(false);
   const [importUrlValue, setImportUrlValue] = useState("");
   const [pdfImporting, setPdfImporting] = useState(false);
@@ -141,18 +144,18 @@ export function useAddShowForm() {
   // setlistsByPerformer: keyed by performer name (headliner or support).
   // Stores the section-shaped PerformerSetlist so an encore returned from
   // setlist.fm survives a round-trip through the form.
-  const [setlistsByPerformer, setSetlistsByPerformer] = useState<Record<string, PerformerSetlist>>({});
-  const [tourName, setTourName] = useState("");
-  const [performers, setPerformers] = useState<PerformerData[]>([]);
-  const [castMembers, setCastMembers] = useState<CastMember[]>([]);
-  const [openerName, setOpenerName] = useState("");
-  const [productionName, setProductionName] = useState("");
-  const [notes, setNotes] = useState("");
+  const [setlistsByPerformer, setSetlistsByPerformer] = useState<Record<string, PerformerSetlist>>(() => draft.get("setlistsByPerformer", {}));
+  const [tourName, setTourName] = useState(() => draft.get("tourName", ""));
+  const [performers, setPerformers] = useState<PerformerData[]>(() => draft.get("performers", []));
+  const [castMembers, setCastMembers] = useState<CastMember[]>(() => draft.get("castMembers", []));
+  const [openerName, setOpenerName] = useState(() => draft.get("openerName", ""));
+  const [productionName, setProductionName] = useState(() => draft.get("productionName", ""));
+  const [notes, setNotes] = useState(() => draft.get("notes", ""));
 
   // Personal data
-  const [seat, setSeat] = useState("");
-  const [pricePaid, setPricePaid] = useState("");
-  const [ticketCount, setTicketCount] = useState("1");
+  const [seat, setSeat] = useState(() => draft.get("seat", ""));
+  const [pricePaid, setPricePaid] = useState(() => draft.get("pricePaid", ""));
+  const [ticketCount, setTicketCount] = useState(() => draft.get("ticketCount", "1"));
 
   // Performer search
   const [performerSearchInput, setPerformerSearchInput] = useState("");
@@ -165,6 +168,7 @@ export function useAddShowForm() {
   useEffect(() => {
     // Legacy ?timeframe= deep links: only the tickets answer survives;
     // past vs upcoming is decided by the date.
+    if (draft.restored) return;
     const tf = searchParams.get("timeframe");
     if (tf === "watching") setHasTickets(false);
     else if (tf === "upcoming") setHasTickets(true);
@@ -178,7 +182,7 @@ export function useAddShowForm() {
       }));
       setVenueQuery(venueName);
     }
-  }, [searchParams]);
+  }, [draft, searchParams]);
 
   // TM search
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -291,11 +295,11 @@ export function useAddShowForm() {
   // Stable per-mount id for the show being created, so a double-submit maps to
   // one show (see makeClientShowId). Reset after a successful create so a
   // subsequent add on the same mounted form gets a fresh id.
-  const pendingShowIdRef = useRef<string | null>(null);
+  const pendingShowIdRef = useRef<string | null>(draft.ref("pendingShowIdRef", null));
 
   // Every version of this show that was sent. The server may have saved any of
   // them, so a later Save has to land whatever was typed since.
-  const sentRef = useRef<string[]>([]);
+  const sentRef = useRef<string[]>(draft.ref("sentRef", []));
   // From the press of Save, which looks the venue up before it sends anything.
   const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -356,7 +360,7 @@ export function useAddShowForm() {
   const completeUpload = trpc.media.completeUpload.useMutation();
 
   // Staged media uploads (processed after show is created)
-  const media = useMediaStaging({ canStageMedia });
+  const media = useMediaStaging({ canStageMedia, draft });
 
   // Fetch existing show for edit mode
   const editQuery = trpc.shows.detail.useQuery(
@@ -553,7 +557,7 @@ export function useAddShowForm() {
   // headliner, lineup, venue, and date all land on the form. Runs once;
   // skipped in edit mode (an editId prefill takes precedence).
   const tmEventId = searchParams.get("tmEventId");
-  const tmPrefillRef = useRef(false);
+  const tmPrefillRef = useRef(draft.ref("tmPrefillRef", false));
   useEffect(() => {
     if (!tmEventId || isEditMode || tmPrefillRef.current) return;
     tmPrefillRef.current = true;
@@ -773,8 +777,8 @@ export function useAddShowForm() {
   //
   // Only fills what is empty or was filled here before: when editing, the
   // setlist and tour in the form may be the user's own corrections.
-  const autoSetlistsRef = useRef<Record<string, PerformerSetlist>>({});
-  const autoTourNameRef = useRef<string | null>(null);
+  const autoSetlistsRef = useRef<Record<string, PerformerSetlist>>(draft.ref("autoSetlistsRef", {}));
+  const autoTourNameRef = useRef<string | null>(draft.ref("autoTourNameRef", null));
   const fillAutoSetlist = useCallback((name: string, fetched: PerformerSetlist) => {
     const previousAuto = autoSetlistsRef.current[name];
     autoSetlistsRef.current[name] = fetched;
@@ -803,7 +807,7 @@ export function useAddShowForm() {
   // Mirrors the headliner useQuery above but loops over the dynamic
   // performers array. The Set tracks attempted name+date combos so we
   // don't refetch on every render or clobber manual edits.
-  const supportSetlistAttemptedRef = useRef<Set<string>>(new Set());
+  const supportSetlistAttemptedRef = useRef<Set<string>>(draft.ref("supportSetlistAttemptedRef", new Set()));
   useEffect(() => {
     if (!isPastConcert || !date) return;
     for (const p of performers) {
@@ -1027,6 +1031,7 @@ export function useAddShowForm() {
       // Fully saved — drop the id so a later add on this mount starts fresh.
       pendingShowIdRef.current = null;
       sentRef.current = [];
+      draft.done = true;
       router.push(`/shows/${targetShowId}`);
     } catch {
       // Error is surfaced via mutation isError in the UI
@@ -1346,6 +1351,15 @@ export function useAddShowForm() {
   const hasIdentity = (kind === "theatre" || kind === "festival") ? productionName.length > 0 : headliner.name.length > 0;
   const canSave = kind !== null && hasIdentity && hasValidVenue && (date.length > 0 || undated) && !hasValidationErrors;
 
+  useKeepInDraft(draft, {
+    hasTickets, kind, headlinerName, headliner, venue, venueQuery, venuePicked, venueByHand, date,
+    endDate, localTime, dateLater, tmEnriched, selectedTmEvent, importedFrom, setlistsByPerformer,
+    tourName, performers, castMembers, openerName, productionName, notes, seat, pricePaid,
+    ticketCount, pendingShowIdRef, sentRef, tmPrefillRef, autoSetlistsRef, autoTourNameRef,
+    supportSetlistAttemptedRef,
+    stagedMedia: media.stagedMedia,
+  });
+
   return {
     // routing
     router,
@@ -1405,6 +1419,7 @@ export function useAddShowForm() {
     scanGmailForShow,
     createUploadIntent, completeUpload,
 
+    draft,
     // derived
     isPastConcert, canStageMedia,
     fetchingSetlistFor, setFetchingSetlistFor,

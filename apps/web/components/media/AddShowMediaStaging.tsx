@@ -31,6 +31,8 @@ function isHeic(file: File): boolean {
   return name.endsWith(".heic") || name.endsWith(".heif");
 }
 
+const isHeicPhoto = (item: { kind: string; file: File }) => item.kind === "photo" && isHeic(item.file);
+
 async function heicPreviewUrl(file: File): Promise<string> {
   const { heicTo } = await import("heic-to");
   const blob = await heicTo({ blob: file, type: "image/jpeg", quality: 0.7 });
@@ -59,52 +61,61 @@ export function AddShowMediaStaging({
   const stagedRef = useRef(staged);
   stagedRef.current = staged;
 
+  // The files outlive this list: it goes away on the form's other step, and
+  // when the page is left and come back to. Their previews are made again.
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   useEffect(() => {
+    const kept = stagedRef.current;
+    if (kept.length > 0) {
+      onChangeRef.current(
+        kept.map((item) => ({ ...item, previewUrl: isHeicPhoto(item) ? "" : URL.createObjectURL(item.file) })),
+      );
+      previewHeics(kept.filter(isHeicPhoto));
+    }
     return () => {
-      for (const item of stagedRef.current) {
-        URL.revokeObjectURL(item.previewUrl);
-      }
+      for (const item of stagedRef.current) URL.revokeObjectURL(item.previewUrl);
     };
   }, []);
 
-  function addFiles(files: FileList | File[]) {
-    const defaultPerformerNames =
-      lineupNames.length === 1 && lineupNames[0] ? [lineupNames[0]] : [];
-    const next: StagedMediaItem[] = [];
-    const heicJobs: { id: string; file: File }[] = [];
-    for (const file of Array.from(files)) {
-      const kind = classify(file);
-      if (!kind) continue;
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const heic = kind === "photo" && isHeic(file);
-      next.push({
-        id,
-        file,
-        kind,
-        previewUrl: heic ? "" : URL.createObjectURL(file),
-        performerNames: defaultPerformerNames,
-      });
-      if (heic) heicJobs.push({ id, file });
-    }
-    if (next.length === 0) return;
-    onChange([...staged, ...next]);
-
-    for (const job of heicJobs) {
-      heicPreviewUrl(job.file)
+  /** HEIC has to be converted first, so its preview arrives later. */
+  function previewHeics(items: StagedMediaItem[]) {
+    for (const { id, file } of items) {
+      heicPreviewUrl(file)
         .then((url) => {
           const current = stagedRef.current;
-          if (!current.some((s) => s.id === job.id)) {
+          if (!current.some((s) => s.id === id)) {
             URL.revokeObjectURL(url);
             return;
           }
-          onChange(
-            current.map((s) => (s.id === job.id ? { ...s, previewUrl: url } : s)),
-          );
+          onChangeRef.current(current.map((s) => (s.id === id ? { ...s, previewUrl: url } : s)));
         })
         .catch(() => {
           // leave previewUrl empty; img will show broken icon, item still uploads
         });
     }
+  }
+
+  function addFiles(files: FileList | File[]) {
+    const defaultPerformerNames =
+      lineupNames.length === 1 && lineupNames[0] ? [lineupNames[0]] : [];
+    const next: StagedMediaItem[] = [];
+    for (const file of Array.from(files)) {
+      const kind = classify(file);
+      if (!kind) continue;
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      next.push({
+        id,
+        file,
+        kind,
+        previewUrl: isHeicPhoto({ kind, file }) ? "" : URL.createObjectURL(file),
+        performerNames: defaultPerformerNames,
+      });
+    }
+    if (next.length === 0) return;
+    onChange([...staged, ...next]);
+
+    previewHeics(next.filter(isHeicPhoto));
   }
 
   function togglePerformer(id: string, name: string) {
