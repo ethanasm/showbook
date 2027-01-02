@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
+import { goOffline } from './signin-states-helpers';
+
 // One forwarded ticket reviewed on a phone and on an iPad. The server is
 // stubbed: which show a ticket is for is decided there and tested in
 // packages/api (import-review.integration.test.ts).
@@ -309,15 +311,13 @@ test('a start that isn’t listed can be typed', async ({ page }) => {
   await expect(page.getByTestId('import-step-watch')).toBeVisible();
 });
 
-test('going offline with a review open stops the save and says so', async ({ page, context }) => {
+test('going offline with a review open stops the save and says so', async ({ page }) => {
   await start(page, { review: () => receipt({ time: '19:00' }) });
   await openReview(page);
   await expect(page.getByTestId('import-save')).toBeEnabled({ timeout: 20_000 });
-  await context.setOffline(true);
-  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await goOffline(page);
   await expect(page.getByText('You’re offline. The ticket is still waiting.')).toBeVisible();
   await expect(page.getByTestId('import-save')).toBeDisabled();
-  await context.setOffline(false);
 });
 
 test('a ticket handled on another device points to its show', async ({ page }) => {
