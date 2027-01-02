@@ -13,12 +13,14 @@ import assert from 'node:assert/strict';
 import { and, eq, gte, inArray, like, sql } from 'drizzle-orm';
 import {
   accounts,
+  announcements,
   db,
   emailForwardingAddresses,
   emailImports,
   performances,
   performers,
   pgClient,
+  showAnnouncementLinks,
   showPasses,
   showPerformers,
   shows,
@@ -428,6 +430,56 @@ describe('00D the pass', () => {
     });
     await db.update(shows).set({ performanceId: performance.id }).where(eq(shows.id, showId('listed')));
     await assert.rejects(callerFor(id).pass.confirmStart({ showId: showId('listed'), time: '13:00' }), { code: 'NOT_FOUND' });
+  });
+
+  it('follows the listing of a show watched in Discover, which no performance is tied to', async () => {
+    const watched = async (name: string, ...times: (string | [string, string])[]) => {
+      const id = await account(name, [name]);
+      const [listed] = await db.insert(announcements).values({
+        venueId: VENUE, kind: 'concert', headliner: name, showDate: '2031-05-10', runStartDate: '2031-05-10', runEndDate: '2031-05-10',
+        source: 'ticketmaster', sourceEventId: `${PREFIX}-${name}`, onSaleStatus: 'on_sale',
+      }).returning();
+      await db.insert(showAnnouncementLinks).values({ showId: showId(name), announcementId: listed!.id });
+      const say = (localTime: string, status?: 'cancelled', event = '') => recordPerformance(db, {
+        source: PREFIX, sourceId: `${name}-${localTime}${event}`, venueId: VENUE, announcementId: listed!.id, localDate: '2031-05-10', localTime, timeZone: LA, status,
+      });
+      for (const time of times) await (typeof time === 'string' ? say(time) : say(time[0], undefined, time[1]));
+      return { id, say };
+    };
+    const one = await watched('found', '20:00');
+    const [found] = await passShows(db, one.id, { now: NOW });
+    assert.deepEqual([found?.start, found?.until], ['8 PM PT', 'Sat, May 10, 2031 · 8 PM PT']);
+    await assert.rejects(callerFor(one.id).pass.confirmStart({ showId: showId('found'), time: '13:00' }), { code: 'NOT_FOUND' });
+    const { endsAt } = await claimPass(db, one.id, showId('found'), NOW);
+    assert.equal(endsAt.toISOString(), '2031-05-11T03:00:00.000Z');
+    assert.deepEqual([await tier(one.id, at('2031-05-11T02:59:00Z')), await tier(one.id, endsAt)], ['pass', 'free']);
+    await one.say('20:00', 'cancelled');
+    assert.equal((await passOf(one.id))!.claimedAt, null, 'given back');
+
+    // Nobody said which of the two it is.
+    const two = await watched('found-twice', '14:00', '20:00');
+    const [unsure] = await passShows(db, two.id, { now: NOW });
+    assert.deepEqual([unsure?.start, unsure?.until], [null, 'Sat, May 10, 2031 · end of day PT']);
+    // The ticket says.
+    await db.update(shows).set({ sourceRefs: { startTime: '14:00' } }).where(eq(shows.id, showId('found-twice')));
+    assert.equal((await passShows(db, two.id, { now: NOW }))[0]?.start, '2 PM PT');
+
+    // A ticket for a time the listing doesn't have isn't the one that gets called off.
+    const other = await watched('found-other', '20:00');
+    await db.update(shows).set({ sourceRefs: { startTime: '14:00' } }).where(eq(shows.id, showId('found-other')));
+    await claimPass(db, other.id, showId('found-other'), NOW);
+    await other.say('20:00', 'cancelled');
+    assert.notEqual((await passOf(other.id))!.claimedAt, null);
+
+    // Plain and VIP tickets for one performance: on while either is.
+    const vip = await watched('found-vip', '20:00', ['20:00', 'vip']);
+    assert.equal((await passShows(db, vip.id, { now: NOW }))[0]?.start, '8 PM PT');
+    assert.equal((await callerFor(vip.id).shows.detail({ showId: showId('found-vip') })).clock?.start, '20:00');
+    await claimPass(db, vip.id, showId('found-vip'), NOW);
+    await vip.say('20:00', 'cancelled', 'vip');
+    assert.notEqual((await passOf(vip.id))!.claimedAt, null);
+    await vip.say('20:00', 'cancelled');
+    assert.equal((await passOf(vip.id))!.claimedAt, null);
   });
 
   it('says the new day of a show that moved after the pass was used on it', async () => {

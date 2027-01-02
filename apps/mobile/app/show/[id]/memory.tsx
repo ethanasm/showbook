@@ -57,6 +57,8 @@ export default function MemoryScreen(): React.JSX.Element {
   const [status, setStatus] = React.useState<string | null>(null);
   const [failed, setFailed] = React.useState<string | null>(null);
   const saving = status !== null;
+  // The words are in, or there were none: only photos are left to send.
+  const retry = failed !== null && photos.length > 0 && !text.trim();
   // Kept while the same words are tried again, so they are only added once.
   const memory = React.useRef<Memory | null>(null);
   // Photos carry on if the person leaves, but nothing pulls them back.
@@ -224,7 +226,7 @@ export default function MemoryScreen(): React.JSX.Element {
           <Button
             fullWidth
             size="lg"
-            label={status ?? 'Save memory'}
+            label={status ?? (retry ? `Retry photo${photos.length > 1 ? 's' : ''}` : 'Save memory')}
             leftIcon={saving ? undefined : <Check size={18} color={colors.accentText} strokeWidth={2.4} />}
             disabled={saving}
             onPress={() => void save()}

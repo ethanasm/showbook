@@ -129,7 +129,7 @@ Three states. Watching shows auto-delete on expiry.
 
 ## Show plan
 
-What someone wrote down about getting in to one of their shows, in `show_plans`: one row per show at most, deleted with it. All of it is optional and nothing is filled in for them.
+What someone wrote down about getting in to one of their shows, in `show_plans`: one row per show at most, deleted with it. All of it is optional. Only a venue email they chose to save fills in doors and entrance for them.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -233,6 +233,11 @@ Canonical venue entity. All shows and announcements reference this by FK.
 | `time_zone` | string | yes | system | IANA zone, worked out from the coordinates on this server by `shows/nightly`. Null without coordinates |
 | `ticketmaster_venue_id` | string | yes | Ticketmaster | Primary dedup key. Null for manually-entered venues not on TM |
 | `google_place_id` | string | yes | Google Places | Dedup key and the handle for photo and coordinate refreshes. Null if Places has no match |
+| `address` | string | yes | Ticketmaster | Street, without the city |
+| `entry_guide` | string | yes | Ticketmaster | The venue's own rules as plain text. Shown on the night with the day it was checked |
+| `guide_checked_at` | timestamp | yes | system | When the two above were last read |
+| `guide_tried_at` | timestamp | yes | system | When they were last asked for, with or without an answer. The nightly job takes the longest ago first |
+| `outdoor_source` | string | yes | operator | Link to a page saying its shows are outdoors. Without one, no forecast is asked for |
 | `scrape_config` | jsonb | yes | operator | Calendar page to read for shows Ticketmaster doesn't list. See below |
 | `created_at` | timestamp | no | system | |
 

@@ -167,7 +167,7 @@ describe('get_show', () => {
     const db = scriptedDb({
       authUserId: USER_ID,
       findFirst: { shows: [{ ...second, notes: first!.notes }] },
-      selectResults: [[], [], []],
+      selectResults: [[], [], [], [], []],
     });
     const res = (await getShowTool.run({ showId: IDS.show2 }, ctxWith(realCaller(db)))) as {
       notes: string;
@@ -185,7 +185,7 @@ describe('get_show', () => {
     const db = scriptedDb({
       authUserId: USER_ID,
       findFirst: { shows: [showRow({ id: IDS.show1, setlist: ['Kyoto'], ticketUrl: 'https://tm.example/1' })] },
-      selectResults: [[], [], []],
+      selectResults: [[], [], [], [], []],
     });
     const res = (await getShowTool.run({ showId: IDS.show1 }, ctxWith(realCaller(db)))) as {
       legacySetlist: string[];

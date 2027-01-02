@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { Check, TicketCheck } from "lucide-react";
-import { ATTENDANCE_CHOICES, ATTENDANCE_LABELS, SHOW_STATE_LABELS, type Attendance } from "@showbook/shared";
+import { toast } from "sonner";
+import { ATTENDANCE_CHOICES, ATTENDANCE_LABELS, SHOW_STATE_LABELS, type Attendance, type ShowState } from "@showbook/shared";
 import { Modal } from "@/components/design-system";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { trpc } from "@/lib/trpc";
@@ -17,18 +19,37 @@ export function AttendanceModal({
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   const now = show.attendance ?? "attended";
+  // No answer came and the show couldn't be read either, so nobody knows.
+  const [unsure, setUnsure] = useState(false);
+  const saved = (next: { state: ShowState; attendance: Attendance | null }) => {
+    utils.shows.detail.setData({ showId: show.id }, (prev) =>
+      prev ? { ...prev, state: next.state, attendance: next.attendance } : prev,
+    );
+    refresh();
+    toast.success("Attendance updated");
+    onClose();
+  };
+  const refresh = () => {
+    void utils.shows.invalidate();
+    void utils.performers.invalidate();
+    void utils.venues.invalidate();
+    void utils.songs.invalidate();
+    void invalidateSidebarCounts();
+  };
   const save = trpc.shows.setAttendance.useMutation({
-    meta: { successToast: "Attendance updated", errorToast: false },
-    onSuccess: (saved) => {
-      utils.shows.detail.setData({ showId: show.id }, (prev) =>
-        prev ? { ...prev, state: saved.state, attendance: saved.attendance } : prev,
-      );
-      void utils.shows.invalidate();
-      void utils.performers.invalidate();
-      void utils.venues.invalidate();
-      void utils.songs.invalidate();
-      void invalidateSidebarCounts();
-      onClose();
+    meta: { errorToast: false },
+    onMutate: () => setUnsure(false),
+    onSuccess: saved,
+    onError: async (err, { attendance }) => {
+      if (err.data) return;
+      // No answer isn't a refusal: it may have been saved.
+      const latest = await utils.shows.detail.fetch({ showId: show.id }, { staleTime: 0 }).catch(() => null);
+      if (!latest) {
+        setUnsure(true);
+        refresh();
+      } else if (latest.state === "past" && (latest.attendance ?? "attended") === attendance) {
+        saved(latest);
+      }
     },
   });
   return (
@@ -58,7 +79,7 @@ export function AttendanceModal({
       </div>
       {save.error && (
         <p role="alert" className="dbk-fld__error">
-          Couldn&apos;t save. Try again.
+          {unsure ? "We couldn't check whether that saved. Try again, or close this and look later." : "Couldn't save. Try again."}
         </p>
       )}
     </Modal>

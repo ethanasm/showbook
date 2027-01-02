@@ -47,6 +47,16 @@ export const venues = pgTable(
     // IANA zone, worked out from the coordinates by `fillVenueTimeZones`. Null
     // until then, and for a venue without coordinates.
     timeZone: text('time_zone'),
+    // Street address and entry rules, in Ticketmaster's words, and when it was
+    // last asked. Shown on the day of a show (`venue-guide.ts`).
+    address: text('address'),
+    entryGuide: text('entry_guide'),
+    guideCheckedAt: timestamp('guide_checked_at', { withTimezone: true }),
+    // Asked, with an answer or without, so one with none doesn't hold up the rest.
+    guideTriedAt: timestamp('guide_tried_at', { withTimezone: true }),
+    // A page that says shows here are outdoors, added by an operator. Without
+    // one a show never asks for a weather forecast.
+    outdoorSource: text('outdoor_source'),
     scrapeConfig: jsonb('scrape_config'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },

@@ -36,6 +36,8 @@ export interface ShowHeroProps {
   title: string;
   /** Where the name links to, for one artist. */
   titleHref?: string;
+  /** The days a show without a date yet runs, in place of its date. */
+  run?: string | null;
   photo: string | null;
   heading?: "h1" | "h2";
   offline?: boolean;
@@ -51,7 +53,7 @@ export interface ShowHeroProps {
  * photo, or when it won't load, it stays the yellow one with a stripe in the
  * colour of its kind.
  */
-export function ShowHero({ show, night, title, titleHref, photo, heading: Heading = "h1", offline = false, action, watchStub = false }: ShowHeroProps) {
+export function ShowHero({ show, night, title, titleHref, run, photo, heading: Heading = "h1", offline = false, action, watchStub = false }: ShowHeroProps) {
   const [broken, setBroken] = useState<string | null>(null);
   const art = photo && photo !== broken ? photo : null;
   const wide = night.look === "night" && art !== null;
@@ -119,7 +121,7 @@ export function ShowHero({ show, night, title, titleHref, photo, heading: Headin
               </div>
             )}
           </div>
-          <div className="sp-hero__when">{ticketDate(show, { withYear: !ahead && show.state !== "watching" })}</div>
+          <div className="sp-hero__when">{(!show.date && run) || ticketDate(show, { withYear: !ahead && show.state !== "watching" })}</div>
           {night.look === "night" && ((seat && !saved) || doors) && (
             <div className="sp-hero__seat">{[!saved && seat, doors && `Doors ${doors}`].filter(Boolean).join(" · ")}</div>
           )}

@@ -67,9 +67,8 @@ test('04B one of two tickets that look the same moves, and takes its pass along'
   });
   await readSeller(listing(tag, day), matinee);
 
-  // Nobody can tell them apart until a start is known.
-  await call(request, mover, 'pass.claim', { showId: evening }, 400);
-  await call(request, mover, 'pass.confirmStart', { showId: evening, time: '20:00' });
+  // One was saved from the 8 PM listing, so that start can't be typed over.
+  await call(request, mover, 'pass.confirmStart', { showId: evening, time: '14:00' }, 404);
   await call(request, mover, 'pass.claim', { showId: evening });
   const { url } = await call(request, mover, 'schedule.subscribe');
 

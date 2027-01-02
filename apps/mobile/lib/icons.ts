@@ -78,6 +78,7 @@ export { default as List } from 'lucide-react-native/icons/list';
 export { default as ListMusic } from 'lucide-react-native/icons/list-music';
 export { default as Lock } from 'lucide-react-native/icons/lock';
 export { default as LogOut } from 'lucide-react-native/icons/log-out';
+export { default as CloudSun } from 'lucide-react-native/icons/cloud-sun';
 export { default as Mail } from 'lucide-react-native/icons/mail';
 export { default as Map } from 'lucide-react-native/icons/map';
 export { default as MapPin } from 'lucide-react-native/icons/map-pin';

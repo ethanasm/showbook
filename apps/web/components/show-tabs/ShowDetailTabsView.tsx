@@ -27,6 +27,7 @@ import {
   type ShowClock,
   type ShowLike,
   countsAsSeen,
+  runRange,
 } from "@showbook/shared";
 import {
   buildActualSongsFromSetlist,
@@ -73,6 +74,8 @@ interface ShowDetailTabsViewProps {
     schedule?: "postponed" | "cancelled" | null;
     plan: ShowEvening["plan"];
     listing: ShowEvening["listing"];
+    venueInfo: ShowEvening["venueInfo"];
+    news: ShowEvening["news"];
     ticketUrl: string | null;
     seat: string | null;
     pricePaid: string | null;
@@ -91,6 +94,7 @@ interface ShowDetailTabsViewProps {
       latitude?: number | null;
       longitude?: number | null;
       googlePlaceId?: string | null;
+      outdoorSource?: string | null;
     };
     showPerformers: Array<{
       role: "headliner" | "support" | "cast";
@@ -128,6 +132,7 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
   const now = useNow();
   const schedule = useShowSchedule(show.id)?.status ?? show.schedule;
   const night = showNight({ ...show, schedule }, now);
+  const undated = trpc.sales.undated.useQuery({ showId: show.id }, { enabled: !show.date }).data;
   // A ticketed show reads as past once its night is over, without waiting for
   // the nightly job. Uploads open earlier: all day from the first day.
   const isPast = night.phase === "past";
@@ -582,6 +587,7 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
           night={night}
           title={headlinerName}
           titleHref={artistHref}
+          run={undated && runRange(undated.runStart, undated.runEnd)}
           photo={getHeadlinerImageUrl(show)}
           offline={copy === "offline"}
           action={stubAction}

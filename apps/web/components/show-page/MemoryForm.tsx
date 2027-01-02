@@ -48,6 +48,8 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
     onError: () => toast.error("That photo may still be on your show. Check its photos."),
   });
   const saving = status !== null;
+  // The words are in, or there were none: only photos are left to send.
+  const retry = failed !== null && photos.length > 0 && !text.trim();
 
   const previews = useRef(new Set<string>());
   useEffect(() => {
@@ -216,7 +218,7 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
       )}
       <Button type="submit" variant="accent" busy={saving} data-testid="memory-save">
         {!saving && <Check size={20} aria-hidden="true" />}
-        <span role="status">{status ?? "Save memory"}</span>
+        <span role="status">{status ?? (retry ? `Retry photo${photos.length > 1 ? "s" : ""}` : "Save memory")}</span>
       </Button>
     </form>
   );

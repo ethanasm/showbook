@@ -6,7 +6,7 @@ import { afterEach, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { showNight, type ShowClock } from '@showbook/shared';
+import { showNight, type KeptNews, type ShowClock, type VenueInfo } from '@showbook/shared';
 import type { OverviewTab as Overview } from '../show-tabs/OverviewTab';
 import { DeleteShowConfirmModal } from '../show-tabs/DeleteShowConfirmModal';
 import { ShowHero } from '../show-page/ShowHero';
@@ -18,11 +18,21 @@ afterEach(cleanup);
 let sales: unknown = null;
 /** What changed about the show. Null while schedule changes are off. */
 let schedule: unknown = null;
+let forecast: unknown = null;
+const forecastAsked: boolean[] = [];
 mock.module('@/lib/trpc', { namedExports: { trpc: {
   sales: { forShow: { useQuery: () => ({ data: sales }) } },
   schedule: {
     forShow: { useQuery: () => ({ data: schedule }) },
     setDeliveryReminder: { useMutation: () => ({ mutate: () => {}, isPending: false }) },
+  },
+  shows: {
+    forecast: {
+      useQuery: (_input: unknown, { enabled }: { enabled: boolean }) => {
+        forecastAsked.push(enabled);
+        return { data: enabled ? forecast : undefined };
+      },
+    },
   },
   useUtils: () => ({ schedule: { forShow: { invalidate: () => {} } } }),
 } } });
@@ -54,12 +64,15 @@ const show = {
   clock: clock as ShowClock | null,
   plan: null as Parameters<typeof OverviewTab>[0]['show']['plan'],
   listing: null as Parameters<typeof OverviewTab>[0]['show']['listing'],
+  venueInfo: { address: null, curfew: null, rules: null } as VenueInfo,
+  news: [] as KeptNews[],
+  takesVenueEmail: false,
   ticketUrl: 'https://tickets.example/1' as string | null,
   seat: 'Sec C · Row 9 · 14–15' as string | null,
   pricePaid: '120.00' as string | null,
   ticketCount: 2,
   attendance: null as 'missed' | 'sold' | null,
-  venue: { id: 'v1', name: 'Greek Theatre', city: 'Berkeley', stateRegion: 'CA' },
+  venue: { id: 'v1', name: 'Greek Theatre', city: 'Berkeley', stateRegion: 'CA', outdoorSource: null as string | null },
 };
 const weekBefore = Date.parse('2027-02-12T20:00:00Z');
 const evening = Date.parse('2027-02-21T01:48:00Z');
@@ -82,9 +95,9 @@ function overview(over: Partial<typeof show> = {}, now = weekBefore, rest: Parti
   );
 }
 
-function hero(over: Partial<typeof show> = {}, now = weekBefore, photo: string | null = '/api/performer-photo/p1') {
+function hero(over: Partial<typeof show> = {}, now = weekBefore, photo: string | null = '/api/performer-photo/p1', run?: string) {
   const it = { ...show, ...over };
-  return render(<ShowHero show={it} night={showNight(it, now)} title="Golden Hour" photo={photo} action={<button>Open tickets</button>} />);
+  return render(<ShowHero show={it} night={showNight(it, now)} title="Golden Hour" run={run} photo={photo} action={<button>Open tickets</button>} />);
 }
 
 describe('the free pass on the show page', () => {
@@ -223,6 +236,81 @@ describe('OverviewTab', () => {
     assert.match(card, /Start: Ticketmaster · Checked 5 AM PT/);
     assert.equal(view.queryByTestId('add-plan'), null);
     assert.match(view.getByTestId('directions').getAttribute('href')!, /^https:\/\/www\.google\.com\/maps\/dir\//);
+  });
+
+  const INFO = {
+    headliner: 'Golden Hour', production_name: null, venue_name: null, venue_city: null, date: null, time: null, link: null,
+    kind: 'info' as const, instructions: ['Clear bags only'],
+  };
+  const SALE = { ...INFO, kind: 'sale' as const, program: 'Member presale', hasCode: true, opens: { date: '2027-02-14', time: '10:00', zone: 'PT' }, closes: null };
+
+  it('has the street, the curfew and the rules, each with who says so', () => {
+    const view = overview(
+      {
+        venueInfo: {
+          address: '2001 Gayley Rd',
+          curfew: '23:00',
+          rules: { text: 'Clear bags only', full: 'Clear bags only.\nCurfew 11 PM.', from: 'email', checkedAt: '2027-02-21T01:34:00.000Z' },
+        },
+        news: [{ id: 'n1', savedAt: '2027-02-21T01:34:00.000Z', update: INFO }],
+      },
+      evening,
+    );
+    const card = view.getByTestId('evening-card').textContent!;
+    assert.match(card, /2001 Gayley Rd · Berkeley/);
+    assert.match(card, /Curfew11 PM PT/);
+    assert.match(card, /Clear bags only\. From the venue's email\./);
+    assert.match(card, /Rules: Venue email · Saved 5:34 PM PT/);
+    assert.equal(view.getByTestId('venue-email').getAttribute('href'), '/add/news/n1');
+    assert.equal(view.queryByTestId('news-row'), null);
+  });
+
+  it('asks for the venue email only while doors are unknown, and checks the ticket until the start', () => {
+    const noDoors = { clock: { ...show.clock!, doors: null, doorsAt: null }, plan: null };
+    const rows = (over: Partial<typeof show>, now = evening) => {
+      const view = overview(over, now);
+      const seen = ['add-venue-email', 'entry-row'].map((id) => view.queryByTestId(id) !== null);
+      view.unmount();
+      return seen;
+    };
+    assert.deepEqual(rows({ ...noDoors, takesVenueEmail: true }), [true, true]);
+    assert.deepEqual(rows({ ...noDoors, takesVenueEmail: false }), [false, true]);
+    assert.deepEqual(rows({ takesVenueEmail: true }), [false, true]);
+    assert.deepEqual(rows({ ...noDoors, takesVenueEmail: true, news: [{ id: 'n1', savedAt: null, update: INFO }] }), [false, true]);
+    assert.deepEqual(rows({ takesVenueEmail: true }, evening + 2 * 3_600_000), [false, false]);
+  });
+
+  it('dates the venue guide', () => {
+    const rules = { text: 'No glass.', full: 'No glass.', from: 'guide' as const, checkedAt: '2027-02-20T13:45:00.000Z' };
+    const view = overview({ venueInfo: { address: null, curfew: null, rules } }, evening);
+    assert.equal(view.getByTestId('venue-rules').textContent, 'No glass. Venue guide checked 5:45 AM PT.');
+    assert.match(view.getByTestId('evening-card').textContent!, /Greek Theatre · Berkeley, CA/);
+  });
+
+  it('keeps a presale and a message in reach before the night', () => {
+    const news = [
+      { id: 'n1', savedAt: null, update: SALE },
+      { id: 'n2', savedAt: null, update: INFO },
+    ];
+    const rows = overview({ state: 'watching', news }).getAllByTestId('news-row');
+    assert.deepEqual(rows.map((row) => row.textContent), ['PresaleStarts Sun, Feb 14, 2027, 10 AM PT', 'Venue messageClear bags only']);
+    assert.equal(rows[0]!.getAttribute('href'), '/add/news/n1');
+  });
+
+  it('asks for weather only outdoors, and drops a forecast that has run out', () => {
+    forecast = { line: '58° → 46°F · Light rain after 9 PM', validUntil: new Date(evening + 60_000).toISOString(), legalUrl: 'https://weatherkit.apple.com/legal-attribution.html' };
+    forecastAsked.length = 0;
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    assert.equal(overview({}, evening).queryByTestId('forecast-card'), null);
+    assert.ok(forecastAsked.length > 0 && !forecastAsked.includes(true));
+    cleanup();
+    const outdoors = { venue: { ...show.venue, outdoorSource: 'https://greek.test/about' } };
+    const card = overview(outdoors, evening).getByTestId('forecast-card');
+    assert.match(card.textContent!, /58° → 46°F · Light rain after 9 PM/);
+    assert.match(card.textContent!, /Apple Weather · Legal/);
+    cleanup();
+    assert.equal(overview(outdoors, evening + 60_000).queryByTestId('forecast-card'), null);
+    forecast = null;
   });
 
   it('makes nothing up when it knows nothing about the evening', () => {

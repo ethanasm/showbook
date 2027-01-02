@@ -259,3 +259,14 @@ export async function activeFollows(persona) {
 export function storedPhotos(showId) {
   return sql`SELECT status, bytes::int AS bytes FROM media_assets WHERE show_id = ${showId} ORDER BY created_at`;
 }
+
+/** What an operator does on the venue's page: a source that says its shows are outdoors. */
+export function markOutdoors(showId) {
+  return sql`UPDATE venues SET outdoor_source = 'https://greek.test/about' WHERE id = (SELECT venue_id FROM shows WHERE id = ${showId})`;
+}
+
+/** How often a show's setlist was looked for. Null when it isn't waiting to be looked for again. */
+export async function setlistLooks(showId) {
+  const [row] = await sql`SELECT attempts FROM enrichment_queue WHERE show_id = ${showId} AND type = 'setlist'`;
+  return row?.attempts ?? null;
+}

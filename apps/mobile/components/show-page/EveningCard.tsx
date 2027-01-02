@@ -2,10 +2,11 @@
 
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { directionsUrl, eveningSource, isVenuePlaceholder, placeOf, venueTime, type ShowClock, type StagePlace } from '@showbook/shared';
+import { directionsUrl, eveningSource, placeOf, rulesLine, venueInfoSources, venueLine, venueTime, type KeptNews, type ShowClock, type StagePlace, type VenueInfo } from '@showbook/shared';
 
-import { ChevronDown, ChevronRight, Navigation, Pencil, Plus } from '@/lib/icons';
+import { ChevronDown, ChevronRight, Mail, Navigation, Pencil, Plus } from '@/lib/icons';
 import { useFeedback } from '@/lib/feedback';
+import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
 import { Button } from '../design-system';
 import { CardLines, CardLink, CardText, ShowCard } from './cards';
@@ -25,6 +26,10 @@ export interface ShowEvening {
   listing?: { source: string; checkedAt: string; room?: string | null } | null;
   /** The stage, when it has an address of its own. */
   place?: StagePlace | null;
+  venueInfo?: VenueInfo;
+  news?: KeptNews[];
+  /** Venue emails can be forwarded here. */
+  takesVenueEmail?: boolean;
   venue: {
     id: string;
     name: string;
@@ -33,18 +38,33 @@ export interface ShowEvening {
     latitude?: number | string | null;
     longitude?: number | string | null;
     googlePlaceId?: string | null;
+    outdoorSource?: string | null;
   };
 }
 
-export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: number; onEdit: () => void }): React.JSX.Element {
+const NO_INFO: VenueInfo = { address: null, curfew: null, rules: null };
+
+export function EveningCard({
+  show,
+  now,
+  onEdit,
+  onOpenNews,
+}: {
+  show: ShowEvening;
+  now: number;
+  onEdit: () => void;
+  onOpenNews: (id: string) => void;
+}): React.JSX.Element {
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
   const [open, setOpen] = React.useState(false);
-  const { venue, clock = null, plan = null, listing = null } = show;
+  const { venue, clock = null, plan = null, listing = null, venueInfo = NO_INFO } = show;
+  const evening = { date: show.date, clock };
+  const email = show.news?.find((n) => n.update.kind === 'info');
+  const source = eveningSource({ ...evening, plan, listing, email }, now);
   const room = listing?.room ?? show.place?.name;
-  const source = eveningSource({ date: show.date, clock, plan, listing }, now);
   const sparse = !clock?.doors && !plan?.entrance && !plan?.entryNotes;
-  const place = [isVenuePlaceholder(venue.city) ? null : venue.city, venue.stateRegion].filter(Boolean).join(', ');
+  const { online } = useNetwork();
   const Chevron = open ? ChevronDown : ChevronRight;
 
   return (
@@ -62,16 +82,18 @@ export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: num
         />
       }
     >
-      <CardText>{[venue.name, place].filter(Boolean).join(' · ')}</CardText>
+      <CardText>{venueLine(venue, show.place?.address ?? venueInfo.address)}</CardText>
       <CardLines
         lines={[
           ['Room', room === venue.name ? null : room],
           ['Doors', venueTime(clock?.doors, clock?.zone)],
           ['Entrance', plan?.entrance],
+          ['Curfew', venueTime(venueInfo.curfew, clock?.zone)],
           ['Ends', venueTime(clock?.ends, clock?.zone)],
         ]}
       />
       {plan?.entryNotes ? <CardText small>{plan.entryNotes}</CardText> : null}
+      {venueInfo.rules ? <CardText small>{rulesLine(venueInfo.rules, evening, now)}</CardText> : null}
       <View>
         <Pressable
           onPress={() => setOpen((was) => !was)}
@@ -90,12 +112,13 @@ export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: num
         </Pressable>
         {open ? (
           <View style={styles.more}>
-            {source.sources.map(({ label, text }) => (
+            {[...source.sources, ...venueInfoSources(venueInfo, evening, now)].map(({ label, text }) => (
               <CardText key={label} small>
                 {`${label}: ${text}`}
               </CardText>
             ))}
             <CardText small>Times can change. Your ticket and the venue have the last word.</CardText>
+            {email && online ? <CardLink icon={Mail} label="Read the venue's email" onPress={() => onOpenNews(email.id)} testID="venue-email" /> : null}
             {sparse ? null : <CardLink icon={Pencil} label="Edit times and entry" onPress={onEdit} testID="edit-plan" />}
           </View>
         ) : null}

@@ -123,6 +123,7 @@ test('a photo that did not upload stays in the form, and the note is not added a
   await page.getByTestId('memory-save').click();
   await expect(page.getByTestId('memory-form').getByRole('alert')).toContainText('Your note is saved.');
   await expect(page.getByRole('button', { name: 'Remove photo 1' })).toBeVisible();
+  await expect(page.getByTestId('memory-save')).toHaveText('Retry photo');
   await expect(page.getByTestId('memory-text')).toHaveValue('');
   expect(await storedPhotos(id)).toHaveLength(0);
 
@@ -209,6 +210,38 @@ test('the keyboard keeps its place while attendance and a memory are saved', asy
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('memory-form')).toHaveCount(0);
   expect((await stored(id))?.notes).toContain('The whole room sang.');
+});
+
+test('attendance that saved without an answer is shown as saved', async ({ browser, baseURL }) => {
+  const page = await signIn(browser, baseURL!);
+  const id = await pastShow(page);
+  await page.goto(`/shows/${id}`);
+  const change = page.getByTestId('attendance-change');
+  let sent = 0;
+  page.on('request', (r) => (sent += r.url().includes('shows.setAttendance') ? 1 : 0));
+
+  await change.click();
+  await setFault('drop-ack', 'shows.setAttendance');
+  await page.getByTestId('attendance-sold').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('show-status')).toHaveText('Sold');
+  await expect(page.getByTestId('after-card')).toContainText('Sold');
+  await expect(page.getByTestId('add-memory')).toHaveCount(0);
+  expect(sent).toBe(1);
+  expect((await stored(id))?.attendance).toBe('sold');
+
+  // When the show can't be read either, it says so, and the same choice can be sent again.
+  await page.route('**/api/trpc/*shows.detail*', (route) => route.abort());
+  await change.click();
+  await setFault('drop-ack', 'shows.setAttendance');
+  await page.getByTestId('attendance-attended').click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText("couldn't check", { timeout: 15_000 });
+  expect((await stored(id))?.attendance).toBeNull();
+  await page.unroute('**/api/trpc/*shows.detail*');
+  await page.getByTestId('attendance-attended').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('show-status')).toHaveText('Attended');
+  await expect(page.getByTestId('add-memory')).toBeVisible();
 });
 
 test('a missed show is kept, says so everywhere, and can be changed back', async ({ browser, baseURL }) => {

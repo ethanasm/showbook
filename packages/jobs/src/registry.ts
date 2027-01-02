@@ -16,6 +16,7 @@ import { runBackfillPerformerTicketmasterIds } from './backfill-performer-ticket
 import { runBackfillPerformerSpotifyIds } from './backfill-performer-spotify-ids';
 import { runBackfillPerformerWikidataIds } from './backfill-performer-wikidata-ids';
 import { runBackfillVenuePhotos } from './backfill-venue-photos';
+import { refreshVenueGuides } from './venue-guides';
 import { runBackfillShowCoverImages } from './backfill-show-cover-images';
 import { runBackfillShowTicketUrls } from './backfill-show-ticket-urls';
 import { runPruneOrphanCatalog } from './prune-orphan-catalog';
@@ -799,7 +800,10 @@ const JOBS_TABLE: JobEntry[] = [
     schedule: '45 5 * * *',
     handler: defineJobHandler({
       name: JOBS.BACKFILL_VENUE_PHOTOS,
-      run: () => runBackfillVenuePhotos(),
+      run: async () => {
+        await refreshVenueGuides();
+        return runBackfillVenuePhotos();
+      },
       summary: (r) => ({
         event: 'backfill.venue_photos.summary',
         msg: 'Venue photo backfill complete',

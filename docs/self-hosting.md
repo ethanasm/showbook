@@ -56,6 +56,10 @@ defaults and inline notes. The groups are below.
 
 `APPLE_MUSIC_TEAM_ID`, `APPLE_MUSIC_KEY_ID` and `APPLE_MUSIC_PRIVATE_KEY` (the `.p8` file as one base64 line: `base64 -w0 AuthKey_XXXX.p8`). Create a Media ID and a key with Media Services enabled in the Apple developer account; no App ID change is needed. All three set → every account can connect Apple Music; any unset or malformed → it is hidden everywhere and the boot log says what is wrong. The API is free. Each user connects their own account and needs an Apple Music subscription.
 
+### Weather (optional)
+
+`WEATHERKIT_SERVICE_ID`, `WEATHERKIT_KEY_ID` and `WEATHERKIT_PRIVATE_KEY` (the `.p8` file as one base64 line), with `APPLE_TEAM_ID`. Create a Services ID and a key with WeatherKit enabled in the Apple developer account. Any unset → no forecast anywhere. The forecast shows on the day of a show (a festival's first day) at a venue an admin has marked as outdoors (venue page → edit location), with Apple's credit. One answer serves everybody at a place for an hour, and at most 2,000 are asked for a day; Apple includes 500,000 a month with a developer account. Only the venue's rounded position is sent.
+
 ### Media (Cloudflare R2)
 
 `R2_*` plus `MEDIA_*` quotas/limits

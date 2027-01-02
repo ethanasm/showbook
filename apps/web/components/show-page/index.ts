@@ -7,3 +7,5 @@ export { PlanModal } from "./PlanModal";
 export { ShowMenu } from "./ShowMenu";
 export { TicketModal } from "./TicketModal";
 export type { ShowEvening } from "./types";
+export { ForecastCard } from "./ForecastCard";
+export { EntryRow } from "./EntryRow";

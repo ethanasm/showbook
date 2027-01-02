@@ -61,6 +61,7 @@ mock.module('../../lib/trpc', {
         delete: { useMutation: () => ({ mutate: () => {} }) },
         setPerformers: { useMutation: () => ({ mutateAsync: async () => ({}), isPending: false }) },
       },
+      sales: { forShow: { useQuery: queryStub }, undated: { useQuery: queryStub } },
       setlistIntel: {
         predictedSetlist: { useQuery: queryStub },
         predictedFestivalSetlists: { useQuery: queryStub },
@@ -141,6 +142,7 @@ function makeShow(kind: 'concert' | 'comedy' | 'theatre' | 'festival', state: 'p
     clock: null,
     plan: null,
     listing: null,
+    venueInfo: { address: null, curfew: null, rules: null }, news: [],
     ticketUrl: null,
     seat: null,
     pricePaid: null,
