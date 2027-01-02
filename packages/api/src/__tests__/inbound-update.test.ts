@@ -8,7 +8,7 @@ import {
   checkUpdate,
   emailUpdatesOn,
   extractUpdateFromEmail,
-  looksLikeUpdate,
+  looksLikeUpdate, withoutCode,
   saidDay,
   saidTime,
   type UpdateAnswer,
@@ -97,6 +97,18 @@ describe('checkUpdate', () => {
       [made.code, made.opens, made.closes, made.link, made.venue_name, made.program],
       [null, null, { date: '2027-01-15', time: null, zone: null }, null, null, null],
     );
+  });
+
+  it('leaves no copy of the code in the link or the program', () => {
+    const sale = (link: string, more: object = {}) => withoutCode({ headliner: 'Wilco', program: 'Member presale', code: 'FAN 1', link, ...more });
+    assert.equal(sale('https://t.test/p?a=1&code=fan%201').link, 'https://t.test/p');
+    assert.equal(sale('https://t.test/p?code=fan+1#x').link, 'https://t.test/p');
+    assert.equal(sale('https://t.test/unlock/FAN%201').link, 'https://t.test/');
+    assert.equal(sale('https://t.test/p?a=1').link, 'https://t.test/p?a=1');
+    assert.equal(sale('https://t.test/%zz').link, 'https://t.test/%zz');
+    assert.equal(sale('https://t.test/p', { program: 'Presale fan 1' }).program, null);
+    // A page named after the act.
+    assert.equal(sale('https://t.test/wilco?c=WILCO', { code: 'WILCO' }).link, 'https://t.test/wilco');
   });
 
   it('takes a code whole or not at all, and nothing the database refuses', () => {

@@ -8,7 +8,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { eq, like } from 'drizzle-orm';
 import { db, emailImports, shows, users, type EmailUpdate } from '@showbook/db';
-import { pruneNews } from '../show-news';
+import { pruneNews, saleEnded } from '../show-news';
 import { callerFor, cleanupByPrefix, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
 
 const PREFIX = 'ef690001';
@@ -142,6 +142,58 @@ describe('news on a saved show', () => {
     );
   });
 
+  it('keeps each sale with its own code', async () => {
+    const { api, mail, save } = await setUp('sales');
+    const showId = await save();
+    const put = async (sale: Partial<Sale>) => {
+      const id = await mail({ ...SALE, ...sale });
+      await api.saveNews({ id, showId });
+      return id;
+    };
+    const kept = async () => (await api.newsOfShow({ showId })).map((n) => n.id).sort();
+    const artist = await put({});
+    const general = await put({ program: null, code: null, opens: { date: '2031-01-18', time: '10:00', zone: 'PT' } });
+    // The same sale, in a reminder that leaves the code out, and then with a later end.
+    const reminder = await put({ code: null });
+    assert.deepEqual(await kept(), [artist, general, reminder].sort());
+    const longer = await put({ program: 'artist presale', closes: { date: '2031-01-18', time: '18:00', zone: 'PT' } });
+    assert.deepEqual(await kept(), [general, longer].sort());
+    assert.deepEqual(await api.revealCode({ id: longer }), { code: 'WiLCO27' });
+  });
+
+  it('cuts the code out of a link and a program', async () => {
+    const { api, mail, save, open } = await setUp('hidden');
+    const showId = await save();
+    const id = await mail({ ...SALE, program: 'Presale wilco27', link: 'https://hall.test/p?promo=WILCO27&x=1' });
+    await open(id);
+    const answers = [await api.pending(), await open(id)];
+    await api.saveNews({ id, showId });
+    for (const answer of [...answers, await api.newsOfShow({ showId })]) assert.doesNotMatch(JSON.stringify(answer), /wilco27/i);
+  });
+
+  it('keeps one message when two are saved at once, and never decides the doors itself', async () => {
+    const { api, mail, save, stored } = await setUp('race');
+    const showId = await save();
+    for (let i = 0; i < 4; i++) {
+      const ids = [await mail({ ...INFO, doors: null, entrance: 'North door' }), await mail({ ...INFO, doors: null })];
+      await Promise.all(ids.map((id) => api.saveNews({ id, showId })));
+      assert.equal((await api.newsOfShow({ showId })).length, 1);
+    }
+    const first = await mail({ ...INFO, doors: '18:30', instructions: ['Doors open at 6:30 PM.', 'Clear bags only.'] });
+    await api.saveNews({ id: first, showId });
+    const second = await mail({ ...INFO, instructions: ['Doors open at 6:15 PM.', 'No umbrellas.'] });
+    // A page that was opened before the first one was saved doesn't send an answer.
+    await assert.rejects(api.saveNews({ id: second, showId }), { code: 'CONFLICT' });
+    assert.equal((await stored(second)).status, 'update');
+    await api.saveNews({ id: second, showId, doors: '18:15' });
+    const [now] = await api.newsOfShow({ showId });
+    assert.deepEqual(now?.update.kind === 'info' && [now.update.doors, now.update.instructions], [
+      '18:15', ['Doors open at 6:15 PM.', 'No umbrellas.', 'Clear bags only.'],
+    ]);
+    const moved = await mail({ ...ABOUT, kind: 'change', change: 'cancelled', new_date: null, new_time: null, new_venue: null, refund_by: null });
+    await assert.rejects(api.saveNews({ id: moved, showId }), { code: 'CONFLICT' });
+  });
+
   it('asks which show when the email names no day, and says when none is saved', async () => {
     const { mail, save, open } = await setUp('which');
     const id = await mail({ ...SALE, date: null });
@@ -150,6 +202,17 @@ describe('news on a saved show', () => {
     const news = await open(id);
     assert.deepEqual([news.step, news.choices.map((s) => s.id).sort()], ['which', [a, b].sort()]);
     assert.deepEqual([(await open(id, b)).step, (await open(id, b)).show?.id], ['save', b]);
+    // One for another day of the same act is not about either.
+    assert.equal((await open(await mail({ ...SALE, date: '2031-05-30' }))).step, 'none');
+  });
+
+  it('ends a sale by the zone in the email', () => {
+    const closes = (zone: string | null) => ({ ...SALE, closes: { date: '2031-01-17', time: '22:00', zone } });
+    // 10:30 PM in New York, 7:30 PM in San Francisco.
+    const now = new Date('2031-01-18T03:30:00Z');
+    const ended = (zone: string | null, venue: string | null) => saleEnded(closes(zone), venue, now);
+    assert.deepEqual([ended(null, 'America/New_York'), ended('ET', null), ended('PT', 'America/New_York'), ended('Pacific Time', null)], [true, true, false, false]);
+    assert.deepEqual([ended('GMT', 'America/New_York'), ended(null, null)], [false, false]);
   });
 
   it('says when a sale is over, and deletes its code', async () => {
@@ -157,10 +220,14 @@ describe('news on a saved show', () => {
     await save();
     const over = await mail({ ...SALE, closes: { date: '2020-01-17', time: '18:00', zone: 'PT' } });
     const running = await mail(SALE);
+    // Mailed long ago, for a sale that is still to come, and one with no day at all.
+    await db.update(emailImports).set({ receivedAt: new Date(Date.now() - 200 * 86_400_000) }).where(eq(emailImports.id, running));
+    const undated = await mail({ ...SALE, date: null, closes: null });
+    await db.update(emailImports).set({ receivedAt: new Date(Date.now() - 200 * 86_400_000) }).where(eq(emailImports.id, undated));
     assert.equal((await open(over)).step, 'ended');
     assert.ok((await pruneNews(db)).codes >= 1);
     const code = async (id: string) => ((await stored(id)).update as Sale).code;
-    assert.deepEqual([await code(over), await code(running)], [null, 'WiLCO27']);
+    assert.deepEqual([await code(over), await code(undated), await code(running)], [null, null, 'WiLCO27']);
   });
 
   it('forgets what was on a show that is deleted', async () => {

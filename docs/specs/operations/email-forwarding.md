@@ -268,20 +268,24 @@ are in `packages/api/src/show-news.ts`:
 - It goes on a saved show only when the person says so. If it could be for
   several, the page asks which; if the show isn't saved, or there is already a
   ticket, a presale has nothing to save.
-- Saving marks the row `update_saved` with that `show_id`, and the newest of its
-  kind takes the earlier one's place. Doors, entrance and instructions that only
-  the earlier message had come along. The show's own date, start, seat, price
+- Saving marks the row `update_saved` with that `show_id`. A venue's message
+  takes the earlier one's place, and doors, entrance and instructions that only
+  the earlier one had come along. A sale only replaces the same sale (program and
+  opening day), and one without a code never replaces one with a code. The show's own date, start, seat, price
   and notes never change. `emailForwarding.newsOfShow` reads what is kept.
 - When new doors differ from the saved ones, nothing is picked for the person:
   the email's time, the saved time, or one they type.
 - A change of plans is shown as a notice, with a link to edit the show.
-- No list or review carries a code, only that there is one. `revealCode` is a
+- No list or review carries a code, only that there is one. A link or program
+  name that contains it is cut before it is stored (`withoutCode`). `revealCode` is a
   mutation so that nothing caches the answer.
-- Skip deletes what the message said. `prune/nightly` deletes a code the day
-  after its sale ends (or after the show, or after 180 days), and news whose
-  show is gone.
+- Skip deletes what the message said. `prune/nightly` deletes a code on
+  its second run after the sale ends, so that no time zone loses one early. With
+  no end given it goes by the day of the show, and with neither by 180 days from
+  when the mail came. News whose show is gone goes too.
 
-Before switching it on: a line in the privacy page and in the words people agree
+Before switching it on: saved news on the show page itself (`newsOfShow`; until
+then only its review page shows it), a line in the privacy page and in the words people agree
 to when they turn forwarding on, and a run with the real model.
 
 ## Which show a ticket goes on

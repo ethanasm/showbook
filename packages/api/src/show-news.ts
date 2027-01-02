@@ -12,6 +12,7 @@ import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { emailImports, shows, type Database, type EmailUpdate } from '@showbook/db';
 import { instantInZone, isTimeZone, parseClockTime } from '@showbook/shared';
+import { withoutCode } from './inbound-email/update';
 import { showDetails, type ReviewShow } from './import-review';
 import { savedShows } from './saved-show-tickets';
 import { matchTicket, nameKey, type SavedShow } from './ticket-match';
@@ -22,17 +23,24 @@ export type ShownUpdate = Exclude<EmailUpdate, { kind: 'sale' }> | (Omit<Extract
 
 export function shown(update: EmailUpdate): ShownUpdate {
   if (update.kind !== 'sale') return update;
-  const { code, ...rest } = update;
+  const { code, ...rest } = withoutCode(update);
   return { ...rest, hasCode: code !== null };
 }
 
 const DAY_MS = 86_400_000;
 const isoDay = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
-/** Whether a sale is over, in the venue's time zone when it is known, else a day late rather than early. */
+/** A zone the way an email writes it: "PT", "EST", "Central time". */
+function writtenZone(zone: string): string | undefined {
+  const [, region] = /^(p|m|c|e)(?:[sd]?t\b|acific|ountain|entral|astern)/i.exec(zone.trim()) ?? [];
+  return region && { p: 'America/Los_Angeles', m: 'America/Denver', c: 'America/Chicago', e: 'America/New_York' }[region.toLowerCase()];
+}
+
+/** Whether a sale is over: by the zone in the email, or the venue's if it names none. Unsure, a day late rather than early. */
 export function saleEnded({ closes }: Extract<EmailUpdate, { kind: 'sale' }>, timeZone: string | null, now: Date): boolean {
   if (!closes) return false;
-  if (isTimeZone(timeZone)) return instantInZone(closes.date, closes.time ?? '23:59', timeZone) <= now;
+  const zone = closes.zone ? writtenZone(closes.zone) : timeZone;
+  if (isTimeZone(zone)) return instantInZone(closes.date, closes.time ?? '23:59', zone) <= now;
   return closes.date < isoDay(now.getTime() - DAY_MS);
 }
 
@@ -49,6 +57,8 @@ async function sameTitle(db: Database, userId: string, update: EmailUpdate, now:
 }
 
 const MAX_INSTRUCTIONS = 6;
+/** "Doors open at 6:30 PM." */
+const DOORS_TIME = /\bdoors?\b.{0,60}\d\s?(?:[ap]\.?m|:\d\d)/i;
 
 /** What is saved on a show from an earlier email. */
 async function savedInfo(db: Database, userId: string, showId: string, exceptId: string) {
@@ -100,7 +110,10 @@ export async function reviewNews(db: Database, userId: string, id: string, chose
   const update = row.update;
 
   const fits = matchTicket({ ...update, seat: null }, await savedShows(db, userId, update.date ? [update.date] : []));
-  const titled = await sameTitle(db, userId, update, now);
+  // Only a change is about a show on another day than the one it names.
+  const titled = (await sameTitle(db, userId, update, now)).filter(
+    (show) => update.kind === 'change' || !update.date || !show.date || show.date === update.date || show.id === row.showId,
+  );
   const wanted = chosen ?? row.showId ?? (fits.kind === 'match' ? fits.show.id : undefined);
   const target = [...(fits.kind === 'match' ? [fits.show] : []), ...titled].find((show) => show.id === wanted);
   const details = await showDetails(db, target ? [target] : titled);
@@ -139,31 +152,45 @@ export const saveNewsInput = z.object({
   entrance: z.string().trim().max(100).nullish(),
 });
 
-/** Puts the news on the show. The newest of its kind is the one that counts. */
+/** One sale, sent again or corrected. Another program has its own code and its own times. */
+const sameSale = (a: ShownUpdate, b: EmailUpdate): boolean =>
+  a.kind === 'sale' && b.kind === 'sale' && nameKey(a.program) === nameKey(b.program) && a.opens?.date === b.opens?.date && (a.hasCode || !b.code);
+
+/** Puts the news on the show, in place of what an earlier email said about the same thing. */
 export async function saveNews(
   db: Database,
   userId: string,
   input: z.infer<typeof saveNewsInput>,
   now: Date = new Date(),
 ): Promise<void> {
-  const review = await reviewNews(db, userId, input.id, input.showId, now);
-  if (!review.open) throw new TRPCError({ code: 'CONFLICT', message: 'This was taken care of somewhere else.' });
-  if (review.step !== 'save' || review.show?.id !== input.showId) {
-    throw new TRPCError({ code: 'CONFLICT', message: 'This does not fit that show any more.' });
-  }
-  const { update, current } = review;
-  const { kind } = update;
-  // It takes the earlier one's place, so what only that one said comes along.
-  const settled =
-    update.kind === 'info'
-      ? {
-          doors: input.doors === undefined ? (update.doors ?? current.doors) : input.doors,
-          entrance: input.entrance === undefined ? (update.entrance ?? current.entrance) : input.entrance || null,
-          instructions: [...new Set([...update.instructions, ...current.instructions])].slice(0, MAX_INSTRUCTIONS),
-        }
-      : {};
-  const mine = and(eq(emailImports.userId, userId), inArray(emailImports.status, ['update', 'update_saved']));
-  const saved = await db.transaction(async (tx) => {
+  const conflict = (message: string) => new TRPCError({ code: 'CONFLICT', message });
+  await db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Database;
+    // Two emails saved at once take turns, so the second one sees the first.
+    await tx.select({ id: shows.id }).from(shows).where(and(eq(shows.id, input.showId), eq(shows.userId, userId))).for('update');
+    const review = await reviewNews(tx, userId, input.id, input.showId, now);
+    if (!review.open) throw conflict('This was taken care of somewhere else.');
+    const { update, current } = review;
+    if (review.step !== 'save' || review.show?.id !== input.showId || update.kind === 'change') {
+      throw conflict('This does not fit that show any more.');
+    }
+    let settled = {};
+    if (update.kind === 'info') {
+      if (input.doors === undefined && update.doors && current.doors && update.doors !== current.doors) {
+        throw conflict('Other doors were saved since.');
+      }
+      // It takes the earlier one's place, so what only that one said comes along.
+      const doors = input.doors === undefined ? (update.doors ?? current.doors) : input.doors;
+      // Except a sentence about doors at a time that wasn't kept.
+      const still = (from: { doors?: string | null; instructions: string[] }) =>
+        from.instructions.filter((line) => !from.doors || from.doors === doors || !DOORS_TIME.test(line));
+      settled = {
+        doors,
+        entrance: input.entrance === undefined ? (update.entrance ?? current.entrance) : input.entrance || null,
+        instructions: [...new Set([...still(update), ...still(current)])].slice(0, MAX_INSTRUCTIONS),
+      };
+    }
+    const mine = and(eq(emailImports.userId, userId), inArray(emailImports.status, ['update', 'update_saved']), isNotNull(emailImports.update));
     const [row] = await tx
       .update(emailImports)
       .set({
@@ -172,24 +199,21 @@ export async function saveNews(
         resolvedAt: now,
         update: sql`${emailImports.update} || ${JSON.stringify(settled)}::jsonb`,
       })
-      .where(and(mine, eq(emailImports.id, input.id), isNotNull(emailImports.update)))
+      .where(and(mine, eq(emailImports.id, input.id)))
       .returning({ id: emailImports.id });
-    if (!row) return false;
-    await tx
-      .update(emailImports)
-      .set({ status: 'dismissed', update: null, resolvedAt: now })
-      .where(
-        and(
-          eq(emailImports.userId, userId),
-          eq(emailImports.status, 'update_saved'),
-          eq(emailImports.showId, input.showId),
-          ne(emailImports.id, input.id),
-          sql`${emailImports.update}->>'kind' = ${kind}`,
-        ),
-      );
-    return true;
+    if (!row) throw conflict('This was taken care of somewhere else.');
+    const others = await tx
+      .select({ id: emailImports.id, update: emailImports.update })
+      .from(emailImports)
+      .where(and(mine, eq(emailImports.status, 'update_saved'), eq(emailImports.showId, input.showId), ne(emailImports.id, input.id)));
+    const replaced = others.filter((o) => o.update && (update.kind === 'info' ? o.update.kind === 'info' : sameSale(update, o.update)));
+    if (replaced.length > 0) {
+      await tx
+        .update(emailImports)
+        .set({ status: 'dismissed', update: null, resolvedAt: now })
+        .where(inArray(emailImports.id, replaced.map((o) => o.id)));
+    }
   });
-  if (!saved) throw new TRPCError({ code: 'CONFLICT', message: 'This was taken care of somewhere else.' });
 }
 
 /** Skip it, or take it off the show. What the email said is deleted. */
@@ -231,8 +255,9 @@ export async function pruneNews(db: Database, now: Date = new Date()): Promise<{
     .where(
       and(
         sql`${emailImports.update}->>'code' IS NOT NULL`,
-        sql`(coalesce(${emailImports.update}->'closes'->>'date', ${emailImports.update}->>'date', ${isoDay(now.getTime())}) < ${isoDay(now.getTime() - DAY_MS)}
-          OR ${emailImports.receivedAt} < ${new Date(now.getTime() - 180 * DAY_MS).toISOString()}::timestamptz)`,
+        // By the day the sale ends, else the day of the show, else half a year after it came.
+        sql`coalesce(${emailImports.update}->'closes'->>'date', ${emailImports.update}->>'date',
+          to_char(${emailImports.receivedAt} + interval '180 days', 'YYYY-MM-DD')) < ${isoDay(now.getTime() - DAY_MS)}`,
       ),
     )
     .returning({ id: emailImports.id });

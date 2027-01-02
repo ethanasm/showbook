@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ReviewedShow } from '../import-review';
 import {
-  doorsCopy, doorsPicked, doorsToChoose, newsCopy, newsDetails, newsHeader, newsLabel, newsLink, newsMoment, newsShowLabel,
+  doorsCopy, doorsPicked, doorsToChoose, newsCopy, newsDetails, newsHeader, newsLabel, newsLink, newsMoment, newsShowLabel, savedEntrance,
   type NewsReview, type ShownNews,
 } from '../news-review';
 
@@ -72,6 +72,11 @@ describe('news review words', () => {
     assert.equal(newsCopy(news(INFO)).save, 'Save instructions');
     assert.equal(newsCopy(news(INFO, { current: { doors: null, entrance: 'North door' } })).title, 'Your entry has changed');
     assert.match(newsCopy(news(INFO, { show: { ...SHOW, state: 'ticketed' } })).intro, /seat and payment stay/);
+    const general = { ...SALE, hasCode: false, program: 'General on-sale' } as ShownNews;
+    assert.deepEqual([newsCopy(news(general)).title, newsCopy(news(general)).save, newsLabel(general)], ['Ticket sale', 'Save to my show', 'Ticket sale']);
+    assert.equal(newsCopy(news(SALE, { step: 'which', show: null, choices: [SHOW] })).title, 'Is this the show?');
+    assert.equal(savedEntrance(news(INFO, { current: { doors: null, entrance: 'North door' } })), 'You saved: North door');
+    assert.equal(savedEntrance(news(INFO)), undefined);
     for (const step of ['which', 'none', 'bought', 'ended'] as const) assert.equal(newsCopy(news(SALE, { step })).save, null);
     assert.equal(newsCopy(news(SALE, { saved: true })).save, null);
     assert.deepEqual([newsCopy(news(INFO, { saved: true })).title, newsCopy(news(INFO, { saved: true })).save], ['From the venue', null]);

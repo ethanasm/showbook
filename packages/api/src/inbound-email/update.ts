@@ -207,6 +207,32 @@ function saidCode(said: string, value: string | null): string | null {
   return null;
 }
 
+/**
+ * The code is hidden until it is asked for, so nothing else may carry it: a
+ * link can have it in its address, and a program's name can be the code.
+ */
+export function withoutCode<T extends { code: string | null; program: string | null; link: string | null; headliner: string }>(sale: T): T {
+  if (!sale.code) return sale;
+  const code = sale.code.toLowerCase();
+  const has = (value: string) => value.toLowerCase().includes(code);
+  const decoded = (value: string) => {
+    try {
+      return decodeURIComponent(value.replace(/\+/g, ' '));
+    } catch {
+      return value;
+    }
+  };
+  const inUrl = (value: string) => has(value) || has(decoded(value));
+  let { link } = sale;
+  if (link) {
+    const url = new URL(link);
+    if (inUrl(url.search) || inUrl(url.hash)) link = `${url.origin}${url.pathname}`;
+    // "WILCO" is also how a page about Wilco is called, and gives nothing away there.
+    if (inUrl(url.pathname) && !has(sale.headliner)) link = `${url.origin}/`;
+  }
+  return { ...sale, link, program: sale.program && has(sale.program) ? null : sale.program };
+}
+
 /** Whole sentences and whole lines, so that "No re-entry is allowed" can't lose its "No". */
 function sentences(said: string): Set<string> {
   const tidy = (line: string) => line.replace(/^[\s•·*-]+/, '').replace(/\s+/g, ' ').trim();
@@ -255,7 +281,7 @@ export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: 
     const closes = moment(answer.closes_date, answer.closes_time);
     const code = saidCode(said, answer.code);
     if (!opens && !closes && !code) return null;
-    return { kind: 'sale', ...about, program: phrase(answer.program), code, opens, closes };
+    return withoutCode({ kind: 'sale' as const, ...about, program: phrase(answer.program), code, opens, closes });
   }
   if (answer.kind === 'info') {
     const whole = sentences(said);

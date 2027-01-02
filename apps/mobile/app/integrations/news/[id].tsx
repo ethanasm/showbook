@@ -23,6 +23,7 @@ import {
   newsLink,
   newsShowLabel,
   reviewTime,
+  savedEntrance,
 } from '@showbook/shared';
 
 import { FormField } from '../../../components/FormField';
@@ -319,6 +320,9 @@ export default function NewsReviewScreen(): React.JSX.Element {
                 testID="news-entrance"
               />
             ) : null}
+            {entry && savedEntrance(review) ? (
+              <Text style={[styles.line, { color: colors.muted }]}>{savedEntrance(review)}</Text>
+            ) : null}
             {update.kind === 'info'
               ? update.instructions.map((line) => (
                   <Text key={line} style={[styles.line, { color: colors.ink }]}>
@@ -362,7 +366,7 @@ function PresaleCode({ id, online }: { id: string; online: boolean }): React.JSX
     try {
       const { code: value } = await reveal.mutateAsync({ id });
       setCode(value);
-      if (!value) setSaid('This code is gone. The sale is over.');
+      setSaid(value ? NEWS_WORDS.codeShown : 'This code is gone. The sale is over.');
     } catch {
       setSaid('The code didn’t load. Try again.');
     }

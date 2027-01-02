@@ -16,6 +16,7 @@ import {
   newsLink,
   newsShowLabel,
   reviewTime,
+  savedEntrance,
 } from "@showbook/shared";
 import { Button, CenteredMessage, Field, FieldInput } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
@@ -163,7 +164,7 @@ export function NewsReviewPage({ id }: { id: string }) {
                 </Field>
               )}
               {entry && (
-                <Field label={NEWS_WORDS.entrance}>
+                <Field label={NEWS_WORDS.entrance} hint={savedEntrance(review)}>
                   <FieldInput value={door} maxLength={100} onChange={(e) => setEntrance(e.target.value)} />
                 </Field>
               )}
@@ -243,7 +244,7 @@ function PresaleCode({ id }: { id: string }) {
     try {
       const value = await get();
       setCode(value);
-      if (!value) setSaid("This code is gone. The sale is over.");
+      setSaid(value ? NEWS_WORDS.codeShown : "This code is gone. The sale is over.");
     } catch {
       setSaid("The code didn’t load. Try again.");
     }
@@ -251,7 +252,10 @@ function PresaleCode({ id }: { id: string }) {
   return (
     <div>
       <div className="imp-code">
-        <strong aria-label={code ? `Presale code ${code}` : "Presale code, hidden"}>{code ?? NEWS_WORDS.hidden}</strong>
+        <strong>
+          <span className="sr-only">Presale code{code ? " " : ", hidden"}</span>
+          <span aria-hidden={code ? undefined : true}>{code ?? NEWS_WORDS.hidden}</span>
+        </strong>
         <div>
           <button type="button" className="imp-link" disabled={reveal.isPending} onClick={() => void toggle()}>
             {code ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}

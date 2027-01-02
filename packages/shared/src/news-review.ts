@@ -53,6 +53,7 @@ export const NEWS_WORDS = {
   hidden: '••••••',
   reveal: 'Reveal',
   hide: 'Hide',
+  codeShown: 'The code is shown',
   entrance: 'Entrance',
   ownDoors: 'Doors, venue time',
   badDoors: 'Enter a time like 6:15 PM.',
@@ -60,9 +61,11 @@ export const NEWS_WORDS = {
   lost: 'We couldn’t tell whether that saved. Check it and try again.',
 } as const;
 
-/** In a list: "Presale", "Venue message" or "Change of plans". */
-export function newsLabel({ kind }: Pick<ShownNews, 'kind'>): string {
-  return kind === 'sale' ? 'Presale' : kind === 'info' ? 'Venue message' : 'Change of plans';
+/** In a list: "Presale", "Ticket sale", "Venue message" or "Change of plans". */
+export function newsLabel(news: Pick<ShownNews, 'kind'> & { hasCode?: boolean; program?: string | null }): string {
+  const { kind } = news;
+  if (kind === 'sale') return news.hasCode || /pre-?sale/i.test(news.program ?? '') ? 'Presale' : 'Ticket sale';
+  return kind === 'info' ? 'Venue message' : 'Change of plans';
 }
 
 /** "Wed, Mar 3, 2027, 10 AM PT", with the zone only where the email named it. */
@@ -102,11 +105,20 @@ const CHANGE = {
 /** The heading, a word of warning where one is due, and the button. Null `save`: nothing to put on the show. */
 export function newsCopy(review: NewsReview): { title: string; intro: string; save: string | null } {
   const { step, update, show, saved } = review;
+  if (step === 'which' && review.choices.length === 1) {
+    return { title: 'Is this the show?', intro: 'The email doesn’t match your saved show exactly, so check that it is the one.', save: null };
+  }
   if (step === 'which') return { title: 'Which show is this about?', intro: 'The email fits more than one show you saved, or doesn’t say which.', save: null };
   if (step === 'none') return { title: 'You haven’t saved this show', intro: 'Add the show first. This email waits for it.', save: null };
   if (step === 'bought') return { title: 'You already have tickets', intro: 'This announcement is for a sale you don’t need. Your ticket stays as it is.', save: null };
   if (step === 'ended') return { title: 'This sale is over', intro: 'There is nothing left to save from this email.', save: null };
-  if (update.kind === 'sale') return { title: 'Private presale', intro: 'This email isn’t proof of a purchase. You keep watching the show.', save: saved ? null : 'Save privately' };
+  if (update.kind === 'sale') {
+    return {
+      title: update.hasCode ? 'Private presale' : newsLabel(update),
+      intro: 'This email isn’t proof of a purchase. You keep watching the show.',
+      save: saved ? null : update.hasCode ? 'Save privately' : 'Save to my show',
+    };
+  }
   if (update.kind === 'change') return { title: CHANGE[update.change], intro: 'Your saved show stays as it is until you change it.', save: null };
   const entry = doorsToChoose(review) !== null || Boolean(review.current.entrance && update.entrance && review.current.entrance !== update.entrance);
   return entry
@@ -124,6 +136,13 @@ export function doorsCopy({ fresh, kept }: { fresh: string; kept: string }, show
     title: fresh < kept ? 'Doors open earlier' : 'Doors open later',
     text: show?.time ? `The show still starts at ${reviewTime(show.time, show.timeZone)}.` : 'Nothing else about the show changes.',
   };
+}
+
+/** The saved entrance, where the email names another one. */
+export function savedEntrance({ update, current }: NewsReview): string | undefined {
+  return update.kind === 'info' && update.entrance && current.entrance && current.entrance !== update.entrance
+    ? `You saved: ${current.entrance}`
+    : undefined;
 }
 
 /** What the email says, line by line. */

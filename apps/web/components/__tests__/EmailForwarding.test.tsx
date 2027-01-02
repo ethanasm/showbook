@@ -174,7 +174,7 @@ beforeEach(() => {
   cleanup();
   state.status = on;
   state.tickets = [];
-    state.updates = [];
+  state.updates = [];
   state.confirmation = null;
   state.pendingOptions = undefined;
   state.pendingMutations = new Set();
