@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { ArrowLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/design-system";
 import "./import.css";
@@ -76,12 +76,37 @@ export function PickRow({
   );
 }
 
-/** What went wrong, scrolled to if the person is still here: in large text it can land below the screen. */
-export function Refusal({ children }: { children: ReactNode }) {
+/** Where a control is between the page's top edge and the phone's tabs. In a low window both scroll with the page. */
+function placeOf(control: Element) {
+  const { top, bottom } = control.getBoundingClientRect();
+  const from = Math.max(0, control.closest(".app-shell__content")?.getBoundingClientRect().top ?? 0);
+  const tabs = document.querySelector(".app-shell__bottom-bar")?.getBoundingClientRect();
+  const to = Math.min(window.innerHeight, tabs?.height ? tabs.top : Infinity);
+  const middle = (top + bottom) / 2;
+  return { top, seen: middle > from && middle < to, whole: top >= from && bottom <= to };
+}
+
+/**
+ * What went wrong with what is in `of`. In large text it can land below the
+ * screen, so it is scrolled to while the focus is still there. Somebody who
+ * moved on keeps the control they moved to in view instead: this box pushes
+ * down what is under it.
+ */
+export function Refusal({ of, children }: { of: RefObject<HTMLElement | null>; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (box.current?.parentElement?.contains(document.activeElement)) box.current.scrollIntoView?.({ block: "nearest" });
-  }, []);
+  useLayoutEffect(() => {
+    const [refusal, focused] = [box.current, document.activeElement];
+    if (!refusal || !focused || focused === document.body) return;
+    if (of.current?.contains(focused)) {
+      refusal.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    const now = placeOf(focused);
+    refusal.hidden = true;
+    const before = placeOf(focused);
+    refusal.hidden = false;
+    if (before.seen && !now.whole && now.top !== before.top) focused.scrollIntoView?.({ block: "nearest" });
+  }, [of]);
   return <div ref={box} className="imp-refusal">{children}</div>;
 }
 
