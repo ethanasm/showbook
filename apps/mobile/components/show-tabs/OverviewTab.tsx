@@ -107,16 +107,19 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
         ) : null}
         {lineupCard}
       </>,
-      <ShowCard title="Your visit" testID="visit-card">
-        <CardLines
-          lines={[
-            ['Venue', [show.venue.name, city].filter(Boolean).join(' · ')],
-            ['Seat', show.seat],
-            ['Tickets', show.ticketCount > 1 ? String(show.ticketCount) : null],
-            ['Paid', dollars(show.pricePaid)],
-          ]}
-        />
-      </ShowCard>,
+      <>
+        <ShowCard title="Your visit" testID="visit-card">
+          <CardLines
+            lines={[
+              ['Venue', [show.venue.name, city].filter(Boolean).join(' · ')],
+              ['Seat', show.seat],
+              ['Tickets', show.ticketCount > 1 ? String(show.ticketCount) : null],
+              ['Paid', dollars(show.pricePaid)],
+            ]}
+          />
+        </ShowCard>
+        <ShowPassCard showId={show.id} date={show.date} over={night.phase === 'past'} />
+      </>,
     );
   }
 
@@ -199,7 +202,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
           />
         ) : null}
       </View>
-      <ShowPassCard showId={show.id} date={show.date} over={stopped} />
+      <ShowPassCard showId={show.id} date={show.date} over={night.phase === 'cancelled'} />
     </>,
   );
 }

@@ -160,26 +160,17 @@ export function ImportLink({
   );
 }
 
-export function ImportDetails({
-  title,
+/** What is known, line by line. `total` sets the last one larger: it is a price. */
+export function ImportRows({
   rows,
-  onEdit,
-  disabled,
+  total = false,
 }: {
-  title: string;
   rows: readonly (readonly [string, string])[];
-  onEdit: () => void;
-  disabled?: boolean;
+  total?: boolean;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   return (
     <View>
-      <View style={styles.detailsHead}>
-        <View style={styles.grow}>
-          <ImportHeading>{title}</ImportHeading>
-        </View>
-        <ImportLink Icon={Pencil} label="Edit" onPress={onEdit} disabled={disabled} testID="import-edit" />
-      </View>
       {rows.map(([label, value], i) => (
         <View
           key={label}
@@ -191,7 +182,7 @@ export function ImportDetails({
           ]}
         >
           <Text style={[styles.text, { color: colors.muted }]}>{label}</Text>
-          <Text style={[i === rows.length - 1 ? styles.total : styles.strong, styles.value, { color: colors.ink }]}>
+          <Text style={[total && i === rows.length - 1 ? styles.total : styles.strong, styles.value, { color: colors.ink }]}>
             {value}
           </Text>
         </View>
@@ -200,8 +191,56 @@ export function ImportDetails({
   );
 }
 
+/** Where the details come from, or who can see them. */
+export function ImportSource({ Icon, title, text }: { Icon: LucideIcon; title: string; text: string }): React.JSX.Element {
+  const { colors } = useTheme().tokens;
+  return (
+    <View style={styles.source}>
+      <View style={[styles.sourceIcon, { backgroundColor: colors.surfaceRaised }]}>
+        <Icon size={21} color={colors.ink} strokeWidth={2} />
+      </View>
+      <View style={styles.grow}>
+        <Text style={[styles.strong, { color: colors.ink }]}>{title}</Text>
+        <Text style={[styles.text, { color: colors.muted }]}>{text}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function ImportDetails({
+  title,
+  rows,
+  onEdit,
+  disabled,
+}: {
+  title: string;
+  rows: readonly (readonly [string, string])[];
+  onEdit: () => void;
+  disabled?: boolean;
+}): React.JSX.Element {
+  return (
+    <View>
+      <View style={styles.detailsHead}>
+        <View style={styles.grow}>
+          <ImportHeading>{title}</ImportHeading>
+        </View>
+        <ImportLink Icon={Pencil} label="Edit" onPress={onEdit} disabled={disabled} testID="import-edit" />
+      </View>
+      <ImportRows rows={rows} total />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  source: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sourceIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: RADII.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   off: { opacity: 0.5 },
   ticketTop: {
     flexDirection: 'row',

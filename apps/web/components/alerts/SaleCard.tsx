@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight, Bell, BellOff, CalendarSync, ChevronDown, ClockAlert } from "lucide-react";
-import { remindableSales, saleCard, saleCardStaysFor } from "@showbook/shared";
+import { remindableSales, saleCard, saleCardStaysFor, WATCH_TITLE } from "@showbook/shared";
 import { Button } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 import { AlertNote } from "./AlertNote";
@@ -35,7 +35,7 @@ export function SaleCard({
   });
   const card = data ? saleCard(data) : null;
   if (!data || !card) return children;
-  const lines = lead && card.title === "Your watch" ? [lead, ...card.lines] : card.lines;
+  const lines = lead && card.title === WATCH_TITLE ? [lead, ...card.lines] : card.lines;
   const remind = card.main === "remind" || card.main === "edit";
 
   return (

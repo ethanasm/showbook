@@ -17,7 +17,8 @@ afterEach(cleanup);
 /** What the server says about the watched show's sale. Null while the alert screens are off. */
 let sales: unknown = null;
 mock.module('@/lib/trpc', { namedExports: { trpc: { sales: { forShow: { useQuery: () => ({ data: sales }) } } } } });
-mock.module('@/lib/useSubscription', { namedExports: { useSubscription: () => ({ plan: undefined }) } });
+let plan: unknown = null;
+mock.module('@/lib/useSubscription', { namedExports: { useSubscription: () => ({ plan }) } });
 let OverviewTab: typeof Overview;
 before(async () => {
   ({ OverviewTab } = await import('../show-tabs/OverviewTab'));
@@ -74,6 +75,27 @@ function hero(over: Partial<typeof show> = {}, now = weekBefore, photo: string |
   const it = { ...show, ...over };
   return render(<ShowHero show={it} night={showNight(it, now)} title="Golden Hour" photo={photo} action={<button>Open tickets</button>} />);
 }
+
+describe('the free pass on the show page', () => {
+  afterEach(() => {
+    plan = null;
+  });
+
+  it('stays for as long as the pass can run, with or without a date', () => {
+    plan = { tier: 'pass', passAvailable: false, pass: { id: show.id, title: 'Golden Hour', until: null } };
+    const shown = (over: Parameters<typeof overview>[0] & { schedule?: 'postponed' }, now?: number) => {
+      const card = overview(over, now).queryByTestId('show-pass-card')?.textContent ?? null;
+      cleanup();
+      return card;
+    };
+    assert.match(shown({})!, /^Show PassActive\. Waiting for a new date\./);
+    assert.ok(shown({}, evening));
+    assert.ok(shown({ schedule: 'postponed' }));
+    assert.ok(shown({ state: 'watching' }));
+    assert.equal(shown({ ticketStatus: 'cancelled' }), null);
+    assert.equal(shown({ state: 'past' }), null);
+  });
+});
 
 describe('ShowHero', () => {
   it('is the yellow ticket until its day, with the seat on the stub', () => {

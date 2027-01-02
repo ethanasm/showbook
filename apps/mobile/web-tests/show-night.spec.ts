@@ -126,6 +126,23 @@ test('before the night: the seat, the days left and the tickets', async ({ page 
   await expect(page.getByTestId('show-hero-stage')).toHaveCount(0);
 });
 
+test('the free pass is on the page while it can run, and gone once the show is cancelled', async ({ page }) => {
+  const stubs = {
+    'subscription.status': null,
+    'pass.status': {
+      tier: 'pass', passAvailable: false, pass: { id: 'golden-hour', title: 'Golden Hour', until: null }, emailImport: true,
+      passEmails: 0, subscription: null, stores: [], webRefunded: false, followsOver: 0,
+    },
+  };
+  let detail = show();
+  await open(page, detail, WEEK_BEFORE, { ...stubs, 'shows.detail': () => detail });
+  await expect(page.getByTestId('show-pass-card')).toContainText('Waiting for a new date');
+  detail = show({ ticketStatus: 'cancelled' });
+  await page.reload();
+  await expect(page.getByTestId('show-status')).toHaveText('Cancelled');
+  await expect(page.getByTestId('show-pass-card')).toHaveCount(0);
+});
+
 test('on the night: the wide photo, the wait for doors, and where times came from', async ({ page }) => {
   await open(page, show(EVENING), THAT_EVENING);
   await expect(page.getByTestId('show-hero-stage')).toBeVisible();

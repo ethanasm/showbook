@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { remindableSales, saleCard, saleCardStaysFor } from '@showbook/shared';
+import { remindableSales, saleCard, saleCardStaysFor, WATCH_TITLE } from '@showbook/shared';
 
 import { Button } from '../design-system';
 import { AlertCard, AlertHeading, AlertLink, AlertNote, AlertSmall } from './AlertParts';
@@ -46,7 +46,7 @@ export function SaleCard({
   }, [refetch]);
   const card = data ? saleCard(data) : null;
   if (!data || !card) return children;
-  const lines = lead && card.title === 'Your watch' ? [lead, ...card.lines] : card.lines;
+  const lines = lead && card.title === WATCH_TITLE ? [lead, ...card.lines] : card.lines;
 
   const remind = card.main === 'remind' || card.main === 'edit';
   const openOfficial = () => {

@@ -148,6 +148,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
               {show.pricePaid && <CardLine label="Paid">{dollars(show.pricePaid)}</CardLine>}
             </div>
           </ShowCard>
+          <ShowPassCard showId={show.id} date={show.date} over={night.phase === "past"} />
         </div>
       </div>
     );
@@ -237,7 +238,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
             />
           )}
         </div>
-        <ShowPassCard showId={show.id} date={show.date} over={stopped} />
+        <ShowPassCard showId={show.id} date={show.date} over={night.phase === "cancelled"} />
       </div>
     </div>
   );
