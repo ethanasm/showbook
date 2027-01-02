@@ -1,7 +1,9 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
+import { useCatchUp } from "@showbook/shared/hooks";
 import { trpc } from "@/lib/trpc";
+import { useOnline } from "@/lib/useOnline";
 import { ShowDetailTabsView } from "@/components/show-tabs";
 import { Button, CenteredMessage } from "@/components/design-system";
 
@@ -12,14 +14,22 @@ export default function ShowDetailPage() {
 
   const detailQuery = trpc.shows.detail.useQuery(
     { showId },
-    { enabled: Boolean(showId) },
+    { enabled: Boolean(showId), refetchOnReconnect: false },
   );
+  const gone = detailQuery.error?.data?.code === "NOT_FOUND";
+  const behind = useCatchUp({
+    online: useOnline(),
+    savedAt: detailQuery.dataUpdatedAt,
+    failed: detailQuery.isRefetchError,
+    enabled: !gone,
+    refetch: detailQuery.refetch,
+  });
 
   if (detailQuery.isLoading) {
     return <CenteredMessage>Loading show…</CenteredMessage>;
   }
 
-  if (detailQuery.error || !detailQuery.data) {
+  if (gone || !detailQuery.data) {
     return (
       <CenteredMessage tone="error">
         Couldn&apos;t load show.{" "}
@@ -36,6 +46,7 @@ export default function ShowDetailPage() {
     <ShowDetailTabsView
       show={show as Parameters<typeof ShowDetailTabsView>[0]["show"]}
       savedAt={detailQuery.dataUpdatedAt}
+      behind={behind}
     />
   );
 }

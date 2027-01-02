@@ -21,6 +21,8 @@ import {
 } from '../../components/show-tabs/ShowDetailTabsView';
 import { useTheme } from '@/lib/theme';
 import { trpc } from '@/lib/trpc';
+import { useNetwork } from '@/lib/network';
+import { useCatchUp } from '@showbook/shared/hooks';
 import { CACHE_DEFAULTS } from '@/lib/cache';
 
 export interface ShowDetailScreenProps {
@@ -53,10 +55,19 @@ export default function ShowDetailScreen(
       enabled: showId.length > 0,
       staleTime: CACHE_DEFAULTS.staleTime,
       gcTime: CACHE_DEFAULTS.gcTime,
+      refetchOnReconnect: false,
     },
   );
+  const gone = query.error?.data?.code === 'NOT_FOUND';
+  const behind = useCatchUp({
+    online: useNetwork().online,
+    savedAt: query.dataUpdatedAt,
+    failed: query.isRefetchError,
+    enabled: !gone,
+    refetch: query.refetch,
+  });
 
-  const show = query.data as ShowDetail | undefined;
+  const show = gone ? undefined : (query.data as ShowDetail | undefined);
 
   const onBack = (): void => {
     if (router.canGoBack()) router.back();
@@ -89,6 +100,7 @@ export default function ShowDetailScreen(
           show={show}
           onBack={embedded ? undefined : onBack}
           savedAt={query.dataUpdatedAt}
+          behind={behind}
           initialTab={
             typeof params.tab === 'string'
               ? (params.tab as 'overview' | 'setlist' | 'media' | 'notes')

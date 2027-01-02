@@ -108,12 +108,12 @@ async function open(
   await expect(page.getByTestId('show-hero')).toBeVisible({ timeout: 15_000 });
 }
 
-async function goOffline(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+async function goOffline(page: Page, offline = true): Promise<void> {
+  await page.evaluate((off) => {
+    Object.defineProperty(navigator, 'onLine', { value: !off, configurable: true });
     (navigator as Navigator & { connection?: EventTarget }).connection?.dispatchEvent(new Event('change'));
-    window.dispatchEvent(new Event('offline'));
-  });
+    window.dispatchEvent(new Event(off ? 'offline' : 'online'));
+  }, offline);
 }
 
 test('before the night: the seat, the days left and the tickets', async ({ page }) => {
@@ -172,6 +172,23 @@ test('offline on the night: the saved seat, no button that cannot open', async (
   await expect(page.getByTestId('show-stub')).toContainText('Saved seat');
   await expect(page.getByTestId('action-open-tickets')).toHaveCount(0);
   await expect(page.getByTestId('evening-card')).toContainText('North gate');
+});
+
+test('back online within seconds: the entrance somebody changed meanwhile', async ({ page }) => {
+  let detail = show(EVENING);
+  await open(page, detail, THAT_EVENING, { 'shows.detail': () => detail });
+  await expect(page.getByTestId('evening-card')).toContainText('North gate');
+  await goOffline(page);
+  await expect(page.getByTestId('offline-strip')).toBeVisible();
+  detail = show({ ...EVENING, plan: { ...EVENING.plan, entrance: 'South gate' } });
+  let down = true;
+  await page.route('**/api/trpc/**shows.detail**', (route) => (down ? route.abort() : route.fallback()));
+  await goOffline(page, false);
+  await expect(page.getByTestId('offline-strip')).toContainText('Plan saved at 5:48 PM PT · Checking for changes');
+  down = false;
+  await page.clock.runFor(20_000);
+  await expect(page.getByTestId('evening-card')).toContainText('South gate');
+  await expect(page.getByTestId('offline-strip')).toHaveCount(0);
 });
 
 test('doors and entry: a mistake is named, a refusal keeps what was typed, and it saves', async ({ page }) => {

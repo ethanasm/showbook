@@ -158,6 +158,17 @@ export function venueStamp(iso: string, show: Pick<ShowNightInput, 'date' | 'clo
     : `${at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${time}`;
 }
 
+/** The line over a copy of the show that may be out of date. */
+export function savedCopyLine(
+  savedAt: number | undefined,
+  online: boolean,
+  show: Pick<ShowNightInput, 'date' | 'clock'>,
+  now: number = Date.now(),
+): string {
+  const saved = savedAt ? `Plan saved at ${venueStamp(new Date(savedAt).toISOString(), show, now)}` : null;
+  return (online ? [saved, 'Checking for changes'] : ['Offline', saved]).filter(Boolean).join(' · ');
+}
+
 /** "Sat, Feb 20 · 7 PM PT", or "Fri, Aug 9 – Sun, Aug 11, 2024" for a festival. */
 export function ticketDate(
   show: Pick<ShowNightInput, 'date' | 'endDate' | 'clock'>,

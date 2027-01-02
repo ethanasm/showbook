@@ -69,7 +69,7 @@ import {
   SHOW_STATE_ACTIONS,
   showDayArrived,
   showNight,
-  venueStamp,
+  savedCopyLine,
   withPlan,
   type PlanInput,
 } from '@showbook/shared';
@@ -133,6 +133,8 @@ export interface ShowDetailTabsViewProps {
   initialTab?: ShowTabKey;
   /** When this copy of the show was last right, for the offline strip. */
   savedAt?: number;
+  /** It may be out of date: offline, or not read again since. */
+  behind?: boolean;
   /** Left out in the Shows tab's split view, which has nothing to go back to. */
   onBack?: () => void;
 }
@@ -141,6 +143,7 @@ export function ShowDetailTabsView({
   show: saved,
   initialTab,
   savedAt,
+  behind = false,
   onBack,
 }: ShowDetailTabsViewProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -542,12 +545,12 @@ export function ShowDetailTabsView({
           keyboardShouldPersistTaps="handled"
         >
           <ContentColumn kind="list" style={[styles.head, wide]} testID="show-tabs-header">
-            {online ? null : (
+            {!behind ? null : (
               <View testID="offline-strip" accessibilityRole="alert" style={[styles.strip, { backgroundColor: colors.accentFaded }]}>
                 <WifiOff size={18} color={colors.accentStrong} strokeWidth={2} />
                 <View style={styles.stripText}>
                   <Text style={[styles.stripTitle, { color: colors.accentStrong }]}>
-                    {savedAt ? `Offline · Plan saved at ${venueStamp(new Date(savedAt).toISOString(), show, now)}` : 'Offline'}
+                    {savedCopyLine(savedAt, online, show, now)}
                   </Text>
                 </View>
               </View>
@@ -559,7 +562,7 @@ export function ShowDetailTabsView({
               onTitle={openHeadliner}
               onVenue={openVenue}
               photo={photo}
-              offline={!online}
+              offline={behind}
               action={action}
             />
           </ContentColumn>

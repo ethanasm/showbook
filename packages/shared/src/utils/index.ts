@@ -37,6 +37,7 @@ export {
   showDayArrived,
   showNight,
   ticketDate,
+  savedCopyLine,
   venueStamp,
   venueTime,
   withPlan,

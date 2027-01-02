@@ -21,7 +21,7 @@ import {
   SHOW_STATE_ACTIONS,
   showDayArrived,
   showNight,
-  venueStamp,
+  savedCopyLine,
   type PerformerSetlistsMap,
   type ShowClock,
   type ShowLike,
@@ -97,6 +97,8 @@ interface ShowDetailTabsViewProps {
   };
   /** When this copy came from the server. */
   savedAt?: number;
+  /** It may be out of date: offline, or not read again since. */
+  behind?: boolean;
 }
 
 /**
@@ -113,7 +115,7 @@ export function ShowDetailTabsView(props: ShowDetailTabsViewProps) {
   );
 }
 
-function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
+function ShowDetailTabsViewInner({ show, savedAt, behind = false }: ShowDetailTabsViewProps) {
   // The playlist cards and library stats need a music service.
   const access = useAccountAccess();
   const musicEnabled = access.spotify || access.appleMusic;
@@ -553,10 +555,10 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
           <MoreHorizontal size={20} aria-hidden="true" />
         </button>
       </div>
-      {!online && (
+      {behind && (
         <div className="sp-strip" role="status" data-testid="offline-strip">
           <WifiOff size={18} aria-hidden="true" />
-          <b>{savedAt ? `Offline · Plan saved at ${venueStamp(new Date(savedAt).toISOString(), show, now)}` : "Offline"}</b>
+          <b>{savedCopyLine(savedAt, online, show, now)}</b>
         </div>
       )}
       <header data-testid="show-tabs-header">
@@ -566,7 +568,7 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
           title={headlinerName}
           titleHref={artistHref}
           photo={getHeadlinerImageUrl(show)}
-          offline={!online}
+          offline={behind}
           action={stubAction}
         />
       </header>

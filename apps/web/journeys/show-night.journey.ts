@@ -25,7 +25,7 @@ async function signIn(browser: Browser, baseURL: string, { persona = user, at }:
     { name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL, httpOnly: true, sameSite: 'Lax' },
   ]);
   const page = await context.newPage();
-  if (at) await page.clock.setFixedTime(at);
+  if (at) await page.clock.install({ time: at });
   return page;
 }
 
@@ -94,7 +94,7 @@ test('doors and entry survive a refused save, a lost reply and a new sign-in', a
   await expect(hero).toContainText('Tonight');
   await expect(hero).toContainText('Row C Seat 4');
   await expect(hero).toContainText('Doors 7 PM');
-  await expect(later.getByTestId('show-stub')).toContainText('2h');
+  await expect(later.getByTestId('show-stub')).toContainText(/2h|1h 59m/);
   const evening = later.getByTestId('evening-card');
   await expect(evening).toContainText('North gate');
   await expect(evening).toContainText('10:30 PM');
@@ -105,7 +105,31 @@ test('doors and entry survive a refused save, a lost reply and a new sign-in', a
   await expect(later.getByTestId('offline-strip')).toContainText('Plan saved at');
   await expect(hero).toContainText('Bring your official ticket');
   await expect(evening).toContainText('North gate');
+
+  // Meanwhile another browser changes the way in. Back within seconds, or after
+  // a first try that failed, the page catches up without a reload.
+  const change = async (doors: string, entrance: string) => {
+    const plan = { showId: id, start: '20:00', doors, ends: '22:30', entrance, entryNotes: 'Bring photo ID' };
+    expect((await page.request.post('/api/trpc/shows.setPlan', { data: { json: plan } })).status()).toBe(200);
+  };
+  await change('18:30', 'South gate');
   await later.context().setOffline(false);
+  await expect(evening).toContainText('South gate');
+  await expect(evening).toContainText('Bring photo ID');
+  await expect(hero).toContainText('Doors 6:30 PM');
+  await expect(later.getByTestId('show-stub')).toContainText(/1h (30|29)m/);
+  await expect(later.getByTestId('offline-strip')).toHaveCount(0);
+
+  await later.context().setOffline(true);
+  await expect(later.getByTestId('offline-strip')).toContainText('Offline');
+  await change('18:45', 'East gate');
+  await later.route('**/api/trpc/**shows.detail**', (route) => route.abort());
+  await later.context().setOffline(false);
+  await expect(later.getByTestId('offline-strip')).toContainText('Checking for changes');
+  await expect(hero).toContainText('Bring your official ticket');
+  await later.unroute('**/api/trpc/**shows.detail**');
+  await expect(evening).toContainText('East gate', { timeout: 30_000 });
+  await expect(hero).toContainText('Doors 6:45 PM');
   await expect(later.getByTestId('offline-strip')).toHaveCount(0);
 
   // Afterwards it is an archive ticket, not a show still to come.
