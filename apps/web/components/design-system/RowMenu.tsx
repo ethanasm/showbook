@@ -113,17 +113,24 @@ export function RowMenu({ label, items, quiet = false, off = false, children }: 
     setSheet(false);
   }
 
+  // A turned tablet swaps the row's own controls too, so whatever had the
+  // focus may be gone once it has switched.
+  const [wasOff, setWasOff] = useState(off);
+  const [held, setHeld] = useState(false);
+  if (wasOff !== off) {
+    setWasOff(off);
+    setHeld(rootRef.current?.contains(document.activeElement) ?? false);
+  }
+  useEffect(() => {
+    if (held && document.activeElement === document.body) rowTarget()?.focus({ preventScroll: true });
+  }, [off, held]);
+
   // Switched off with something open: it doesn't come back by itself later.
   useEffect(() => {
     if (!off) return;
-    // The menu took its focus with it. The sheet hands its own back.
-    if ((context || keyboard) && document.activeElement === document.body) {
-      rowTarget()?.focus({ preventScroll: true });
-    }
     setContext(null);
     setKeyboard(false);
     setSheet(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- what was open when it switched
   }, [off]);
 
   // The row target announces its menu. Menu items stay out of the Tab

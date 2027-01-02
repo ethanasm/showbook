@@ -159,6 +159,9 @@ test('a show on another stage is named by it, with who presents it beside it', a
   await expect(hero.getByTestId('show-presenter')).toHaveText(`Presented by ${show().venue.name}`);
   await expect(page.getByTestId('venue-row')).toContainText('Presenter');
   await shot(page, 'another-stage');
+  await page.getByTestId('show-tab-media').first().click();
+  await expect(page.getByText('Ticket stub').or(page.getByText('Live playlist')).first()).toBeVisible();
+  await expect(page.getByText('Venue map')).toHaveCount(0);
 });
 
 test('the free pass is on the page while it can run, and gone once the show is cancelled', async ({ page }) => {

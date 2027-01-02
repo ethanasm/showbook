@@ -57,6 +57,8 @@ export interface MediaTabProps {
    *  user taps the I Heard row but no playlist exists yet —
    *  the rich create UI lives there. */
   onSwitchToSetlistTab?: () => void;
+  /** False for a show on another stage, which the map has no pin for. */
+  onMap?: boolean;
 }
 
 export function MediaTab(props: MediaTabProps): React.JSX.Element {
@@ -67,7 +69,7 @@ export function MediaTab(props: MediaTabProps): React.JSX.Element {
         {photoGrid}
       </SectionFrame>
       <SectionFrame title={isPast ? 'From the night' : 'What shows up after the show'}>
-        <NightCard>{isPast ? <PastNightRows {...props} /> : <PreShowRows isMusicKind={props.isMusicKind} />}</NightCard>
+        <NightCard>{isPast ? <PastNightRows {...props} /> : <PreShowRows isMusicKind={props.isMusicKind} onMap={props.onMap !== false} />}</NightCard>
       </SectionFrame>
     </View>
   );
@@ -86,6 +88,7 @@ function NightCard({ children }: { children: React.ReactNode }): React.JSX.Eleme
 function PastNightRows({
   showId,
   venueId,
+  onMap = true,
   setlistSongCount = 0,
   hypePlaylistEnabled = false,
   onSwitchToSetlistTab,
@@ -168,7 +171,7 @@ function PastNightRows({
           testID="from-night-heard-playlist"
         />
       ) : null}
-      {venueId ? (
+      {venueId && onMap ? (
         <NightRow
           icon={MapPin}
           title="Venue map"
@@ -196,13 +199,14 @@ const PRE_STUBS: { icon: React.ComponentType<{ size: number; color: string; stro
   { icon: MapPin, title: 'Venue map', sub: 'Shows up on your map automatically' },
 ];
 
-function PreShowRows({ isMusicKind }: { isMusicKind: boolean }): React.JSX.Element {
+function PreShowRows({ isMusicKind, onMap }: { isMusicKind: boolean; onMap: boolean }): React.JSX.Element {
   // The ticket-stub stub describes the Apple Wallet share-sheet import,
   // which only exists on iOS — drop it on Android.
   const stubs = PRE_STUBS.filter(
     (stub) =>
       (Platform.OS === 'ios' || stub.title !== 'Ticket stub') &&
-      (isMusicKind || stub.title !== 'Live playlist'),
+      (isMusicKind || stub.title !== 'Live playlist') &&
+      (onMap || stub.title !== 'Venue map'),
   );
   return (
     <View>

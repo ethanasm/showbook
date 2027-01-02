@@ -587,4 +587,26 @@ describe('a RowMenu that is off', () => {
     assert.ok(!queryByRole('menu'));
     assert.ok(document.activeElement === link);
   });
+
+  for (const [how, key] of [['opened by the menu key', { key: 'F10', shiftKey: true }], ['showing because the row has the focus', null]] as const) {
+    it(`hands on the focus of a menu ${how}, when the row's own link goes too`, () => {
+      stubInput(true);
+      const swapped = (off: boolean) => (
+        <RowMenu label="Phoebe" off={off} items={items([])}>
+          {off ? <button type="button">open</button> : <a href="#row">row</a>}
+        </RowMenu>
+      );
+      const { getByRole, getByText, rerender } = render(swapped(false));
+      getByText('row').focus();
+      if (key) fireEvent.keyDown(getByText('row'), key);
+      fireEvent(window, new window.Event('resize'));
+      rerender(swapped(true));
+      assert.ok(document.activeElement === getByRole('button', { name: 'open' }));
+      rerender(swapped(false));
+      assert.ok(document.activeElement === getByText('row'));
+      getByText('row').blur();
+      rerender(swapped(true));
+      assert.ok(document.activeElement === document.body, 'nobody was here');
+    });
+  }
 });

@@ -784,7 +784,7 @@ export default function MapScreen(): React.JSX.Element {
             <Pressable
               testID="map-off"
               accessibilityRole="link"
-              hitSlop={{ top: 10, bottom: 10 }}
+              hitSlop={{ top: 13, bottom: 13 }}
               onPress={() => router.push(offMap.length === 1 ? `/show/${offMap[0]!.id}` : '/shows')}
             >
               <Text style={[styles.subtitle, styles.offMap, { color: colors.ink }]}>{offMapText}</Text>
@@ -835,7 +835,7 @@ export default function MapScreen(): React.JSX.Element {
             }
             subtitle={
               offMapText
-                ? 'Your other shows land here once they have a venue.'
+                ? 'Shows at venues with a known location land here.'
                 : allShows.length > 0
                 ? 'None of your matching venues have coordinates yet.'
                 : layer === 'all'

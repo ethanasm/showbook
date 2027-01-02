@@ -70,6 +70,32 @@ async function listed(n: number, room: string | null, localDate = day(n)) {
   return row!.id;
 }
 
+describe('a show on another stage, for the map', () => {
+  it('leaves the presenter’s pin and says where it is, saved or not', async () => {
+    await db.update(venues).set({ latitude: 37.5, longitude: -122.5 }).where(eq(venues.id, ID('hall')));
+    await db.insert(userVenueFollows).values({ userId: USER, venueId: ID('hall') });
+    const run = { runStart: day(1), runEnd: day(30), shownVenueId: ID('hall'), firstSeenAt: ago(1), lastSeenAt: ago(1), source: SOURCE };
+    for (const [name, room, roomAddress] of [['run', 'Other Stage', '1 Side Street'], ['other-run', 'Studio', null]] as const) {
+      await db.insert(listedProductions).values({ ...run, id: ID(name), url: `https://hall.example/${name}`, title: name, room, roomAddress });
+      await db.insert(announcements).values({ id: ID(name), venueId: ID('hall'), kind: 'theatre', headliner: name, productionName: name, showDate: day(1), runStartDate: day(1), runEndDate: day(30), onSaleStatus: 'on_sale', source: 'scraped' });
+      await createTestShow({ id: ID(`saved-${name}`), userId: USER, venueId: ID('hall'), kind: 'theatre', state: 'ticketed', date: day(2) });
+      await db.update(shows).set({ listedProductionId: ID(name), productionName: name }).where(eq(shows.id, ID(`saved-${name}`)));
+    }
+    const on = async () =>
+      [await api.shows.listForMap(), await api.discover.mapFeed()].map((rows) =>
+        rows.map((r) => [r.headlinerName, r.venue.latitude, r.venue.longitude, r.place]).sort());
+    const inside = ['other-run', 37.5, -122.5, undefined];
+    const away = ['run', null, null, { name: 'Other Stage', address: '1 Side Street' }];
+    assert.deepEqual(await on(), [[inside, away], [inside, away]]);
+
+    // Moved by hand, and with the screens off.
+    await db.update(shows).set({ venueId: ID('club') }).where(eq(shows.id, ID('saved-run')));
+    assert.equal((await api.shows.listForMap()).find((r) => r.id === ID('saved-run'))!.place, undefined);
+    delete process.env.SHOW_ALERTS;
+    assert.deepEqual((await on())[1], [inside, ['run', 37.5, -122.5, undefined]]);
+  });
+});
+
 describe('how well a venue is covered', () => {
   it('says nothing while the screens are off', async () => {
     delete process.env.SHOW_ALERTS;

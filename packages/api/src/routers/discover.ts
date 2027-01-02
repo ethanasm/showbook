@@ -760,7 +760,7 @@ export const discoverRouter = router({
       // headliner — mirrors the `shows.listForMap` headliner resolution.
       const isProduction =
         (a.kind === 'theatre' || a.kind === 'festival') && a.productionName;
-      const place = r.room && r.roomAddress ? { name: r.room, address: r.roomAddress } : null;
+      const place = showAlertsOn() && r.room && r.roomAddress ? { name: r.room, address: r.roomAddress } : null;
       return offPresenterPin({
         id: a.id,
         kind: a.kind,
