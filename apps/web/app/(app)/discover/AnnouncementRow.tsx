@@ -19,6 +19,8 @@ import {
   isProduction,
   isTicketmasterUrl,
   performanceCount,
+  runRangeWords,
+  onSaleDay,
   type FeedReason,
 } from "@showbook/shared";
 import { WatchButton, type SavedShow } from "./WatchButton";
@@ -51,11 +53,6 @@ function longDay(date: string): string {
   });
 }
 
-/** Calendar-day key of an on-sale timestamp, for "before / after today". */
-function dayKey(value: string | Date): string {
-  return isoString(value).slice(0, 10);
-}
-
 /** tRPC's transformer can hand timestamps over as Date objects (the server
  *  render does), although the type says string. */
 function isoString(value: string | Date): string {
@@ -69,7 +66,9 @@ function isoString(value: string | Date): string {
  *   no sale date                → "Announced" / "sale date not announced"
  */
 export function onSaleParts(
-  a: Pick<Announcement, "onSaleStatus" | "onSaleDate">,
+  a: Pick<Announcement, "onSaleStatus" | "onSaleDate" | "timeZone"> & {
+    venue?: { timeZone?: string | null };
+  },
   today: string,
 ): { status: string; detail: string | null } {
   const status = ON_SALE_STATUS_LABELS[a.onSaleStatus] ?? a.onSaleStatus;
@@ -82,10 +81,11 @@ export function onSaleParts(
       detail: a.onSaleStatus === "announced" ? "sale date not announced" : null,
     };
   }
-  const when = shortDate(a.onSaleDate, today);
-  if (!when) return { status, detail: null };
-  if (dayKey(a.onSaleDate) === today && a.onSaleStatus !== "on_sale") return { status, detail: "on sale today" };
-  const past = dayKey(a.onSaleDate) <= today;
+  const day = onSaleDay(a.onSaleDate, a.timeZone ?? a.venue?.timeZone);
+  if (day === null) return { status, detail: null };
+  const when = shortDate(day, today);
+  if (day === today && a.onSaleStatus !== "on_sale") return { status, detail: "on sale today" };
+  const past = day <= today;
   return { status, detail: past ? `since ${when}` : `on sale ${when}` };
 }
 
@@ -162,6 +162,9 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   const range = runRange(a);
   const support = a.support && a.support.length > 0 ? `with ${a.support.join(", ")}` : null;
   const words = feedRowWords(a, today);
+  // A run whose nights aren't known has its dates there already.
+  const saysRange =
+    runMode && words.rest === runRangeWords(a.runStartDate!, a.runEndDate!);
   const watchable = !isNonWatchableKind(a.kind);
 
   const menuItems: RowMenuItem[] = [];
@@ -248,10 +251,11 @@ export const AnnouncementRow = memo(function AnnouncementRow({
 
       <div className="discover-row__meta">
         {/* No day heading above it. A production's own words start with its dates. */}
-        {showDate && !isProduction(a) && (
+        {showDate && !isProduction(a) && !saysRange && (
           <span data-testid="discover-row-date">{`${range ?? shortDate(a.showDate, today)} · `}</span>
         )}
         <span className={`discover-row__tone--${words.tone}`} data-testid="discover-row-status">
+          {words.unsaid && <span className="sr-only">{words.unsaid}, </span>}
           {words.lead}
         </span>
         {/* "12 dates" stays in one piece when the line wraps. */}

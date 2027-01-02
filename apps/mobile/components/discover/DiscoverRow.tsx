@@ -12,7 +12,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { announcementDayKey } from '@/lib/discover/day-sections';
 import { localToday } from '@/lib/discover/upcoming';
-import { feedRowWords, isNonWatchableKind, isProduction, type FeedTone } from '@showbook/shared';
+import { feedRowWords, isNonWatchableKind, isProduction, nextDay, type FeedTone } from '@showbook/shared';
 import { useTheme, type Kind } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
@@ -20,7 +20,6 @@ import type { SavedShow, WatchToggle } from '@/lib/discover-watch';
 import { isRunItem, type OnSaleStatus } from '@/lib/discover/day-sections';
 import {
   announcementSheetHeader,
-  announcementStatusText,
   rowAccessibilityLabel,
 } from '@/lib/sheet-headers';
 import { SavedShowButton, WatchButton, watchAccessibilityAction } from './WatchButton';
@@ -41,7 +40,7 @@ export interface DiscoverRowItem {
   productionName?: string | null;
   support?: string[] | null;
   headlinerPerformerId?: string | null;
-  venue: { id: string | null; name: string; city: string | null };
+  venue: { id: string | null; name: string; city: string | null; timeZone?: string | null };
   onSaleDate?: string | Date | null;
   onSaleStatus: OnSaleStatus;
   /** When it starts at the venue, "20:00", where the source says so. */
@@ -150,10 +149,11 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         accessibilityLabel={rowAccessibilityLabel({
           title,
           kind: item.kind,
-          date: item.showDate,
+          date: nextDay(item, localToday()),
+          datesInStatus: isProduction(item),
           venueName: item.venue.name,
           city: item.venue.city,
-          status: announcementStatusText(item),
+          status: [line.unsaid, line.lead, line.rest].filter(Boolean).join(', '),
         })}
         accessibilityHint="Opens actions"
         // The row hides Watch from VoiceOver; offer it as an action.

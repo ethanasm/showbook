@@ -101,6 +101,10 @@ describe('discover.followedFeed', () => {
     assert.deepEqual(await startsAt(), ['20:00', 'America/New_York']);
     await night('two', '14:00', 8);
     assert.deepEqual(await startsAt(), [undefined, undefined], 'two nights, two times');
+    await night('two', '14:00', -1);
+    assert.deepEqual(await startsAt(), ['20:00', 'America/New_York'], 'a matinee that is over says nothing');
+    const alert = await callerFor(USER_ID).discover.one({ announcementId: ANN_FUTURE });
+    assert.equal(alert?.startTime, '20:00', 'the same on the page an alert opens');
   });
 
   it('filters out announcements whose showDate is in the past', async () => {

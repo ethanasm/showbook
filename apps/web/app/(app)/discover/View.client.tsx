@@ -13,6 +13,8 @@ import {
   describeSelection,
   feedDayHeading,
   feedSections,
+  isOnDay,
+  pickedDay,
   facetCounts,
   cutoffNote,
   feedCutoff,
@@ -145,10 +147,15 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
   const [requested, setRequested] = useState<DiscoverSelection>(() =>
     selectionFromParams((name) => searchParams.get(name)),
   );
+  // The day picked in the strip; null for all dates. In the URL like the
+  // filters, so Back from a show returns to it.
+  const [dayParam, setDayParam] = useState(() => searchParams.get("day"));
+  const day = pickedDay(dayParam, today);
   // Follow the URL while mounted: the Spotify importer soft-navigates to
   // /discover?tab=artists after an import, which reuses this view.
   useEffect(() => {
     setRequested(selectionFromParams((name) => searchParams.get(name)));
+    setDayParam(searchParams.get("day"));
   }, [searchParams]);
 
   // Keep the URL in step so the view is linkable. replaceState (not
@@ -158,6 +165,14 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     const url = new URL(window.location.href);
     writeSelectionParams(url.searchParams, next);
     // Commas between ids read better unescaped, and are allowed in a query.
+    url.search = url.search.replaceAll("%2C", ",");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  const setDay = useCallback((next: string | null) => {
+    setDayParam(next);
+    const url = new URL(window.location.href);
+    if (next === null) url.searchParams.delete("day");
+    else url.searchParams.set("day", next);
     url.search = url.search.replaceAll("%2C", ",");
     window.history.replaceState(window.history.state, "", url);
   }, []);
@@ -455,19 +470,24 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     () => regionsByAnnouncement([...feed, ...(regionItems ?? [])], activeRegions),
     [feed, regionItems, activeRegions],
   );
+  // What the Filters counts are of: with a day picked, only what is on then.
+  const countedFeed = useMemo(
+    () => (day === null ? searchedFeed : searchedFeed.filter((a) => isOnDay(a, day))),
+    [searchedFeed, day],
+  );
   const countOf = (sel: DiscoverSelection) =>
-    applySelection(searchedFeed, sel, regionMemberships, cutoffs, today).length;
+    applySelection(countedFeed, sel, regionMemberships, cutoffs, today).length;
   const newCount = useMemo(
     () => countOf({ ...selection, newOnly: true }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- countOf closes over exactly these
-    [searchedFeed, selection, regionMemberships, cutoffs, today],
+    [countedFeed, selection, regionMemberships, cutoffs, today],
   );
 
   // Each menu lists what the user follows, counted against the search, New
   // and the other two menus.
   const menus = useMemo<Record<FacetKey, { any: number; options: FilterOption[] }>>(() => {
     const countsFor = (key: FacetKey) =>
-      facetCounts(searchedFeed, selection, key, regionMemberships, cutoffs, today);
+      facetCounts(countedFeed, selection, key, regionMemberships, cutoffs, today);
     const venueCounts = countsFor("venues");
     const artistCounts = countsFor("artists");
     const regionCounts = countsFor("regions");
@@ -508,7 +528,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       },
     };
   }, [
-    searchedFeed,
+    countedFeed,
     selection,
     regionMemberships,
     cutoffs,
@@ -529,8 +549,6 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     [searchedFeed, selection, regionMemberships, cutoffs, sort, today],
   );
 
-  // The day picked in the strip; null for all dates.
-  const [day, setDay] = useState<string | null>(null);
   const [allProductions, setAllProductions] = useState(false);
   const days = useMemo(
     () => stripDays(visibleItems, today, day, DAYS_SHOWN),
@@ -799,9 +817,18 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     if (day === null || visibleItems.length === 0) return renderEmpty();
     return {
       title: `Nothing on ${feedDayHeading(day)}`,
-      body: "Nothing in this list is on that day.",
+      body:
+        (cutoff.date !== null && day > cutoff.date && cutoffNote(cutoff, formatCutoff)) ||
+        "Nothing in this list is on that day.",
       action: (
-        <Button variant="soft" onClick={() => setDay(null)}>
+        <Button
+          variant="soft"
+          onClick={() => {
+            setDay(null);
+            // This button goes away: on to the one it did the work of.
+            pinnedRef.current?.querySelector<HTMLElement>(".discover-day--all")?.focus();
+          }}
+        >
           Show all dates
         </Button>
       ),

@@ -6,7 +6,9 @@
 
 import { effectiveShowDate, runDates } from './discover-feed';
 import { reviewDay, reviewTime } from './import-review';
+import { todayInTimeZone } from './utils/add-show-timing';
 import { performanceCount } from './utils/performance-label';
+import { isTimeZone } from './utils/venue-time';
 
 export const PRODUCTIONS = 'productions';
 /** How many productions show before "Show all": the dated shows stay in reach. */
@@ -105,6 +107,13 @@ export function stripDays(
   return [...next.slice(0, count - 1), picked].sort();
 }
 
+/** A day from the address, or kept from earlier: null when it isn't one or has passed. */
+export function pickedDay(raw: string | null | undefined, today: string): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || raw < today) return null;
+  const at = new Date(`${raw}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(raw) ? raw : null;
+}
+
 const utc = (day: string, options: Intl.DateTimeFormatOptions): string =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
 
@@ -132,6 +141,7 @@ export interface FeedRowInput extends Dated {
   /** When it starts at the venue, "20:00". Missing when that isn't known. */
   startTime?: string | null;
   timeZone?: string | null;
+  venue?: { timeZone?: string | null };
 }
 
 const STATUS: Record<FeedRowInput['onSaleStatus'], [string, FeedTone]> = {
@@ -151,13 +161,22 @@ const KIND: Record<string, string> = {
   film: 'Film',
 };
 
+/** Where the venue's zone isn't known. A sale by day or evening is the same day across the US. */
+const USUAL_ZONE = 'America/New_York';
+
+/** The day tickets go on sale, by the venue's clock. Null when it can't be read. */
+export function onSaleDay(at: string | Date, timeZone: string | null | undefined): string | null {
+  if (typeof at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(at)) return at;
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return null;
+  return todayInTimeZone(isTimeZone(timeZone) ? timeZone : USUAL_ZONE, when);
+}
+
 /** When tickets go on sale, if that is still to come: "Feb 5", or "today". */
 function saleAhead(a: FeedRowInput, today: string): string | null {
   if (!a.onSaleDate || (a.onSaleStatus !== 'announced' && a.onSaleStatus !== 'presale')) return null;
-  const at = new Date(a.onSaleDate);
-  if (Number.isNaN(at.getTime())) return null;
-  const day = at.toISOString().slice(0, 10);
-  if (day < today) return null;
+  const day = onSaleDay(a.onSaleDate, a.timeZone ?? a.venue?.timeZone);
+  if (day === null || day < today) return null;
   if (day === today) return 'today';
   return utc(day, { month: 'short', day: 'numeric', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
 }
@@ -169,11 +188,12 @@ function saleAhead(a: FeedRowInput, today: string): string | null {
  *   a few nights    "On sale · 3 dates"
  *   a production    "Feb 19 – Mar 21, 2027 · 17 performances", or "· Run only"
  *                   when the dates in between aren't known
+ * `unsaid` is the status when only the color gives it, for a screen reader.
  */
 export function feedRowWords(
   a: FeedRowInput,
   today: string,
-): { lead: string; tone: FeedTone; rest: string } {
+): { lead: string; tone: FeedTone; rest: string; unsaid?: string } {
   const [status, statusTone] = STATUS[a.onSaleStatus];
   const ahead = saleAhead(a, today);
   const sale = !ahead ? status : a.onSaleStatus === 'presale' ? `Presale, sale ${ahead}` : `Sale ${ahead}`;
@@ -194,6 +214,6 @@ export function feedRowWords(
   if (!isProduction(a)) return { lead: sale, tone, rest: count ?? runRangeWords(run.start, run.end) };
   const range = runRangeWords(run.start, run.end);
   return a.onSaleStatus === 'on_sale'
-    ? { lead: range, tone, rest: count ?? 'Run only' }
+    ? { lead: range, tone, rest: count ?? 'Run only', unsaid: status }
     : { lead: sale, tone, rest: [range, count].filter(Boolean).join(' · ') };
 }

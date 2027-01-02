@@ -384,6 +384,24 @@ test('the days, the calendar and search reach any show; no match offers the whol
   await expect(page.getByTestId('discover-row-d-june')).toBeVisible();
   await page.getByTestId('discover-day-picker').click();
   await expect(page.getByText('Pick a date')).toBeVisible();
+  // No day that has passed can be picked.
+  await page.getByRole('button', { name: 'Previous month' }).click();
+  await expect(page.getByTestId('date-picker-grid').getByRole('button').first()).toBeDisabled();
+});
+
+test('a notification about new shows clears a picked day', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await openDiscover(page);
+  await page.getByTestId(`discover-day-${daysFromToday(1)}`).click();
+  await expect(page.getByTestId('discover-row-d-melissa')).toHaveCount(0);
+  // As a tap on one does: the tab is already open.
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/discover?tab=new');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByTestId('discover-row-d-melissa')).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
 });
 
 test('a show with tickets opens instead of being unwatched', async ({ page }) => {

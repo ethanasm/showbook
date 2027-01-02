@@ -127,12 +127,15 @@ export function DatePickerSheet({
   open,
   title,
   value,
+  min,
   onClose,
   onPick,
 }: {
   open: boolean;
   title: string;
   value: string;
+  /** The first day that can be picked. */
+  min?: string;
   onClose: () => void;
   onPick: (iso: string) => void;
 }): React.JSX.Element {
@@ -172,6 +175,7 @@ export function DatePickerSheet({
           todayISO={today}
           selectedISO={parseToIso(value)}
           onSelectDay={onPick}
+          minISO={min}
           testID="date-picker-grid"
         />
         <Button label="Today" variant="secondary" fullWidth onPress={() => onPick(today)} />

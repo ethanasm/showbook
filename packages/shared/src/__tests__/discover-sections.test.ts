@@ -8,7 +8,9 @@ import {
   isOnDay,
   isProduction,
   nextDay,
+  pickedDay,
   runRangeWords,
+  onSaleDay,
   stripDayWords,
   stripDays,
   type FeedRowInput,
@@ -86,6 +88,14 @@ describe('the day strip', () => {
     assert.deepEqual(stripDays([COMIC], TODAY, '2027-02-13', 3), ['2027-02-07', '2027-02-13']);
   });
 
+  it('takes a day from the address only when it is one, and still to come', () => {
+    assert.equal(pickedDay('2027-02-06', TODAY), '2027-02-06');
+    assert.equal(pickedDay(TODAY, TODAY), TODAY);
+    for (const raw of [null, '', '2027-02-04', '2027-02-30', '2027-13-01', 'tomorrow', '2027-02-06T10:00']) {
+      assert.equal(pickedDay(raw, TODAY), null, String(raw));
+    }
+  });
+
   it('names a day by what shows, then in full', () => {
     assert.deepEqual(stripDayWords('2027-02-13', TODAY), { top: 'Sat', num: '13', label: 'Sat 13, Saturday, February 13' });
     assert.equal(stripDayWords(TODAY, TODAY).label, 'Today 5, Friday, February 5');
@@ -116,6 +126,22 @@ describe('feedRowWords', () => {
     assert.equal(line({ ...announced, onSaleDate: 'soon' }), 'Announced · 7 PM PT (neutral)');
     assert.equal(line(row({ onSaleStatus: 'presale', onSaleDate: '2027-02-08T18:00:00Z' })), 'Presale, sale Feb 8 · Concert (accent)');
     assert.equal(line(row({ onSaleDate: '2027-02-08T18:00:00Z' })), 'On sale · Concert (positive)');
+  });
+
+  it('takes the sale day from the venue, not from UTC', () => {
+    // 5 PM in San Francisco on the 5th.
+    const evening = row({ onSaleStatus: 'announced', onSaleDate: '2027-02-06T01:00:00Z' });
+    assert.equal(line({ ...evening, venue: { timeZone: 'America/Los_Angeles' } }), 'Sale today · Concert (accent)');
+    assert.equal(line(evening), 'Sale today · Concert (accent)');
+    assert.equal(line({ ...evening, venue: { timeZone: 'Europe/London' } }), 'Sale Feb 6 · Concert (accent)');
+    assert.equal(onSaleDay('2027-02-06', 'America/Los_Angeles'), '2027-02-06');
+    assert.equal(onSaleDay('soon', null), null);
+  });
+
+  it('gives in words what only the color says', () => {
+    assert.equal(feedRowWords(RENT, TODAY).unsaid, 'On sale');
+    assert.equal(feedRowWords({ ...RENT, onSaleStatus: 'sold_out' }, TODAY).unsaid, undefined);
+    assert.equal(feedRowWords(BAND, TODAY).unsaid, undefined);
   });
 
   it('an act on for a few nights counts the ones left', () => {

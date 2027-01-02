@@ -68,6 +68,7 @@ function feedColumns() {
       country: venues.country,
       latitude: venues.latitude,
       longitude: venues.longitude,
+      timeZone: venues.timeZone,
     },
   };
 }
@@ -292,7 +293,7 @@ export const discoverRouter = router({
       .leftJoin(performers, eq(announcements.headlinerPerformerId, performers.id))
       .where(and(eq(announcements.id, input.announcementId), stillUpcoming(requestToday(ctx))));
     const items = rows.map((r) => ({ ...r.announcement, headlinerImageUrl: r.headlinerImageUrl, venue: r.venue }));
-    const [item] = await withListings(db, await applyNestedVenueNameOverrides(db, ctx.session.user.id, items, (it) => it.venue));
+    const [item] = await withFeedFacts(db, await applyNestedVenueNameOverrides(db, ctx.session.user.id, items, (it) => it.venue));
     return item ?? null;
   }),
 

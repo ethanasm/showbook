@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { listedPerformances, performances, type Database } from '@showbook/db';
 import { addDays, todayInTimeZone } from '@showbook/shared';
 
@@ -103,11 +103,20 @@ export async function withStartTimes<T extends { id: string }>(
       timeZone: sql<string | null>`min(${performances.timeZone})`,
     })
     .from(performances)
+    .leftJoin(listedPerformances, sql`${listedPerformances.id}::text = ${performances.sourceId}`)
     .where(
       and(
         inArray(performances.announcementId, items.map((item) => item.id)),
         eq(performances.status, 'scheduled'),
-        gte(performances.localDate, addDays(now.toISOString().slice(0, 10), -1)),
+        isNull(listedPerformances.missingSince),
+        // Started ones don't count, or today's matinee would hide tonight's time.
+        or(
+          gt(performances.startsAt, now),
+          and(
+            isNull(performances.startsAt),
+            gte(performances.localDate, addDays(now.toISOString().slice(0, 10), -1)),
+          ),
+        ),
       ),
     )
     .groupBy(performances.announcementId)
@@ -122,5 +131,6 @@ export async function withStartTimes<T extends { id: string }>(
 
 /** What the Discover feeds add to each announcement. */
 export async function withFeedFacts<T extends { id: string }>(db: Reader, items: T[]) {
-  return withStartTimes(db, await withListings(db, items));
+  const [listed, timed] = await Promise.all([withListings(db, items), withStartTimes(db, items)]);
+  return listed.map((item, i) => ({ ...timed[i]!, ...item }));
 }

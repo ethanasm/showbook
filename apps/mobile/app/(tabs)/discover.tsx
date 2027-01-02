@@ -71,6 +71,8 @@ import {
   PRODUCTIONS_SHOWN,
   feedDayHeading,
   feedSections,
+  isOnDay,
+  pickedDay,
   stripDays,
 } from '@showbook/shared';
 import { ScreenWrapper } from '../../components/ScreenWrapper';
@@ -159,11 +161,14 @@ export default function DiscoverScreen(): React.JSX.Element {
   // What the filters ask for. Picks the user no longer follows are dropped
   // below, once the follow lists are in.
   const [requested, setRequested] = React.useState<DiscoverSelection>(EMPTY_SELECTION);
+  // The day picked in the strip; null for all dates.
+  const [picked, setPicked] = React.useState<string | null>(null);
   // A notification about several things at once opens what is new.
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   React.useEffect(() => {
     if (tab !== 'new') return;
     setRequested({ ...EMPTY_SELECTION, newOnly: true });
+    setPicked(null);
     router.setParams({ tab: undefined });
   }, [tab, router]);
   // The tablet panel's section.
@@ -355,6 +360,7 @@ export default function DiscoverScreen(): React.JSX.Element {
 
   // Today as a string: the memos below only recompute when the date rolls.
   const today = localIsoDay(new Date());
+  const day = pickedDay(picked, today);
 
   // Stale-cache guard: the offline-first cache can serve a weeks-old
   // payload (e.g. an expired session silently 401-ing every refetch),
@@ -484,9 +490,14 @@ export default function DiscoverScreen(): React.JSX.Element {
 
   // Each menu lists everything followed, a just-followed entry included, so
   // it shows up (at 0) before its first ingest lands.
+  // With a day picked, they count only what is on then.
+  const countedFeed = React.useMemo(
+    () => (day === null ? scopedFeed : scopedFeed.filter((item) => isOnDay(item, day))),
+    [scopedFeed, day],
+  );
   const menus = React.useMemo<Record<FacetKey, { any: number; options: FacetOption[] }>>(() => {
     const countsFor = (key: FacetKey) =>
-      facetCounts(scopedFeed, selection, key, regionMemberships, cutoffs, today);
+      facetCounts(countedFeed, selection, key, regionMemberships, cutoffs, today);
     const venueCounts = countsFor('venues');
     const artistCounts = countsFor('artists');
     const regionCounts = countsFor('regions');
@@ -524,7 +535,7 @@ export default function DiscoverScreen(): React.JSX.Element {
       },
     };
   }, [
-    scopedFeed,
+    countedFeed,
     selection,
     regionMemberships,
     cutoffs,
@@ -562,7 +573,6 @@ export default function DiscoverScreen(): React.JSX.Element {
     feed.length === 0 &&
     followingCount === 0 &&
     !ingestPolling.isAnyPending;
-  const [day, setDay] = React.useState<string | null>(null);
   const sections = React.useMemo(
     () => feedSections(filteredItems, today, day),
     [filteredItems, today, day],
@@ -605,7 +615,7 @@ export default function DiscoverScreen(): React.JSX.Element {
   const [calendarOpen, setCalendarOpen] = React.useState(false);
   // Another day is another list: back to its top.
   const pickDay = (next: string | null): void => {
-    setDay(next);
+    setPicked(next);
     setVisibleCount(PAGE_SIZE);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
@@ -629,7 +639,9 @@ export default function DiscoverScreen(): React.JSX.Element {
       scrollBody = (
         <View style={styles.inlineEmpty}>
           <Text style={[styles.inlineEmptyText, { color: colors.muted }]}>
-            {`Nothing in this list on ${feedDayHeading(day)}.`}
+            {`Nothing in this list on ${feedDayHeading(day)}.${
+              note && cutoffDate && day > cutoffDate ? ` ${note}` : ''
+            }`}
           </Text>
           <Pressable
             onPress={() => pickDay(null)}
@@ -969,6 +981,7 @@ export default function DiscoverScreen(): React.JSX.Element {
       open={calendarOpen}
       title="Pick a date"
       value={day ?? today}
+      min={today}
       onClose={() => setCalendarOpen(false)}
       onPick={(iso) => {
         setCalendarOpen(false);
@@ -985,6 +998,7 @@ export default function DiscoverScreen(): React.JSX.Element {
         setMenu(followKind);
         setJustFollowed({ key: followKind, id });
         setRequested({ ...EMPTY_SELECTION, [followKind]: [id] });
+        setPicked(null);
       }}
     />
     <UnfollowChipSheet

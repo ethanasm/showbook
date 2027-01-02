@@ -237,6 +237,32 @@ test.describe('Discover layout', () => {
     await expect(page.getByText('Nothing on Thu, Jan 1, 2099')).toBeVisible();
     await page.getByRole('button', { name: 'Show all dates' }).click();
     await expect(page.locator('.discover-row')).toHaveCount(all);
+    await expect(strip.getByRole('button', { name: 'All dates' })).toBeFocused();
+  });
+
+  test('a picked day is in the address, and Back returns to it', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await openDiscover(page);
+    const strip = page.getByRole('group', { name: 'Filter by date' });
+    const day = strip.locator('button.discover-day').nth(1);
+    await day.click();
+    await expect(page).toHaveURL(/[?&]day=\d{4}-\d{2}-\d{2}/);
+    await expect(page.locator('.discover-row')).toHaveCount(1);
+    // The Filters counts are of that day too.
+    const newYork = (await openFilters(page, 'regions')).locator('label', { hasText: 'New York' });
+    await expect(newYork.locator('.discover-menu__count')).toHaveText('1 show');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.locator('.discover-row__venue-link').first().click();
+    await expect(page).toHaveURL(/\/venues\//);
+    await page.goBack();
+    await expect(day).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.discover-row')).toHaveCount(1);
+    // One that has passed, or isn't a day, is all dates.
+    for (const bad of ['2020-01-01', 'soon']) {
+      await page.goto(`/discover?day=${bad}`);
+      await expect(strip.getByRole('button', { name: 'All dates' })).toHaveAttribute('aria-pressed', 'true');
+    }
   });
 
   test('a row menu opens from the keyboard', async ({ page }) => {
@@ -278,7 +304,7 @@ test.describe('Discover layout', () => {
     await expect(page.locator('.discover-day-section__title')).toHaveText('All dates');
     // Nothing above the rows gives a date, so each row does.
     for (const row of await page.getByTestId('discover-row').all()) {
-      await expect(row.locator('.discover-row__meta')).toHaveText(/^[A-Z][a-z]{2} \d/);
+      await expect(row.locator('.discover-row__meta')).toHaveText(/^(On sale, )?[A-Z][a-z]{2} \d/);
     }
     // The name link or text only: the "New" tag sits beside it.
     const names = await page
@@ -406,6 +432,12 @@ test.describe('Discover on touch', () => {
     const sheet = page.getByRole('dialog', { name: 'Bon Iver' });
     await expect(sheet.getByRole('button', { name: /Add to calendar/ })).toBeVisible();
     await expect(sheet.getByRole('link', { name: /Go to venue/ })).toBeVisible();
+    // The seed follows the venue, and the region around it.
+    const why = (d: Locator) => d.locator('dt', { hasText: 'Why it’s here' }).locator('+ dd');
+    await expect(why(sheet)).toHaveText(/venue/i);
+    await page.keyboard.press('Escape');
+    await page.locator('.discover-row', { hasText: 'Mitski' }).getByText('Mitski').tap();
+    await expect(why(page.getByRole('dialog', { name: 'Mitski' }))).toHaveText(/region|near/i);
   });
 });
 

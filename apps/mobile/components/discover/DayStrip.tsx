@@ -107,7 +107,7 @@ export function DayStrip({
 const styles = StyleSheet.create({
   strip: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 4,
   },
   day: {
     minHeight: 54,

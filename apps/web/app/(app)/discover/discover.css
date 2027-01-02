@@ -1421,7 +1421,7 @@ button.discover-day:hover,
     gap: 10px;
   }
   .discover-days {
-    gap: 6px;
+    gap: 4px;
   }
   .discover-day {
     flex: 1 1 0;
@@ -1460,7 +1460,7 @@ button.discover-day:hover,
 
 /* Large text leaves room for fewer days. The calendar has the rest. */
 @container discover-main (inline-size < 270px) {
-  .discover-day:nth-child(n + 4):not(.discover-day--pick) {
+  .discover-day:nth-child(n + 4):not(.discover-day--pick):not([aria-pressed="true"]) {
     display: none;
   }
 }

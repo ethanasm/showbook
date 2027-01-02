@@ -48,6 +48,7 @@ export type Announcement = {
     id: string;
     name: string;
     city: string;
+    timeZone?: string | null;
     // Present on Near you rows (`nearbyFeedColumns` sends them); the region
     // picker places a row in every followed region that holds it.
     latitude?: number | null;

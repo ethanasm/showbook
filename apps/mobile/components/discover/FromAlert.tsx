@@ -50,6 +50,7 @@ export function FromAlert({
           savedShow={saved.get(id)}
           onToggleWatch={onToggleWatch}
           showCity
+          first
         />
       ) : (
         <Text style={[styles.gone, { color: colors.muted }]}>{NOTICE_PAGE.off}</Text>
