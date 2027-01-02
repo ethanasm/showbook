@@ -90,3 +90,58 @@ export function savedPerformances(persona, title) {
     WHERE s.user_id = ${persona.id} AND s.production_name = ${title}
     ORDER BY s.created_at`;
 }
+
+/**
+ * A concert as a night's read of Ticketmaster leaves it: one night, and the
+ * sales it announces.
+ *
+ * @param {{ artist: string, venue: string, day: string, time?: string,
+ *   sales?: { name?: string, startsAt: Date, endsAt?: Date }[] }} concert
+ */
+export async function listConcert({ artist, venue, day, time = '20:00', sales = [] }) {
+  const [{ id: venueId }] = await sql`
+    INSERT INTO venues (name, city, state_region, country) VALUES (${venue}, 'San Francisco', 'CA', 'US')
+    ON CONFLICT DO NOTHING RETURNING id`.then((rows) => (rows.length ? rows : sql`SELECT id FROM venues WHERE name = ${venue}`));
+  const ticketUrl = `https://tickets.example/${crypto.randomUUID()}`;
+  const [{ id: announcementId }] = await sql`
+    INSERT INTO announcements (venue_id, kind, headliner, show_date, on_sale_status, source, ticket_url)
+    VALUES (${venueId}, 'concert', ${artist}, ${day}, 'announced', 'ticketmaster', ${ticketUrl}) RETURNING id`;
+  const [{ id: performanceId }] = await sql`
+    INSERT INTO performances (announcement_id, venue_id, local_date, local_time, time_zone, starts_at, source, source_id, ticket_url)
+    VALUES (${announcementId}, ${venueId}, ${day}, ${time}, 'America/Los_Angeles',
+      (${`${day} ${time}`}::timestamp AT TIME ZONE 'America/Los_Angeles'), 'ticketmaster', ${crypto.randomUUID()}, ${ticketUrl})
+    RETURNING id`;
+  for (const { name = null, startsAt, endsAt = null } of sales) {
+    await sql`
+      INSERT INTO performance_sales (performance_id, kind, name, starts_at, ends_at, first_seen_at, last_seen_at)
+      VALUES (${performanceId}, ${name ? 'presale' : 'public'}, ${name}, ${startsAt}, ${endsAt}, now(), now())`;
+  }
+  return { venueId, announcementId, performanceId };
+}
+
+/** The source now gives this sale another time. */
+export async function moveSale(performanceId, startsAt) {
+  await sql`
+    UPDATE performance_sales SET moved_from = starts_at, moved_at = now(), starts_at = ${startsAt}, revision = revision + 1
+    WHERE performance_id = ${performanceId} AND kind = 'presale'`;
+}
+
+/** The reminders an account has set, and what has been queued for them. */
+export function saleReminders(persona) {
+  return sql`
+    SELECT r.show_id, r.minutes_before, x.name, x.starts_at
+    FROM sale_reminders r JOIN shows s ON s.id = r.show_id JOIN performance_sales x ON x.id = r.sale_id
+    WHERE s.user_id = ${persona.id} ORDER BY r.created_at`;
+}
+
+export function pushesFor(showId) {
+  return sql`SELECT kind, status, reason FROM push_notifications WHERE show_id = ${showId} ORDER BY created_at`;
+}
+
+export async function alertSettings(persona) {
+  const [row] = await sql`
+    SELECT email_notifications AS email, follow_alerts AS follows, seen_artist_alerts AS seen, presale_programs AS programs,
+      to_char(quiet_start, 'HH24:MI') AS "from", to_char(quiet_end, 'HH24:MI') AS until
+    FROM user_preferences WHERE user_id = ${persona.id}`;
+  return { ...row };
+}
