@@ -244,7 +244,7 @@ test('delayed ticket count and entry note keep newer times and entrance on retry
   const showId = await ticketFor(desk);
   const was = { start: '20:00', doors: '19:00', ends: '22:30', entrance: 'North gate', entryNotes: 'Clear bags only' };
   const changePlan = async (fields: object) => {
-    const response = await desk.request.post('/api/trpc/shows.setPlan', { data: { json: { showId, forDate: night, ...fields } } });
+    const response = await desk.request.post('/api/trpc/shows.setPlan', { data: { json: { showId, forDate: night, ...fields, was: {} } } });
     expect(response.status(), await response.text()).toBe(200);
   };
   await changePlan(was);
