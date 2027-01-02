@@ -133,7 +133,28 @@ test('the subscription card keeps two stores apart', () => {
   // Bought again on the website after a refund: nothing to explain.
   assert.match(card('active', [['stripe', 'active']], true).text!, /^Renews/);
   const one = card('active', [['app_store', 'active'], ['stripe', 'unpaid']]);
-  assert.match(one.text!, /^Your web renewal was unsuccessful\. Your Apple subscription/);
+  assert.match(one.text!, /^Your web renewal was unsuccessful\. Your Apple subscription is still active/);
+  // What is left is running out too, so the end has to be there.
+  for (const last of [
+    card('cancelled', [['app_store', 'cancelled'], ['stripe', 'unpaid']]),
+    card('cancelled', [['app_store', 'cancelled']], true),
+  ])
+    assert.match(last.text!, /Your Apple subscription ends Jan 30, 2027\.$/);
+});
+
+test('a payment that failed in one of two stores is never hidden by the other', () => {
+  const paying = card('active', [['app_store', 'active'], ['stripe', 'payment_problem']]);
+  assert.equal(paying.text, 'Your Apple subscription is still active.');
+  assert.match(paying.warning!.detail, /keep your web subscription after Jan 30, 2027/);
+  const ending = card('payment_problem', [['app_store', 'cancelled'], ['stripe', 'payment_problem']]);
+  assert.match(ending.text!, /^Your Apple subscription ends Jan 30/);
+  assert.match(ending.warning!.detail, /your web subscription/);
+  const both = card('payment_problem', [['app_store', 'payment_problem'], ['stripe', 'payment_problem']]);
+  assert.equal(both.text, null);
+  assert.match(both.warning!.detail, /your Apple subscription after .* and your web subscription after/);
+  const worst = card('payment_problem', [['app_store', 'payment_problem'], ['stripe', 'unpaid']]);
+  assert.equal(worst.text, 'Your web renewal was unsuccessful.');
+  assert.match(worst.warning!.detail, /your Apple subscription/);
 });
 
 test('a choice of follows names only what is over', () => {

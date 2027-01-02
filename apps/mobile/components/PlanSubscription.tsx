@@ -37,11 +37,14 @@ interface Props {
 export function PlanSubscription({ plan, apple, showId, onClose }: Props): React.JSX.Element {
   const [view, setView] = React.useState<'plans' | 'restore' | 'help' | 'cancelled' | null>(null);
   const { outcome, clearOutcome } = apple;
+  const missing = outcome === 'not_found' || view === 'help';
+  // There is one, and its renewal failed: their page says so and how to fix it.
+  const unpaid = missing && plan.subscription.state === 'unpaid';
   React.useEffect(() => {
-    if (outcome !== 'open') return;
+    if (outcome !== 'open' && !unpaid) return;
     setView(null);
     clearOutcome();
-  }, [outcome, clearOutcome]);
+  }, [outcome, unpaid, clearOutcome]);
   const go = (next: typeof view) => {
     clearOutcome();
     setView(next);
@@ -49,7 +52,7 @@ export function PlanSubscription({ plan, apple, showId, onClose }: Props): React
   const buying = plan.tier !== 'pro' && canSubscribe(plan.subscription);
 
   if (apple.waiting) return <Confirming apple={apple} onClose={onClose} />;
-  if (outcome === 'not_found' || view === 'help') {
+  if (missing && !unpaid) {
     return (
       <Answer
         title={PLAN_WORDS.notFoundTitle}
@@ -113,6 +116,11 @@ export function PlanSubscription({ plan, apple, showId, onClose }: Props): React
   return <Current plan={plan} onClose={onClose} onCompare={() => go('plans')} onRestore={() => go('restore')} />;
 }
 
+/** These take the place of another step, so nothing else says that they opened. */
+function useAnnounce(title: string): void {
+  React.useEffect(() => AccessibilityInfo.announceForAccessibility(title), [title]);
+}
+
 /** One thing to know and what to do about it. */
 function Answer({
   title,
@@ -137,8 +145,7 @@ function Answer({
   testID: string;
   children?: React.ReactNode;
 }): React.JSX.Element {
-  // It takes the place of another step, so nothing else says that it opened.
-  React.useEffect(() => AccessibilityInfo.announceForAccessibility(title), [title]);
+  useAnnounce(title);
   return (
     <ProStep title={title} onBack={onBack} testID={testID}>
       <ProCard title={lead} roomy>
@@ -155,6 +162,7 @@ function Confirming({ apple, onClose }: { apple: ApplePurchase; onClose: () => v
   const { online } = useNetwork();
   const { colors } = useTheme().tokens;
   const approval = apple.waiting === 'approval';
+  useAnnounce(PLAN_WORDS.confirmingTitle);
   return (
     <ProStep title={PLAN_WORDS.confirmingTitle} onBack={onClose} testID="pro-confirming">
       <ProCard roomy>
@@ -198,6 +206,7 @@ function Restore({
 }): React.JSX.Element {
   const { online } = useNetwork();
   const { colors } = useTheme().tokens;
+  useAnnounce(PLAN_WORDS.restoreTitle);
   return (
     <ProStep title={PLAN_WORDS.restoreTitle} onBack={onBack} testID="restore-purchases">
       <ProCard title={PLAN_WORDS.restoreLead} roomy>

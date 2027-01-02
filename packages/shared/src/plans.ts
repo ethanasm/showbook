@@ -322,11 +322,22 @@ export function planCard({
     });
   }
   const [first] = running;
-  if (first && failed[0]) {
-    return card(
-      'Showbook Pro',
-      `Your ${STORE_NAMES[failed[0].store]} renewal was unsuccessful. Your ${STORE_NAMES[first.store]} subscription is still active.`,
-    );
+  const lasts = ({ store, state: its, endsAt }: StorePlan) =>
+    `Your ${STORE_NAMES[store]} subscription ${its === 'cancelled' ? `ends ${subscriptionDay(endsAt)}` : 'is still active'}.`;
+  if (first && stores.length > 1) {
+    // A payment to fix comes before anything else the two could say.
+    const troubled = running.filter((each) => each.state === 'payment_problem');
+    const fine = running.filter((each) => each.state !== 'payment_problem').map(lasts);
+    if (failed[0]) fine.unshift(`Your ${STORE_NAMES[failed[0].store]} renewal was unsuccessful.`);
+    if (troubled[0]) {
+      return card('Showbook Pro', fine.join(' ') || null, {
+        title: "Payment didn't go through",
+        detail: `Update your payment method to keep ${troubled
+          .map((each) => `your ${STORE_NAMES[each.store]} subscription after ${subscriptionDay(each.endsAt)}`)
+          .join(' and ')}.`,
+      });
+    }
+    if (failed[0]) return card('Showbook Pro', fine.join(' '));
   }
   if (running.length > 1) {
     return card(
@@ -342,7 +353,7 @@ export function planCard({
     );
   }
   if (webRefunded && first?.store === 'app_store' && state !== 'payment_problem') {
-    return card('Showbook Pro', 'Your web purchase was refunded. Your Apple subscription is still active.');
+    return card('Showbook Pro', `Your web purchase was refunded. ${lasts(first)}`);
   }
   if (state === 'payment_problem') {
     return card('Showbook Pro', null, { title: "Payment didn't go through", detail: planNotice(subscription) ?? '' });

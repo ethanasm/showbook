@@ -744,6 +744,48 @@ describe('the subscription while plans apply', () => {
     await act(async () => {});
     assert.deepEqual(state.went, ['/preferences/subscription']);
   });
+
+  it('sends someone whose renewal failed to that, not to "no purchase found"', async () => {
+    state.plan = { ...plan, subscription: { ...active, state: 'unpaid', pretend: false } };
+    const page = render(<RestorePurchases />);
+    fireEvent.click(page.getByRole('button', { name: 'Check purchases' }));
+    await act(async () => {});
+    assert.equal(page.queryByText('Check your account'), null);
+    assert.deepEqual(state.went, ['/preferences/subscription']);
+  });
+
+  it("explains Stripe's page only for a payment on Stripe", () => {
+    const withStores = (apple: 'active' | 'payment_problem', web: 'active' | 'payment_problem') => {
+      state.plan = {
+        ...plan,
+        ...pro,
+        subscription: { ...active, stores: ['app_store', 'stripe'], pretend: false },
+        stores: [
+          { store: 'app_store', state: apple, endsAt: active.endsAt! },
+          { store: 'stripe', state: web, endsAt: active.endsAt! },
+        ],
+      };
+      const page = render(<SubscriptionView />);
+      assert.ok(page.getByText("Payment didn't go through"));
+      const explained = page.queryByText(/Pay failed amount/) !== null;
+      page.unmount();
+      return explained;
+    };
+    assert.equal(withStores('payment_problem', 'active'), false);
+    assert.equal(withStores('active', 'payment_problem'), true);
+  });
+
+  it('keeps Restore purchases next to the right to withdraw', () => {
+    const subscription: SubscriptionStatus = { ...active, stores: ['stripe'], pretend: false };
+    state.plan = { ...plan, ...pro, subscription, stores: [{ store: 'stripe', state: 'active', endsAt: active.endsAt! }] };
+    state.withdrawal = { until: '2027-01-27T12:00:00.000Z', refund: null };
+    const page = render(<SubscriptionView />);
+    assert.ok(page.getByText('Restore purchases'));
+    fireEvent.click(page.getByText('Withdraw from contract here'));
+    assert.ok(page.getByText('Confirm withdrawal'));
+    fireEvent.click(page.getByText('Keep my subscription'));
+    assert.ok(page.getByTestId('plan-subscription'));
+  });
 });
 
 describe('choosing active follows', () => {

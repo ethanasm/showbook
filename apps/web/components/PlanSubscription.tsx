@@ -31,7 +31,14 @@ const Stay = () => (
 );
 
 /** What someone with Pro, or whose renewal failed, has and where to change it. */
-export function PlanSubscription({ plan }: { plan: PlanStatus }) {
+export function PlanSubscription({
+  plan,
+  onWithdraw,
+}: {
+  plan: PlanStatus;
+  /** Only while the law lets them, in the EU and UK. */
+  onWithdraw?: () => void;
+}) {
   const refresh = useRefreshSubscription();
   const manage = trpc.subscription.manage.useMutation({
     onSuccess: ({ url }) => window.location.assign(url),
@@ -39,7 +46,10 @@ export function PlanSubscription({ plan }: { plan: PlanStatus }) {
   const testEvent = trpc.subscription.testEvent.useMutation({ onSettled: refresh });
   const { subscription } = plan;
   const card = planCard(plan);
-  const failed = plan.stores.some(({ state }) => state === "unpaid" || state === "payment_problem");
+  // Stripe's page can't fix an Apple payment.
+  const fixing = plan.stores.some(
+    ({ store, state }) => store === "stripe" && (state === "unpaid" || state === "payment_problem"),
+  );
   return (
     <ProPage title="Subscription" back={SETTINGS} testId="plan-subscription">
       <section className="pro-card">
@@ -74,9 +84,7 @@ export function PlanSubscription({ plan }: { plan: PlanStatus }) {
               : "Couldn't open your subscription on Stripe. Try again in a minute."}
           </p>
         )}
-        {failed && card.manage.some(({ store }) => store === "stripe") && !subscription.pretend && (
-          <p>{PAY_NOTE}</p>
-        )}
+        {fixing && !subscription.pretend && <p>{PAY_NOTE}</p>}
         {plan.tier !== "pro" && (
           <Button variant="accent" className="pro-wide" href={`${PRO}?compare=1`}>
             Compare plans
@@ -92,6 +100,11 @@ export function PlanSubscription({ plan }: { plan: PlanStatus }) {
         <Link href={RESTORE} className="pro-link">
           {PLAN_WORDS.restoreTitle}
         </Link>
+        {onWithdraw && (
+          <button type="button" className="pro-link" onClick={onWithdraw}>
+            Withdraw from contract here
+          </button>
+        )}
         <Link href={SETTINGS} className="pro-link">
           Account settings
         </Link>
@@ -167,11 +180,14 @@ export function CheckoutLeft({ how }: { how: "cancelled" | "interrupted" }) {
 export function ConfirmingPurchase() {
   const router = useRouter();
   const [checks, setChecks] = useState(0);
-  const slow = checks >= 8;
+  // Theirs don't slow ours down.
+  const [ours, setOurs] = useState(0);
+  const slow = ours >= 8;
   useEffect(() => {
     const again = setTimeout(
       () => {
         setChecks((n) => n + 1);
+        setOurs((n) => n + 1);
         router.refresh();
       },
       slow ? 60_000 : 15_000,
@@ -184,7 +200,7 @@ export function ConfirmingPurchase() {
         <ProNote icon={Clock3} title={PLAN_WORDS.confirmingLead}>
           {PLAN_WORDS.confirming}
         </ProNote>
-        <p role="status">{checks > 0 ? "Not confirmed yet. We keep checking while this page is open." : ""}</p>
+        <p role="status">{checks > 0 ? `Not confirmed yet, checked ${checks === 1 ? "once" : `${checks} times`}. We keep checking while this page is open.` : ""}</p>
         <Button
           variant="accent"
           className="pro-wide"
@@ -212,12 +228,17 @@ export function RestorePurchases() {
   const [missing, setMissing] = useState(false);
   const restore = trpc.subscription.refresh.useMutation({
     onSuccess: async ({ open }) => {
-      if (!open) return setMissing(true);
       await refresh();
-      router.replace(PRO);
+      if (open) router.replace(PRO);
+      else setMissing(true);
     },
   });
-  if (!plan) return null;
+  // There is one, and its renewal failed: their page says so and how to fix it.
+  const unpaid = missing && plan?.subscription.state === "unpaid";
+  useEffect(() => {
+    if (unpaid) router.replace(PRO);
+  }, [unpaid, router]);
+  if (!plan || unpaid) return null;
   if (missing)
     return (
       <ProPage title={PLAN_WORDS.notFoundTitle} back={PRO} testId="restore-none">

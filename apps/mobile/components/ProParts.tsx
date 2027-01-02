@@ -83,13 +83,13 @@ export function ProCard({
       ]}
     >
       {title ? (
-      <View style={styles.cardHead}>
-        <Text accessibilityRole="header" style={[styles.cardTitle, { color: gold ? colors.accentStrong : colors.ink }]}>
-          {title}
-        </Text>
-        {Icon ? <Icon size={22} color={colors.ink} strokeWidth={2} /> : null}
-        {aside ? <ProText>{aside}</ProText> : null}
-      </View>
+        <View style={styles.cardHead}>
+          <Text accessibilityRole="header" style={[styles.cardTitle, { color: gold ? colors.accentStrong : colors.ink }]}>
+            {title}
+          </Text>
+          {Icon ? <Icon size={22} color={colors.ink} strokeWidth={2} /> : null}
+          {aside ? <ProText>{aside}</ProText> : null}
+        </View>
       ) : null}
       {children}
     </View>

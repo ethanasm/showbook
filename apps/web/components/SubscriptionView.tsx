@@ -110,7 +110,8 @@ export function SubscriptionView({
     if (left && canSubscribe(status)) return <CheckoutLeft how={left} />;
     if (plan.tier !== "pro" && (canSubscribe(status) || compare)) return <ProPaywall plan={plan} showId={showId} />;
     // The right to withdraw, in the EU and UK, has its own words below.
-    if (!withdrawal.data) return <PlanSubscription plan={plan} />;
+    if (!withdrawing)
+      return <PlanSubscription plan={plan} onWithdraw={withdrawal.data ? () => setWithdrawing(true) : undefined} />;
   }
 
   const { offer } = status;

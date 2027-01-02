@@ -566,6 +566,21 @@ test('restoring without a purchase helps to find it, and can be tried again', as
   await expect(page.getByTestId('restore-check')).toBeEnabled();
 });
 
+test('restoring with a failed renewal leads to that, not to "no purchase found"', async ({ page }) => {
+  await start(page, null, {
+    plan: {
+      ...WITH_PLANS,
+      subscription: { ...PAYS_APPLE, state: 'unpaid' },
+      stores: [{ store: 'app_store', state: 'unpaid', endsAt: '2026-12-30T00:00:00.000Z' }],
+    },
+  });
+  await page.goto('/subscribe');
+  await page.getByTestId('subscription-restore').click({ timeout: 20_000 });
+  await page.getByTestId('restore-check').click();
+  await expect(page.getByTestId('plan-subscription')).toContainText('Renewal unsuccessful');
+  await expect(page.getByTestId('restore-none')).toHaveCount(0);
+});
+
 test('two stores are kept apart, and nothing leads to paying outside Apple', async ({ page }) => {
   const endsAt = '2027-03-01T00:00:00.000Z';
   await start(page, null, {

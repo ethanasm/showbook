@@ -53,6 +53,7 @@ export function ActiveFollows() {
           Couldn&apos;t load what you follow. Try again
         </button>
       )}
+      {follows.isLoading && <p role="status">Loading…</p>}
       {limits && (
         <>
           {KINDS.filter(({ kind }) => list[kind].length > 0).map(({ kind, title }) => (

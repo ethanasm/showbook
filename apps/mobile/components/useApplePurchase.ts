@@ -168,9 +168,14 @@ export function useApplePurchase(apiKey: string | null, { screens = false } = {}
         report(stage, err);
         if (!screens || stage !== 'buy') return say(failed);
         // It can have gone through all the same, and "still off" would invite a second one.
-        const now = await refresh().catch(() => null);
-        if (now?.open) return opened();
-        if (now) setOutcome('interrupted');
+        let answered = false;
+        const open = await waitUntilOpen(async () => {
+          const now = await refresh();
+          answered = true;
+          return now;
+        });
+        if (open) return opened();
+        if (answered) setOutcome('interrupted');
         else say(failed);
       })
       .finally(() => {
@@ -223,12 +228,18 @@ export function useApplePurchase(apiKey: string | null, { screens = false } = {}
       setWaiting('confirmation');
     });
 
+  // What they have may have changed all the same, like a renewal that failed.
+  const notFound = async () => {
+    await refreshStatus();
+    setOutcome('not_found');
+  };
+
   const restore = () =>
     run('restore', "Couldn't restore your purchases. Try again.", async () => {
       const store = loadAppStore();
       if (screens && (!store || !apiKey)) {
         // Nothing to ask on this phone. It may have been bought on the website.
-        return (await refresh()).open ? opened() : setOutcome('not_found');
+        return (await refresh()).open ? opened() : notFound();
       }
       if (!store || !apiKey || !userId) return;
       await signInToStore(store, apiKey, userId);
@@ -236,7 +247,7 @@ export function useApplePurchase(apiKey: string | null, { screens = false } = {}
       // Apple has one, so give RevenueCat time to list it.
       if (found ? await waitUntilOpen(refresh) : (await refresh()).open) return opened();
       if (found) return setWaiting('confirmation');
-      if (screens) return setOutcome('not_found');
+      if (screens) return notFound();
       say('This Apple account has no running Showbook subscription.');
     });
 
