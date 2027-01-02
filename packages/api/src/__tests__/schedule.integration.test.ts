@@ -394,6 +394,8 @@ describe('the pass and the private calendar', () => {
 
     await claimPass(db, t.userId, fakeUuid(PREFIX, 'unrelated'), now);
     await t.list({ ...MOVED, status: 'cancelled', seenAt: later(6) });
+    const { passRestored, passUsedSince } = (await t.page(now)).change!;
+    assert.deepEqual([passRestored, passUsedSince], [false, true], 'it no longer offers a pass that is used');
     const [pass] = await db.select().from(showPasses).where(eq(showPasses.userId, t.userId));
     assert.equal(pass!.showId, fakeUuid(PREFIX, 'unrelated'));
     assert.equal(await t.push(), 1, 'the cancellation, which took the place of the move');
