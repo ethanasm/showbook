@@ -16,6 +16,7 @@ import { markSaved } from '../saved-show-tickets';
 import {
   db,
   shows,
+  showPerformers,
   showSchedules,
   showAnnouncementLinks,
   announcements,
