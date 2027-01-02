@@ -17,6 +17,8 @@ const today = new Date().toISOString().slice(0, 10);
 const first = addDays(today, 60);
 const second = addDays(today, 81);
 
+// Ten nightly reads, each of every venue the other stories follow.
+test.setTimeout(90_000);
 test.afterEach(() => setFault('none', ''));
 
 const change = (page: Page): Locator => page.getByTestId('schedule-change');

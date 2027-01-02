@@ -132,8 +132,8 @@ test.describe('mobile web — edit show route', () => {
     ).toBeLessThan(500);
 
     // The server keeps a date the seller changed while this form was open.
-    await page.locator('input[value="A1"]').fill('A2');
-    await page.getByText(/^Save/).first().click();
+    await page.getByPlaceholder('Anything you want to remember').fill('Row A');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => sent.join()).toContain('"opened":{"date":"2025-01-15","venueId":"venue-1"}');
 
     expect(pageErrors, `pageerror events: ${pageErrors.join('\n')}`).toEqual([]);
