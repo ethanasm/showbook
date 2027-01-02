@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { livePlan, type LiveShow } from '@showbook/shared';
+import { livePlan, nextLivePlan, type LiveShow } from '@showbook/shared';
 import ts from 'typescript';
+import { dependencies } from '../../package.json';
+import type { LiveActivityNative } from '../live-activity/native-types';
+import { createLiveSession } from '../live-activity/session';
 
 /**
  * What the iPhone draws, with the widget packages played by the test: they
@@ -72,4 +75,89 @@ test('hidden, no place names the show', () => {
   assert.match(drawn.banner!, /Private \| Show (tonight|today) \| Unlock to see your plan\. \| Unlock Showbook$/);
   assert.equal(drawn.compactTrailing, 'Showbook');
   assert.match(draw(true, { isStale: true }).banner!, /Private \| Show ended/);
+});
+
+// Exercise the same iPhone adapter as the layout above. Only ActivityKit and
+// secure storage are stand-ins. A new session keeps the phone's state.
+function lockScreen() {
+  const kept = new Map<string, string>();
+  const store = {
+    getItemAsync: async (key: string) => kept.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) => void kept.set(key, value),
+    deleteItemAsync: async (key: string) => void kept.delete(key),
+  };
+  const calls: string[] = [];
+  const running = new Set<string>();
+  const ended = new Set<string>();
+  const instances = (items: Set<string>) => [...items].map((id) => ({
+    async end(policy: string) {
+      assert.equal(policy, 'immediate');
+      calls.push(`end ${id}`);
+      items.delete(id);
+    },
+    async update(_props: unknown, stale: Date) {
+      calls.push(`update ${id} ${stale.getTime()}`);
+    },
+  }));
+  const factory = {
+    getInstances: () => instances(running),
+    getEndedInstances: () => instances(ended),
+    start(_props: unknown, url: string, stale: Date) {
+      running.add(url);
+      calls.push(`start ${url} ${stale.getTime()}`);
+    },
+  };
+  const modules: Record<string, unknown> = {
+    'react-native': { Platform: { OS: 'ios', isPad: false } },
+    'expo-widgets': { createLiveActivity: () => factory },
+  };
+  const adapter = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+  });
+  const exports = {} as { liveActivityNative: LiveActivityNative };
+  new Function('exports', 'require', adapter.outputText)(exports, (name: string) => modules[name]);
+  return { calls, running, ended, open: () => createLiveSession(exports.liveActivityNative, store) };
+}
+
+test('a moved performance changes the countdown, a postponement or cancellation removes it', async () => {
+  const { open, calls, running } = lockScreen();
+  const session = open();
+  const now = Date.now();
+  const sync = (one: LiveShow) => session.sync(nextLivePlan([one], { now }));
+  const later = { ...show, schedule: 'rescheduled' as const, clock: { ...show.clock!, doorsAt: inMinutes(60) } };
+  await sync(show);
+  await sync(later);
+  await sync({ ...later, schedule: 'postponed' });
+  assert.equal(running.size, 0);
+  await sync(later);
+  await sync({ ...later, schedule: 'cancelled' });
+  assert.equal(running.size, 0);
+  const link = 'showbook:///show/a';
+  assert.deepEqual(calls, [
+    `start ${link} ${Date.parse(show.clock!.doorsAt!)}`,
+    `update ${link} ${Date.parse(later.clock.doorsAt)}`,
+    `end ${link}`,
+    `start ${link} ${Date.parse(later.clock.doorsAt)}`,
+    `end ${link}`,
+  ]);
+});
+
+test('relaunch after the show ends dismisses old cards even without a new show', async () => {
+  const { open, running, ended } = lockScreen();
+  await open().sync(nextLivePlan([show]));
+  assert.equal(running.size, 1);
+  // The preview adapter only knows about active and stale cards. Builds
+  // shipping expo-widgets also have to clear cards already ended by iOS.
+  if ('expo-widgets' in dependencies) {
+    // Nothing is running anymore, so cleanup must also run when running() is false.
+    running.clear();
+    ended.add('showbook:///show/a');
+    ended.add('showbook:///show/older');
+  }
+  const relaunched = open();
+  await relaunched.load();
+  await relaunched.sync(nextLivePlan([show], { now: Date.parse(show.clock!.endsAt!) }));
+  assert.equal(relaunched.now().state, 'none');
+  assert.equal(running.size, 0);
+  assert.equal(ended.size, 0);
 });
