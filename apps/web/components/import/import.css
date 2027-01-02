@@ -475,6 +475,16 @@
   justify-content: center;
 }
 
+/* A tablet held upright: the card on the right needs more of the width. */
+@media (max-width: 899px) {
+  .imp-cols {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+    gap: 24px;
+  }
+  .imp-box {
+    padding: 22px;
+  }
+}
 @media (max-width: 599px) {
   .imp-page {
     padding-top: 6px;
@@ -483,6 +493,7 @@
     margin-bottom: 18px;
   }
   .imp-cols {
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
   .imp-side {

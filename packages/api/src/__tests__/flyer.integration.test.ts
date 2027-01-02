@@ -148,4 +148,16 @@ describe('a flyer', () => {
     assert.equal((await api.enrichment.reviewFlyer({ ...FLYER, venue: 'Curran' })).certain, false);
     assert.equal((await api.enrichment.reviewFlyer({ ...FLYER, date: '2032-03-06' })).step, 'new');
   });
+
+  it('keeps the link on a new watch, and only a web address', async () => {
+    const { api, show } = await setUp('link');
+    const make = (ticketUrl: string) =>
+      api.shows.create({
+        kind: 'theatre', headliner: { name: TITLE }, productionName: TITLE, hasTickets: false, date: DAY,
+        venue: { name: BRAVA_NAME, city: SF }, ticketUrl,
+      });
+    const { id } = await make('https://hall.test/rent');
+    assert.equal((await show(id)).ticketUrl, 'https://hall.test/rent');
+    await assert.rejects(make('javascript:alert(1)'), { code: 'BAD_REQUEST' });
+  });
 });
