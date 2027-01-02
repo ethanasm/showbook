@@ -72,6 +72,8 @@ export async function readFeed(
     .where(eq(calendarFeeds.token, token));
   if (!feed?.approved || !mayUse(feed.email)) return null;
   const { userId } = feed;
+  // Somebody who has to subscribe first can't open Settings to revoke it.
+  if (!(await canUseApp(db, userId))) return null;
   if (isRateLimited(`calendar:${userId}`, { max: 30, windowMs: 60_000 })) throw new FeedBusyError();
   const access = await calendarAccess(db, userId, now);
   const rows = (

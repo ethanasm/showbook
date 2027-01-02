@@ -12,6 +12,7 @@ import {
 } from '@showbook/db';
 import { recordPerformance, type PerformanceInput } from '../performances';
 import type { PushMessage } from '../push/apns';
+import { quietSpan } from '../push/quiet-hours';
 import { deliverDuePushes } from '../push/deliver';
 import { FeedBusyError, openFeed, readFeed, revokeFeed } from '../schedule/calendar';
 import { holdHolder } from '../schedule/changes';
@@ -29,6 +30,8 @@ const OTHER = fakeUuid(PREFIX, 'other-venue');
 const KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 const saved = { ...process.env };
 const PLANS = { BILLING_MODE: 'test', ACCESS_POLICY: 'enforce' };
+/** Now, or 8 in the morning at the venue when nobody is told anything, so the tests pass at night too. */
+const awake = (now = new Date()) => quietSpan(now, { start: '22:00', end: '08:00', timeZone: 'America/Los_Angeles' })?.until ?? now;
 const SEEN = new Date('2031-01-05T12:00:00Z');
 const later = (days: number) => new Date(SEEN.getTime() + days * 86_400_000);
 
@@ -69,7 +72,7 @@ async function setUp(name: string, more: Partial<typeof shows.$inferInsert> = {}
     show: async () => (await db.select().from(shows).where(eq(shows.id, showId)))[0]!,
     changes: () => db.select().from(showChanges).where(eq(showChanges.showId, showId)).orderBy(showChanges.createdAt),
     page: (now = new Date()) => scheduleOfShow(db, userId, showId, now),
-    push: async (now = new Date()) => {
+    push: async (now = awake()) => {
       await queueDueScheduleReminders(db, now, { userIds: [userId] });
       await deliverDuePushes(db, async (m) => (sent.push(m), { kind: 'accepted' }), () => now, { userIds: [userId] });
       return sent.length;
@@ -424,6 +427,9 @@ describe('who can read a calendar', () => {
     await db.update(users).set({ approved: false }).where(eq(users.id, t.userId));
     assert.equal(await readFeed(db, token, SEEN), null);
     await db.update(users).set({ approved: true }).where(eq(users.id, t.userId));
+    process.env.BILLING_MODE = 'test';
+    assert.equal(await readFeed(db, token, SEEN), null, 'they have to subscribe first, so Settings is closed to them');
+    delete process.env.BILLING_MODE;
     for (let i = 1; i < 30; i++) await readFeed(db, token, SEEN);
     await assert.rejects(readFeed(db, token, SEEN), FeedBusyError);
   });
@@ -499,7 +505,7 @@ describe('a change somebody forwarded', () => {
     const evening = await api.detail({ showId: t.showId });
     assert.deepEqual([evening.date, evening.clock?.start, evening.clock?.zone, evening.schedule], ['2031-03-20', '20:30', 'PT', null]);
     const plan = { showId: t.showId, doors: null, ends: null, entrance: null, entryNotes: null };
-    assert.equal((await api.setPlan({ ...plan, forDate: '2031-03-20', start: '21:00' })).clock?.start, '21:00');
+    assert.equal((await api.setPlan({ ...plan, forDate: '2031-03-20', start: '21:00', was: { start: '20:30' } })).clock?.start, '21:00');
     await applyEmailChange(db, t.userId, await forward(t.userId, t.showId, 'b', change({ date: '2031-03-20', change: 'postponed' })));
     assert.equal((await api.detail({ showId: t.showId })).schedule, 'postponed');
     process.env.SCHEDULE_CHANGES = 'off';

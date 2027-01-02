@@ -579,6 +579,24 @@
   padding-block: 10px;
   resize: vertical;
 }
+.sp-newer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -8px 0 0;
+  padding: 2px 6px 2px 12px;
+  border-radius: var(--r-sm);
+  background: var(--accent-faded);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.4;
+}
+.sp-newer span {
+  min-width: 0;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
 .sp-form__end {
   display: flex;
   flex-wrap: wrap;

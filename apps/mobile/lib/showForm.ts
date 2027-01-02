@@ -15,7 +15,12 @@
  * `shows.create` / `shows.update`.
  */
 
+import { parseValidTicketCount } from '@showbook/shared';
+
 import { parsePrice } from './price';
+
+/** Longer than any count we take, so a pasted one that is too high is refused, not cut short. */
+export const TICKET_COUNT_INPUT_MAX = 6;
 
 export type ShowFormKind = 'concert' | 'theatre' | 'comedy' | 'festival';
 
@@ -233,7 +238,7 @@ export function serializeShowFormForKind(
     kind === 'festival' ? { excludeNameMatching: title } : {},
   );
 
-  const ticketCountParsed = Math.max(1, Number(values.ticketCount) || 1);
+  const ticketCountParsed = parseValidTicketCount(values.ticketCount);
   const price = parsePrice(values.pricePaid);
   const trimmedTour = values.tourName.trim();
   const trimmedNotes = values.notes.trim();

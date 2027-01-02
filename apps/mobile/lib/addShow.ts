@@ -24,8 +24,10 @@ import {
   localIsoDate,
   relativeDayLabel,
   saveLabel,
+  parseValidTicketCount,
   validateShowDate,
   validateShowEndDate,
+  validateTicketCount,
   type ShowTiming,
 } from '@showbook/shared';
 
@@ -120,7 +122,7 @@ export function walletSourceRefs(pass: WalletPass, date: string, now: Date = new
 // ---------------------------------------------------------------------------
 
 export interface ShowFormValidation {
-  errors: Partial<Record<'title' | 'venue' | 'date' | 'endDate' | 'pricePaid', string>>;
+  errors: Partial<Record<'title' | 'venue' | 'date' | 'endDate' | 'ticketCount' | 'pricePaid', string>>;
   /** Canonical YYYY-MM-DD when parseable, else the dash-normalized input. */
   date: string;
   endDate: string;
@@ -151,6 +153,8 @@ export function validateShowForm(
     const endProblem = isYmd(endDate) ? validateShowEndDate(date, endDate) : DATE_ERROR;
     if (endProblem) errors.endDate = endProblem;
   }
+  const count = validateTicketCount(values.ticketCount);
+  if (count) errors.ticketCount = count;
   const price = priceError(values.pricePaid);
   if (price) errors.pricePaid = price;
   return { errors, date, endDate };
@@ -430,7 +434,7 @@ export function addPreview(
   const venueLine = venueName ? [venueName, city].filter(Boolean).join(', ') : '';
 
   const detail: string[] = [KIND_LABEL[values.kind]];
-  const count = Number.parseInt(values.ticketCount, 10) || 1;
+  const count = parseValidTicketCount(values.ticketCount);
   if (timing === 'past') {
     detail.push('went');
   } else if (timing === 'upcoming') {
