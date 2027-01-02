@@ -680,9 +680,20 @@ export function determineOnSaleStatus(event: TMEvent): OnSaleStatus {
 
 /** Longest believable gap between a sale opening and the show: 3 years. */
 const MAX_ON_SALE_LEAD_MS = 3 * 365 * 24 * 60 * 60 * 1000;
+/** From 00:00 UTC on a show's date to the end of that day in Hawaii, and a little. */
+const SHOW_DAY_MS = 36 * 60 * 60 * 1000;
 
-/** A sale time from Ticketmaster, or null when it can't be this show's. */
-function saleTime(value: string | undefined, localDate: string | undefined): Date | null {
+/**
+ * A time from Ticketmaster at which a sale opens or ends, or null when it
+ * can't be this show's. `settledDate` is the show's date unless that is a
+ * placeholder, which says nothing about how late a sale can be.
+ */
+function saleTime(
+  value: string | undefined,
+  localDate: string | undefined,
+  settledDate: string | undefined,
+  edge: 'opens' | 'ends' = 'opens',
+): Date | null {
   if (!value) return null;
 
   const date = new Date(value);
@@ -698,11 +709,24 @@ function saleTime(value: string | undefined, localDate: string | undefined): Dat
   const showDate = new Date(localDate ?? '');
   if (showDate.getTime() - date.getTime() > MAX_ON_SALE_LEAD_MS) return null;
 
+  // And 9999-12-30 or a leftover from a later show. A sale can open on the
+  // day itself and not after it. Without a date, it is years off at most.
+  const settled = new Date(settledDate ?? '').getTime();
+  const latest = edge === 'opens' && !Number.isNaN(settled) ? settled + SHOW_DAY_MS : Date.now() + MAX_ON_SALE_LEAD_MS;
+  if (date.getTime() > latest) return null;
+
   return date;
 }
 
+/** False while there is no new date: then the one it names is the old one or a placeholder. */
+const isDateSettled = ({ dates }: TMEvent): boolean =>
+  dates?.status?.code !== 'postponed' && !dates?.start?.dateTBD && !dates?.start?.dateTBA;
+
 export function parseOnSaleDate(event: TMEvent): Date | null {
-  return saleTime(event.sales?.public?.startDateTime, event.dates?.start?.localDate);
+  const sale = event.sales?.public;
+  if (sale?.startTBD || sale?.startTBA) return null;
+  const date = event.dates?.start?.localDate;
+  return saleTime(sale?.startDateTime, date, isDateSettled(event) ? date : undefined);
 }
 
 export interface TmListing {
@@ -735,7 +759,7 @@ export function readTmListing(event: TMEvent): TmListing | null {
   const { start, end, status, timezone } = event.dates ?? {};
   if (!start?.localDate) return null;
   const code = status?.code ?? null;
-  const dateSettled = code !== 'postponed' && !start.dateTBD && !start.dateTBA;
+  const dateSettled = isDateSettled(event);
   // A placeholder date says nothing about which sale times are believable.
   const showDate = dateSettled ? start.localDate : undefined;
 
@@ -744,8 +768,8 @@ export function readTmListing(event: TMEvent): TmListing | null {
     sale: { name?: string; startDateTime?: string; endDateTime?: string; url?: string },
     toBeAnnounced = false,
   ): SaleInput => {
-    const startsAt = toBeAnnounced ? null : saleTime(sale.startDateTime, showDate);
-    const endsAt = saleTime(sale.endDateTime, showDate);
+    const startsAt = toBeAnnounced ? null : saleTime(sale.startDateTime, showDate, showDate);
+    const endsAt = saleTime(sale.endDateTime, showDate, showDate, 'ends');
     return {
       kind,
       name: kind === 'presale' ? sale.name?.trim().slice(0, 200) || null : null,

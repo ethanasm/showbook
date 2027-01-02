@@ -322,4 +322,24 @@ describe('determineOnSaleStatus / parseOnSaleDate', () => {
     const d = parseOnSaleDate(ev({ sales: { public: { startDateTime: '2026-05-01T15:00:00Z' } } }));
     assert.ok(d instanceof Date);
   });
+
+  it('takes no sale after the show, and keeps what its status says', () => {
+    const on = (startDateTime: string, dates: Partial<TMEvent['dates']> = {}, sale = {}) =>
+      ev({ dates: { start: { localDate: '2026-08-01' }, ...dates }, sales: { public: { startDateTime, ...sale } } });
+    const never = on('9999-12-30T08:00:00Z');
+    assert.equal(parseOnSaleDate(never), null);
+    assert.equal(determineOnSaleStatus(never), 'announced', 'not sold out, and not on sale');
+    assert.equal(parseOnSaleDate(on('2026-08-03T17:00:00Z')), null);
+    // At the door on the day, which is the next day in UTC.
+    assert.ok(parseOnSaleDate(on('2026-08-02T03:00:00Z')));
+    assert.ok(parseOnSaleDate(on('2026-07-10T17:00:00Z')));
+    assert.equal(parseOnSaleDate(on('2026-07-10T17:00:00Z', {}, { startTBD: true })), null);
+  });
+
+  it('measures no sale by the old date of a postponed show', () => {
+    const soon = new Date(Date.now() + 86_400_000).toISOString();
+    const postponed = { start: { localDate: '2020-08-01' }, status: { code: 'postponed' } };
+    assert.ok(parseOnSaleDate(ev({ dates: postponed, sales: { public: { startDateTime: soon } } })));
+    assert.equal(parseOnSaleDate(ev({ dates: postponed, sales: { public: { startDateTime: '9999-12-30T08:00:00Z' } } })), null);
+  });
 });
