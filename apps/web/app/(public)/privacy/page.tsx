@@ -102,9 +102,11 @@ export default function PrivacyPage() {
           <strong>Private calendar (optional)</strong> — if you turn on
           the calendar link, we create a private address and store it.
           Anyone who has the address can read the shows you have tickets
-          for, and those of about the last year: the name, date, time,
-          venue, city, whether the show was postponed or cancelled, and a
-          link that only opens for you. Your seats, prices, notes and name
+          for{accessPolicyOn() ? ", the show your pass is for," : ""} and
+          those of about the last year: the name, date, time, venue (by
+          your own name for it, if you gave it one), city and state or
+          country, whether the show was postponed or cancelled, and a link
+          that only opens for you. Your seats, prices, notes and name
           are never in it. We don&apos;t read your own calendar.
         </li>
         <li>
@@ -152,8 +154,8 @@ export default function PrivacyPage() {
         <li>
           <strong>Because you said yes</strong> (consent) — AI help,
           Gmail import and email forwarding, the AI request records those
-          three leave, location, and connecting a music service or an AI
-          assistant. You can change your mind at any time by
+          three leave, location, the private calendar link, and connecting
+          a music service or an AI assistant. You can change your mind at any time by
           turning it off or disconnecting it. That doesn&apos;t undo what
           was done before.
         </li>
