@@ -1,3 +1,4 @@
+import type { CopyState } from '../hooks/useCatchUp';
 import { hasShowDayArrived, parseLocalDate, SHOW_DAY_ROLLOVER_HOUR, TONIGHT_FROM_HOUR } from './dates';
 import { isVenuePlaceholder } from './format';
 import { formatClockTime, formatPerformanceDay } from './performance-label';
@@ -161,12 +162,12 @@ export function venueStamp(iso: string, show: Pick<ShowNightInput, 'date' | 'clo
 /** The line over a copy of the show that may be out of date. */
 export function savedCopyLine(
   savedAt: number | undefined,
-  online: boolean,
+  copy: Exclude<CopyState, 'current'>,
   show: Pick<ShowNightInput, 'date' | 'clock'>,
   now: number = Date.now(),
 ): string {
   const saved = savedAt ? `Plan saved at ${venueStamp(new Date(savedAt).toISOString(), show, now)}` : null;
-  return (online ? [saved, 'Checking for changes'] : ['Offline', saved]).filter(Boolean).join(' · ');
+  return (copy === 'offline' ? ['Offline', saved] : [saved, copy === 'checking' ? 'Checking for changes' : "Couldn't check for changes"]).filter(Boolean).join(' · ');
 }
 
 /** "Sat, Feb 20 · 7 PM PT", or "Fri, Aug 9 – Sun, Aug 11, 2024" for a festival. */

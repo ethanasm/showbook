@@ -126,7 +126,6 @@ test('doors and entry survive a refused save, a lost reply and a new sign-in', a
   await later.route('**/api/trpc/**shows.detail**', (route) => route.abort());
   await later.context().setOffline(false);
   await expect(later.getByTestId('offline-strip')).toContainText('Checking for changes');
-  await expect(hero).toContainText('Bring your official ticket');
   await later.unroute('**/api/trpc/**shows.detail**');
   await expect(evening).toContainText('East gate', { timeout: 30_000 });
   await expect(hero).toContainText('Doors 6:45 PM');

@@ -36,10 +36,10 @@ import { CACHE_DEFAULTS } from '@/lib/cache';
 import { useQueryClient } from '@tanstack/react-query';
 import { saveOrQueue } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
-import { useNetwork, useOfflineSync } from '@/lib/network';
+import { useOfflineSync } from '@/lib/network';
 import { useAuth } from '@/lib/auth';
 import { showCoverImageSource } from '@/lib/images';
-import { ArrowLeft, MoreHorizontal, WifiOff } from '@/lib/icons';
+import { ArrowLeft, MoreHorizontal, RefreshCw, WifiOff } from '@/lib/icons';
 import { useSelectedShow } from '../SplitViewLayout';
 import { ShowActionSheet } from '../ShowActionSheet';
 import { PlanSheet, ShowHero, type HeroAction, type ShowEvening } from '../show-page';
@@ -73,7 +73,7 @@ import {
   withPlan,
   type PlanInput,
 } from '@showbook/shared';
-import { useNow } from '@showbook/shared/hooks';
+import { useNow, type CopyState } from '@showbook/shared/hooks';
 
 interface ShowPerformer {
   id: string;
@@ -133,8 +133,8 @@ export interface ShowDetailTabsViewProps {
   initialTab?: ShowTabKey;
   /** When this copy of the show was last right, for the offline strip. */
   savedAt?: number;
-  /** It may be out of date: offline, or not read again since. */
-  behind?: boolean;
+  /** Whether it may be out of date (`useCatchUp`). */
+  copy?: CopyState;
   /** Left out in the Shows tab's split view, which has nothing to go back to. */
   onBack?: () => void;
 }
@@ -143,14 +143,14 @@ export function ShowDetailTabsView({
   show: saved,
   initialTab,
   savedAt,
-  behind = false,
+  copy = 'current',
   onBack,
 }: ShowDetailTabsViewProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
   const { token } = useAuth();
-  const { online } = useNetwork();
+  const StripIcon = copy === 'offline' ? WifiOff : RefreshCw;
   const { setShowId } = useSelectedShow();
   const now = useNow();
   const insets = useSafeAreaInsets();
@@ -545,12 +545,12 @@ export function ShowDetailTabsView({
           keyboardShouldPersistTaps="handled"
         >
           <ContentColumn kind="list" style={[styles.head, wide]} testID="show-tabs-header">
-            {!behind ? null : (
+            {copy === 'current' ? null : (
               <View testID="offline-strip" accessibilityRole="alert" style={[styles.strip, { backgroundColor: colors.accentFaded }]}>
-                <WifiOff size={18} color={colors.accentStrong} strokeWidth={2} />
+                <StripIcon size={18} color={colors.accentStrong} strokeWidth={2} />
                 <View style={styles.stripText}>
                   <Text style={[styles.stripTitle, { color: colors.accentStrong }]}>
-                    {savedCopyLine(savedAt, online, show, now)}
+                    {savedCopyLine(savedAt, copy, show, now)}
                   </Text>
                 </View>
               </View>
@@ -562,7 +562,7 @@ export function ShowDetailTabsView({
               onTitle={openHeadliner}
               onVenue={openVenue}
               photo={photo}
-              offline={behind}
+              offline={copy === 'offline'}
               action={action}
             />
           </ContentColumn>

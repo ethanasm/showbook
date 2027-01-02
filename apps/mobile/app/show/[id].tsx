@@ -53,17 +53,18 @@ export default function ShowDetailScreen(
     { showId },
     {
       enabled: showId.length > 0,
-      staleTime: CACHE_DEFAULTS.staleTime,
+      // Always read again on opening: the connection may have gone since.
+      staleTime: 0,
       gcTime: CACHE_DEFAULTS.gcTime,
       refetchOnReconnect: false,
     },
   );
   const gone = query.error?.data?.code === 'NOT_FOUND';
-  const behind = useCatchUp({
+  const copy = useCatchUp({
+    id: showId,
     online: useNetwork().online,
     savedAt: query.dataUpdatedAt,
-    failed: query.isRefetchError,
-    enabled: !gone,
+    error: query.error,
     refetch: query.refetch,
   });
 
@@ -100,7 +101,7 @@ export default function ShowDetailScreen(
           show={show}
           onBack={embedded ? undefined : onBack}
           savedAt={query.dataUpdatedAt}
-          behind={behind}
+          copy={copy}
           initialTab={
             typeof params.tab === 'string'
               ? (params.tab as 'overview' | 'setlist' | 'media' | 'notes')

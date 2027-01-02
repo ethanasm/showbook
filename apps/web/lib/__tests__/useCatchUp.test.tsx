@@ -1,50 +1,88 @@
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { useCatchUp } from '@showbook/shared/hooks';
 
-const refetch = mock.fn();
-const page = { online: true, savedAt: 1, failed: false, enabled: true, refetch };
-const run = () => renderHook((props: typeof page) => useCatchUp(props), { initialProps: page });
+let works = false;
+const refetch = mock.fn(async (_: { cancelRefetch: boolean }) => ({ isSuccess: works }));
+const page = { id: 'a', online: true, savedAt: 1_000, error: null as unknown, refetch };
+const run = (over: Partial<typeof page> = {}) =>
+  renderHook((props: typeof page) => useCatchUp(props), { initialProps: { ...page, ...over } });
+const wait = (ms: number) =>
+  act(async () => {
+    mock.timers.tick(ms);
+  });
+const reads = () => refetch.mock.callCount();
+const http = (httpStatus: number) => ({ data: { httpStatus } });
 
 describe('useCatchUp', () => {
-  beforeEach(() => mock.timers.enable({ apis: ['setInterval'] }));
+  beforeEach(() => {
+    works = false;
+    mock.timers.enable({ apis: ['setInterval', 'Date'], now: 5_000 });
+  });
   afterEach(() => {
     cleanup();
     mock.timers.reset();
     refetch.mock.resetCalls();
   });
 
-  it('asks nothing while the connection holds', () => {
-    assert.equal(run().result.current, false);
-    mock.timers.tick(60_000);
-    assert.equal(refetch.mock.callCount(), 0);
+  it('asks nothing while the connection holds', async () => {
+    assert.equal(run().result.current, 'current');
+    await wait(60_000);
+    assert.equal(reads(), 0);
   });
 
-  it('reads again once back online, and every 15 seconds until there is a new copy', () => {
+  it('reads again once back online, and every 15 seconds until that works', async () => {
     const hook = run();
     hook.rerender({ ...page, online: false });
-    assert.equal(hook.result.current, true);
-    assert.equal(refetch.mock.callCount(), 0);
+    assert.equal(hook.result.current, 'offline');
+    await wait(20_000);
+    assert.equal(reads(), 0);
     hook.rerender(page);
-    assert.equal(hook.result.current, true);
-    assert.equal(refetch.mock.callCount(), 1);
-    mock.timers.tick(15_000);
-    assert.equal(refetch.mock.callCount(), 2);
-    hook.rerender({ ...page, savedAt: 2 });
-    assert.equal(hook.result.current, false);
-    mock.timers.tick(60_000);
-    assert.equal(refetch.mock.callCount(), 2);
+    assert.equal(hook.result.current, 'checking');
+    await wait(15_000);
+    assert.deepEqual(refetch.mock.calls.map((c) => c.arguments[0]), [{ cancelRefetch: true }, { cancelRefetch: false }]);
+    works = true;
+    await wait(15_000);
+    hook.rerender({ ...page, savedAt: Date.now() });
+    assert.equal(hook.result.current, 'current');
+    await wait(60_000);
+    assert.equal(reads(), 3);
   });
 
-  it('keeps trying after a failed read, and not for a show that is gone', () => {
+  it('a change saved here meanwhile does not count as having read it', async () => {
+    const hook = run({ online: false });
+    hook.rerender(page);
+    await wait(1_000);
+    hook.rerender({ ...page, savedAt: Date.now() });
+    assert.equal(hook.result.current, 'checking');
+    await wait(15_000);
+    assert.equal(reads(), 2);
+  });
+
+  it('a pane that shows another one first still reads the one it left', async () => {
+    works = true;
     const hook = run();
-    hook.rerender({ ...page, failed: true });
-    assert.equal(hook.result.current, true);
-    assert.equal(refetch.mock.callCount(), 1);
-    hook.rerender({ ...page, failed: true, enabled: false });
-    assert.equal(hook.result.current, false);
-    mock.timers.tick(60_000);
-    assert.equal(refetch.mock.callCount(), 1);
+    hook.rerender({ ...page, online: false });
+    hook.rerender({ ...page, id: 'b', online: false });
+    hook.rerender({ ...page, id: 'b' });
+    await wait(1_000);
+    hook.rerender({ ...page, id: 'b', savedAt: Date.now() });
+    assert.equal(hook.result.current, 'current');
+    hook.rerender(page);
+    assert.equal(hook.result.current, 'checking');
+    await wait(0);
+    assert.equal(reads(), 2);
+  });
+
+  it('keeps trying after a failure that can pass, and stops at a refusal', async () => {
+    const hook = run({ error: http(503) });
+    assert.equal(hook.result.current, 'checking');
+    await wait(15_000);
+    assert.equal(reads(), 2);
+    hook.rerender({ ...page, error: http(401) });
+    assert.equal(hook.result.current, 'refused');
+    await wait(60_000);
+    assert.equal(reads(), 2);
   });
 });

@@ -11,8 +11,7 @@ import {
 import { initFullTrackDriver } from "@/lib/spotify-playback";
 import { useMarkWent } from "@/lib/useMarkWent";
 import { useAccountAccess } from "@/lib/useAccountAccess";
-import { useOnline } from "@/lib/useOnline";
-import { useNow } from "@showbook/shared/hooks";
+import { useNow, type CopyState } from "@showbook/shared/hooks";
 import {
   getHeadliner,
   getHeadlinerId,
@@ -34,7 +33,7 @@ import {
 } from "@/lib/show-accessors";
 import { MediaSection } from "@/components/media";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, MoreHorizontal, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, MoreHorizontal, RefreshCw, WifiOff } from "lucide-react";
 import { Button } from "@/components/design-system";
 import { PlanModal, ShowHero, ShowMenu, TicketModal, type ShowEvening } from "@/components/show-page";
 import { ShowTabs } from "./ShowTabs";
@@ -97,8 +96,8 @@ interface ShowDetailTabsViewProps {
   };
   /** When this copy came from the server. */
   savedAt?: number;
-  /** It may be out of date: offline, or not read again since. */
-  behind?: boolean;
+  /** Whether it may be out of date (`useCatchUp`). */
+  copy?: CopyState;
 }
 
 /**
@@ -115,7 +114,7 @@ export function ShowDetailTabsView(props: ShowDetailTabsViewProps) {
   );
 }
 
-function ShowDetailTabsViewInner({ show, savedAt, behind = false }: ShowDetailTabsViewProps) {
+function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetailTabsViewProps) {
   // The playlist cards and library stats need a music service.
   const access = useAccountAccess();
   const musicEnabled = access.spotify || access.appleMusic;
@@ -129,7 +128,6 @@ function ShowDetailTabsViewInner({ show, savedAt, behind = false }: ShowDetailTa
   const isPast = night.phase === "past";
   const dayArrived = showDayArrived(show, now);
   const canUploadMedia = isPast || dayArrived;
-  const online = useOnline();
   const [open, setOpen] = useState<"menu" | "plan" | "ticket" | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   // A dialog opened from the menu hands focus back to a row that has gone.
@@ -555,10 +553,10 @@ function ShowDetailTabsViewInner({ show, savedAt, behind = false }: ShowDetailTa
           <MoreHorizontal size={20} aria-hidden="true" />
         </button>
       </div>
-      {behind && (
+      {copy !== "current" && (
         <div className="sp-strip" role="status" data-testid="offline-strip">
-          <WifiOff size={18} aria-hidden="true" />
-          <b>{savedCopyLine(savedAt, online, show, now)}</b>
+          {copy === "offline" ? <WifiOff size={18} aria-hidden="true" /> : <RefreshCw size={18} aria-hidden="true" />}
+          <b>{savedCopyLine(savedAt, copy, show, now)}</b>
         </div>
       )}
       <header data-testid="show-tabs-header">
@@ -568,7 +566,7 @@ function ShowDetailTabsViewInner({ show, savedAt, behind = false }: ShowDetailTa
           title={headlinerName}
           titleHref={artistHref}
           photo={getHeadlinerImageUrl(show)}
-          offline={behind}
+          offline={copy === "offline"}
           action={stubAction}
         />
       </header>

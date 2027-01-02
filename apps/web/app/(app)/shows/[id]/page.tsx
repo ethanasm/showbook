@@ -14,14 +14,15 @@ export default function ShowDetailPage() {
 
   const detailQuery = trpc.shows.detail.useQuery(
     { showId },
-    { enabled: Boolean(showId), refetchOnReconnect: false },
+    // Always read again on opening: the connection may have gone since.
+    { enabled: Boolean(showId), staleTime: 0, refetchOnReconnect: false },
   );
   const gone = detailQuery.error?.data?.code === "NOT_FOUND";
-  const behind = useCatchUp({
+  const copy = useCatchUp({
+    id: showId,
     online: useOnline(),
     savedAt: detailQuery.dataUpdatedAt,
-    failed: detailQuery.isRefetchError,
-    enabled: !gone,
+    error: detailQuery.error,
     refetch: detailQuery.refetch,
   });
 
@@ -46,7 +47,7 @@ export default function ShowDetailPage() {
     <ShowDetailTabsView
       show={show as Parameters<typeof ShowDetailTabsView>[0]["show"]}
       savedAt={detailQuery.dataUpdatedAt}
-      behind={behind}
+      copy={copy}
     />
   );
 }
