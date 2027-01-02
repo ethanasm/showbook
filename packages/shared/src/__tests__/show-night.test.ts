@@ -80,6 +80,14 @@ describe('showNight', () => {
     assert.equal(showNight(festival, at('2027-02-21T01:48:00Z')).lead, '42m');
     assert.equal(showNight(festival, at('2027-02-22T20:00:00Z')).lead, 'On now');
     assert.equal(showNight(festival, at('2027-02-23T12:00:00Z')).phase, 'past');
+    // Its first night ending isn't the end of it.
+    const ends = { ...festival, clock: { ...festival.clock, ends: '22:00', endsAt: '2027-02-21T06:00:00Z' } };
+    assert.equal(say(ends, '2027-02-21T06:30:00Z'), 'live | night | On now | On now | ');
+    assert.equal(showNight({ ...ends, state: 'watching' }, at('2027-02-22T20:00:00Z')).lead, 'On now');
+  });
+
+  it('still says cancelled once the night has passed', () => {
+    assert.equal(showNight({ ...ticket, state: 'past', ticketStatus: 'cancelled' }, at('2027-02-25T20:00:00Z')).tag, 'Cancelled');
   });
 
   it('has no day to count to without a date', () => {
@@ -184,6 +192,18 @@ describe('withPlan', () => {
     assert.deepEqual([next.clock?.start, next.clock?.ends, next.clock?.doorsAt], ['19:00', '22:00', null]);
     const mine = withPlan({ date: ticket.date!, clock: listed, plan: { ...input, updatedAt: '' } }, { ...input, ends: null }, now);
     assert.deepEqual([mine.clock?.ends, mine.clock?.endsAt], [null, null]);
+  });
+
+  it('agrees with the server on the day the clocks change', () => {
+    const spring = { ...clock, timeZone: 'America/Los_Angeles', dayStartsAt: '2027-03-14T08:00:00.000Z' };
+    const next = withPlan({ date: '2027-03-14', clock: spring, plan: null }, { ...input, start: '19:00' }, now);
+    assert.deepEqual([next.clock?.doorsAt, next.clock?.startsAt], ['2027-03-15T01:00:00.000Z', '2027-03-15T02:00:00.000Z']);
+  });
+
+  it('keeps the entrance but not the times when the show has moved since', () => {
+    const next = withPlan({ date: '2027-03-01', clock, plan: null }, { ...input, entrance: 'North gate', forDate: '2027-02-20', start: '18:30' }, now);
+    assert.equal(next.clock, clock);
+    assert.deepEqual([next.plan.doors, next.plan.ends, next.plan.entrance], [null, null, 'North gate']);
   });
 
   it('copes with a show that has no date, or an old copy with no clock', () => {

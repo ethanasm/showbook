@@ -104,6 +104,8 @@ export interface ShowActionSheetProps {
     venue: { name: string; onPress: () => void };
     artist?: { name: string; onPress: () => void } | null;
     onNote: () => void;
+    /** "I went", when the night has come by the venue's clock. */
+    onWent?: () => void;
     onPlan?: () => void;
   };
   /** The sheet has gone, so another can open. */
@@ -150,6 +152,8 @@ export function ShowActionSheet({
   };
 
   const showTickets = showsTicketsAction(ticketUrl, state);
+  // A list only has the phone's date to go by; the page knows the venue's.
+  const canMarkWent = page ? page.onWent !== undefined : showsWentAction(state, date);
   // The show's page says nothing of it to someone who has a ticket.
   const soldOutRow = !page || state === 'watching' || ticketStatus === 'sold_out';
   // The sheet fits its rows (`fit`): this estimate for the first frame, then
@@ -176,7 +180,8 @@ export function ShowActionSheet({
   const deleteShow = useDeleteShow();
   const onMarkWent = () => {
     onClose();
-    void markWent(showId);
+    if (page?.onWent) page.onWent();
+    else void markWent(showId);
   };
 
   const toggleTicketStatus = async (
@@ -329,7 +334,7 @@ export function ShowActionSheet({
           testID="action-mark-ticketed"
         />
       ) : null}
-      {showsWentAction(state, date) ? (
+      {canMarkWent ? (
         <ActionRow
           icon={<CheckCircle size={18} color={colors.ink} strokeWidth={2} />}
           label={SHOW_STATE_ACTIONS.past}

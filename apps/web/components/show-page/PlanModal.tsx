@@ -34,6 +34,7 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
     if (problem || save.isPending) return;
     save.mutate({
       showId: show.id,
+      forDate: show.date,
       ...(ownStart ? { start: start || null } : {}),
       doors: doors || null,
       ends: ends || null,

@@ -1109,6 +1109,11 @@ export const showsRouter = router({
     .input(
       z.object({
         showId: z.string().uuid(),
+        /**
+         * The date the times are for. A phone may send them long after the form
+         * was filled in, when the show has moved.
+         */
+        forDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
         start: planTimeSchema.nullish(),
         doors: planTimeSchema.nullable(),
         ends: planTimeSchema.nullable(),
@@ -1127,8 +1132,9 @@ export const showsRouter = router({
         if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
         const problem = planProblem(input);
         if (problem) throw new TRPCError({ code: 'BAD_REQUEST', message: problem });
+        const forDate = input.forDate === undefined ? show.date : input.forDate;
         const plan = {
-          forDate: show.date,
+          forDate,
           doorsTime: input.doors,
           endsTime: input.ends,
           entrance: input.entrance || null,
@@ -1139,7 +1145,7 @@ export const showsRouter = router({
           .insert(showPlans)
           .values({ showId: input.showId, ...plan })
           .onConflictDoUpdate({ target: showPlans.showId, set: plan });
-        if (input.start !== undefined) {
+        if (input.start !== undefined && forDate === show.date) {
           const { startTime: _old, ...rest } = (show.sourceRefs ?? {}) as Record<string, unknown>;
           await tx
             .update(shows)

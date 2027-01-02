@@ -15,7 +15,7 @@ const plan = {
 describe('showClock', () => {
   it('puts a late end on the next day', () => {
     assert.deepEqual(showClock(show, listed, plan), {
-      zone: 'PT', start: '23:00', doors: '22:00', ends: '01:00',
+      zone: 'PT', timeZone: 'America/Los_Angeles', start: '23:00', doors: '22:00', ends: '01:00',
       dayStartsAt: '2027-02-20T08:00:00.000Z', doorsAt: '2027-02-21T06:00:00.000Z', startsAt: '2027-02-21T07:00:00.000Z',
       endsAt: '2027-02-21T09:00:00.000Z', overAt: '2027-02-21T12:00:00.000Z',
     });

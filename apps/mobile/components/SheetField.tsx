@@ -1,4 +1,4 @@
-/** A labelled text field in a sheet, with its problem under it. */
+/** A labelled text field in a sheet, with its problem or a hint under it. */
 
 import React from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
@@ -9,9 +9,10 @@ import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 export function SheetField({
   label,
   error,
+  hint,
   multiline,
   ...rest
-}: TextInputProps & { label: string; error?: string | null }): React.JSX.Element {
+}: TextInputProps & { label: string; error?: string | null; hint?: string | null }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   return (
     <View style={styles.field}>
@@ -26,6 +27,10 @@ export function SheetField({
       {error ? (
         <Text accessibilityRole="alert" style={[styles.label, { color: colors.danger }]}>
           {error}
+        </Text>
+      ) : hint ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>
+          {hint}
         </Text>
       ) : null}
     </View>

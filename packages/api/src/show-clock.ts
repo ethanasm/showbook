@@ -52,7 +52,7 @@ export function showClock(show: ClockedShow, performance: Performance | null, pl
   const doors = clockTime(own?.doorsTime);
   const ownEnd = clockTime(own?.endsTime);
   if (!timeZone) {
-    return { zone: null, start, doors, ends: ownEnd, dayStartsAt: null, doorsAt: null, startsAt: null, endsAt: null, overAt: null };
+    return { zone: null, timeZone: null, start, doors, ends: ownEnd, dayStartsAt: null, doorsAt: null, startsAt: null, endsAt: null, overAt: null };
   }
 
   const at = (day: string, time: string) => instantInZone(day, time, timeZone);
@@ -61,6 +61,7 @@ export function showClock(show: ClockedShow, performance: Performance | null, pl
   const lastDay = show.endDate && show.endDate > date ? show.endDate : date;
   return {
     zone: zoneLabel(timeZone, startsAt ?? at(date, '12:00')),
+    timeZone,
     start,
     doors,
     ends: endsAt && wallTime(endsAt, timeZone),

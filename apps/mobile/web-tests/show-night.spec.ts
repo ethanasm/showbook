@@ -186,6 +186,8 @@ test('doors and entry: a mistake is named, a refusal keeps what was typed, and i
   await page.getByTestId('plan-save').click();
   await expect(page.getByText('Write a time like 6:30 PM.')).toBeVisible();
   await page.getByTestId('plan-doors').fill('630pm');
+  await page.getByTestId('plan-start').fill('11:00');
+  await expect(page.getByText('11 PM', { exact: true })).toBeVisible();
   await page.getByTestId('plan-start').fill('7');
   await page.getByTestId('plan-entrance').fill('North gate');
   await expect(page.getByTestId('plan-start')).toHaveValue('7 PM');
@@ -198,7 +200,7 @@ test('doors and entry: a mistake is named, a refusal keeps what was typed, and i
   await page.getByTestId('plan-save').click();
   await expect(page.getByTestId('evening-card')).toContainText('6:30 PM PT');
   await expect.poll(() => saves.length).toBe(2);
-  expect(saves[1]).toEqual({ showId: 'golden-hour', start: '19:00', doors: '18:30', ends: null, entrance: 'North gate', entryNotes: null });
+  expect(saves[1]).toEqual({ showId: 'golden-hour', forDate: '2027-02-20', start: '19:00', doors: '18:30', ends: null, entrance: 'North gate', entryNotes: null });
 });
 
 test('afterwards: the note, the songs and the visit', async ({ page }) => {

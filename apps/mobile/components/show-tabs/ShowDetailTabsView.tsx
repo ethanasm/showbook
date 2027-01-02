@@ -590,6 +590,7 @@ export function ShowDetailTabsView({
           venue: { name: show.venue.name, onPress: openVenue },
           artist: openHeadliner ? { name: headlinerName, onPress: openHeadliner } : null,
           onNote: () => setActive('notes'),
+          onWent: went,
           onPlan:
             show.date && !isPast
               ? () => {

@@ -1,6 +1,7 @@
 import { hasShowDayArrived, parseLocalDate, SHOW_DAY_ROLLOVER_HOUR, TONIGHT_FROM_HOUR } from './dates';
 import { isVenuePlaceholder } from './format';
 import { formatClockTime, formatPerformanceDay } from './performance-label';
+import { addDays, instantInZone, isTimeZone } from './venue-time';
 
 /**
  * Where a show is in its life, and how its ticket looks: the yellow daily
@@ -13,6 +14,8 @@ import { formatClockTime, formatPerformanceDay } from './performance-label';
 export interface ShowClock {
   /** What follows a time at the venue: "PT". Null when its zone isn't known. */
   zone: string | null;
+  /** The zone itself, to work a time out on the phone. Missing from older saved copies. */
+  timeZone?: string | null;
   /** HH:MM at the venue. Null when nobody has confirmed it. */
   start: string | null;
   doors: string | null;
@@ -104,22 +107,24 @@ export function showNight(show: ShowNightInput, now: number = Date.now()): ShowN
   const at = (phase: ShowPhase, look: ShowNight['look'], lead = '', hint = '', tag: string | null = null): ShowNight =>
     ({ phase, look, tag, lead, hint, days });
 
-  if (show.state === 'past') return at('past', 'archive');
-  if (show.ticketStatus === 'cancelled' || show.schedule === 'cancelled') return at('cancelled', 'archive', 'Cancelled', '', 'Cancelled');
+  const cancelled = show.ticketStatus === 'cancelled' || show.schedule === 'cancelled';
+  if (show.state === 'past') return at('past', 'archive', '', '', cancelled ? 'Cancelled' : null);
+  if (cancelled) return at('cancelled', 'archive', 'Cancelled', '', 'Cancelled');
   if (show.schedule === 'postponed') return at('postponed', 'archive', 'Awaiting a date', '', 'Postponed');
 
-  const ahead = days === null || days > 1 ? null : days === 1 ? 'Tomorrow' : 'Today';
+  // Below zero until `overAt`: a festival's later days.
+  const ahead = days === null || days > 1 ? null : days === 1 ? 'Tomorrow' : days === 0 || lastDay === date ? 'Today' : 'On now';
   const until = days === null ? 'Date to come' : (ahead ?? `${days} days to go`);
   if (show.state === 'watching') return at('watching', 'daily', until);
   if (date === null || dayStart === null || overAt === null) return at('ahead', 'daily', until);
   if (now >= overAt) return at('past', 'archive');
   if (now < dayStart) return at('ahead', 'daily', until);
 
-  // A festival's doors and start are its first day's.
-  if (lastDay !== date && now >= dayStart + DAY_MS) return at('live', 'night', 'On now', '', 'On now');
 
   const startsAt = ms(clock?.startsAt) ?? atTime(date, clock?.start);
   const endsAt = ms(clock?.endsAt);
+  // A festival's doors, start and end are its first day's, and it goes on after them.
+  if (lastDay !== date && now >= Math.min(dayStart + DAY_MS, endsAt ?? Infinity)) return at('live', 'night', 'On now', '', 'On now');
   const doorsAt = ms(clock?.doorsAt) ?? atTime(date, clock?.doors);
   const evening = (startsAt ?? now) - dayStart >= TONIGHT_FROM_HOUR * 3_600_000;
   const day = evening ? 'Tonight' : 'Today';
@@ -195,6 +200,8 @@ export function readClockTime(text: string, { late = false }: { late?: boolean }
 }
 
 export interface PlanInput {
+  /** The show's date when the form was filled in: the times are for that day. */
+  forDate?: string | null;
   /** Left out when a listing says it. */
   start?: string | null;
   doors: string | null;
@@ -203,28 +210,40 @@ export interface PlanInput {
   entryNotes: string | null;
 }
 
+type SavedPlan = Omit<PlanInput, 'start' | 'forDate'>;
+
 /** What `shows.setPlan` will answer, for a phone that saves it later. */
 export function withPlan<
-  S extends Pick<ShowNightInput, 'date' | 'clock'> & { plan?: (Omit<PlanInput, 'start'> & { updatedAt: string }) | null },
+  S extends Pick<ShowNightInput, 'date' | 'clock'> & { plan?: (SavedPlan & { updatedAt: string }) | null },
 >(
   show: S,
-  { start: ownStart, ...plan }: PlanInput,
+  { start: ownStart, forDate, ...input }: PlanInput,
   now: number = Date.now(),
-): Omit<S, 'clock' | 'plan'> & { clock: ShowClock | null; plan: Omit<PlanInput, 'start'> & { updatedAt: string } } {
+): Omit<S, 'clock' | 'plan'> & { clock: ShowClock | null; plan: SavedPlan & { updatedAt: string } } {
+  const updatedAt = new Date(now).toISOString();
+  if (forDate !== undefined && forDate !== show.date) {
+    return { ...show, clock: show.clock ?? null, plan: { ...input, doors: null, ends: null, updatedAt } };
+  }
+  const plan: SavedPlan = input;
+  const { date } = show;
   const old = show.clock;
   const start = ownStart === undefined ? (old?.start ?? null) : ownStart;
   const dayStart = ms(old?.dayStartsAt);
+  const timeZone = isTimeZone(old?.timeZone) ? old.timeZone : null;
   const at = (time: string | null, nextDay = false) =>
-    time && dayStart !== null
-      ? new Date(dayStart + (nextDay ? DAY_MS : 0) + (Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))) * 60_000).toISOString()
-      : null;
+    time && date && timeZone
+      ? instantInZone(nextDay ? addDays(date, 1) : date, time, timeZone).toISOString()
+      : time && dayStart !== null
+        ? new Date(dayStart + (nextDay ? DAY_MS : 0) + (Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))) * 60_000).toISOString()
+        : null;
   // An end that wasn't ours came from the listing, and stays.
   const keepEnd = !plan.ends && !show.plan?.ends;
   const endsAt = keepEnd ? (old?.endsAt ?? null) : at(plan.ends, plan.ends !== null && plan.ends <= (start ?? '12:00'));
   const overAt = old?.overAt ?? null;
-  const clock: ShowClock | null = show.date
+  const clock: ShowClock | null = date
     ? {
         zone: old?.zone ?? null,
+        timeZone: old?.timeZone ?? null,
         start,
         doors: plan.doors,
         ends: keepEnd ? (old?.ends ?? null) : plan.ends,
@@ -235,7 +254,7 @@ export function withPlan<
         overAt: endsAt && overAt && endsAt > overAt ? endsAt : overAt,
       }
     : null;
-  return { ...show, clock, plan: { ...plan, updatedAt: new Date(now).toISOString() } };
+  return { ...show, clock, plan: { ...plan, updatedAt } };
 }
 
 /** A route to the venue in the reader's maps app. */

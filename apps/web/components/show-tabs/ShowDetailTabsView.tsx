@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
@@ -129,7 +129,17 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
   const canUploadMedia = isPast || dayArrived;
   const online = useOnline();
   const [open, setOpen] = useState<"menu" | "plan" | "ticket" | null>(null);
-  const close = useCallback(() => setOpen(null), []);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  // A dialog opened from the menu hands focus back to a row that has gone.
+  const refocus = useCallback(() => {
+    setTimeout(() => {
+      if (document.activeElement === document.body) moreRef.current?.focus();
+    });
+  }, []);
+  const close = useCallback(() => {
+    setOpen(null);
+    refocus();
+  }, [refocus]);
   const isFestival = show.kind === "festival";
 
   // Drives the delete-confirmation popup. Replaces the old
@@ -307,7 +317,8 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
   }, [deleteShow, show.id]);
   const handleCancelDelete = useCallback(() => {
     setConfirmingDelete(false);
-  }, []);
+    refocus();
+  }, [refocus]);
   const handleSaveNotes = useCallback(
     async (next: string) => {
       await setNotes.mutateAsync({ showId: show.id, notes: next });
@@ -532,6 +543,7 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
         <button
           type="button"
           className="sp-more"
+          ref={moreRef}
           aria-label="Show options"
           aria-haspopup="dialog"
           onClick={() => setOpen("menu")}

@@ -71,7 +71,8 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
   });
   const time = (name: 'doors' | 'start' | 'ends', value: string | null | undefined) => ({
     ...field(name),
-    // Show how it was read, so "7" is seen to be 7 PM.
+    // How it was read, so "11:00" is seen to be 11 PM before it is saved.
+    hint: value && formatClockTime(value) !== draft[name].trim().toUpperCase() ? formatClockTime(value) : null,
     onBlur: () => {
       if (value) setDraft((was) => ({ ...was, [name]: formatClockTime(value) }));
     },
@@ -87,6 +88,7 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
     if (saving || problem || doors === undefined || ends === undefined || (ownStart && start === undefined)) return;
     setSaving(true);
     const plan: PlanInput = {
+      forDate: show.date,
       ...(ownStart ? { start } : {}),
       doors,
       ends,

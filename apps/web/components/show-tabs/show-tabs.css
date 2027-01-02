@@ -1106,8 +1106,7 @@
 /* ── Delete confirm ── */
 @media (max-width: 599px) {
   /* A short confirm is a bottom sheet sized to its content. */
-  .dbk-modal.sd-confirm,
-  .dbk-modal:has(.sd-actions-sheet) {
+  .dbk-modal.sd-confirm {
     height: auto;
   }
 }

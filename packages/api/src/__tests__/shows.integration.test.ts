@@ -1329,6 +1329,11 @@ describe('shows router', () => {
     const moved = await caller.shows.detail({ showId });
     assert.equal(moved.clock?.doors ?? null, null);
     assert.equal(moved.plan?.entrance, 'North gate');
+
+    // A phone that was offline sends times it took down for the old date.
+    await caller.shows.setPlan({ showId, forDate: '2099-07-02', start: '18:00', doors: '17:00', ends: null, entrance: 'South gate', entryNotes: null });
+    const late = await caller.shows.detail({ showId });
+    assert.deepEqual([late.showTime, late.clock?.doors ?? null, late.plan?.entrance], ['20:00', null, 'South gate']);
   });
 
   it('updateState clears a seat or price sent as null, and keeps one left out', async () => {

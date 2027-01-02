@@ -100,6 +100,11 @@ for (const width of WIDTHS) {
       await expect(page.getByTestId('delete-show-cancel')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('delete-show-modal')).toHaveCount(0);
+      await expect(page.getByTestId('show-actions-more')).toBeFocused();
+      await (await option('action-plan')).click();
+      await expect(page.getByTestId('plan-form')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('show-actions-more')).toBeFocused();
       await expect(main.locator('h1')).toContainText('Taylor Swift');
 
       // Cancelled round trip: the ticket says so and the option flips.

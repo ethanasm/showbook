@@ -148,19 +148,26 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
           </View>
           <View style={styles.between}>
             <View style={styles.names}>
-              <Text
-                accessibilityRole={onTitle ? 'link' : 'header'}
-                onPress={onTitle}
-                style={[styles.title, wide && styles.titleWide, { color: ink }]}
-              >
-                {title}
-              </Text>
-              <Text style={[styles.place, { color: ink }]}>
-                <Text accessibilityRole="link" onPress={onVenue} testID="show-hero-venue">
-                  {show.venue.name}
+              {/* Still read as the page's heading; the room around it is only for fingers. */}
+              <Pressable onPress={onTitle} disabled={!onTitle} accessible={false} hitSlop={{ top: 12, bottom: 2 }}>
+                <Text
+                  accessibilityRole="header"
+                  accessibilityHint={onTitle ? 'Opens the artist' : undefined}
+                  onPress={onTitle}
+                  style={[styles.title, wide && styles.titleWide, { color: ink }]}
+                >
+                  {title}
                 </Text>
-                {city ? ` · ${city}` : ''}
-              </Text>
+              </Pressable>
+              <Pressable
+                onPress={onVenue}
+                accessibilityRole="link"
+                accessibilityLabel={`${show.venue.name}${city ? `, ${city}` : ''}`}
+                hitSlop={{ top: 6, bottom: 16 }}
+                testID="show-hero-venue"
+              >
+                <Text style={[styles.place, { color: ink }]}>{[show.venue.name, city].filter(Boolean).join(' · ')}</Text>
+              </Pressable>
               {show.tourName && !staged ? <Text style={[styles.tour, { color: soft }]}>{show.tourName}</Text> : null}
             </View>
             {art && !staged ? <View style={[styles.thumb, thumb]}>{picture}</View> : null}
