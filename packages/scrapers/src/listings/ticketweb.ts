@@ -10,9 +10,9 @@ const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|jul
 const WEEKDAY = '(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\\.?';
 /** What follows "moved to" when it is another day and not another venue: "February 11" is a day, "August Hall" isn't. */
 const DAY = [
-  `${MONTH} \\d{1,2}(?!\\d)`, '\\d{1,2}[/.]\\d{1,2}(?!\\d)', '\\d{1,2}(?::\\d{2})? ?[ap]\\.?m\\b',
-  '(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b(?! (?:st|street|ave|avenue)\\b)', '(?:a )?(?:later|new|different|future|another) (?:date|day|night|time)\\b', 'tb[ad]\\b',
-  `${WEEKDAY}(?: night)?(?=[\\s,]*(?:$|[^\\w\\s]|\\d|${MONTH} \\d))`,
+  `${MONTH} (?:\\d{1,2}|20\\d\\d)(?!\\d)`, '\\d{1,2}[/.]\\d{1,2}(?!\\d)', '\\d{1,2}(?::\\d{2})? ?[ap]\\.?m\\b',
+  '(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b(?! (?:st|street|ave|avenue)\\b)', '(?:an? )?(?:earlier|later|new|different|future|another) (?:date|day|night|time)\\b', 'tb[ad]\\b',
+  `(?:next )?${WEEKDAY}(?: night)?(?=[\\s,]*(?:$|[^\\w\\s]|(?:at )?\\d|${MONTH} \\d))`,
 ].join('|');
 const ELSEWHERE = new RegExp(`\\bmoved to (?!${DAY})`, 'i');
 /** " com truise ", so that only whole words match. */

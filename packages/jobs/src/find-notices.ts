@@ -453,8 +453,10 @@ async function noticesFor(tx: Tx, userId: string, news: News[], now: Date, { art
       : new Set(item.nights.filter((night) => reasons.some((reason) => isNewTo(night, reason === 'venue' ? null : listing.performerId))));
     const played = item.nights.filter((night) => about.has(night));
     const known = item.nights.filter((night) => !about.has(night)).map((night) => night.date).sort().at(-1);
-    if (kind === 'new_show' && known && listing.kind !== 'festival') {
-      kind = listing.kind === 'theatre' && played.at(-1)!.date > known ? 'extension' : 'added_night';
+    if (known && listing.kind !== 'festival') {
+      const longer = played.at(-1)!.date > known;
+      if (kind === 'new_show') kind = listing.kind === 'theatre' && longer ? 'extension' : 'added_night';
+      else if (kind === 'extension' && !longer) kind = 'added_night';
     }
     // A run they were told about is told whole.
     const toldDates = aboutBill ? [] : [
