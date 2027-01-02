@@ -143,6 +143,8 @@ async function publishSource(source: ListingSource, now: Date, result: Published
           endsAt: p.endsAt,
           status: p.status,
           ticketUrl: p.ticketUrl,
+          // When the site last showed it, not when this copied it.
+          seenAt: p.lastSeenAt,
         });
       }
       if (shown) await linkSavedShows(tx, production, venueId);

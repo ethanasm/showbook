@@ -4,20 +4,23 @@
  */
 
 import { and, eq, ne } from 'drizzle-orm';
-import { pushDevices, type Database } from '@showbook/db';
+import { pushDevices, userPreferences, type Database } from '@showbook/db';
+import { isTimeZone } from '@showbook/shared';
 
 export interface DeviceInput {
   installationId: string;
   /** Null when the person said no to notifications. */
   token: string | null;
   sandbox: boolean;
+  /** Where the phone is, for quiet hours. */
+  timeZone?: string | null;
 }
 
 /**
  * Says this phone belongs to this account now. Another account's claim on it
  * ends here, so nothing meant for them reaches whoever holds it.
  */
-export async function registerDevice(db: Database, userId: string, device: DeviceInput): Promise<void> {
+export async function registerDevice(db: Database, userId: string, { timeZone, ...device }: DeviceInput): Promise<void> {
   await db.transaction(async (tx) => {
     // Reinstalled: Apple can hand the same address to the new installation.
     if (device.token) {
@@ -40,6 +43,12 @@ export async function registerDevice(db: Database, userId: string, device: Devic
         target: pushDevices.installationId,
         set: { userId, token: device.token, sandbox: device.sandbox, updatedAt: new Date() },
       });
+    if (isTimeZone(timeZone)) {
+      await tx
+        .insert(userPreferences)
+        .values({ userId, timeZone })
+        .onConflictDoUpdate({ target: userPreferences.userId, set: { timeZone } });
+    }
   });
 }
 

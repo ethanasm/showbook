@@ -17,6 +17,7 @@ import { matchOrCreatePerformer } from '../performer-matcher';
 import { artistPhotoCredit } from '../photo-credit';
 import { applyPerformerNameOverrides, loadPerformerNameOverrides } from '../performer-names';
 import { enforceRateLimit } from '../rate-limit';
+import { follow } from '../active-follows';
 import { assertUnderFollowCap } from '../follow-caps';
 import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { InputMaxLength } from '@showbook/shared';
@@ -274,6 +275,7 @@ export const performersRouter = router({
         name: z.string().min(1),
         imageUrl: z.string().url().optional(),
         musicbrainzId: z.string().optional(),
+        replacing: z.string().uuid().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -291,10 +293,7 @@ export const performersRouter = router({
         .from(userPerformerFollows)
         .where(eq(userPerformerFollows.userId, userId));
       assertUnderFollowCap('artists', followed.map((f) => f.performerId), performer.id);
-      await ctx.db
-        .insert(userPerformerFollows)
-        .values({ userId, performerId: performer.id })
-        .onConflictDoNothing();
+      await follow(ctx.db, userId, 'artists', performer.id, input.replacing);
       // Await so the ingest job is visible to discover.ingestStatus by the
       // time this mutation resolves; the client invalidates that query on
       // success to light up the "ingesting…" indicator instantly.
@@ -303,7 +302,7 @@ export const performersRouter = router({
     }),
 
   follow: protectedProcedure
-    .input(z.object({ performerId: z.string().uuid() }))
+    .input(z.object({ performerId: z.string().uuid(), replacing: z.string().uuid().optional() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       enforceRateLimit(`performers.follow:${userId}`, FOLLOW_RATE_LIMIT);
@@ -314,10 +313,7 @@ export const performersRouter = router({
         .where(eq(userPerformerFollows.userId, userId));
       assertUnderFollowCap('artists', followed.map((f) => f.performerId), input.performerId);
 
-      await ctx.db
-        .insert(userPerformerFollows)
-        .values({ userId, performerId: input.performerId })
-        .onConflictDoNothing();
+      await follow(ctx.db, userId, 'artists', input.performerId, input.replacing);
 
       log.info({ event: 'performer.follow', userId, performerId: input.performerId }, 'Performer followed');
 

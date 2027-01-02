@@ -1621,6 +1621,27 @@ a.sl-rank:hover .sl-rank__name {
   font-size: var(--fs-body);
   cursor: pointer;
 }
+.sl-imp__line {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--rule-faint);
+}
+.sl-imp__line .sl-imp__row {
+  flex: 1;
+  min-width: 0;
+  border-top: 0;
+}
+.sl-imp__review {
+  flex: none;
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  padding: 0 4px 0 12px;
+  color: var(--accent-strong);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
 .sl-imp__ask {
   display: flex;
   flex-wrap: wrap;

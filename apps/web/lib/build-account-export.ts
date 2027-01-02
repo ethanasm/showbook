@@ -323,6 +323,7 @@ export async function buildAccountExport(userId: string) {
       sale: performanceSales.kind,
       name: performanceSales.name,
       opensAt: performanceSales.startsAt,
+      minutesBefore: saleReminders.minutesBefore,
       setAt: saleReminders.createdAt,
     })
     .from(saleReminders)

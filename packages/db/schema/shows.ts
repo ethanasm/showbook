@@ -1,4 +1,5 @@
 import {
+  boolean,
   date,
   decimal,
   index,
@@ -83,6 +84,8 @@ export const shows = pgTable(
     sourceRefs: jsonb('source_refs'),
     ticketUrl: text('ticket_url'),
     notes: text('notes'),
+    /** Nothing is sent to a phone about this show. */
+    alertsMuted: boolean('alerts_muted').notNull().default(false),
     // Phase 7 of setlist-intelligence — per-show pre/post Spotify
     // "priming" track counts derived from /me/player/recently-played.
     // Set once the show flips past + 6h; frozen thereafter.
