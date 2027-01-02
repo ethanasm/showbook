@@ -36,13 +36,13 @@ import { CACHE_DEFAULTS, savedCopy } from '@/lib/cache';
 import { useQueryClient } from '@tanstack/react-query';
 import { saveOrQueue } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
-import { useOfflineSync } from '@/lib/network';
+import { useOfflineSync, type PendingWrite } from '@/lib/network';
 import { useAuth } from '@/lib/auth';
 import { showCoverImageSource } from '@/lib/images';
 import { ArrowLeft, MoreHorizontal, RefreshCw, WifiOff } from '@/lib/icons';
 import { useSelectedShow } from '../SplitViewLayout';
 import { ShowActionSheet } from '../ShowActionSheet';
-import { PlanSheet, ShowHero, type HeroAction, type ShowEvening } from '../show-page';
+import { AttendanceSheet, withAttendance, PlanSheet, ShowHero, type HeroAction, type ShowEvening } from '../show-page';
 import { useMarkWent } from '@/lib/useMarkWent';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { ShowTabBar } from './ShowTabBar';
@@ -70,7 +70,10 @@ import {
   showDayArrived,
   showNight,
   savedCopyLine,
+  withMemory,
   withPlan,
+  type Attendance,
+  type AttendanceChoice,
   type PlanInput,
 } from '@showbook/shared';
 import { useNow, type CopyState } from '@showbook/shared/hooks';
@@ -109,6 +112,7 @@ export interface ShowDetail {
   kind: 'concert' | 'theatre' | 'comedy' | 'festival' | 'film' | 'unknown';
   state: 'past' | 'ticketed' | 'watching';
   ticketStatus?: 'sold_out' | 'cancelled' | null;
+  attendance?: Attendance | null;
   date: string | null;
   endDate: string | null;
   seat: string | null;
@@ -139,6 +143,26 @@ export interface ShowDetailTabsViewProps {
   onBack?: () => void;
 }
 
+/** The show, and its note, with the changes that are still waiting to sync. */
+function withWaiting(show: ShowDetail, entries: PendingWrite[]): { show: ShowDetail; notes: ShowDetail['notes'] } {
+  const waiting = entries.filter(
+    (w) => !w.refused && (w.payload as { showId?: string } | null)?.showId === show.id,
+  );
+  const plan = waiting.filter((w) => w.mutation === 'shows.setPlan').at(-1);
+  const seen = waiting.filter((w) => w.mutation === 'shows.setAttendance').at(-1);
+  const planned = plan ? withPlan(show, planOf(plan.payload), plan.createdAt) : show;
+  return {
+    show: seen
+      ? { ...planned, ...withAttendance((seen.payload as { attendance: AttendanceChoice }).attendance) }
+      : planned,
+    // In the order they were made: a whole note replaces, a memory goes below.
+    notes: waiting.reduce((was, w) => {
+      if (w.mutation === 'shows.setNotes') return (w.payload as { notes: string | null }).notes;
+      return w.mutation === 'shows.addMemory' ? withMemory(was, (w.payload as { text: string }).text) : was;
+    }, show.notes),
+  };
+}
+
 export function ShowDetailTabsView({
   show: saved,
   initialTab,
@@ -163,13 +187,8 @@ export function ShowDetailTabsView({
   const { showToast } = useFeedback();
   // A change still waiting to sync wins over the server's copy, which a
   // refetch may have put back on screen.
-  const waiting = useOfflineSync().entries.filter(
-    (w) => !w.refused && (w.payload as { showId?: string } | null)?.showId === saved.id,
-  );
-  const pendingPlan = waiting.filter((w) => w.mutation === 'shows.setPlan').at(-1);
-  const pendingNote = waiting.filter((w) => w.mutation === 'shows.setNotes').at(-1);
-  const show: ShowDetail = pendingPlan ? withPlan(saved, planOf(pendingPlan.payload), pendingPlan.createdAt) : saved;
-  const notes = pendingNote ? (pendingNote.payload as { notes: string | null }).notes : show.notes;
+  const { entries } = useOfflineSync();
+  const { show, notes } = React.useMemo(() => withWaiting(saved, entries), [saved, entries]);
 
   const night = showNight(show, now);
   // Over by its venue's clock, without waiting for the nightly job. Uploads
@@ -200,7 +219,7 @@ export function ShowDetailTabsView({
     if (hiddenTabs.includes(active)) setActive('overview');
   }, [active, hiddenTabs]);
   const markWent = useMarkWent();
-  const [open, setOpen] = React.useState<'menu' | 'plan' | 'ticket' | null>(null);
+  const [open, setOpen] = React.useState<'menu' | 'plan' | 'ticket' | 'attendance' | null>(null);
   // iOS can't show a second sheet until the first has gone.
   const next = React.useRef<'plan' | 'ticket' | null>(null);
   const close = () => setOpen(null);
@@ -329,6 +348,11 @@ export function ShowDetailTabsView({
       }));
   }, [show.showPerformers]);
 
+  const firstPhoto = React.useMemo(() => {
+    const urls = (mediaQuery.data?.find((dto) => dto.mediaType === 'photo')?.urls ?? {}) as Record<string, string>;
+    return urls.large ?? urls.card ?? urls.source ?? Object.values(urls)[0] ?? null;
+  }, [mediaQuery.data]);
+
   const mediaItems: MediaGridItem[] = React.useMemo(
     () =>
       (mediaQuery.data ?? []).map((dto) => {
@@ -394,6 +418,9 @@ export function ShowDetailTabsView({
       onOpenTab={setActive}
       onOpenPerformer={(id) => router.push(`/artists/${id}`)}
       onOpenVenue={openVenue}
+      photo={firstPhoto}
+      onEditAttendance={() => setOpen('attendance')}
+      onAddMemory={() => router.push(`/show/${show.id}/memory`)}
       onEditTicket={() => setOpen('ticket')}
       onEditPlan={() => setOpen('plan')}
     />
@@ -598,6 +625,7 @@ export function ShowDetailTabsView({
               : undefined,
         }}
       />
+      <AttendanceSheet open={open === 'attendance'} onClose={close} show={show} />
       <PlanSheet open={open === 'plan'} onClose={close} show={show} />
       <MarkTicketedSheet
         {...isIt}

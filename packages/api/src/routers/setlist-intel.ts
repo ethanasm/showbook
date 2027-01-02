@@ -102,6 +102,7 @@ import { isItunesLookupLimited } from '../budget';
 import { runForTarget } from '../cost-actor';
 import { takeFestivalFill } from '../spend';
 import { resolvePersonalChips } from '../personal-chips';
+import { wasThere } from '../was-there';
 
 const log = child({ component: 'api.setlist-intel' });
 
@@ -902,7 +903,7 @@ export const setlistIntelRouter = router({
     .input(songsHeardMostInput)
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const filters = [eq(shows.userId, userId)];
+      const filters = [eq(shows.userId, userId), wasThere()];
       if (input.scope !== 'all') {
         filters.push(eq(setlistSongAppearances.performerId, input.scope));
       }
@@ -1029,7 +1030,7 @@ export const setlistIntelRouter = router({
             a.show_id
           FROM setlist_song_appearances a
           JOIN shows s ON s.id = a.show_id
-          WHERE s.user_id = ${userId}
+          WHERE s.user_id = ${userId} AND s.attendance IS NULL AND s.ticket_status IS DISTINCT FROM 'cancelled'
           ORDER BY a.song_id, a.performance_date ASC
         ) first_appearances
         JOIN songs ON songs.id = first_appearances.song_id

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { applyEffectiveShowState, lastShowDay, parseLocalDate, SHOW_STATE_LABELS, pickShowOnToday, showDaysAway } from "@showbook/shared";
+import { applyEffectiveShowState, countsAsSeen, lastShowDay, parseLocalDate, SHOW_STATE_LABELS, pickShowOnToday, showDaysAway } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { EmptyState, RowMenu } from "@/components/design-system";
 import {
@@ -114,7 +114,7 @@ export default function HomeView() {
     const currentYear = new Date().getFullYear();
     const thisYearShows = shows.filter(
       (s) =>
-        s.date !== null && parseLocalDate(s.date).getFullYear() === currentYear,
+        s.date !== null && countsAsSeen(s) && parseLocalDate(s.date).getFullYear() === currentYear,
     );
     const uniqueVenues = new Set(thisYearShows.map((s) => s.venue?.name));
     const uniqueArtists = new Set<string>();

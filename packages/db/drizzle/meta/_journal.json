@@ -673,6 +673,13 @@
       "when": 1798898400000,
       "tag": "0095_show_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798909200000,
+      "tag": "0097_attendance",
+      "breakpoints": true
     }
   ]
 }

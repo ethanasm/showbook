@@ -106,7 +106,7 @@ import {
   computeMonthBounds,
   stepCursor,
 } from '@/lib/calendarBounds';
-import { effectiveShowState, matchesSearchQuery } from '@showbook/shared';
+import { type Attendance, countsAsSeen, effectiveShowState, matchesSearchQuery } from '@showbook/shared';
 import { SearchBar } from '../../components/SearchBar';
 import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 
@@ -129,6 +129,8 @@ interface ShowRow {
   id: string;
   kind: Kind;
   state: ShowState;
+  attendance: Attendance | null;
+  ticketStatus: 'sold_out' | 'cancelled' | null;
   date: string | null;
   endDate: string | null;
   seat: string | null;
@@ -422,6 +424,9 @@ function ShowsListPane({
       // Effective state: a ticketed show reads as past from 4 AM
       // the morning after.
       state: effectiveShowState(s.state, s.endDate ?? s.date) as ShowState,
+      // Undefined in a list saved by an older version.
+      attendance: s.attendance ?? null,
+      ticketStatus: s.ticketStatus ?? null,
       date: s.date,
       endDate: s.endDate ?? null,
       seat: s.seat,
@@ -705,7 +710,7 @@ function ShowsListPane({
 
 /** "Have tickets in 45 days"; a multi-day run adds its length ("· 3 days"). */
 function statusFor(row: ShowRow): ShowCardStatus {
-  const status = rowStatus(row.state, row.date, undefined, row.endDate);
+  const status = rowStatus(row.state, row.date, undefined, row.endDate, row);
   const days = runDays(row.date, row.endDate);
   if (!days) return status;
   return { ...status, detail: [status.detail, `${days} days`].filter(Boolean).join(' · ') };
@@ -1295,12 +1300,16 @@ interface Stats {
 
 function buildStats(rows: ShowRow[]): Stats {
   let spent = 0;
+  let total = 0;
   const venueCounts = new Map<string, { id: string; name: string; city: string | null; count: number }>();
   const performerCounts = new Map<string, { id: string; name: string; count: number; kind: Kind }>();
   const kindCounts = new Map<Kind, number>();
 
   for (const r of rows) {
     spent += priceCents(r);
+    // What a missed or sold show cost is still spent, and it isn't one they saw.
+    if (!countsAsSeen(r)) continue;
+    total += 1;
     const v = venueCounts.get(r.venue.id);
     if (v) v.count += 1;
     else venueCounts.set(r.venue.id, { id: r.venue.id, name: r.venue.name, city: r.venue.city, count: 1 });
@@ -1320,7 +1329,7 @@ function buildStats(rows: ShowRow[]): Stats {
     .sort((a, b) => b.count - a.count);
 
   return {
-    total: rows.length,
+    total,
     spent: Math.round(spent / 100),
     venueCount: venueCounts.size,
     artistCount: performerCounts.size,
@@ -1376,13 +1385,14 @@ function StatsView({
     }
   }, [yearGroups, selectedYear, setSelectedYear]);
 
-  const filteredRows = React.useMemo(() => {
+  const yearRows = React.useMemo(() => {
     if (selectedYear === null) return rows;
     const prefix = `${selectedYear}-`;
     return rows.filter((r) => r.date != null && r.date.startsWith(prefix));
   }, [rows, selectedYear]);
 
-  const stats = React.useMemo(() => buildStats(filteredRows), [filteredRows]);
+  const filteredRows = React.useMemo(() => yearRows.filter(countsAsSeen), [yearRows]);
+  const stats = React.useMemo(() => buildStats(yearRows), [yearRows]);
   const months = React.useMemo(
     () => showsByMonth(filteredRows, selectedYear),
     [filteredRows, selectedYear],
@@ -1395,7 +1405,7 @@ function StatsView({
     return [...seen.values()].filter((n) => n > 1).length;
   }, [filteredRows]);
   const scope = selectedYear === null ? 'all time' : `in ${selectedYear}`;
-  const avg = stats.total > 0 ? Math.round(stats.spent / stats.total) : 0;
+  const avg = stats.total > 0 ? Math.round(filteredRows.reduce((sum, r) => sum + priceCents(r), 0) / 100 / stats.total) : 0;
   const tilesFourUp = layout === 'medium';
 
   const rankRow = (

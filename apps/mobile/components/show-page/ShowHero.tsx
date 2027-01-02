@@ -14,6 +14,7 @@ import {
   SHOW_STATE_LABELS,
   ticketDate,
   venueTime,
+  type Attendance,
   type ShowClock,
   type ShowNight,
 } from '@showbook/shared';
@@ -40,6 +41,7 @@ export interface HeroShow {
   kind: string;
   state: 'past' | 'ticketed' | 'watching';
   ticketStatus?: 'sold_out' | 'cancelled' | null;
+  attendance?: Attendance | null;
   date: string | null;
   endDate: string | null;
   clock?: ShowClock | null;

@@ -1368,6 +1368,69 @@ describe('shows router', () => {
     assert.deepEqual(await refs(), { startTime: '19:30' });
   });
 
+  it('setAttendance: a missed or sold show is kept and left out of what was seen', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'attend');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'past', kind: 'concert', date: '2024-05-02' });
+    const seenHere = async () => (await caller.venues.list()).find((v) => v.id === VENUE)!.pastShowsCount;
+    const before = await seenHere();
+    const missed = await caller.shows.setAttendance({ showId, attendance: 'missed' });
+    assert.deepEqual([missed.state, missed.attendance], ['past', 'missed']);
+    assert.equal(await seenHere(), before - 1);
+    assert.equal((await caller.shows.listSlim()).find((s) => s.id === showId)?.attendance, 'missed');
+
+    await assert.rejects(
+      () => callerFor(OTHER_USER).shows.setAttendance({ showId, attendance: 'sold' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
+    );
+    await caller.shows.setAttendance({ showId, attendance: 'attended' });
+    assert.equal((await caller.shows.detail({ showId })).attendance, null);
+    assert.equal(await seenHere(), before);
+
+    // Undoing "I went" starts again.
+    await caller.shows.setAttendance({ showId, attendance: 'sold' });
+    await caller.shows.updateState({ showId, newState: 'ticketed' });
+    assert.equal((await caller.shows.detail({ showId })).attendance, null);
+  });
+
+  it('setAttendance waits until a show has begun, and never takes one only watched', async () => {
+    const caller = callerFor(USER);
+    for (const [slug, state, date] of [['attahead', 'ticketed', '2099-07-09'], ['attwatch', 'watching', '2024-05-03']] as const) {
+      const showId = fakeUuid(PREFIX, slug);
+      await createTestShow({ id: showId, userId: USER, venueId: VENUE, state, kind: 'concert', date });
+      await assert.rejects(
+        () => caller.shows.setAttendance({ showId, attendance: 'missed' }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+      assert.equal((await caller.shows.detail({ showId })).state, state);
+    }
+  });
+
+  it('addMemory adds below the note, once, and two at the same time both stay', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'memory');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'past', kind: 'concert', date: '2024-05-04' });
+    await caller.shows.setNotes({ showId, notes: 'Meet Maya by the fountain.' });
+    await caller.shows.addMemory({ showId, text: ' Best encore. ' });
+    const again = await caller.shows.addMemory({ showId, text: 'Best encore.' });
+    assert.equal(again.notes, 'Meet Maya by the fountain.\n\nBest encore.');
+
+    await Promise.all(['From the phone', 'From the laptop'].map((text) => caller.shows.addMemory({ showId, text })));
+    const notes = (await caller.shows.detail({ showId })).notes ?? '';
+    assert.match(notes, /^Meet Maya[^]*Best encore\.[^]*/);
+    assert.ok(notes.includes('From the phone') && notes.includes('From the laptop'));
+
+    await assert.rejects(
+      () => caller.shows.addMemory({ showId, text: 'x'.repeat(4990) }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+    );
+    await assert.rejects(
+      () => callerFor(OTHER_USER).shows.addMemory({ showId, text: 'Not yours' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
+    );
+    assert.equal((await caller.shows.detail({ showId })).notes, notes);
+  });
+
   it('updateState clears a seat or price sent as null, and keeps one left out', async () => {
     const caller = callerFor(USER);
     const showId = fakeUuid(PREFIX, 'clearseat');

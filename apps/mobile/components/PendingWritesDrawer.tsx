@@ -45,6 +45,8 @@ export const MUTATION_LABEL: Record<PendingMutation, string> = {
   'shows.setSetlist': 'Update setlist',
   'shows.setNotes': 'Update notes',
   'shows.setPlan': 'Update doors and entry',
+  'shows.setAttendance': 'Update attendance',
+  'shows.addMemory': 'Add a memory',
   'shows.setTicketStatus': 'Update ticket status',
   'venues.follow': 'Follow venue',
   'venues.unfollow': 'Unfollow venue',

@@ -115,9 +115,12 @@ Three states. Watching shows auto-delete on expiry.
 | `ticketed` | `past` | Automatic — the night is over at the venue (see below) | `shows/nightly`. Triggers setlist.fm enrichment for concerts |
 | `ticketed` | `past` | User taps "I went", offered from the show's day (`shows.updateState` refuses it earlier) | None at once; the nightly setlist retry covers it |
 | `past` | `ticketed` | User taps Undo after "I went" | None |
+| `past` | `past` | User picks Attended, Missed or Sold on the show (`shows.setAttendance`) | None |
 | `watching` | *(deleted)* | Automatic — the night is over at the venue (see below). Never for a watch without a date | `shows/nightly`. Row removed. Announcement remains in Discover (already aged out by then) |
 
 **When a night is over** (`showOverAt` in `packages/shared/src/utils/venue-time.ts`): 4 AM at the venue on the morning after the last day (a festival's `end_date`, else `date`), or the performance's known end if that is later. A venue whose zone isn't known waits until the day has ended everywhere, which is 16:00 UTC the next day. A linked performance that moved to a later date moves this with it, and one that is postponed holds it open. The apps show a ticketed show as past by the phone's own clock in the meantime.
+
+**Missed or sold:** `shows.attendance` is null for a show its owner went to, else `missed` or `sold`. Only a past show can have it, and leaving `past` clears it. The show keeps its notes, photos and price, but it stays out of every count of what someone has seen: totals, seasons, artists, venues, songs, the map, setlist matching and the year's playlist. Use `wasThere()` (`packages/api/src/was-there.ts`) in a query and `countsAsSeen()` (`packages/shared`) elsewhere.
 
 ---
 

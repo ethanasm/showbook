@@ -416,7 +416,8 @@
 .sp-card > .sp-link {
   align-self: flex-start;
 }
-.sp-card > .dbk-btn {
+.sp-card > .dbk-btn,
+.sp-memory > .dbk-btn {
   min-height: 48px;
   border-radius: var(--r-sm);
   white-space: normal;
@@ -584,4 +585,99 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* ── Afterwards: the photo on the card, and adding a memory ── */
+.sp-memory-photo {
+  display: block;
+  position: relative;
+  aspect-ratio: 1.75;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+}
+.sp-memory-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sd-page.sp-memory-page {
+  max-width: 680px;
+  gap: 0;
+}
+.sp-memory-page h1 {
+  margin: 8px 0 20px;
+  font-size: var(--fs-title, 30px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.sp-memory-page h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 800;
+}
+.sp-memory {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 20px;
+}
+.sp-memory textarea.sp-memory__words {
+  min-height: 104px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule-strong);
+  line-height: 1.45;
+  resize: vertical;
+}
+.sp-memory__photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sp-memory__photos li {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+}
+.sp-memory__photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  overflow-wrap: anywhere;
+}
+.sp-memory__photos button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+}
+.sp-memory__old {
+  display: flex;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+}
+.sp-memory__old svg {
+  flex: none;
+}
+.sp-memory__old p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

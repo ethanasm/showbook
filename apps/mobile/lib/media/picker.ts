@@ -60,7 +60,7 @@ export interface PickResult {
   permissionDenied: boolean;
 }
 
-export async function pickMediaFromLibrary(): Promise<PickResult> {
+export async function pickMediaFromLibrary({ photosOnly = false } = {}): Promise<PickResult> {
   // No library-wide permission request: on Android 13+ the system photo
   // picker handles selection inside the OS and returns only the items
   // the user explicitly chose, so READ_MEDIA_* would be redundant.
@@ -69,7 +69,7 @@ export async function pickMediaFromLibrary(): Promise<PickResult> {
   // iOS 14+. Both surfaces own the picker UI; the app never enumerates
   // the underlying library.
   const res = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images', 'videos'],
+    mediaTypes: photosOnly ? ['images'] : ['images', 'videos'],
     allowsMultipleSelection: true,
     selectionLimit: MAX_SELECTION,
     quality: 1,

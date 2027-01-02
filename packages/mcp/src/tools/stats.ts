@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { countsAsSeen } from '@showbook/shared';
 import { defineTool } from '../tool';
 import type { ShowLikeRow } from '../shape';
 
@@ -125,6 +126,8 @@ export const showStatsTool = defineTool({
       kind,
       state: state === 'all' ? undefined : state,
     })) as ShowLikeRow[];
-    return { filter: { year: year ?? null, kind: kind ?? null, state }, ...computeStats(rows, top) };
+    // A show they missed, sold or had cancelled isn't one they saw.
+    const counted = state === 'past' ? rows.filter(countsAsSeen) : rows;
+    return { filter: { year: year ?? null, kind: kind ?? null, state }, ...computeStats(counted, top) };
   },
 });

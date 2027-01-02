@@ -1,5 +1,6 @@
 import type { CopyState } from '../hooks/useCatchUp';
 import { hasShowDayArrived, parseLocalDate, SHOW_DAY_ROLLOVER_HOUR, TONIGHT_FROM_HOUR } from './dates';
+import { ATTENDANCE_LABELS, type Attendance } from '../constants/states';
 import { isVenuePlaceholder } from './format';
 import { formatClockTime, formatPerformanceDay } from './performance-label';
 import { addDays, instantInZone, isTimeZone } from './venue-time';
@@ -60,6 +61,7 @@ export interface ShowNightInput {
   date: string | null;
   endDate?: string | null;
   ticketStatus?: 'sold_out' | 'cancelled' | null;
+  attendance?: Attendance | null;
   /** What the listing says since, when it says more than the date. */
   schedule?: 'cancelled' | 'postponed' | 'rescheduled' | null;
   clock?: ShowClock | null;
@@ -109,7 +111,9 @@ export function showNight(show: ShowNightInput, now: number = Date.now()): ShowN
     ({ phase, look, tag, lead, hint, days });
 
   const cancelled = show.ticketStatus === 'cancelled' || show.schedule === 'cancelled';
-  if (show.state === 'past') return at('past', 'archive', '', '', cancelled ? 'Cancelled' : null);
+  if (show.state === 'past') {
+    return at('past', 'archive', '', '', show.attendance ? ATTENDANCE_LABELS[show.attendance] : cancelled ? 'Cancelled' : null);
+  }
   if (cancelled) return at('cancelled', 'archive', 'Cancelled', '', 'Cancelled');
   if (show.schedule === 'postponed') return at('postponed', 'archive', 'Awaiting a date', '', 'Postponed');
 
@@ -305,4 +309,12 @@ export function eveningSource(
   if (edited) return { title: 'Your schedule', sub: edited, sources };
   if (checked && start) return { title: 'Event timing', sub: start, sources };
   return { title: 'Entry details pending', sub: start ?? 'No times confirmed yet', sources };
+}
+
+/** A show's note with a memory added below it. The same one is never added twice in a row. */
+export function withMemory(notes: string | null | undefined, text: string): string {
+  const added = text.trim();
+  const old = (notes ?? '').trimEnd();
+  if (!added || old === added || old.endsWith(`\n\n${added}`)) return notes ?? '';
+  return old ? `${old}\n\n${added}` : added;
 }

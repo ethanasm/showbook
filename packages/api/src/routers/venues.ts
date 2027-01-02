@@ -33,6 +33,7 @@ import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { loadVenueNameOverrides } from '../venue-names';
 import { withListings } from '../venue-listings';
 import { child } from '@showbook/observability';
+import { wasThere } from '../was-there';
 
 const log = child({ component: 'api.venues' });
 
@@ -159,7 +160,7 @@ export const venuesRouter = router({
         googlePlaceId: venues.googlePlaceId,
         photoUrl: venues.photoUrl,
         ticketmasterVenueId: venues.ticketmasterVenueId,
-        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} and ${wasThere()} then 1 end)::int`,
         futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} then 1 end)::int`,
       })
       .from(venues)

@@ -22,6 +22,7 @@ import { assertUnderFollowCap } from '../follow-caps';
 import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { InputMaxLength } from '@showbook/shared';
 import { child } from '@showbook/observability';
+import { wasThere } from '../was-there';
 
 const log = child({ component: 'api.performers' });
 
@@ -84,11 +85,11 @@ async function assertPerformerStake(
 
 /**
  * The first and last time the user saw an artist, the next time they will,
- * and how many of each. Seen means marked Went, or tickets for a day that is
+ * and how many of each. Seen means marked Attended, or tickets for a day that is
  * over. A show that was only saved was never seen.
  */
 function seenStats(today: string) {
-  const seen = sql`case when ${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${lastShowDaySql()} < ${today}) then ${shows.date} end`;
+  const seen = sql`case when ${wasThere()} and (${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${lastShowDaySql()} < ${today})) then ${shows.date} end`;
   const next = sql`case when ${shows.state} <> 'past' and ${lastShowDaySql()} >= ${today} then ${shows.date} end`;
   return {
     pastShowsCount: sql<number>`count(${seen})::int`,

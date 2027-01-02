@@ -36,6 +36,7 @@ export {
   seatLabel,
   showDayArrived,
   showNight,
+  withMemory,
   ticketDate,
   savedCopyLine,
   venueStamp,

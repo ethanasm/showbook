@@ -40,9 +40,11 @@ import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-looku
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { matchTicket } from '../ticket-match';
 import { loadEvenings } from '../show-clock';
+import { wasThere } from '../was-there';
 import { child } from '@showbook/observability';
 import {
   addDays,
+  ATTENDANCE_CHOICES,
   type PerformerSetlist,
   type PerformerSetlistsMap,
   eventSearchWindow,
@@ -58,6 +60,7 @@ import {
   SHOW_DATE_MIN_YEAR,
   TICKET_COUNT_MAX,
   TICKET_COUNT_MIN,
+  withMemory,
 } from '@showbook/shared';
 
 const clientTodaySchema = z
@@ -423,6 +426,8 @@ export const showsRouter = router({
         date: shows.date,
         kind: shows.kind,
         state: shows.state,
+        attendance: shows.attendance,
+        ticketStatus: shows.ticketStatus,
       })
       .from(shows)
       .where(eq(shows.userId, userId))
@@ -465,6 +470,8 @@ export const showsRouter = router({
         id: shows.id,
         kind: shows.kind,
         state: shows.state,
+        attendance: shows.attendance,
+        ticketStatus: shows.ticketStatus,
         date: shows.date,
         seat: shows.seat,
         pricePaid: shows.pricePaid,
@@ -1168,6 +1175,48 @@ export const showsRouter = router({
       return (await loadEvenings(ctx.db, [show])).get(show.id)!;
     }),
 
+  /** Whether its owner was there, once a show they had tickets for has begun. */
+  setAttendance: protectedProcedure
+    .input(z.object({ showId: z.string().uuid(), attendance: z.enum(ATTENDANCE_CHOICES) }))
+    .mutation(async ({ ctx, input }) => {
+      const mine = and(eq(shows.id, input.showId), eq(shows.userId, ctx.session.user.id));
+      const [show] = await ctx.db.select({ state: shows.state, date: shows.date }).from(shows).where(mine).limit(1);
+      if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+      if (show.state === 'watching' || (show.state === 'ticketed' && !hasShowDayArrivedAnywhere(show.date))) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: "This show hasn't happened yet." });
+      }
+      const attendance = input.attendance === 'attended' ? null : input.attendance;
+      const [updated] = await ctx.db
+        .update(shows)
+        .set({ state: 'past', attendance, updatedAt: new Date() })
+        .where(mine)
+        .returning({ id: shows.id, state: shows.state, attendance: shows.attendance });
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+      return updated;
+    }),
+
+  /**
+   * Adds to the end of a show's note and never replaces it, so one written on
+   * another device meanwhile is safe. Sent again after a lost reply, it is not
+   * added twice.
+   */
+  addMemory: protectedProcedure
+    .input(z.object({ showId: z.string().uuid(), text: z.string().trim().min(1).max(InputMaxLength.notes) }))
+    .mutation(({ ctx, input }) =>
+      ctx.db.transaction(async (tx) => {
+        const mine = and(eq(shows.id, input.showId), eq(shows.userId, ctx.session.user.id));
+        const [show] = await tx.select({ notes: shows.notes }).from(shows).where(mine).for('update');
+        if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+        const notes = withMemory(show.notes, input.text);
+        if (notes === show.notes) return { id: input.showId, notes };
+        if (notes.length > InputMaxLength.notes) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is more than this note can hold. Shorten it, or edit the note.' });
+        }
+        await tx.update(shows).set({ notes, updatedAt: new Date() }).where(mine);
+        return { id: input.showId, notes };
+      }),
+    ),
+
   setTicketUrl: protectedProcedure
     .input(
       z.object({
@@ -1263,6 +1312,7 @@ export const showsRouter = router({
         state: input.newState,
         updatedAt: new Date(),
       };
+      if (input.newState !== 'past') updates.attendance = null;
       if (input.seat || input.seat === null) updates.seat = input.seat;
       if (input.pricePaid || input.pricePaid === null) updates.pricePaid = input.pricePaid;
       if (input.ticketCount) updates.ticketCount = input.ticketCount;
@@ -1452,6 +1502,8 @@ export const showsRouter = router({
           .set({
             kind: input.kind,
             state,
+            // Nobody was at, or missed, a show that is still to come.
+            ...(state === 'past' ? {} : { attendance: null }),
             venueId: venueResult.venue.id,
             date: input.date,
             endDate,
@@ -1800,6 +1852,7 @@ export const showsRouter = router({
         .where(
           and(
             eq(shows.userId, userId),
+            wasThere(),
             inArray(setlistSongAppearances.songId, songIds),
           ),
         )

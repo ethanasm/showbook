@@ -95,7 +95,7 @@ beforeEach(() => {
 
 describe('WatchButton', () => {
   it('opens the show instead of unwatching it once there are tickets', () => {
-    for (const [state, label] of [['ticketed', 'Have tickets'], ['past', 'Went']] as const) {
+    for (const [state, label] of [['ticketed', 'Have tickets'], ['past', 'Attended']] as const) {
       const { getByText, queryByText, unmount } = render(
         <Mod.WatchButton
           title="Show"

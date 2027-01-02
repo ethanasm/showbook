@@ -33,6 +33,7 @@ import { child } from '@showbook/observability';
 import { getTopTracks, SpotifyError } from './spotify';
 import { ensureFreshUserToken } from './spotify-tokens';
 import { checkTracksSavedForUser } from './spotify-music-layer';
+import { wasThere } from './was-there';
 
 const log = child({ component: 'api.personal-chips' });
 
@@ -113,6 +114,7 @@ export async function resolvePersonalChips(
         and(
           eq(shows.userId, opts.userId),
           eq(shows.state, 'past'),
+          wasThere(),
           inArray(setlistSongAppearances.songId, songIds),
         ),
       );

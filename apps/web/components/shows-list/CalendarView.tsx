@@ -17,7 +17,7 @@ import {
 } from "./helpers";
 import "@/components/design-system/datebook.css";
 import "./shows-list.css";
-import { SHOW_STATE_LABELS } from "@showbook/shared";
+import { pastShowLabel, SHOW_STATE_LABELS } from "@showbook/shared";
 
 /**
  * Calendar view for the Shows page. Two sub-views:
@@ -106,7 +106,7 @@ function weeksOf(year: number, month: number): (number | null)[][] {
 }
 
 function SideItem({ show }: { show: ShowData }) {
-  const state = SHOW_STATE_LABELS[show.state];
+  const state = show.state === "past" ? pastShowLabel(show) : SHOW_STATE_LABELS[show.state];
   return (
     <Link href={`/shows/${show.id}`} className="sl-cal__item">
       <DateTile date={show.date} kind={show.kind} size="sm" />
