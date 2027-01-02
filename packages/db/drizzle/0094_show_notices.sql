@@ -31,4 +31,5 @@ ALTER TABLE "push_notifications" ADD COLUMN "notice_id" uuid REFERENCES "show_no
 CREATE INDEX "push_notifications_notice_idx" ON "push_notifications" ("notice_id");
 --> statement-breakpoint
 ALTER TABLE "push_notifications" DROP CONSTRAINT "push_notifications_kind_check";--> statement-breakpoint
-ALTER TABLE "push_notifications" ADD CONSTRAINT "push_notifications_kind_check" CHECK ("kind" IN ('sale_soon', 'show_changed', 'show_cancelled', 'notice', 'notices'));
+ALTER TABLE "push_notifications" ADD CONSTRAINT "push_notifications_kind_check" CHECK ("kind" IN ('sale_soon', 'show_changed', 'show_cancelled', 'notice', 'notices'));--> statement-breakpoint
+ALTER TABLE "user_preferences" ADD COLUMN "last_digest_day" date;

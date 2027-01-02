@@ -444,6 +444,7 @@ export async function runDailyDigest(
       displayName: users.name,
       emailNotifications: userPreferences.emailNotifications,
       lastDigestSentAt: userPreferences.lastDigestSentAt,
+      lastDigestDay: userPreferences.lastDigestDay,
       lastDigestComputedAt: userPreferences.lastDigestComputedAt,
       // Phase 11 §15o — spoiler-blur preference applied to the
       // PredictedSetlistTile in the "Tonight" section.
@@ -632,7 +633,7 @@ export async function runDailyDigest(
         user.lastDigestSentAt != null &&
         (todayInTimeZone(timeZone, user.lastDigestSentAt) === todayStr ||
           // Somebody who flew west has the same morning twice.
-          (alerts && now.getTime() - user.lastDigestSentAt.getTime() < 18 * 3_600_000));
+          (user.lastDigestDay != null && user.lastDigestDay >= todayStr));
       // Narrows `user.email` to string for the send below.
       if (user.emailNotifications !== true || user.email == null) {
         skipped++;
@@ -909,7 +910,7 @@ export async function runDailyDigest(
 
       await db
         .update(userPreferences)
-        .set({ lastDigestSentAt: now })
+        .set({ lastDigestSentAt: now, lastDigestDay: todayStr })
         .where(eq(userPreferences.userId, user.userId));
 
       await recordEmailsSent(1);

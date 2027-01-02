@@ -16,6 +16,7 @@
 
 import { and, asc, eq, exists, inArray, isNotNull, lt, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 import {
+  announcements,
   performances,
   pushDeliveries,
   pushDevices,
@@ -138,10 +139,11 @@ async function readForNotice(db: Database, { userId, noticeId }: Due) {
     .where(eq(userPreferences.userId, userId));
   const [about] = noticeId
     ? await db
-        .select({ reasons: showNotices.reasons, lastDate: showNotices.lastDate, status: performances.status, venueZone: venues.timeZone })
+        .select({ reasons: showNotices.reasons, lastDate: showNotices.lastDate, dates: showNotices.dates, status: performances.status, listing: announcements.onSaleStatus, venueZone: venues.timeZone })
         .from(showNotices)
         .innerJoin(venues, eq(venues.id, showNotices.venueId))
         .leftJoin(performances, eq(performances.id, showNotices.performanceId))
+        .leftJoin(announcements, eq(announcements.id, showNotices.announcementId))
         .where(eq(showNotices.id, noticeId))
     : [];
   return { wants, about };
@@ -157,7 +159,8 @@ async function noticeStaleBecause(
   const seen = wants?.seen && (!due.noticeId || about?.reasons.includes('seen'));
   if (wants?.push === false || (!follows && !seen)) return 'opted_out';
   if (about && about.lastDate < todayInTimeZone(about.venueZone ?? 'America/Los_Angeles', now)) return 'show_over';
-  if (about?.status && about.status !== 'scheduled') return 'superseded';
+  // With more nights, the others are still news when the first is called off.
+  if (about?.listing === 'cancelled' || (about?.dates.length === 1 && about.status && about.status !== 'scheduled')) return 'superseded';
   if (accessPolicyOn() && (await getAccess(db, due.userId, now)).tier !== 'pro') return 'not_in_plan';
   return null;
 }

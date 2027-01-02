@@ -177,7 +177,7 @@ describe('a night that is added', () => {
     await run('2031-03-02T16:00:00Z', true);
     await run('2031-03-02T17:00:00Z');
     assert.deepEqual(sent, Array(2).fill(`${P} North Coast added Saturday`));
-    await db.update(userPreferences).set({ timeZone: 'Pacific/Honolulu' }).where(eq(userPreferences.userId, USER));
+    await db.update(userPreferences).set({ timeZone: 'Pacific/Honolulu', lastDigestSentAt: new Date('2031-03-01T23:00:00Z') }).where(eq(userPreferences.userId, USER));
     await list({ headliner: 'Late', nights: [{ date: '2031-05-01' }], at: new Date('2031-03-02T17:30:00Z') });
     await run('2031-03-02T18:00:00Z');
     assert.equal(sent.length, 2);
@@ -286,6 +286,15 @@ describe('other news', () => {
     }
     const told = await db.select().from(showNotices).where(eq(showNotices.userId, USER)).orderBy(asc(showNotices.createdAt));
     assert.deepEqual(told.map((notice) => notice.performerIds), [[artist], [third!.id]]);
+  });
+
+  it('is a support act on the night they play, not on the other one that is new', async () => {
+    await followArtist();
+    await list({ headliner: `${P} Golden Hour`, headlinerPerformerId: star, nights: [{ date: '2031-04-11' }] });
+    const saturday = await list({ headliner: `${P} Golden Hour`, headlinerPerformerId: star, supportPerformerIds: [artist], nights: [{ date: '2031-04-12' }] });
+    assert.equal((await find())!.notices, 1);
+    const [notice] = await mine();
+    assert.deepEqual([notice!.dates, notice!.announcementId], [['2031-04-12'], saturday.id]);
   });
 
   it('is not a show that was called off, or a night that is over', async () => {

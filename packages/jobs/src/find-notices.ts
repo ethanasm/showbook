@@ -27,6 +27,8 @@ interface Night {
   time: string | null;
   performanceId: string | null;
   announcementId: string;
+  /** Who else plays that night. */
+  supportIds: string[];
   seenAt: Date;
 }
 
@@ -236,7 +238,7 @@ async function readListings(venueIds: string[], ids: string[], today: string, no
     const seenAt = listedAt ?? p.firstSeenAt;
     const baseline = startedAt !== null && seenAt.getTime() - startedAt.getTime() < 3_600_000;
     const night: Night = {
-      date: p.localDate, time: p.localTime?.slice(0, 5) ?? null, performanceId: p.id, announcementId: p.announcementId!,
+      date: p.localDate, time: p.localTime?.slice(0, 5) ?? null, performanceId: p.id, announcementId: p.announcementId!, supportIds: [],
       seenAt: baseline ? new Date(0) : seenAt,
     };
     const others = nights.get(night.announcementId) ?? [];
@@ -245,13 +247,17 @@ async function readListings(venueIds: string[], ids: string[], today: string, no
   }
   return rows.map(({ announcement: a, timeZone }) => {
     const dates = a.performanceDates?.length ? a.performanceDates : [a.showDate];
-    const own = nights.get(a.id) ?? dates.map((date) => ({ date, time: null, performanceId: null, announcementId: a.id, seenAt: a.discoveredAt }));
+    const own = nights.get(a.id) ?? dates.map((date) => ({ date, time: null, performanceId: null, announcementId: a.id, supportIds: [], seenAt: a.discoveredAt }));
     return {
       id: a.id, venueId: a.venueId, kind: a.kind, headliner: a.headliner, productionName: a.productionName,
       performerId: a.headlinerPerformerId, supportIds: a.supportPerformerIds ?? [], dates, discoveredAt: a.discoveredAt,
       today: todayInTimeZone(timeZone ?? 'America/Los_Angeles', now),
       // Its nights can have been noted long after it was listed.
-      nights: dates.length === 1 ? own.map((night) => (a.discoveredAt < night.seenAt ? { ...night, seenAt: a.discoveredAt } : night)) : own,
+      nights: own.map((night) => ({
+        ...night,
+        supportIds: a.supportPerformerIds ?? [],
+        seenAt: dates.length === 1 && a.discoveredAt < night.seenAt ? a.discoveredAt : night.seenAt,
+      })),
     };
   });
 }
@@ -263,7 +269,7 @@ interface Follow {
 }
 
 async function tell(news: News[], now: Date, result: FoundNotices, onlyUsers?: string[]): Promise<void> {
-  const artistIds = [...new Set(news.flatMap((n) => [n.listing.performerId, ...n.listing.supportIds]).filter((id) => id !== null))];
+  const artistIds = [...new Set(news.flatMap((n) => [n.listing.performerId, ...n.supportIds]).filter((id) => id !== null))];
   const venueIds = [...new Set(news.map((n) => n.listing.venueId))];
   const byArtist: Follow[] = artistIds.length === 0 ? [] : await db
     .select({ userId: userPerformerFollows.userId, id: userPerformerFollows.performerId, followedAt: userPerformerFollows.followedAt })
@@ -378,7 +384,9 @@ async function noticesFor(tx: Tx, userId: string, news: News[], now: Date, { art
     const aboutBill = kind === 'support' || kind === 'festival';
     if (aboutBill) onBill = onBill.filter((id) => !told.includes(id));
     if (aboutBill && onBill.length === 0) continue;
-    const nights = await unsaved(tx, userId, item, aboutBill ? [] : before.flatMap((row) => row.dates));
+    // Of a bill, only the nights that one of them plays.
+    const played = aboutBill ? { ...item, nights: item.nights.filter((night) => night.supportIds.some((id) => onBill.includes(id))) } : item;
+    const nights = await unsaved(tx, userId, played, aboutBill ? [] : before.flatMap((row) => row.dates));
     if (nights.length === 0) continue;
     const dates = [...new Set(nights.map((night) => night.date))];
     const [row] = await tx
