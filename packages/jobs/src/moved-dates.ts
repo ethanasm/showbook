@@ -17,7 +17,22 @@ export interface ListedNight {
    * or carries a placeholder.
    */
   settled: boolean;
+  /** A VIP package or a pass for several nights, which has its own date. */
+  isPackage: boolean;
 }
+
+const PACKAGE = new RegExp(
+  [
+    String.raw`\b(vip|packages?|bundles?|parking|upgrades?|meet (&|and|n) greet|official platinum)\b`,
+    String.raw`\b(weekend|season|(\d+|two|three|four|both|multi|all)[- ]?(days?|nights?))[- ](pass|passes|tickets?)\b`,
+    // "Band - 2 Day", "Band: Both Nights"
+    String.raw`[-:(] ?(\d+|two|three|four|both|all)[- ]?(days?|nights?)\)?$`,
+  ].join('|'),
+  'i',
+);
+
+/** Ticketmaster only tells a package from the show itself by its name. */
+export const isPackageName = (name: string | undefined): boolean => PACKAGE.test(name ?? '');
 
 /** The part of an announcement that a moved date changes. */
 export interface AnnouncementNights {
@@ -51,6 +66,7 @@ export function listedNight(event: TMEvent | undefined): ListedNight | null {
     time: start.timeTBA || start.noSpecificTime ? null : (start.localTime?.slice(0, 5) ?? null),
     rescheduled: status === 'rescheduled',
     settled: !start.dateTBA && !start.dateTBD && status !== 'postponed',
+    isPackage: isPackageName(event?.name),
   };
 }
 
@@ -131,10 +147,16 @@ export class MovedDates {
 /**
  * The event ids stored on a single-night row are that night's: the show itself
  * and its VIP packages or passes, which can trail behind when it moves. Any of
- * them can be the row's own id.
+ * them can be the row's own id. A pass for two nights can also change to the
+ * other night, so while the show isn't listed a package moves the row only if it
+ * is rescheduled, or if every event of the row was listed.
  */
 function singleNight({ row, nights }: Listed): Change | null {
-  const settled = nights.filter((n) => n.settled);
+  const ids = [row.sourceEventId, ...(row.extraSourceEventIds ?? [])];
+  const show = nights.filter((n) => !n.isPackage);
+  const allListed = ids.every((id) => nights.some((n) => n.eventId === id));
+  const trusted = show.length ? show : allListed ? nights : nights.filter((n) => n.rescheduled);
+  const settled = trusted.filter((n) => n.settled);
   const only = (list: ListedNight[]) => {
     const dates = new Set(list.map((n) => n.date));
     return dates.size === 1 ? [...dates][0] : undefined;

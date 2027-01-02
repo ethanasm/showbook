@@ -9,6 +9,7 @@ import { announcements, db, eq, performances, performers, pushNotifications, sho
 import { like } from 'drizzle-orm';
 import type { TMEvent } from '@showbook/api';
 import { ingestVenue } from '../discover-ingest';
+import { isPackageName } from '../moved-dates';
 import { runPrunePastAnnouncements } from '../prune-past-announcements';
 
 const P = 'ee5da7e5';
@@ -272,6 +273,44 @@ describe('a show that Ticketmaster moves', () => {
     const listed = [tmEvent('1-vip', day(40)), tmEvent('2', day(75), { status: 'rescheduled' })];
     assert.equal((await ingest(...listed))[0]!.showDate, day(75));
     assert.equal((await ingest(...listed))[0]!.showDate, day(75), 'and stays there');
+  });
+
+  it('keeps the second night when the pass for both nights changes to the first', async () => {
+    const pass = (date: string) => ({ ...tmEvent('0-pass', date), name: 'Moved Date Band - 2 Day Ticket' });
+    const [stored] = await ingest(pass(day(41)), tmEvent('2', day(41)));
+    assert.deepEqual([stored!.sourceEventId, stored!.extraSourceEventIds], [`${P}-0-pass`, [`${P}-2`]]);
+    const nights = async (...listed: TMEvent[]) => (await ingest(...listed)).map((r) => r.showDate).sort();
+    const first = tmEvent('1', day(40));
+    assert.deepEqual(await nights(first, pass(day(40)), tmEvent('2', day(41))), [day(40), day(41)]);
+    assert.deepEqual(await nights(first, pass(day(40))), [day(40), day(41)], 'also while the second night is off sale');
+
+    // A listing that the pass had already taken to the wrong night.
+    const wrong = { showDate: day(40), runStartDate: day(40), runEndDate: day(40), performanceDates: [day(40)], ticketUrl: pass(day(40)).url };
+    await db.update(announcements).set(wrong).where(eq(announcements.id, stored!.id));
+    assert.deepEqual(await nights(first, tmEvent('2', day(41)), pass(day(40))), [day(40), day(41)]);
+    const healed = (await listings()).find((r) => r.id === stored!.id);
+    assert.match(healed!.ticketUrl!, /\/2$/, 'linked to the night, not to the pass');
+  });
+
+  it('moves a listing that is only a package', async () => {
+    await ingest(tmEvent('v', day(40), { name: 'Moved Date Band VIP Package' }));
+    const again = { ...tmEvent('v', day(50), { name: 'Moved Date Band VIP Package' }), url: 'https://www.ticketmaster.com/moved-date-test/event/new' };
+    const [moved] = await ingest(again);
+    assert.deepEqual([moved!.showDate, moved!.ticketUrl], [day(50), again.url]);
+  });
+
+  it('follows a rescheduled package while the show is not listed', async () => {
+    const vip = (date: string, status?: string) => ({ ...tmEvent('a-vip', date, { status }), name: 'Moved Date Band VIP Package' });
+    await ingest(tmEvent('a', day(40)), vip(day(40)));
+    assert.equal((await ingest(vip(day(50))))[0]!.showDate, day(40));
+    assert.equal((await ingest(vip(day(50), 'rescheduled')))[0]!.showDate, day(50));
+  });
+
+  it('tells a package from a show by its name', () => {
+    for (const name of ['The Flaming Lips - 2 Day Ticket', 'Band - 2 Day Pass (1/26-1/27)', 'Band 2 Days Ticket', 'Band Two Nights Ticket', 'Band Weekend Ticket', 'Band - Both Nights', 'Band 2Day Pass', 'Band: 3-Night Pass', 'Band Meet & Greet Upgrade', 'Band VIP Package', 'Parking: Band'])
+      assert.equal(isPackageName(name), true, name);
+    for (const name of ['The Flaming Lips', 'Hall Pass Tour', 'Green Day', 'A Day To Remember', 'Two Night Stand', 'An Evening with Band, Two Nights Only', 'Three Days Grace', 'Vampire Weekend', undefined])
+      assert.equal(isPackageName(name), false, name);
   });
 
   it('moves a day with a matinee and an evening show', async () => {
