@@ -28,8 +28,9 @@ export function SubscriptionReview({ period: asked }: { period: SubscriptionPeri
   const { status, plan } = useSubscription({ fresh: true });
   const refresh = useRefreshSubscription();
   // Also after a refusal: it may have been bought on the phone meanwhile.
-  const subscribe = trpc.subscription.testSubscribe.useMutation({ onSettled: refresh });
+  const subscribe = trpc.subscription.testSubscribe.useMutation({ meta: { errorToast: false }, onSettled: refresh });
   const checkout = trpc.subscription.checkout.useMutation({
+    meta: { errorToast: false },
     onSuccess: ({ url }) => window.location.assign(url),
     onError: refresh,
   });

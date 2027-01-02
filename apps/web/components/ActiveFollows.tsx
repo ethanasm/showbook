@@ -23,6 +23,8 @@ export function ActiveFollows() {
   const follows = trpc.follows.list.useQuery(undefined, { refetchOnMount: "always" });
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const keep = trpc.follows.setActive.useMutation({
+    // Said above the button, which a notification would cover.
+    meta: { errorToast: false },
     onSuccess: async () => {
       await utils.invalidate();
       router.replace(PRO);
