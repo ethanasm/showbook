@@ -180,12 +180,11 @@ export function WatchButton({
         className={`discover-watch-btn${isWatching ? " discover-watch-btn--watching" : ""}`}
         onClick={handleClick}
         disabled={isPending}
+        aria-label={`${isWatching ? SHOW_STATE_LABELS.watching : SHOW_STATE_ACTIONS.watching} ${title}`}
         icon={isWatching ? <Check aria-hidden="true" /> : <Eye aria-hidden="true" />}
       >
         <span className="discover-watch-btn__label">
           {isWatching ? SHOW_STATE_LABELS.watching : SHOW_STATE_ACTIONS.watching}
-          {" "}
-          <span className="sr-only">{title}</span>
         </span>
       </Button>
       {choosing && (

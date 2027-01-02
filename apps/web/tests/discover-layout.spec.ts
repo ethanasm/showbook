@@ -356,12 +356,12 @@ test.describe('Discover on touch', () => {
     const box = (await watch.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
     await watch.tap();
-    await expect(watch).toHaveText('Watching Bon Iver');
+    await expect(watch).toHaveText('Watching');
     // The label changes in place: the button and the row keep their size.
     expect(await watch.boundingBox()).toEqual(box);
     await expect(page.getByText('Watching Bon Iver')).toBeVisible();
     await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(watch).toHaveText('Watch Bon Iver');
+    await expect(watch).toHaveText('Watch');
 
     await row.getByText('Bon Iver').tap();
     const sheet = page.getByRole('dialog', { name: 'Bon Iver' });
