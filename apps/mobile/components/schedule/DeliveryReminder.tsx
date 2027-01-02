@@ -27,7 +27,7 @@ export function DeliveryReminder({ showId }: { showId: string }): React.JSX.Elem
   if (!delivery) return null;
 
   const day = parseToIso(date);
-  const outside = day !== null && (day < localIsoDate() || (delivery.lastDay !== null && day > delivery.lastDay));
+  const outside = day !== null && (day <= localIsoDate() || (delivery.lastDay !== null && day > delivery.lastDay));
   return (
     <>
       <TextAction
@@ -53,7 +53,7 @@ export function DeliveryReminder({ showId }: { showId: string }): React.JSX.Elem
           label="Check on"
           value={date}
           onChange={setDate}
-          error={outside ? 'Pick a day from today to the day of the show.' : undefined}
+          error={outside ? 'Pick a day from tomorrow to the day of the show.' : undefined}
           testID="delivery-date"
         />
         {schedule.hasPhone ? null : <CardText small>{PHONE_ONLY}</CardText>}

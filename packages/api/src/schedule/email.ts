@@ -72,6 +72,7 @@ export async function applyEmailChange(
   const showId = picked ?? message?.showId;
   if (!message || !showId || message.status !== 'update' || message.update?.kind !== 'change') return 'gone';
   const update = message.update;
+  if (!saysWhatChanged(update)) return 'incomplete';
 
   const own = and(eq(shows.id, showId), eq(shows.userId, userId));
   const [at] = await db.select({ venue: venues }).from(shows).innerJoin(venues, eq(venues.id, shows.venueId)).where(own);
@@ -107,14 +108,13 @@ export async function applyEmailChange(
     if (about && held.night.date && about !== held.night.date && update.new_date !== held.night.date && about !== update.new_date) return 'older';
 
     const to = scheduleFrom(update, held, venueId);
-    const changed = to !== null && (await changeSchedule(tx, held, { to, source: 'email', checkedAt: message.receivedAt })) === 'changed';
+    const result = to && (await changeSchedule(tx, held, { to, source: 'email', checkedAt: message.receivedAt }));
     const deadline = await saveDeadline(tx, held, update);
-    if (!to && !deadline) return 'incomplete';
     await tx
       .update(emailImports)
       .set({ status: 'imported', showId, update: null, resolvedAt: now })
       .where(eq(emailImports.id, importId));
-    return changed || deadline ? 'applied' : 'already';
+    return result === 'changed' || result === 'filled' || deadline ? 'applied' : 'already';
   });
 }
 

@@ -53,11 +53,13 @@ export async function recordPerformance(db: Db, input: PerformanceInput) {
     );
     const now = { localDate: input.localDate, localTime: input.localTime ?? null, status: input.status ?? ('scheduled' as const) };
     const followers: LoadedNight[] = [];
-    if (known && (venueMoved || scheduleDiffers(known, now))) {
+    const differs = Boolean(known && (venueMoved || scheduleDiffers(known, now)));
+    // One that was off already before changes were followed is told once too.
+    if (known && (differs || now.status !== 'scheduled')) {
       // All of it before the new schedule is stored, while the old one can be read.
       for (const show of await holdersOf(tx, known)) {
         const held = (await followsChanges(tx, show)) && (await holdHolder(tx, show));
-        if (held) followers.push(held);
+        if (held && (differs || !held.schedule || held.schedule.forDate !== held.show.date)) followers.push(held);
       }
     }
     const row = await store(tx, input, async (stored) => {

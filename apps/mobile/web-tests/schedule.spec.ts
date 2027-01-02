@@ -191,7 +191,7 @@ test('reminders: the refund switch, and a delivery day typed, kept through a fai
   const save = page.getByRole('button', { name: 'Save reminder' });
   await expect(save).toBeDisabled();
   await field.fill('2099-12-31');
-  await expect(page.getByText('Pick a day from today to the day of the show.')).toBeVisible();
+  await expect(page.getByText('Pick a day from tomorrow to the day of the show.')).toBeVisible();
   await field.fill('2099-02-14');
   await shoot(page, 'phone-delivery');
   await save.click();

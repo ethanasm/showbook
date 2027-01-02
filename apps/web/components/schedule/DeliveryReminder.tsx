@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { AlarmClock } from "lucide-react";
-import { localIsoDate } from "@showbook/shared";
+import { addDays, localIsoDate } from "@showbook/shared";
 import { Button, Field, FieldInput, Modal } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 import { PHONE_ONLY } from "./ScheduleChange";
@@ -48,7 +48,7 @@ export function DeliveryReminder({ showId }: { showId: string }) {
               <FieldInput
                 type="date"
                 required
-                min={localIsoDate()}
+                min={addDays(localIsoDate(), 1)}
                 max={delivery.lastDay ?? undefined}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}

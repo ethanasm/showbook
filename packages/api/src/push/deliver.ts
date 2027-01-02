@@ -32,6 +32,7 @@ import { todayInTimeZone } from '@showbook/shared';
 import { covers, getAccess } from '../access-policy';
 import { showAlertsOn } from '../show-alerts';
 import { accessPolicyOn } from '../billing/mode';
+import { changeStands } from '../schedule/changes';
 import { scheduleReminderStands } from '../schedule/reminders';
 import { reminderStands } from '../show-sales';
 import type { PushMessage, PushResult } from './apns';
@@ -124,6 +125,7 @@ async function readCurrent(db: Database, due: Due) {
   const [current] = await db
     .select({
       state: shows.state,
+      date: shows.date,
       ticketStatus: shows.ticketStatus,
       muted: shows.alertsMuted,
       wants: userPreferences.pushNotifications,
@@ -196,12 +198,16 @@ async function staleBecause(db: Database, due: Due, current: Current | undefined
     return (await scheduleReminderStands(db, due.showId!, due.kind, due.expiresAt)) ? null : 'superseded';
   }
   if (current.state === 'past') return 'show_over';
-  // Another performance was picked, or its schedule moved since.
-  if ((current.performance?.id ?? null) !== due.performanceId) return 'superseded';
-  if (due.performanceRevision !== (current.performance?.revision ?? null)) return 'superseded';
-  // A show that isn't tied to the seller's performance says so itself.
-  const cancelled = current.performance?.status === 'cancelled' || current.ticketStatus === 'cancelled';
-  if (cancelled !== (due.kind === 'show_cancelled')) return 'superseded';
+  if (due.kind === 'show_changed' || due.kind === 'show_cancelled') {
+    // `show_changed:<show>:<change>:<revision>`. The listing can say more since, such as when it ends.
+    if (!(await changeStands(db, due.showId!, due.dedupeKey.split(':')[2]!, current.date))) return 'superseded';
+  } else {
+    // Another performance was picked, or its schedule moved since.
+    if ((current.performance?.id ?? null) !== due.performanceId) return 'superseded';
+    if (due.performanceRevision !== (current.performance?.revision ?? null)) return 'superseded';
+    // A show that isn't tied to the seller's performance says so itself.
+    if (current.performance?.status === 'cancelled' || current.ticketStatus === 'cancelled') return 'superseded';
+  }
   // A ticket in hand makes its sale old news.
   if (due.kind === 'sale_soon' && current.state !== 'watching') return 'has_ticket';
   // Moved, taken down or turned off since, such as between two tries.

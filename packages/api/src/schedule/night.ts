@@ -90,4 +90,11 @@ export async function loadNights(db: Pick<Database, 'select'>, where: SQL | unde
   }));
 }
 
+/** Whether a saved show waits for a new date, so that its old one passing doesn't end it. */
+export async function awaitsDate(db: Pick<Database, 'select'>, showId: string): Promise<boolean> {
+  if (!scheduleChangesOn()) return false;
+  const [loaded] = await loadNights(db, eq(shows.id, showId));
+  return loaded !== undefined && loaded.show.state !== 'past' && loaded.night.status === 'postponed';
+}
+
 export type LoadedNight = Awaited<ReturnType<typeof loadNights>>[number];

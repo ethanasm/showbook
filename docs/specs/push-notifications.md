@@ -84,7 +84,8 @@ minutes, an hour or a day before. The sale times come from
 Only with `SCHEDULE_CHANGES=on` ([what is stored](schema.md#schedule-changes)):
 
 - `show_changed` when a seller moves, postpones or cancels a saved show. One
-  that its owner confirmed from an email isn't announced to them.
+  that its owner confirmed from an email isn't announced to them. Only the newest
+  change goes out, and not once its owner has seen it on the page.
 - `refund_soon` 24 hours before a refund deadline that has a time, or at noon
   the day before one that is only a date.
 - `delivery_check` at 9 AM at the venue on the day somebody picked. It stops
