@@ -193,4 +193,7 @@ export const NOTICE_PAGE = {
   discover: 'Open Discover',
   /** Over the listing in Discover that an alert led to. */
   fromAlert: 'From your alert',
+  finding: 'Loading the show…',
+  findFailed: 'Couldn’t load the show from your alert.',
+  retry: 'Try again',
 } as const;

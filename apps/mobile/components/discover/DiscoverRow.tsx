@@ -19,6 +19,7 @@ import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import type { SavedShow, WatchToggle } from '@/lib/discover-watch';
 import {
   isRunItem,
+  rowDate,
   rowFactsLine,
   type OnSaleStatus,
   type StatusTone,
@@ -68,6 +69,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   onToggleWatch,
   compact = false,
   showCity = false,
+  showDate = false,
 }: {
   item: DiscoverRowItem;
   isWatching: boolean;
@@ -77,6 +79,8 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   compact?: boolean;
   /** Outside the user's regions: a room of the same name can be elsewhere. */
   showCity?: boolean;
+  /** No day heading above it. */
+  showDate?: boolean;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -99,9 +103,10 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   const line = rowFactsLine(item, localToday());
   // The company and the room it plays in, when the room has its own name.
   const room = item.listing?.room && item.listing.room !== item.venue.name ? item.listing.room : null;
-  const venueLabel = [item.venue.name, room ?? (showCity ? item.venue.city : null)]
+  const place = [item.venue.name, room ?? (showCity ? item.venue.city : null)]
     .filter((s) => s && s.trim() !== '')
     .join(room ? ' · ' : ', ');
+  const venueLabel = [showDate ? rowDate(item) : '', place].filter(Boolean).join(' · ');
   // Theatre productions use productionName as the title and have no
   // meaningful performer to open.
   const headlinerLinkId =

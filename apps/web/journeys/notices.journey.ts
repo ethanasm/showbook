@@ -88,7 +88,8 @@ test('01C a night that is added is one alert, and it leads to that night', async
   expect(sent()[0]!.body).not.toMatch(/North Coast|Independent|Saturday/);
 
   await page.goto(`/notices/${notices[0]!.id}`);
-  const card = page.getByTestId('notice');
+  // For a moment React also keeps a hidden copy of the streamed page.
+  const card = page.getByTestId('notice').filter({ visible: true });
   await expect(card.getByRole('heading')).toHaveText(`${artist} added Saturday`);
   await expect(card).toContainText('8 PM PT');
   await expect(card).toContainText('Member presale tomorrow');
@@ -96,9 +97,16 @@ test('01C a night that is added is one alert, and it leads to that night', async
   await expect(card).toContainText('One match · You follow the artist and venue.');
   await shoot(page, 'notice');
 
+  // The show can't be read, however often the page tries by itself.
+  for (let i = 0; i < 12; i++) await setFault('reject', 'discover.one');
   await card.getByRole('link', { name: 'See Saturday' }).click();
   const found = page.getByTestId('discover-from-alert');
+  await expect(found).toContainText('Couldn’t load the show from your alert.', { timeout: 30_000 });
+  await shoot(page, 'from-alert-failed');
+  await setFault('none', '');
+  await found.getByRole('button', { name: 'Try again' }).click();
   await expect(found).toContainText(artist);
+  await expect(found.locator('.discover-row')).toHaveCount(1);
   await shoot(page, 'from-alert');
   await setFault('reject', 'discover.watchlist');
   await found.getByRole('button', { name: /^watch/i }).click();

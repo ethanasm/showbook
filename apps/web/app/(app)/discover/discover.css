@@ -1535,3 +1535,6 @@ button.discover-day:hover {
   color: var(--muted);
   font-size: var(--fs-row);
 }
+.discover-from-alert > .dbk-btn {
+  margin-bottom: 10px;
+}
