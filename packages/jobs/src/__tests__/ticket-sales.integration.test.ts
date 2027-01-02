@@ -152,8 +152,44 @@ describe('ticket sale times from Ticketmaster', () => {
     it('is cleared by the migration where nothing reads the event again', async () => {
       await spoil();
       const migration = readFileSync(new URL('../../../db/drizzle/0101_impossible_sale_dates.sql', import.meta.url), 'utf8');
-      for (const statement of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
+      const migrate = async () => {
+        for (const statement of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
+      };
+      await migrate();
       await unknown();
+
+      // The evening of the show is the next day in UTC; the day after it is too late.
+      const [never, real] = [(await salesOf('never'))[0]!, (await salesOf('real'))[0]!];
+      const set = async (sale: typeof never, startsAt: string, movedFrom: Date | null = null) => {
+        await db.update(performanceSales).set({ startsAt: new Date(startsAt), movedFrom }).where(eq(performanceSales.id, sale.id));
+      };
+      await set(never, at(91, '04:00:00'), NEVER);
+      await set(real, at(93));
+      // A run can go on sale once it has opened.
+      await db.update(announcements).set({ onSaleDate: new Date(at(95)), runEndDate: day(120) }).where(eq(announcements.showDate, day(90)));
+      await db.update(announcements).set({ onSaleDate: new Date(at(95)) }).where(eq(announcements.showDate, day(91)));
+      await migrate();
+      const kept = (await salesOf('never'))[0]!;
+      assert.deepEqual([kept.startsAt, kept.movedFrom, (await salesOf('real'))[0]!.startsAt], [new Date(at(91, '04:00:00')), null, null]);
+      assert.deepEqual(await onSale(), [['announced', at(95)], ['announced', null]]);
+
+      // A postponed show's old date says nothing about its sale.
+      await set(real, at(93));
+      await db.update(performances).set({ status: 'postponed' }).where(eq(performances.id, real.performanceId));
+      await migrate();
+      assert.deepEqual((await salesOf('real'))[0]!.startsAt, new Date(at(93)));
+    });
+
+    it('leaves a run without the date it was announced with before', async () => {
+      await clear();
+      const nights = (sales: TMEvent['sales']) => [90, 91, 92].map((n) => tmEvent(`run${n}`, { act: 'Sale Test Play', segment: 'Arts & Theatre', genre: 'Theatre', date: day(n), sales }));
+      events = nights({ public: { startDateTime: at(10) } });
+      await ingestVenue(VENUE);
+      assert.deepEqual(await onSale(), [['announced', at(10)]]);
+      // A new night makes the ingest go over the run again.
+      events = [...nights(never), tmEvent('run93', { act: 'Sale Test Play', segment: 'Arts & Theatre', genre: 'Theatre', date: day(93), sales: never })];
+      await ingestVenue(VENUE);
+      assert.deepEqual(await onSale(), [['announced', null]]);
     });
   });
 

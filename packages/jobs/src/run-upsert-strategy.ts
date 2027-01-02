@@ -76,8 +76,9 @@ export async function extendExistingRun(
       showDate: merged[0]!,
       support: run.support ?? existing.support,
       supportPerformerIds: run.supportPerformerIds ?? existing.supportPerformerIds,
+      // A sale still to come without a date has had its old one withdrawn.
       onSaleDate:
-        run.kind === 'festival'
+        run.kind === 'festival' || run.onSaleStatus === 'announced'
           ? run.onSaleDate
           : run.onSaleDate ?? existing.onSaleDate,
       onSaleStatus: run.onSaleStatus,
