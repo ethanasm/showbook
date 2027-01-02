@@ -163,6 +163,11 @@ describe('OverviewTab', () => {
     assert.equal(view.queryByTestId('add-to-calendar'), null);
   });
 
+  it('a cancelled show is not called Went once its night is over', () => {
+    const view = overview({ state: 'past', ticketStatus: 'cancelled' });
+    assert.match(view.getByTestId('after-card').textContent ?? '', /^Cancelled/);
+  });
+
   it('a cancelled show keeps the seat and drops the calendar', () => {
     const view = overview({ ticketStatus: 'cancelled' });
     assert.match(view.getByTestId('ticket-card').textContent!, /SeatSec C/);

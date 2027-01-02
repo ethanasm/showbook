@@ -1344,6 +1344,28 @@ describe('shows router', () => {
     await caller.shows.setPlan({ showId, forDate: '2099-07-02', start: '18:00', doors: '17:00', ends: null, entrance: 'South gate', entryNotes: null });
     const late = await caller.shows.detail({ showId });
     assert.deepEqual([late.showTime, late.clock?.doors ?? null, late.plan?.entrance], ['20:00', null, 'South gate']);
+
+    // Nor does it clear times already saved for the new one.
+    await caller.shows.setPlan({ showId, start: '20:00', doors: '18:30', ends: null, entrance: null, entryNotes: null });
+    await caller.shows.setPlan({ showId, forDate: '2099-07-02', start: '18:00', doors: '17:00', ends: null, entrance: 'South gate', entryNotes: null });
+    const kept = await caller.shows.detail({ showId });
+    assert.deepEqual([kept.showTime, kept.clock?.doors, kept.plan?.entrance], ['20:00', '18:30', 'South gate']);
+  });
+
+  it('a start typed in a plan counts as typed, and saving it unchanged leaves a ticket\'s own alone', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'plantyped');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2099-07-04' });
+    const refs = async () => (await db.query.shows.findFirst({ where: eq(shows.id, showId) }))?.sourceRefs as Record<string, unknown> | null;
+    const empty = { doors: null, ends: null, entrance: null, entryNotes: null };
+    await caller.shows.setPlan({ showId, ...empty, start: '20:00' });
+    assert.equal((await refs())?.startTimeTyped, true);
+    await caller.shows.setPlan({ showId, ...empty, start: null });
+    assert.deepEqual(await refs(), {});
+
+    await db.update(shows).set({ sourceRefs: { startTime: '19:30' } }).where(eq(shows.id, showId));
+    await caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:30' });
+    assert.deepEqual(await refs(), { startTime: '19:30' });
   });
 
   it('updateState clears a seat or price sent as null, and keeps one left out', async () => {

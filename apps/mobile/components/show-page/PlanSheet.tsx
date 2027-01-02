@@ -47,9 +47,11 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
   // Only when it opens: a refetch must not undo what is being typed.
   const latest = React.useRef(show);
   latest.current = show;
+  const forDate = React.useRef(show.date);
   React.useEffect(() => {
     if (!open) return;
     setDraft(draftOf(latest.current));
+    forDate.current = latest.current.date;
     setChecked(false);
     setSaving(false);
     setFailed(null);
@@ -88,7 +90,7 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
     if (saving || problem || doors === undefined || ends === undefined || (ownStart && start === undefined)) return;
     setSaving(true);
     const plan: PlanInput = {
-      forDate: show.date,
+      forDate: forDate.current,
       ...(ownStart ? { start } : {}),
       doors,
       ends,

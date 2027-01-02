@@ -1133,23 +1133,27 @@ export const showsRouter = router({
         const problem = planProblem(input);
         if (problem) throw new TRPCError({ code: 'BAD_REQUEST', message: problem });
         const forDate = input.forDate === undefined ? show.date : input.forDate;
-        const plan = {
-          forDate,
-          doorsTime: input.doors,
-          endsTime: input.ends,
+        const isCurrent = forDate === show.date;
+        const times = { forDate, doorsTime: input.doors, endsTime: input.ends };
+        const entry = {
           entrance: input.entrance || null,
           entryNotes: input.entryNotes || null,
           updatedAt: new Date(),
         };
+        // Times for a date the show has left never replace the ones saved for its own.
         await tx
           .insert(showPlans)
-          .values({ showId: input.showId, ...plan })
-          .onConflictDoUpdate({ target: showPlans.showId, set: plan });
-        if (input.start !== undefined && forDate === show.date) {
-          const { startTime: _old, ...rest } = (show.sourceRefs ?? {}) as Record<string, unknown>;
+          .values({ showId: input.showId, ...times, ...entry })
+          .onConflictDoUpdate({ target: showPlans.showId, set: isCurrent ? { ...times, ...entry } : entry });
+        const { startTime, startTimeTyped: _typed, ...rest } = (show.sourceRefs ?? {}) as Record<string, unknown>;
+        if (input.start !== undefined && isCurrent && input.start !== (startTime ?? null)) {
           await tx
             .update(shows)
-            .set({ sourceRefs: input.start ? { ...rest, startTime: input.start } : rest, updatedAt: new Date() })
+            .set({
+              // Typed, so a later ticket's own start replaces it.
+              sourceRefs: input.start ? { ...rest, startTime: input.start, startTimeTyped: true } : rest,
+              updatedAt: new Date(),
+            })
             .where(eq(shows.id, input.showId));
         }
       });

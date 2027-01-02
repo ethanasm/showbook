@@ -115,11 +115,10 @@ export function showNight(show: ShowNightInput, now: number = Date.now()): ShowN
   // Below zero until `overAt`: a festival's later days.
   const ahead = days === null || days > 1 ? null : days === 1 ? 'Tomorrow' : days === 0 || lastDay === date ? 'Today' : 'On now';
   const until = days === null ? 'Date to come' : (ahead ?? `${days} days to go`);
-  if (show.state === 'watching') return at('watching', 'daily', until);
+  if (show.state === 'watching') return at('watching', 'daily', overAt !== null && now >= overAt ? 'Date passed' : until);
   if (date === null || dayStart === null || overAt === null) return at('ahead', 'daily', until);
   if (now >= overAt) return at('past', 'archive');
   if (now < dayStart) return at('ahead', 'daily', until);
-
 
   const startsAt = ms(clock?.startsAt) ?? atTime(date, clock?.start);
   const endsAt = ms(clock?.endsAt);
@@ -222,7 +221,8 @@ export function withPlan<
 ): Omit<S, 'clock' | 'plan'> & { clock: ShowClock | null; plan: SavedPlan & { updatedAt: string } } {
   const updatedAt = new Date(now).toISOString();
   if (forDate !== undefined && forDate !== show.date) {
-    return { ...show, clock: show.clock ?? null, plan: { ...input, doors: null, ends: null, updatedAt } };
+    const { doors = null, ends = null } = show.plan ?? {};
+    return { ...show, clock: show.clock ?? null, plan: { ...input, doors, ends, updatedAt } };
   }
   const plan: SavedPlan = input;
   const { date } = show;

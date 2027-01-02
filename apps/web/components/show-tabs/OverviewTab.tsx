@@ -113,7 +113,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
       <div className="sp-pair">
         <div className="sp-pile">
           <ShowCard
-            title={night.phase === "wrap" ? "After the show" : SHOW_STATE_LABELS.past}
+            title={night.phase === "wrap" ? "After the show" : (night.tag ?? SHOW_STATE_LABELS.past)}
             testId="after-card"
             action={
               <CardLink href={notesHref} icon={note ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}>

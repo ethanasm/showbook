@@ -85,7 +85,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
     return page(
       <>
         <ShowCard
-          title={night.phase === 'wrap' ? 'After the show' : SHOW_STATE_LABELS.past}
+          title={night.phase === 'wrap' ? 'After the show' : (night.tag ?? SHOW_STATE_LABELS.past)}
           testID="after-card"
           action={<CardLink icon={note ? Pencil : Plus} label={note ? 'Edit note' : 'Add a note'} onPress={openNotes} />}
         >

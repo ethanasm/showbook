@@ -84,6 +84,7 @@ describe('showNight', () => {
     const ends = { ...festival, clock: { ...festival.clock, ends: '22:00', endsAt: '2027-02-21T06:00:00Z' } };
     assert.equal(say(ends, '2027-02-21T06:30:00Z'), 'live | night | On now | On now | ');
     assert.equal(showNight({ ...ends, state: 'watching' }, at('2027-02-22T20:00:00Z')).lead, 'On now');
+    assert.equal(showNight({ ...ends, state: 'watching' }, at('2027-02-23T12:00:00Z')).lead, 'Date passed');
   });
 
   it('still says cancelled once the night has passed', () => {
@@ -204,6 +205,8 @@ describe('withPlan', () => {
     const next = withPlan({ date: '2027-03-01', clock, plan: null }, { ...input, entrance: 'North gate', forDate: '2027-02-20', start: '18:30' }, now);
     assert.equal(next.clock, clock);
     assert.deepEqual([next.plan.doors, next.plan.ends, next.plan.entrance], [null, null, 'North gate']);
+    const own = { doors: '18:00', ends: null, entrance: null, entryNotes: null, updatedAt: '' };
+    assert.equal(withPlan({ date: '2027-03-01', clock, plan: own }, { ...input, forDate: '2027-02-20' }, now).plan.doors, '18:00');
   });
 
   it('copes with a show that has no date, or an old copy with no clock', () => {

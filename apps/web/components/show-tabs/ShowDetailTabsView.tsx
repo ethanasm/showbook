@@ -231,6 +231,7 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
       // Keep the user on the page so they can retry; the modal closed
       // optimistically on confirm, so just drop the in-flight flag.
       setConfirmingDelete(false);
+      refocus();
     },
   });
 

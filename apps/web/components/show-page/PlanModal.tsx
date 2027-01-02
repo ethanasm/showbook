@@ -11,6 +11,8 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
   const utils = trpc.useUtils();
   // A listing's start wins over ours, so there is nothing to edit then.
   const ownStart = show.listing === null;
+  // The date on screen when the form opened, which is the one the times are for.
+  const [forDate] = useState(show.date);
   const [start, setStart] = useState(show.clock?.start ?? "");
   const [doors, setDoors] = useState(show.plan?.doors ?? "");
   const [ends, setEnds] = useState(show.plan?.ends ?? "");
@@ -34,7 +36,7 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
     if (problem || save.isPending) return;
     save.mutate({
       showId: show.id,
-      forDate: show.date,
+      forDate,
       ...(ownStart ? { start: start || null } : {}),
       doors: doors || null,
       ends: ends || null,
