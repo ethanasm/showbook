@@ -80,6 +80,28 @@ test('00A a manual show survives the browser it was typed in', async ({ browser,
   await expect(again.getByRole('textbox', { name: 'Show notes' })).toHaveValue(edited);
 });
 
+test('02A returning from Ticket emails keeps an unsaved manual show', async ({ browser, baseURL }) => {
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
+
+  // Unlike the inline import panel, this entry point navigates away from Add.
+  await page.getByRole('link', { name: /Ticket emails/ }).first().click();
+  await page.waitForURL('**/preferences#email-forwarding');
+  await expect(page.locator('#email-forwarding')).toBeVisible();
+  await page.goBack();
+  await page.waitForURL('**/add');
+
+  await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
+  await expect(page.locator('#add-venue')).toHaveValue(show.venue);
+  await expect(page.locator('#add-date')).toHaveValue(show.date);
+  await page.getByTestId('add-continue').click();
+  await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+  expect((await storedShows(free)).filter((row) => row.headliner === show.headliner)).toHaveLength(0);
+});
+
 test('02A a typed show is still there after opening Import and leaving it', async ({ browser, baseURL }) => {
   const show = comedyNight();
   const page = await signIn(browser, baseURL!);
