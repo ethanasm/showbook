@@ -25,7 +25,7 @@ import { matchOrCreatePerformer } from '../performer-matcher';
 import { showAlertsOn } from '../show-alerts';
 import { activeFollowIds } from '../active-follows';
 import { applyNestedVenueNameOverrides } from '../venue-names';
-import { LISTING_PREFIX, listedChoices, withListings } from '../venue-listings';
+import { LISTING_PREFIX, listedChoices, withFeedFacts, withListings } from '../venue-listings';
 import {
   enqueueIngestVenue,
   enqueueIngestPerformer,
@@ -278,7 +278,7 @@ export const discoverRouter = router({
       return {
         // Resolve the user's per-venue name aliases so a renamed venue
         // reads consistently across the feed rows and the Discover pills.
-        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
+        items: await withFeedFacts(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursor,
       };
     }),
@@ -377,7 +377,7 @@ export const discoverRouter = router({
     }));
 
     return {
-      items: await withListings(
+      items: await withFeedFacts(
         db,
         await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue),
       ),
@@ -456,7 +456,7 @@ export const discoverRouter = router({
       }));
 
       return {
-        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
+        items: await withFeedFacts(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursor,
       };
     }),
@@ -647,7 +647,7 @@ export const discoverRouter = router({
       }
 
       return {
-        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
+        items: await withFeedFacts(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursors,
         hasRegions: true,
       };

@@ -1,67 +1,89 @@
 /**
- * DayStrip — "Jump to a day" above the Discover feed: Today and the days
- * after it, then a calendar for any other day. A tap scrolls the feed to the first day section on or after
- * that day; a day with nothing on or after it is disabled. The day being
- * read wears the yellow fill.
+ * DayStrip: "All dates", the next days with something on, and a calendar for
+ * any other day. Picking one leaves only that day's shows in the feed.
  */
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { stripDayWords } from '@showbook/shared';
 import { Calendar } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
-import type { DayStripDay } from '@/lib/discover/day-sections';
 
 export function DayStrip({
+  today,
   days,
   selected,
   onPick,
   onOpenCalendar,
+  spread,
 }: {
-  days: DayStripDay[];
+  today: string;
+  days: readonly string[];
+  /** Null for all dates. */
   selected: string | null;
-  onPick: (iso: string) => void;
+  onPick: (day: string | null) => void;
   onOpenCalendar: () => void;
+  /** On a phone the days share the whole width. */
+  spread: boolean;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
+  const chip = (isSelected: boolean) =>
+    ({ pressed }: { pressed: boolean }) => [
+      styles.day,
+      spread ? styles.spread : styles.fixed,
+      {
+        backgroundColor: isSelected
+          ? colors.accent
+          : pressed
+            ? colors.surfaceHover
+            : colors.surfaceRaised,
+      },
+    ];
+  const ink = (isSelected: boolean) => ({ color: isSelected ? colors.accentText : colors.ink });
+  const pick = (day: string | null): void => {
+    void hapticSelection();
+    onPick(day);
+  };
   return (
     <View
       style={styles.strip}
       accessibilityRole="toolbar"
-      accessibilityLabel="Jump to a day"
+      accessibilityLabel="Filter by date"
       testID="discover-day-strip"
     >
-      {days.map((d) => {
-        const isSelected = selected === d.iso;
+      <Pressable
+        onPress={() => pick(null)}
+        accessibilityRole="button"
+        accessibilityLabel="All dates"
+        accessibilityState={{ selected: selected === null }}
+        testID="discover-day-all"
+        style={chip(selected === null)}
+      >
+        <Text style={[styles.top, styles.all, ink(selected === null)]} maxFontSizeMultiplier={1.3}>
+          All dates
+        </Text>
+      </Pressable>
+      {days.map((day) => {
+        const isSelected = selected === day;
+        const { top, num, label } = stripDayWords(day, today);
         return (
           <Pressable
-            key={d.iso}
-            disabled={d.disabled}
-            onPress={() => {
-              void hapticSelection();
-              onPick(d.iso);
-            }}
+            key={day}
+            onPress={() => pick(day)}
             accessibilityRole="button"
-            accessibilityLabel={d.accessibilityLabel}
-            accessibilityState={{ selected: isSelected, disabled: d.disabled }}
-            testID={`discover-day-${d.iso}`}
-            style={({ pressed }) => [
-              styles.day,
-              { backgroundColor: isSelected ? colors.accent : colors.surface },
-              pressed && !isSelected && { backgroundColor: colors.surfaceHover },
-              d.disabled && styles.disabled,
-            ]}
+            accessibilityLabel={label}
+            accessibilityState={{ selected: isSelected }}
+            testID={`discover-day-${day}`}
+            style={chip(isSelected)}
           >
-            <Text
-              style={[styles.top, { color: isSelected ? colors.accentText : colors.muted }]}
-              numberOfLines={1}
-            >
-              {d.top}
+            <Text style={[styles.top, ink(isSelected)]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {top}
             </Text>
-            <Text style={[styles.num, { color: isSelected ? colors.accentText : colors.ink }]}>
-              {d.day}
+            <Text style={[styles.num, ink(isSelected)]} maxFontSizeMultiplier={1.3}>
+              {num}
             </Text>
           </Pressable>
         );
@@ -74,12 +96,9 @@ export function DayStrip({
         accessibilityRole="button"
         accessibilityLabel="Pick a date"
         testID="discover-day-picker"
-        style={({ pressed }) => [
-          styles.day,
-          { backgroundColor: pressed ? colors.surfaceHover : colors.surface },
-        ]}
+        style={chip(false)}
       >
-        <Calendar size={20} color={colors.muted} strokeWidth={2} />
+        <Calendar size={20} color={colors.ink} strokeWidth={2} />
       </Pressable>
     </View>
   );
@@ -91,21 +110,27 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   day: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 52,
+    minHeight: 54,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
-    borderRadius: RADII.sm,
+    paddingHorizontal: 2,
+    borderRadius: RADII.md,
   },
-  disabled: {
-    opacity: 0.4,
+  spread: {
+    flex: 1,
+    minWidth: 0,
+  },
+  fixed: {
+    width: 66,
   },
   top: {
     fontFamily: 'Figtree 600',
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  all: {
+    textAlign: 'center',
   },
   num: {
     fontFamily: TYPE_RAMP.heroTitle.fontFamily,

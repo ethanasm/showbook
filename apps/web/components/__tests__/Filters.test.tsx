@@ -18,11 +18,13 @@ function Harness({
   sheet = false,
   showCounts = true,
   onFollow = () => {},
+  onSort = () => {},
 }: {
   options?: FilterOption[];
   sheet?: boolean;
   showCounts?: boolean;
   onFollow?: (facet: FacetKey) => void;
+  onSort?: (value: string) => void;
 }) {
   const [selection, setSelection] = useState<DiscoverSelection>(EMPTY_SELECTION);
   return (
@@ -33,6 +35,9 @@ function Harness({
       showCounts={showCounts}
       sheet={sheet}
       resultCount={1}
+      sorts={[{ value: 'a', label: 'Soonest first' }, { value: 'b', label: 'Latest first' }]}
+      sort="a"
+      onSort={onSort}
       onChange={setSelection}
       onFollow={onFollow}
     />
@@ -49,6 +54,16 @@ const openVenues = () => {
 };
 
 describe('Filters', () => {
+  it('has the order of the list in its last line', () => {
+    const picked: string[] = [];
+    render(<Harness onSort={(value) => picked.push(value)} />);
+    fireEvent.click(button());
+    const sort = screen.getByTestId('discover-sort') as HTMLSelectElement;
+    assert.equal(sort.selectedOptions[0].textContent, 'Soonest first');
+    fireEvent.change(sort, { target: { value: 'b' } });
+    assert.deepEqual(picked, ['b']);
+  });
+
   it('keeps the keyboard in the panel when Clear all goes away', () => {
     render(<Harness />);
     openVenues();

@@ -361,7 +361,7 @@ test('Watch toggles from the row, with Undo', async ({ page }) => {
   await expect.poll(() => calls.mutations).toContain('discover.unwatchlist');
 });
 
-test('the calendar and search reach any show; no match offers the whole catalog', async ({ page }) => {
+test('the days, the calendar and search reach any show; no match offers the whole catalog', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page);
   await openDiscover(page);
@@ -375,8 +375,15 @@ test('the calendar and search reach any show; no match offers the whole catalog'
   await page.goBack();
   await page.getByTestId('discover-search-button').click();
   await expect(page.getByTestId('discover-search-input')).toHaveCount(0);
+  // A day leaves only what is on then: here one night of a run, and a show.
+  await page.getByTestId(`discover-day-${daysFromToday(2)}`).click();
+  await expect(page.getByTestId('discover-row-d-melissa')).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-nate')).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+  await page.getByTestId('discover-day-all').click();
+  await expect(page.getByTestId('discover-row-d-june')).toBeVisible();
   await page.getByTestId('discover-day-picker').click();
-  await expect(page.getByText('Jump to a day')).toBeVisible();
+  await expect(page.getByText('Pick a date')).toBeVisible();
 });
 
 test('a show with tickets opens instead of being unwatched', async ({ page }) => {

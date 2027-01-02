@@ -85,3 +85,42 @@ export async function withListings<T extends { id: string }>(
     return listing ? { ...item, listing } : item;
   });
 }
+
+/**
+ * Adds when a show starts at the venue, where its source says so. A run gets
+ * it only when every night it has left starts at the same time.
+ */
+export async function withStartTimes<T extends { id: string }>(
+  db: Reader,
+  items: T[],
+  now = new Date(),
+): Promise<Array<T & { startTime?: string; timeZone?: string | null }>> {
+  if (items.length === 0) return items;
+  const rows = await db
+    .select({
+      announcementId: performances.announcementId,
+      localTime: sql<string | null>`min(${performances.localTime})`,
+      timeZone: sql<string | null>`min(${performances.timeZone})`,
+    })
+    .from(performances)
+    .where(
+      and(
+        inArray(performances.announcementId, items.map((item) => item.id)),
+        eq(performances.status, 'scheduled'),
+        gte(performances.localDate, addDays(now.toISOString().slice(0, 10), -1)),
+      ),
+    )
+    .groupBy(performances.announcementId)
+    // Every night known, and all the same.
+    .having(sql`count(${performances.localTime}) = count(*) and count(distinct ${performances.localTime}) = 1`);
+  const found = new Map(rows.map((row) => [row.announcementId, row]));
+  return items.map((item) => {
+    const row = found.get(item.id);
+    return row?.localTime ? { ...item, startTime: row.localTime.slice(0, 5), timeZone: row.timeZone } : item;
+  });
+}
+
+/** What the Discover feeds add to each announcement. */
+export async function withFeedFacts<T extends { id: string }>(db: Reader, items: T[]) {
+  return withStartTimes(db, await withListings(db, items));
+}

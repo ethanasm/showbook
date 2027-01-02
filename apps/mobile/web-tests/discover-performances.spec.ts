@@ -97,7 +97,7 @@ test('watching a listed run asks which performance and sends that one', async ({
 
   await page.goto('/discover');
   const row = page.getByTestId('discover-row-run-a-come-from-away').first();
-  await expect(row).toContainText('Theatre · 4 performances');
+  await expect(row).toContainText(/\w{3} \d+ – \w{3} \d+, \d{4} · 4 performances/);
   await expect(row).toContainText('Berkeley Playhouse · Julia Morgan Theater');
   await page.screenshot({ path: join(OUT_DIR, 'discover-performances-row.png'), animations: 'disabled' });
 

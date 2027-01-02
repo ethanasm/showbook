@@ -36,6 +36,9 @@ export type Announcement = {
   runEndDate: string | null;
   performanceDates: string[] | null;
   onSaleDate: string | null;
+  /** When it starts at the venue, "20:00", where the source says so. */
+  startTime?: string;
+  timeZone?: string | null;
   onSaleStatus: "announced" | "presale" | "on_sale" | "sold_out" | "cancelled";
   ticketUrl: string | null;
   // Only for a production read from the venue's own website: how many

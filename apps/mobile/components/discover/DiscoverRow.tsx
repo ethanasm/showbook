@@ -3,8 +3,8 @@
  * then how it is selling. The date is the heading above it. Watch is the only
  * button; a tap or a long-press anywhere else opens the action sheet, which
  * has the full details and the artist and venue links. A hairline rule
- * separates rows. Compact (Density): smaller text, no selling line, 36pt
- * buttons.
+ * separates rows. Compact (Density): smaller text, 36pt buttons, and no
+ * selling line except a production's, which has its dates.
  */
 
 import React from 'react';
@@ -12,17 +12,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { announcementDayKey } from '@/lib/discover/day-sections';
 import { localToday } from '@/lib/discover/upcoming';
-import { isNonWatchableKind } from '@showbook/shared';
+import { feedRowWords, isNonWatchableKind, isProduction, type FeedTone } from '@showbook/shared';
 import { useTheme, type Kind } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import type { SavedShow, WatchToggle } from '@/lib/discover-watch';
-import {
-  isRunItem,
-  rowFactsLine,
-  type OnSaleStatus,
-  type StatusTone,
-} from '@/lib/discover/day-sections';
+import { isRunItem, type OnSaleStatus } from '@/lib/discover/day-sections';
 import {
   announcementSheetHeader,
   announcementStatusText,
@@ -49,6 +44,9 @@ export interface DiscoverRowItem {
   venue: { id: string | null; name: string; city: string | null };
   onSaleDate?: string | Date | null;
   onSaleStatus: OnSaleStatus;
+  /** When it starts at the venue, "20:00", where the source says so. */
+  startTime?: string;
+  timeZone?: string | null;
   ticketUrl?: string | null;
   /** In today's daily digest. */
   isNew?: boolean;
@@ -68,6 +66,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   onToggleWatch,
   compact = false,
   showCity = false,
+  first = false,
 }: {
   item: DiscoverRowItem;
   isWatching: boolean;
@@ -77,6 +76,8 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   compact?: boolean;
   /** Outside the user's regions: a room of the same name can be elsewhere. */
   showCity?: boolean;
+  /** The first under its heading has no rule above it. */
+  first?: boolean;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -96,7 +97,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   const openSavedShow = (): void => {
     if (savedShow) router.push(`/show/${savedShow.showId}`);
   };
-  const line = rowFactsLine(item, localToday());
+  const line = feedRowWords(item, localToday());
   // The company and the room it plays in, when the room has its own name.
   const room = item.listing?.room && item.listing.room !== item.venue.name ? item.listing.room : null;
   const venueLabel = [item.venue.name, room ?? (showCity ? item.venue.city : null)]
@@ -107,11 +108,11 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   const headlinerLinkId =
     !item.productionName && item.headlinerPerformerId ? item.headlinerPerformerId : null;
 
-  const toneColor: Record<StatusTone, string> = {
+  const toneColor: Record<FeedTone, string> = {
     positive: colors.positive,
     accent: colors.accentStrong,
     danger: colors.danger,
-    muted: colors.muted,
+    neutral: colors.ink,
   };
 
   const performanceWatch = usePerformanceWatch(onToggleWatch);
@@ -174,7 +175,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         style={({ pressed }) => [
           styles.row,
           compact && styles.rowCompact,
-          { borderBottomColor: colors.rule },
+          !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.rule },
           pressed && { backgroundColor: colors.surface },
         ]}
       >
@@ -194,13 +195,13 @@ export const DiscoverRow = React.memo(function DiscoverRow({
           {venueLabel ? (
             <Text style={[styles.line, { color: colors.muted }]}>{venueLabel}</Text>
           ) : null}
-          {!compact ? (
+          {!compact || isProduction(item) ? (
             <Text style={[styles.line, { color: colors.muted }]}>
-              <Text style={[styles.status, { color: toneColor[line.tone] }]}>{line.status}</Text>
-              {` · ${line.facts}`}
+              <Text style={[styles.status, { color: toneColor[line.tone] }]}>{line.lead}</Text>
+              {` · ${line.rest}`}
             </Text>
           ) : item.onSaleStatus === 'sold_out' || isCancelled ? (
-            <Text style={[styles.status, { color: toneColor[line.tone] }]}>{line.status}</Text>
+            <Text style={[styles.status, { color: toneColor[line.tone] }]}>{line.lead}</Text>
           ) : null}
         </View>
 
@@ -271,8 +272,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 12,
-    paddingVertical: 13,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 9,
   },
   rowCompact: {
     paddingVertical: 7,
@@ -283,12 +283,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexBasis: 150,
     minWidth: 0,
-    gap: 2,
   },
   title: {
     fontFamily: 'Figtree 700',
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 16,
+    lineHeight: 21,
   },
   titleCompact: {
     fontFamily: 'Figtree 700',

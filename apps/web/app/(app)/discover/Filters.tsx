@@ -54,6 +54,9 @@ export function Filters({
   showCounts,
   sheet,
   resultCount,
+  sorts,
+  sort,
+  onSort,
   onChange,
   onFollow,
 }: {
@@ -64,6 +67,9 @@ export function Filters({
   sheet: boolean;
   /** Shows left with every filter applied. */
   resultCount: number;
+  sorts: readonly { value: string; label: string }[];
+  sort: string;
+  onSort: (value: string) => void;
   onChange: (next: DiscoverSelection) => void;
   /** Opens the place to follow another one. */
   onFollow: (facet: FacetKey) => void;
@@ -112,6 +118,9 @@ export function Filters({
       showCounts={showCounts}
       sheet={sheet}
       resultCount={resultCount}
+      sorts={sorts}
+      sort={sort}
+      onSort={onSort}
       onChange={onChange}
       onFollow={(facet) => {
         setOpen(false);
@@ -183,6 +192,9 @@ function FiltersBody({
   showCounts,
   sheet,
   resultCount,
+  sorts,
+  sort,
+  onSort,
   onChange,
   onFollow,
   onDone,
@@ -193,6 +205,9 @@ function FiltersBody({
   showCounts: boolean;
   sheet: boolean;
   resultCount: number;
+  sorts: readonly { value: string; label: string }[];
+  sort: string;
+  onSort: (value: string) => void;
   onChange: (next: DiscoverSelection) => void;
   onFollow: (facet: FacetKey) => void;
   onDone: () => void;
@@ -272,6 +287,26 @@ function FiltersBody({
             </div>
           );
         })}
+        <label className="discover-sort">
+          <span className="discover-facet__name">Sort</span>{" "}
+          <span className="discover-facet__value" aria-hidden="true">
+            {sorts.find((o) => o.value === sort)?.label}
+          </span>
+          <ChevronDown aria-hidden="true" className="discover-facet__chevron" />
+          <select
+            aria-label="Sort the feed"
+            value={sort}
+            onChange={(e) => onSort(e.target.value)}
+            className="discover-sort__select"
+            data-testid="discover-sort"
+          >
+            {sorts.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <div className="discover-menu__done" ref={footRef}>
         {!isEmptySelection(selection) && (

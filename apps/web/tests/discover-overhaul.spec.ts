@@ -23,7 +23,7 @@ test.describe('Discover overhaul', () => {
     await expect(await discoverAction(page, /^Refresh$/)).toBeVisible();
   });
 
-  test('multi-night theatre run renders as one card with date range and "90 dates" badge', async ({ page }) => {
+  test('multi-night theatre run is one row with its dates and how many are left', async ({ page }) => {
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
 
@@ -33,7 +33,7 @@ test.describe('Discover overhaul', () => {
     // filter ORs runEndDate with showDate); a feed that keyed on showDate alone
     // dropped in-progress runs entirely.
     await expect(page.locator('body')).toContainText('Hamilton');
-    await expect(page.locator('body')).toContainText(/90 dates/i);
+    await expect(page.locator('body')).toContainText(/8[678]\sdates/);
 
     // The card should NOT also have 90 separate Hamilton rows — that's the
     // bug we explicitly fixed. We expect exactly one Hamilton row in the

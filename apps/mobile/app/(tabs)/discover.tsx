@@ -33,7 +33,6 @@
 
 import React from 'react';
 import {
-  AccessibilityInfo,
   View,
   Text,
   ScrollView,
@@ -68,6 +67,11 @@ import {
   type FeedCutoffs,
   DISCOVER_FEED_LIMIT,
   upcomingCount,
+  PRODUCTIONS,
+  PRODUCTIONS_SHOWN,
+  feedDayHeading,
+  feedSections,
+  stripDays,
 } from '@showbook/shared';
 import { ScreenWrapper } from '../../components/ScreenWrapper';
 import { SearchBar } from '../../components/SearchBar';
@@ -92,22 +96,13 @@ import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useContentColumnStyle, useLayout } from '@/lib/responsive';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
-import { useFeedback } from '@/lib/feedback';
 import { hapticSelection } from '@/lib/haptics';
 import { useQueryClient } from '@tanstack/react-query';
 import { trpc, type RouterOutput } from '@/lib/trpc';
 import { useCachedQuery, invalidateDiscoverFeeds } from '@/lib/cache';
 import { filterUpcomingAnnouncements } from '@/lib/discover/upcoming';
 import { useIngestPolling } from '@/lib/discover/useIngestPolling';
-import {
-  dayStripDays,
-  firstIndexOnOrAfter,
-  formatDayHeading,
-  formatShortDay,
-  groupByDay,
-  localIsoDay,
-  sectionKeyOnOrAfter,
-} from '@/lib/discover/day-sections';
+import { formatShortDay, localIsoDay } from '@/lib/discover/day-sections';
 import {
   WATCHED_IDS_CACHE_KEY,
   useSavedShows,
@@ -567,7 +562,12 @@ export default function DiscoverScreen(): React.JSX.Element {
     feed.length === 0 &&
     followingCount === 0 &&
     !ingestPolling.isAnyPending;
-  const filterCount = filteredItems.length;
+  const [day, setDay] = React.useState<string | null>(null);
+  const sections = React.useMemo(
+    () => feedSections(filteredItems, today, day),
+    [filteredItems, today, day],
+  );
+  const filterCount = sections.reduce((sum, section) => sum + section.items.length, 0);
 
   // True once we're past the loading / empty / error / offline gates and
   // actually rendering the feed. Drives the fixed summary bar (rendered
@@ -575,84 +575,39 @@ export default function DiscoverScreen(): React.JSX.Element {
   // sticky subheaders inside it.
   const showContent = !showOfflineEmpty && !isLoading && !isErrored && !isEmpty;
 
-  // Day sections under a sticky heading, with the day strip above to jump
-  // between them.
-  const daySectionsAll = React.useMemo(
-    () => groupByDay(filteredItems, today),
-    [filteredItems, today],
+  const days = React.useMemo(
+    () => stripDays(filteredItems, today, day, 4),
+    [filteredItems, today, day],
   );
-  const orderedItems = React.useMemo(
-    () => daySectionsAll.flatMap((sec) => sec.items),
-    [daySectionsAll],
-  );
-  const allDayKeys = React.useMemo(() => daySectionsAll.map((sec) => sec.key), [daySectionsAll]);
-  const stripDays = React.useMemo(() => dayStripDays(today, allDayKeys, isTablet ? 7 : 5), [today, allDayKeys, isTablet]);
-
-  const visibleItems = React.useMemo(
-    () => orderedItems.slice(0, visibleCount),
-    [orderedItems, visibleCount],
-  );
-  const remainingCount = Math.max(0, filterCount - visibleItems.length);
+  const [allProductions, setAllProductions] = React.useState(false);
+  // The sections as far as the render budget reaches. Productions past the
+  // first few wait behind their own button and don't count towards it.
+  const shownSections = React.useMemo(() => {
+    let left = visibleCount;
+    return sections.flatMap((section) => {
+      const all = section.items;
+      const hidden =
+        section.key === PRODUCTIONS && !allProductions
+          ? Math.max(0, all.length - PRODUCTIONS_SHOWN)
+          : 0;
+      const items = all.slice(0, Math.min(all.length - hidden, left));
+      left -= items.length;
+      return items.length > 0 ? [{ ...section, items, hidden }] : [];
+    });
+  }, [sections, visibleCount, allProductions]);
+  const remainingCount =
+    filterCount - shownSections.reduce((sum, s) => sum + s.items.length + s.hidden, 0);
   const hasMore = remainingCount > 0;
   const cutoff = selectionCutoff(selection, cutoffs);
   const cutoffDate = cutoff.date;
   const note = cutoffNote(cutoff, formatShortDay);
 
-  // Day strip → scroll to the first section on or after the picked day.
-  // Section offsets come from each sticky header's onLayout; a jump past the
-  // render budget grows the budget first and scrolls once the header lays
-  // out.
-  const [jumpDay, setJumpDay] = React.useState<string | null>(null);
-  // The strip marks the day being read: the one jumped to, until the list is
-  // dragged on to another.
-  const [dayInView, setDayInView] = React.useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = React.useState(false);
-  const sectionOffsets = React.useRef(new Map<string, number>());
-  const pendingJump = React.useRef<string | null>(null);
-  const { showToast } = useFeedback();
-  React.useEffect(() => {
-    setJumpDay(null);
-    setDayInView(null);
-    pendingJump.current = null;
-  }, [requested, kindFilter, searchQuery]);
-  const onPickDay = (iso: string): void => {
-    setJumpDay(iso);
-    const key = sectionKeyOnOrAfter(allDayKeys, iso);
-    if (key !== iso) {
-      const text = key
-        ? `Nothing in this list on ${formatDayHeading(iso)}. Showing the next day with shows.`
-        : `Nothing in this list on or after ${formatDayHeading(iso)}.`;
-      showToast({ kind: 'info', text });
-      AccessibilityInfo.announceForAccessibility(text);
-    }
-    if (!key) return;
-    const index = firstIndexOnOrAfter(filteredItems, iso, today);
-    if (index >= visibleCount) {
-      setVisibleCount(Math.ceil((index + 1) / PAGE_SIZE) * PAGE_SIZE);
-      pendingJump.current = key;
-      return;
-    }
-    const y = sectionOffsets.current.get(key);
-    if (y !== undefined) scrollRef.current?.scrollTo({ y, animated: true });
-    else pendingJump.current = key;
-  };
-  const onFeedScroll = (y: number): void => {
-    let day: string | null = null;
-    let top = -1;
-    for (const [key, offset] of sectionOffsets.current) {
-      if (offset <= y + 8 && offset > top && allDayKeys.includes(key)) {
-        day = key;
-        top = offset;
-      }
-    }
-    setDayInView(day);
-  };
-  const onSectionLayout = (key: string, y: number): void => {
-    sectionOffsets.current.set(key, y);
-    if (pendingJump.current === key) {
-      pendingJump.current = null;
-      scrollRef.current?.scrollTo({ y, animated: true });
-    }
+  // Another day is another list: back to its top.
+  const pickDay = (next: string | null): void => {
+    setDay(next);
+    setVisibleCount(PAGE_SIZE);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   // Build the scrollable feed body as a flat sequence of direct ScrollView
@@ -670,7 +625,26 @@ export default function DiscoverScreen(): React.JSX.Element {
   let scrollBody: React.ReactNode = null;
   let stickyHeaderIndices: number[] | undefined;
   if (showContent) {
-    if (filterCount === 0) {
+    if (day !== null && filterCount === 0 && filteredItems.length > 0) {
+      scrollBody = (
+        <View style={styles.inlineEmpty}>
+          <Text style={[styles.inlineEmptyText, { color: colors.muted }]}>
+            {`Nothing in this list on ${feedDayHeading(day)}.`}
+          </Text>
+          <Pressable
+            onPress={() => pickDay(null)}
+            accessibilityRole="button"
+            testID="discover-show-all-dates"
+            style={({ pressed }) => [
+              styles.inlineEmptyButton,
+              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+            ]}
+          >
+            <Text style={[styles.loadMoreLabel, { color: colors.ink }]}>Show all dates</Text>
+          </Pressable>
+        </View>
+      );
+    } else if (filterCount === 0) {
       scrollBody = (
         <View style={styles.inlineEmpty}>
           <Text style={[styles.inlineEmptyText, { color: colors.muted }]}>
@@ -713,32 +687,32 @@ export default function DiscoverScreen(): React.JSX.Element {
     } else {
       const nodes: React.ReactNode[] = [];
       const sticky: number[] = [];
-      groupByDay(visibleItems, today).forEach((section, i) => {
+      shownSections.forEach((section, i) => {
         sticky.push(nodes.length);
         nodes.push(
           <View
             key={`day-${section.key}`}
             testID={`discover-day-section-${i}`}
-            onLayout={(e) => onSectionLayout(section.key, e.nativeEvent.layout.y)}
             style={[styles.sectionHeader, { backgroundColor: colors.bg }]}
           >
             <Text
               style={[styles.sectionHeading, { color: colors.accentStrong }]}
               accessibilityRole="header"
             >
-              {section.heading}
+              {section.key === PRODUCTIONS ? 'Productions' : feedDayHeading(section.key)}
             </Text>
-            <Text style={[styles.sectionMeta, { color: colors.muted }]}>
-              {section.items.length === 1 ? '1 show' : `${section.items.length} shows`}
-            </Text>
+            {section.key === PRODUCTIONS ? (
+              <Text style={[styles.sectionMeta, { color: colors.muted }]}>Multiple dates</Text>
+            ) : null}
           </View>,
         );
         nodes.push(
           <View key={`day-rows-${section.key}`} style={styles.list}>
-            {section.items.map((item) => (
+            {section.items.map((item, index) => (
               <DiscoverRow
                 key={item.id}
                 item={item}
+                first={index === 0}
                 isWatching={watchedSet.has(item.id)}
                 savedShow={savedShows.get(item.id)}
                 onToggleWatch={onToggleWatch}
@@ -746,6 +720,21 @@ export default function DiscoverScreen(): React.JSX.Element {
                 showCity={!item.reasons.includes('region')}
               />
             ))}
+            {section.hidden > 0 ? (
+              <Pressable
+                onPress={() => {
+                  void hapticSelection();
+                  setAllProductions(true);
+                }}
+                accessibilityRole="button"
+                testID="discover-all-productions"
+                style={styles.showAll}
+              >
+                <Text style={[styles.loadMoreLabel, styles.showAllLabel, { color: colors.ink }]}>
+                  {`Show all ${section.items.length + section.hidden} productions`}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>,
         );
       });
@@ -860,9 +849,16 @@ export default function DiscoverScreen(): React.JSX.Element {
 
       {token ? <FromAlert watched={watchedSet} saved={savedShows} onToggleWatch={onToggleWatch} /> : null}
 
-      {showContent && filterCount > 0 ? (
+      {showContent && (filteredItems.length > 0 || day !== null) ? (
         <View style={styles.stripWrap}>
-          <DayStrip days={stripDays} selected={jumpDay ?? dayInView ?? allDayKeys[0] ?? null} onPick={onPickDay} onOpenCalendar={() => setCalendarOpen(true)} />
+          <DayStrip
+            today={today}
+            days={days}
+            selected={day}
+            onPick={pickDay}
+            onOpenCalendar={() => setCalendarOpen(true)}
+            spread={breakpoint === 'phone'}
+          />
         </View>
       ) : null}
 
@@ -904,9 +900,6 @@ export default function DiscoverScreen(): React.JSX.Element {
         ]}
         refreshControl={refreshControl}
         stickyHeaderIndices={stickyHeaderIndices}
-        onScroll={(e) => onFeedScroll(e.nativeEvent.contentOffset.y)}
-        onScrollBeginDrag={() => setJumpDay(null)}
-        scrollEventThrottle={100}
       >
         {showOfflineEmpty ? (
           <OfflineEmptyState
@@ -974,12 +967,12 @@ export default function DiscoverScreen(): React.JSX.Element {
     />
     <DatePickerSheet
       open={calendarOpen}
-      title="Jump to a day"
-      value={jumpDay ?? today}
+      title="Pick a date"
+      value={day ?? today}
       onClose={() => setCalendarOpen(false)}
       onPick={(iso) => {
         setCalendarOpen(false);
-        onPickDay(iso);
+        pickDay(iso);
       }}
     />
     <AddToDiscoverSheet
@@ -1124,8 +1117,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   sectionHeading: {
     ...TYPE_RAMP.bodySmall,
@@ -1133,6 +1126,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 700',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
+  },
+  showAll: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  showAllLabel: {
+    textDecorationLine: 'underline',
   },
   sectionMeta: {
     ...TYPE_RAMP.bodySmall,
