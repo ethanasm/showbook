@@ -7,7 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { eq, like } from 'drizzle-orm';
-import { announcements, db, emailImports, shows, users, venues } from '@showbook/db';
+import { announcements, db, emailImports, performances, shows, users, venues } from '@showbook/db';
 import type { TicketEdits } from '../import-review';
 import { recordPerformance } from '../performances';
 import { callerFor, cleanupByPrefix, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
@@ -211,6 +211,24 @@ describe('reviewing a Wallet ticket', () => {
     const chosen = await open(second, {}, showId!);
     await save(chosen.seen, second, { choice: showId! });
     assert.deepEqual(await start(), ['20:00']);
+  });
+
+  it('keeps the start of the ticket when its listing moves', async () => {
+    const { api, watch, open, save } = await setUp('moved');
+    const showId = await watch();
+    const review = await open();
+    assert.equal(review.step, 'watch');
+    await save(review.seen, {}, { choice: showId });
+    const [listed] = await db.select().from(performances).where(eq(performances.id, evening));
+    const startsAt = new Date(listed!.startsAt!.getTime() + 7 * 86_400_000);
+    await db.update(performances).set({ localDate: '2031-02-27', startsAt }).where(eq(performances.id, evening));
+    try {
+      const show = await api.shows.detail({ showId });
+      assert.deepEqual([show.date, show.clock?.start], [DAY, '19:00']);
+    } finally {
+      const { localDate, startsAt: before } = listed!;
+      await db.update(performances).set({ localDate, startsAt: before }).where(eq(performances.id, evening));
+    }
   });
 
   it('tells two issuers with one serial number apart', async () => {

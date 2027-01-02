@@ -9,7 +9,7 @@ import type { EmailImportTicket } from '@showbook/db';
 import { InputMaxLength } from '@showbook/shared';
 import { matchOrAsk } from './import-review';
 import { showsRouter } from './routers/shows';
-import { addToSavedShow, keepStart, savedShows, ticketValues } from './saved-show-tickets';
+import { addToSavedShow, savedShows, ticketValues } from './saved-show-tickets';
 import type { Context } from './trpc';
 
 /** A saved show, or a show of its own. */
@@ -59,9 +59,10 @@ export async function saveTicket(
   if (chosen && !target) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'That show does not fit this ticket any more.' });
   }
-  // On the page the saved show's start was on the ticket, so that is the one that stays.
-  const adding = target && choice ? keepStart(target, input) : input;
-  if (target && (await addToSavedShow(ctx.db, userId, target, adding))) return { showId: target.id, matched: true };
+  // With a choice they saw the show's start on the page.
+  if (target && (await addToSavedShow(ctx.db, userId, target, input, [], choice !== undefined))) {
+    return { showId: target.id, matched: true };
+  }
   // Deleted this moment.
   if (chosen) throw new TRPCError({ code: 'NOT_FOUND', message: 'That show is not here any more.' });
   return { showId: (await showsRouter.createCaller(ctx).create(input))?.id ?? null, matched: false };

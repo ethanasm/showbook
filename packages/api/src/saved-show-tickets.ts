@@ -81,13 +81,6 @@ export function passOf(sourceRefs: unknown): PassId | null {
   return { serialNumber, passTypeIdentifier: typeof passTypeIdentifier === 'string' ? passTypeIdentifier : null };
 }
 
-/** The ticket, for a show whose start stays: the person may have corrected it. */
-export function keepStart<T extends { sourceRefs?: unknown }>(show: SavedShow, input: T): T {
-  if (!show.time) return input;
-  const { startTime: _given, ...sourceRefs } = (input.sourceRefs ?? {}) as TicketRefs;
-  return { ...input, sourceRefs };
-}
-
 /** The user's shows that a ticket for one of these days could be for. */
 export const savedShows = async (db: Database, userId: string, dates: string[]): Promise<SavedShow[]> =>
   dates.length === 0 ? [] : loadSaved(db, userId, onDays(dates));
@@ -209,6 +202,8 @@ export async function addToSavedShow(
   show: SavedShow,
   input: TicketInput,
   lineup: LineupAct[] = [],
+  /** The person saw the show's start, or had this pass already: one they typed stays. */
+  keepTypedStart = false,
 ): Promise<boolean> {
   const adds = ticketAdds(show, input);
   const { countUnsaid, ...given } = (input.sourceRefs ?? {}) as TicketRefs;
@@ -255,9 +250,9 @@ export async function addToSavedShow(
         ...(input.tourName && { tourName: sql`coalesce(nullif(${shows.tourName}, ''), ${input.tourName})` }),
         ...(typedEnd && { endDate: sql`coalesce(${shows.endDate}, greatest(${shows.date}, ${typedEnd}::date))` }),
         // What the show came from first stays: the Wallet import reads it. Only a
-        // start typed by hand (`confirmStart`) gives way to the ticket's own.
+        // start typed by hand (`confirmStart`) gives way to the ticket's own, unless `keepTypedStart`.
         sourceRefs: sql`${JSON.stringify(refs)}::jsonb || (coalesce(${shows.sourceRefs}, '{}'::jsonb) - ${countUnsaid === false ? 'countUnsaid' : ''}::text - CASE
-          WHEN ${shows.sourceRefs}->>'startTimeTyped' = 'true' AND ${JSON.stringify(refs)}::jsonb ? 'startTime'
+          WHEN NOT ${keepTypedStart}::boolean AND ${shows.sourceRefs}->>'startTimeTyped' = 'true' AND ${JSON.stringify(refs)}::jsonb ? 'startTime'
           THEN ARRAY['startTime', 'startTimeTyped'] ELSE ARRAY[]::text[] END)
           || CASE WHEN ${pass !== null}::boolean AND ${shows.sourceRefs}->'wallet' IS NOT NULL AND NOT ${hasPass(pass ?? { serialNumber: '' })}
           THEN jsonb_build_object('walletPasses', coalesce(${shows.sourceRefs}->'walletPasses', '[]'::jsonb) || ${JSON.stringify([pass])}::jsonb)
