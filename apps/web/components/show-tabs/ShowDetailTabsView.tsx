@@ -222,7 +222,12 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
   });
   const setTicketStatus = trpc.shows.setTicketStatus.useMutation({
     onSuccess: () => {
-      utils.shows.detail.invalidate({ showId: show.id });
+      // A cancelled show counts in no list, total, artist or venue.
+      utils.shows.invalidate();
+      utils.performers.invalidate();
+      utils.venues.invalidate();
+      utils.songs.invalidate();
+      invalidateSidebarCounts();
     },
   });
   const deleteShow = trpc.shows.delete.useMutation({
