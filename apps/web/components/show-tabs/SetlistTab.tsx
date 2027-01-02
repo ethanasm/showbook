@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import { SectionFrame } from "./SectionFrame";
 import { SpoilerCurtain } from "./SpoilerCurtain";
@@ -20,9 +21,10 @@ import type {
   SpecialEventPrediction,
   TheatricalPrediction,
 } from "@showbook/api";
+import { PRO } from "@/components/pro-parts";
 import { SetCountStrip } from "./SetCountStrip";
 import { SpecialEventCard } from "./SpecialEventCard";
-import { formatSetlistNote, type ActualSong } from "@showbook/shared";
+import { formatSetlistNote, PLAN_WORDS, type ActualSong } from "@showbook/shared";
 import "./show-tabs.css";
 
 const SPOILER_KEY_PREFIX = "showbook:setlist-tab:spoiler-shown:";
@@ -173,6 +175,7 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
       <SetlistTabColdState
         reason={prediction.reason}
         artistName={prediction.performerName ?? artistName}
+        showId={props.showId}
       />
     );
   }
@@ -435,15 +438,22 @@ function ThinPredictionEmpty() {
 function SetlistTabColdState({
   reason,
   artistName,
+  showId,
 }: {
   reason: string;
   artistName: string;
+  showId?: string;
 }) {
   const copy = coldReasonCopy(reason, artistName);
   return (
     <div data-testid={`setlist-tab-cold-${reason}`} className="sd-state">
       <h2 className="sd-state__title">{copy.title}</h2>
       <p className="sd-state__body">{copy.body}</p>
+      {reason === "needs_pro" && (
+        <div className="pro">
+          <Link href={showId ? `${PRO}?show=${showId}` : PRO} className="pro-link">{PLAN_WORDS.predictionLink}</Link>
+        </div>
+      )}
     </div>
   );
 }
@@ -471,6 +481,8 @@ function coldReasonCopy(
   artistName: string,
 ): { title: string; body: string } {
   switch (reason) {
+    case "needs_pro":
+      return { title: PLAN_WORDS.predictionTitle, body: PLAN_WORDS.prediction };
     case "no_mbid":
       return {
         title: "We can't pull recent setlists for this performer yet",

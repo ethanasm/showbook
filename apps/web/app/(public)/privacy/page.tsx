@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { readLegalSettings } from "@/lib/legal";
+import { accessPolicyOn } from "@showbook/api/src/billing/mode";
 import { subscriptionsOpen } from "@/lib/subscriptions-open";
 import { ContactEmail } from "../contact-email";
 
@@ -399,6 +400,13 @@ export default function PrivacyPage() {
           you delete your account, for as long as we offer trials. On their
           own they can&apos;t be turned back into your email.
         </li>
+        {accessPolicyOn() && (
+          <li>
+            <strong>The free show pass</strong> is one per person too. If you
+            used it, we keep the same kind of fingerprints after you delete
+            your account, for as long as we offer it.
+          </li>
+        )}
         <li>
           <strong>Deleting your account</strong> cancels a subscription
           bought on the website and deletes your RevenueCat record. One

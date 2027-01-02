@@ -363,7 +363,7 @@ Migration 0077 added `users.stripe_customer_id`, made by the first checkout,
 `users.checkout_started_at` and `users.billing_checked_at` for the scheduled check,
 `users.checkout_busy_until` while a payment page is being opened, and
 `used_trials` (`identity_hash`, `used_at`), which has no link to an account and
-outlives it.
+outlives it. It also keeps who used a free show pass, hashed with another key.
 Migration 0086 added `show_passes`, at most one row per account: the free pass
 for one show (`show_id`, null once that show is deleted; `claimed_at`, null while
 the pass can be used; `last_day`; `ticketed_at`; `restored_for`, the cancellation

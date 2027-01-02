@@ -30,7 +30,12 @@ export function useSubscription(options: {
 export function useRefreshSubscription(): () => Promise<unknown> {
   const utils = trpc.useUtils();
   return useCallback(
-    () => Promise.all([utils.subscription.status.invalidate(), utils.pass.status.invalidate()]),
+    () => Promise.all([
+      utils.subscription.status.invalidate(),
+      utils.pass.status.invalidate(),
+      utils.setlistIntel.predictedSetlist.invalidate(),
+      utils.setlistIntel.predictedFestivalSetlists.invalidate(),
+    ]),
     [utils],
   );
 }

@@ -25,6 +25,7 @@ import {
   recordEmailsSent,
   canUseApp,
   paidWork,
+  planIncludesShow,
 } from '@showbook/api';
 import { child, withTrace } from '@showbook/observability';
 import {
@@ -674,6 +675,7 @@ export async function runDailyDigest(
       // setlistSpoilers preference. Falls through silently on
       // prediction failure so the digest still ships.
       const todayPredictions = await buildTodayPredictions({
+        userId: user.userId,
         showIds: todayRows.map((r) => r.id),
         targetDate: todayStr,
       });
@@ -924,6 +926,7 @@ export interface PredictedSetlistTile {
  * silent — the digest still ships with the standard headliner row.
  */
 async function buildTodayPredictions(opts: {
+  userId: string;
   showIds: string[];
   targetDate: string;
 }): Promise<Map<string, DigestPrediction>> {
@@ -951,6 +954,7 @@ async function buildTodayPredictions(opts: {
 
   for (const [showId, performerId] of headlinerByShow) {
     try {
+      if (!(await planIncludesShow(db, opts.userId, showId))) continue;
       const result = await predictedSetlistCached({
         performerId,
         targetDate: opts.targetDate,

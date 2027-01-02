@@ -25,6 +25,7 @@ import {
   venues,
   users,
   enrichmentQueue,
+  showPasses,
 } from '@showbook/db';
 import { eq, inArray, like } from 'drizzle-orm';
 import { runSetlistRetry } from '../setlist-retry';
@@ -236,6 +237,42 @@ describe('runSetlistRetry per-performer enrichment', () => {
     assert.ok(setlists[PERF_SUPPORT_A], 'support A setlist preserved');
     assert.ok(setlists[PERF_SUPPORT_B], 'support B has empty marker');
     assert.deepEqual(setlists[PERF_SUPPORT_B].sections, [], 'marker is { sections: [] }');
+  });
+
+  it('looks once more after the show pass has ended, and then stops', async () => {
+    const queue = async () =>
+      (await db.select({ attempts: enrichmentQueue.attempts }).from(enrichmentQueue).where(eq(enrichmentQueue.showId, SHOW_FESTIVAL)))
+        .map(({ attempts }) => attempts);
+    const saved = { ...process.env };
+    process.env.BILLING_MODE = 'test';
+    process.env.ACCESS_POLICY = 'enforce';
+    let calls = 0;
+    stubFetch(() => {
+      calls += 1;
+      return jsonResponse({ setlist: [], artist: [] }, 404);
+    });
+    try {
+      await db.insert(enrichmentQueue).values({
+        showId: SHOW_FESTIVAL, performerId: PERF_SUPPORT_A, type: 'setlist', attempts: 2, maxAttempts: 14, nextRetry: new Date(0),
+      });
+      await runSetlistRetry();
+      assert.deepEqual([calls, await queue()], [0, [2]], 'without a pass it waits');
+
+      await db.insert(showPasses).values({
+        userId: USER, showId: SHOW_FESTIVAL, claimedAt: new Date('2022-08-01T00:00:00Z'), lastDay: '2022-08-15',
+        ticketedAt: new Date('2022-08-01T00:00:00Z'),
+      });
+      const last = await runSetlistRetry();
+      assert.equal(last.givenUp, 1);
+      assert.ok(calls > 0);
+      assert.deepEqual(await queue(), []);
+      const asked = calls;
+      await runSetlistRetry();
+      assert.equal(calls, asked);
+    } finally {
+      process.env = saved;
+      await db.delete(showPasses).where(eq(showPasses.userId, USER));
+    }
   });
 
   it('skips the queue row if the performer was deleted', async () => {

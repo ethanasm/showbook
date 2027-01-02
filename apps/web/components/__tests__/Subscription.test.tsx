@@ -92,6 +92,10 @@ mock.module('@/lib/trpc', {
       useUtils: () => ({
         invalidate: async () => {},
         subscription: { status: { invalidate: async () => {} } },
+        setlistIntel: {
+          predictedSetlist: { invalidate: async () => {} },
+          predictedFestivalSetlists: { invalidate: async () => {} },
+        },
         pass: { status: { invalidate: async () => {} }, shows: { invalidate: async () => {} }, invalidate: async () => {} },
         shows: { invalidate: async () => {} },
       }),

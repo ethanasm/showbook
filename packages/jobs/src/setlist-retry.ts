@@ -53,6 +53,7 @@ export async function runSetlistRetry(): Promise<{
       performerId: enrichmentQueue.performerId,
       attempts: enrichmentQueue.attempts,
       maxAttempts: enrichmentQueue.maxAttempts,
+      covered: paid ? sql<boolean>`EXISTS (SELECT 1 FROM ${shows} WHERE ${shows.id} = ${enrichmentQueue.showId} AND ${paid.show()})` : sql<boolean>`true`,
     })
     .from(enrichmentQueue)
     .where(
@@ -60,9 +61,10 @@ export async function runSetlistRetry(): Promise<{
         eq(enrichmentQueue.type, 'setlist'),
         lte(enrichmentQueue.nextRetry, new Date()),
         // Checked when it runs, not when it was queued. A row that isn't
-        // covered now waits, without using up its attempts.
+        // covered now waits, without using up its attempts. One whose pass has
+        // ended gets a last look.
         paid
-          ? sql`EXISTS (SELECT 1 FROM ${shows} WHERE ${shows.id} = ${enrichmentQueue.showId} AND ${paid.show()})`
+          ? sql`(EXISTS (SELECT 1 FROM ${shows} WHERE ${shows.id} = ${enrichmentQueue.showId} AND ${paid.show()}) OR ${paid.endedPass(enrichmentQueue.showId)})`
           : undefined,
       ),
     );
@@ -174,7 +176,7 @@ export async function runSetlistRetry(): Promise<{
         // 2h. Not found — increment attempts
         const newAttempts = item.attempts + 1;
 
-        if (newAttempts >= item.maxAttempts) {
+        if (newAttempts >= item.maxAttempts || !item.covered) {
           // Give up
           await giveUp(item.id, item.showId, item.performerId);
           counts.givenUp++;

@@ -84,6 +84,9 @@ export const PASS_EMAILS = 5;
 
 export const PLAN_WORDS = {
   title: 'Make plans with Pro',
+  predictionTitle: 'Predicted setlists come with Pro',
+  prediction: 'See the songs this artist is likely to play. Pro shows them for every show, and the free pass for one.',
+  predictionLink: 'See Showbook Pro',
   free: 'Unlimited manual entries, notes, photos and history. Follow 3 artists and 1 venue.',
   passTitle: 'Free Pro Show Pass',
   passRules: 'One show per account · No card or renewal',

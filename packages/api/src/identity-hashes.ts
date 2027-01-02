@@ -11,7 +11,7 @@ import { keyedHash } from './crypto';
 export async function identityHashes(
   db: Pick<Database, 'select'>,
   userId: string,
-  purpose: 'used-trial' | 'daily-limits',
+  purpose: 'used-trial' | 'used-pass' | 'daily-limits',
 ): Promise<string[]> {
   const rows = await db
     .select({ email: users.email, provider: accounts.provider, id: accounts.providerAccountId })

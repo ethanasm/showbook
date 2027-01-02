@@ -31,7 +31,7 @@ export function SubscriptionGate(): React.JSX.Element {
   const { data, refetch } = trpc.subscription.status.useQuery(undefined, {
     enabled: Boolean(token) && online,
   });
-  const { status: paying } = useSubscription({ enabled: Boolean(token) && online });
+  const { status: paying, plan } = useSubscription({ enabled: Boolean(token) && online });
   useAppleRenewals(token ? paying : null);
   const { client } = trpc.useUtils();
   const queryClient = useQueryClient();
@@ -41,7 +41,7 @@ export function SubscriptionGate(): React.JSX.Element {
   // Not for someone whose failed payment went through.
   const hadNone = React.useRef(false);
   const { colors } = useTheme().tokens;
-  const thanks = signedIn ? subscriptionThanks(data, 'Me') : null;
+  const thanks = signedIn ? subscriptionThanks(paying, 'Me') : null;
   const [thanking, setThanking] = React.useState(false);
 
   React.useEffect(() => {
@@ -59,6 +59,17 @@ export function SubscriptionGate(): React.JSX.Element {
       if (online) void warmCacheForOfflineUse({ client, queryClient }).catch(() => undefined);
     }
   }, [locked, data, signedIn, online, pathname, router, client, queryClient]);
+
+  // With Free, Pass and Pro nothing is held, so the change itself is what shows it.
+  const couldBuy = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!signedIn || !plan) couldBuy.current = null;
+    else if (canSubscribe(plan.subscription)) couldBuy.current = plan.subscription.email;
+    else if (couldBuy.current === plan.subscription.email) {
+      couldBuy.current = null;
+      setThanking(subscriptionThanks(plan.subscription, 'Me') !== null);
+    }
+  }, [signedIn, plan]);
 
   // They may have subscribed on the website since.
   React.useEffect(() => {
