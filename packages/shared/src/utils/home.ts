@@ -1,3 +1,4 @@
+import { ATTENDANCE_LABELS } from '../constants/states';
 import { lastShowDay } from './add-show-timing';
 import { isOnToday, showDaysAway } from './dates';
 import { formatVenueLabel } from './format';
@@ -45,8 +46,9 @@ function likelyDone({ date, endDate, clock }: HomeShow, now: number): boolean {
   return !!clock?.startsAt && !clock.endsAt && !(endDate && endDate > date!) && now >= time(clock.startsAt) + SHOW_LENGTH_MS;
 }
 
-/** A show that is over or marked as attended, on its own day by the venue's clock. */
+/** A show that is over or marked as attended, on its own day by the venue's clock. Not one they missed or sold. */
 function attendedToday(show: HomeShow, now: number): boolean {
+  if (show.attendance) return false;
   const { dayStartsAt, overAt } = show.clock ?? {};
   const oneNight = show.kind === 'festival' || !show.endDate || show.endDate === show.date;
   return dayStartsAt && overAt && oneNight ? now >= time(dayStartsAt) && now < time(overAt) : isOnToday(show, now);
@@ -112,13 +114,14 @@ export function homeSections<T extends HomeShow>(shows: readonly T[], now: numbe
 export const homeRowDate = ({ date, schedule }: Pick<ShowNightInput, 'date' | 'schedule'>): string | null =>
   schedule === 'postponed' ? null : date;
 
-/** The line under a show's name in a list: "The Fillmore · San Francisco · 8 PM PT", without what isn't known. */
+/** The line under a show's name in a list: "Missed", if it was, then "The Fillmore · San Francisco · 8 PM PT", without what isn't known. */
 export function homeRowDetail(
-  show: Pick<ShowNightInput, 'clock' | 'schedule'> & { venue: { name: string; city?: string | null } },
+  show: Pick<ShowNightInput, 'clock' | 'schedule' | 'attendance'> & { venue: { name: string; city?: string | null } },
 ): string {
   const postponed = show.schedule === 'postponed';
   return [
     postponed && 'Postponed',
+    show.attendance && ATTENDANCE_LABELS[show.attendance],
     formatVenueLabel({ name: show.venue.name, city: show.venue.city }),
     !postponed && venueTime(show.clock?.start, show.clock?.zone),
   ]

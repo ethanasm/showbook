@@ -123,6 +123,16 @@ describe('homeSections', () => {
     assert.equal(look([fest, { ...concert, state: 'past' }], at('2027-02-21T09:00:00Z'))[0], 'c');
   });
 
+  it('gives the ticket to the next show once tonight was missed or sold, and says so below', () => {
+    for (const attendance of ['missed', 'sold'] as const) {
+      const shows = [show('t', 'past', '2027-02-20', { attendance }), show('n', 'ticketed', '2027-03-01')];
+      assert.deepEqual(look(shows), ['n', 'Next up', 'ticketed']);
+      assert.deepEqual(ids(homeSections(shows, NOON).recent), ['t']);
+    }
+    const venue = { name: 'The Fillmore', city: 'San Francisco' };
+    assert.equal(homeRowDetail({ venue, attendance: 'missed' }), 'Missed · The Fillmore · San Francisco');
+  });
+
   it('leaves cancelled shows out, and drops a watched show whose date passed', () => {
     const home = homeSections(
       [
