@@ -11,7 +11,7 @@ import type { PlanStatus } from '@showbook/shared';
 import { getAccess } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
 import { inboundEmailConfig } from '../inbound-email/config';
-import { claimPass, passShows, prepareSetlist } from '../show-pass';
+import { claimPass, confirmStart, lookAtTicket, passEmails, passShows, prepareSetlist } from '../show-pass';
 import { readSubscriptionStatus } from '../subscription';
 import { protectedProcedure, router } from '../trpc';
 
@@ -36,6 +36,7 @@ export const passRouter = router({
       tier: access.tier,
       passAvailable: access.tier === 'free' && !held?.claimedAt,
       pass: pass ?? null,
+      passEmails: pass ? await passEmails(ctx.db, userId) : 0,
       emailImport: inboundEmailConfig() !== null,
       subscription,
     };
@@ -43,6 +44,16 @@ export const passRouter = router({
 
   /** What the pass could go on. Looking uses nothing up. */
   shows: planProcedure.query(({ ctx }) => passShows(ctx.db, ctx.session.user.id)),
+
+  /** One of two tickets that look the same, to find out which it is. Null when it no longer does. */
+  ticket: planProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(({ ctx, input }) => lookAtTicket(ctx.db, ctx.session.user.id, input.showId)),
+
+  /** The start read on that ticket, as the venue's clock shows it. */
+  confirmStart: planProcedure
+    .input(z.object({ showId: z.string().uuid(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }))
+    .mutation(({ ctx, input }) => confirmStart(ctx.db, ctx.session.user.id, input.showId, input.time)),
 
   claim: planProcedure
     .input(z.object({ showId: z.string().uuid() }))

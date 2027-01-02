@@ -822,7 +822,9 @@ With it on, nothing in the logbook is locked. `subscription.status` answers
 null, because the apps lock themselves on it, and `pass.status` carries the
 plan, the free pass and the subscription instead. Settings then links to the Pro
 screen (`ProPaywall.tsx`, one on web and one on the phone), which offers the
-free pass and the subscription and can always be left. Off, `pass.status` is
+free pass and the subscription and can always be left. Previewing the pass
+(`ShowPass.tsx`) and reviewing a price are steps of their own, so nothing is used
+or bought from the offer itself. Off, `pass.status` is
 null and the screen can't be reached. Its list of benefits is in
 `packages/shared/src/plans.ts`: add one only once it works for everybody, on
 both. What costs money or draws on a shared key is checked where it is spent:
@@ -856,6 +858,16 @@ with one (or the show's known end, if later). It reads five forwarded emails and
 flyer, counted before any AI reads them, and a redelivery of the same one isn't
 counted again. A confirmed cancellation gives it back once; the same notice
 arriving again does nothing. Editing the show's date doesn't move it.
+
+Two saved tickets for the same title, day, place and seat with no start time
+can't be told apart, and picking the wrong one would spend the only pass. So
+`claimPass` refuses both (`reason: 'lookalike'`) until one has a start time, and
+the apps send people to the ticket to type the time printed on it
+(`pass.ticket`, `pass.confirmStart`). That time is the person's own word: it
+tells the two apart and never ends the pass early, which only a published start
+does. A time the venue published or an
+import brought can't be changed this way. A typed one is marked
+(`startTimeTyped`), can be corrected, and gives way to a later ticket's own.
 
 Still open before this can be for everybody: deleting an account and making a new
 one earns another pass.
