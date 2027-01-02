@@ -39,15 +39,17 @@ export function showsWentAction(
 /**
  * Rows in the sheet: Edit show, Edit setlist and Delete always; Get tickets
  * (see above); I have tickets (saved) or I went (see above); and
- * the sold-out / cancelled pair when the caller passes a ticket status.
+ * the sold-out / cancelled pair when the caller passes a ticket status. The
+ * show's own page adds a few more (`extra`).
  */
 export function showActionRowCount(input: {
   state: ShowActionState;
   date?: string | null;
   ticketUrl?: string | null;
   hasTicketStatus: boolean;
+  extra?: number;
 }): number {
-  let rows = 3;
+  let rows = 3 + (input.extra ?? 0);
   if (showsTicketsAction(input.ticketUrl, input.state)) rows += 1;
   if (input.state === 'watching' || showsWentAction(input.state, input.date)) rows += 1;
   if (input.hasTicketStatus) rows += 2;

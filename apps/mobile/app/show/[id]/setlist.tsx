@@ -52,7 +52,7 @@ import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue, saveTogether } from '@/lib/mutations';
-import { getCacheOutbox } from '@/lib/cache';
+import { getCacheOutbox, savedCopy } from '@/lib/cache';
 
 interface ShowDetailLike {
   id: string;
@@ -209,15 +209,16 @@ export default function SetlistComposerScreen(): React.JSX.Element {
   const saveOne = React.useCallback(
     (performerId: string, setlist: PerformerSetlist) => {
       const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
+      const saved = savedCopy(queryClient, detailKey);
       return saveOrQueue({
         mutation: 'shows.setSetlist',
         input: { showId, performerId, setlist },
         outbox: getCacheOutbox(),
         call: (i) => utils.client.shows.setSetlist.mutate(i),
         optimistic: {
-          snapshot: () => queryClient.getQueryData(detailKey),
+          snapshot: saved.snapshot,
           apply: () => {
-            queryClient.setQueryData(detailKey, (prev: unknown) => {
+            saved.change((prev) => {
               if (!prev || typeof prev !== 'object') return prev;
               const next = { ...(prev as { setlists?: Record<string, PerformerSetlist> | null }) };
               const setlists = { ...(next.setlists ?? {}) };
@@ -227,7 +228,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
               return next;
             });
           },
-          rollback: (snap) => queryClient.setQueryData(detailKey, snap),
+          rollback: saved.rollback,
         },
         reconcile: () => {
           void utils.shows.detail.invalidate({ showId });

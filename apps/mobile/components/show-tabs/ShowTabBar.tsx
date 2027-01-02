@@ -1,24 +1,14 @@
 /**
- * ShowTabBar (mobile) — the 4-tab pill row on the show-detail screen
- * (Datebook chips: ink fill when selected, raised surface otherwise). Renders Overview · Setlist · Media · Notes; each
- * label is paired with an optional badge pill (confidence % pre-show,
- * count post-show; photo count; · indicator on Notes).
- *
- * The order is fixed across pre/post show so muscle memory survives.
- * Pulling the bar out of `SegmentedControl` so the per-tab badge can
- * render alongside the label.
+ * ShowTabBar (mobile): Overview, Setlist, Media and Notes as pills that share
+ * the row, in the same order before and after the show.
  */
 
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
-import {
-  SHOW_TAB_KEYS,
-  type ShowTabBadges,
-  type ShowTabKey,
-} from '@/lib/setlist-intel';
+import { SHOW_TAB_KEYS, type ShowTabKey } from '@/lib/setlist-intel';
 
 const TAB_LABELS: Record<ShowTabKey, string> = {
   overview: 'Overview',
@@ -29,7 +19,6 @@ const TAB_LABELS: Record<ShowTabKey, string> = {
 
 export interface ShowTabBarProps {
   active: ShowTabKey;
-  badges: ShowTabBadges;
   onSelect: (next: ShowTabKey) => void;
   /** Tabs to omit from the bar (e.g. `setlist` for non-concert shows). */
   hiddenTabs?: readonly ShowTabKey[];
@@ -38,7 +27,6 @@ export interface ShowTabBarProps {
 
 export function ShowTabBar({
   active,
-  badges,
   onSelect,
   hiddenTabs,
   testID,
@@ -49,23 +37,16 @@ export function ShowTabBar({
   const visibleTabs = SHOW_TAB_KEYS.filter((key) => !hidden.has(key));
   return (
     <View testID={testID ?? 'show-tab-bar'} style={[styles.bar, { backgroundColor: colors.bg }]}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
         {visibleTabs.map((key) => {
           const isActive = key === active;
-          const badge = badges[key];
           return (
             <Pressable
               key={key}
               onPress={() => onSelect(key)}
               accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
+              aria-selected={isActive}
               accessibilityLabel={TAB_LABELS[key]}
               testID={`show-tab-${key}`}
-              hitSlop={4}
               style={({ pressed }) => [
                 styles.tab,
                 {
@@ -77,55 +58,27 @@ export function ShowTabBar({
                 },
               ]}
             >
-              <Text style={[styles.label, { color: isActive ? colors.bg : colors.ink }]}>
+              <Text numberOfLines={1} style={[styles.label, { color: isActive ? colors.bg : colors.ink }]}>
                 {TAB_LABELS[key]}
               </Text>
-              {badge != null ? (
-                <Text
-                  testID={`show-tab-${key}-badge`}
-                  style={[styles.badgeText, { color: isActive ? colors.bg : colors.muted }, isActive && styles.badgeActive]}
-                >
-                  {badge}
-                </Text>
-              ) : null}
             </Pressable>
           );
         })}
-      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    paddingVertical: 12,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
+  bar: { flexDirection: 'row', gap: 6, paddingVertical: 10 },
+  // Equal shares of what is left over, so a long word keeps its room.
   tab: {
-    flexDirection: 'row',
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 44,
+    paddingHorizontal: 12,
     alignItems: 'center',
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 14,
+    justifyContent: 'center',
     borderRadius: RADII.pill,
   },
-  label: {
-    fontFamily: 'Figtree 700',
-    fontSize: 14,
-    lineHeight: 18,
-  },
-  badgeText: {
-    fontFamily: 'Figtree 500',
-    fontSize: 14,
-    lineHeight: 18,
-    fontVariant: ['tabular-nums'],
-  },
-  badgeActive: {
-    opacity: 0.72,
-  },
+  label: { fontFamily: 'Figtree 700', fontSize: 14, lineHeight: 18 },
 });

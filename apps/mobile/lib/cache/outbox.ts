@@ -25,6 +25,7 @@ export type PendingMutation =
   | 'shows.updateState'
   | 'shows.setSetlist'
   | 'shows.setNotes'
+  | 'shows.setPlan'
   | 'shows.setTicketStatus'
   | 'venues.follow'
   | 'venues.unfollow'

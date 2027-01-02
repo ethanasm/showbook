@@ -35,13 +35,17 @@ import { isTicketmasterUrl, SHOW_STATE_ACTIONS } from '@showbook/shared';
 import {
   Ban,
   CheckCircle,
+  CircleSlash,
+  Clock,
   ExternalLink,
   ListMusic,
+  MapPin,
+  Music,
   Pencil,
+  StickyNote,
   Ticket,
   Trash2,
   X,
-  XOctagon,
 } from '@/lib/icons';
 import { DateTile } from './design-system/DateTile';
 
@@ -53,7 +57,7 @@ import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { useDeleteShow } from '@/lib/useDeleteShow';
 import { useMarkWent } from '@/lib/useMarkWent';
-import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists, savedCopy } from '@/lib/cache';
 
 export interface ShowActionSheetProps {
   open: boolean;
@@ -95,6 +99,17 @@ export interface ShowActionSheetProps {
    * sheet says which row it is acting on; omit it to keep the rows only.
    */
   header?: ShowActionSheetHeader;
+  /** On the show's own page: where else to go from it. Its ticket button is on the ticket. */
+  page?: {
+    venue: { name: string; onPress: () => void };
+    artist?: { name: string; onPress: () => void } | null;
+    onNote: () => void;
+    /** "I went", when the night has come by the venue's clock. */
+    onWent?: () => void;
+    onPlan?: () => void;
+  };
+  /** The sheet has gone, so another can open. */
+  onClosed?: () => void;
 }
 
 export interface ShowActionSheetHeader {
@@ -117,6 +132,8 @@ export function ShowActionSheet({
   onMarkTicketed,
   ticketUrl,
   header,
+  page,
+  onClosed,
 }: ShowActionSheetProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -135,12 +152,16 @@ export function ShowActionSheet({
   };
 
   const showTickets = showsTicketsAction(ticketUrl, state);
+  // A list only has the phone's date to go by; the page knows the venue's.
+  const canMarkWent = page ? page.onWent !== undefined : showsWentAction(state, date);
+  // The show's page says nothing of it to someone who has a ticket.
+  const soldOutRow = !page || state === 'watching' || ticketStatus === 'sold_out';
   // The sheet fits its rows (`fit`): this estimate for the first frame, then
   // the measured body (larger text sizes make rows taller). Past 90% / 80%
   // of the window the body scrolls, so "Delete show" is always reachable.
   const estimatedBodyHeight = showActionBodyHeight(
-    showActionRowCount({ state, date, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
-    { header: header !== undefined },
+    showActionRowCount({ state, date, ticketUrl, hasTicketStatus: ticketStatus !== undefined, extra: page ? 2 + (page.artist ? 1 : 0) + (page.onPlan ? 1 : 0) - (soldOutRow ? 0 : 1) : 0 }),
+    { header: header !== undefined || page !== undefined },
   );
   const onTicketmaster = isTicketmasterUrl(ticketUrl);
   const openTickets = () => {
@@ -159,7 +180,8 @@ export function ShowActionSheet({
   const deleteShow = useDeleteShow();
   const onMarkWent = () => {
     onClose();
-    void markWent(showId);
+    if (page?.onWent) page.onWent();
+    else void markWent(showId);
   };
 
   const toggleTicketStatus = async (
@@ -169,6 +191,7 @@ export function ShowActionSheet({
     // replaces the other value since it's a single column).
     const next = ticketStatus === target ? null : target;
     const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
+    const saved = savedCopy(queryClient, detailKey);
     try {
       const outcome = await saveOrQueue({
         mutation: 'shows.setTicketStatus',
@@ -176,14 +199,14 @@ export function ShowActionSheet({
         outbox: getCacheOutbox(),
         call: (input) => utils.client.shows.setTicketStatus.mutate(input),
         optimistic: {
-          snapshot: () => queryClient.getQueryData(detailKey),
+          snapshot: saved.snapshot,
           apply: () => {
-            queryClient.setQueryData(detailKey, (prev: unknown) => {
+            saved.change((prev) => {
               if (!prev || typeof prev !== 'object') return prev;
               return { ...prev, ticketStatus: next };
             });
           },
-          rollback: (snap) => queryClient.setQueryData(detailKey, snap),
+          rollback: saved.rollback,
         },
         reconcile: () => {
           invalidateAllShowsLists(queryClient, utils);
@@ -228,10 +251,31 @@ export function ShowActionSheet({
     );
   };
 
+  const then = (run: () => void) => () => {
+    onClose();
+    run();
+  };
+  const editRows = (
+    <>
+      <ActionRow
+        icon={<Pencil size={18} color={colors.ink} strokeWidth={2} />}
+        label={page ? 'Correct details' : 'Edit show'}
+        onPress={goEdit}
+        testID="action-edit-show"
+      />
+      <ActionRow
+        icon={<ListMusic size={18} color={colors.ink} strokeWidth={2} />}
+        label="Edit setlist"
+        onPress={goSetlist}
+      />
+    </>
+  );
+
   return (
     <Sheet
       open={open}
       onClose={onClose}
+      onClosed={onClosed}
       fit
       estimatedContentHeight={estimatedBodyHeight}
       bodyStyle={styles.body}
@@ -267,16 +311,13 @@ export function ShowActionSheet({
           </Pressable>
         </View>
       ) : null}
-      <ActionRow
-        icon={<Pencil size={18} color={colors.ink} strokeWidth={2} />}
-        label="Edit show"
-        onPress={goEdit}
-      />
-      <ActionRow
-        icon={<ListMusic size={18} color={colors.ink} strokeWidth={2} />}
-        label="Edit setlist"
-        onPress={goSetlist}
-      />
+      {page ? (
+        <Text accessibilityRole="header" style={[styles.headerTitle, styles.pageTitle, { color: colors.ink }]}>
+          Show options
+        </Text>
+      ) : (
+        editRows
+      )}
       {showTickets ? (
         <ActionRow
           icon={<ExternalLink size={18} color={colors.ink} strokeWidth={2} />}
@@ -294,7 +335,7 @@ export function ShowActionSheet({
           testID="action-mark-ticketed"
         />
       ) : null}
-      {showsWentAction(state, date) ? (
+      {canMarkWent ? (
         <ActionRow
           icon={<CheckCircle size={18} color={colors.ink} strokeWidth={2} />}
           label={SHOW_STATE_ACTIONS.past}
@@ -302,16 +343,51 @@ export function ShowActionSheet({
           testID="action-mark-went"
         />
       ) : null}
-      {ticketStatus !== undefined ? (
+      {page ? (
         <>
           <ActionRow
-            icon={<XOctagon size={18} color={colors.ink} strokeWidth={2} />}
-            label={
-              ticketStatus === 'sold_out' ? 'Clear sold out' : 'Mark sold out'
-            }
-            onPress={() => void toggleTicketStatus('sold_out')}
-            testID="action-mark-sold-out"
+            icon={<MapPin size={18} color={colors.ink} strokeWidth={2} />}
+            label="Venue"
+            sub={page.venue.name}
+            onPress={then(page.venue.onPress)}
+            testID="action-venue"
           />
+          {page.artist ? (
+            <ActionRow
+              icon={<Music size={18} color={colors.ink} strokeWidth={2} />}
+              label="Artist"
+              sub={page.artist.name}
+              onPress={then(page.artist.onPress)}
+              testID="action-artist"
+            />
+          ) : null}
+          <ActionRow
+            icon={<StickyNote size={18} color={colors.ink} strokeWidth={2} />}
+            label="Private note"
+            onPress={then(page.onNote)}
+            testID="action-note"
+          />
+          {page.onPlan ? (
+            <ActionRow
+              icon={<Clock size={18} color={colors.ink} strokeWidth={2} />}
+              label="Doors and entry"
+              onPress={then(page.onPlan)}
+              testID="action-plan"
+            />
+          ) : null}
+          {editRows}
+        </>
+      ) : null}
+      {ticketStatus !== undefined ? (
+        <>
+          {soldOutRow ? (
+            <ActionRow
+              icon={<CircleSlash size={18} color={colors.ink} strokeWidth={2} />}
+              label={ticketStatus === 'sold_out' ? 'Clear sold out' : 'Mark sold out'}
+              onPress={() => void toggleTicketStatus('sold_out')}
+              testID="action-mark-sold-out"
+            />
+          ) : null}
           <ActionRow
             icon={<Ban size={18} color={colors.ink} strokeWidth={2} />}
             label={
@@ -337,6 +413,7 @@ export function ShowActionSheet({
 function ActionRow({
   icon,
   label,
+  sub,
   onPress,
   danger = false,
   disabled = false,
@@ -345,6 +422,7 @@ function ActionRow({
 }: {
   icon: React.ReactNode;
   label: string;
+  sub?: string;
   accessibilityLabel?: string;
   onPress: () => void;
   danger?: boolean;
@@ -363,7 +441,7 @@ function ActionRow({
         pressed && { backgroundColor: colors.surfaceHover },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? (sub ? `${label}, ${sub}` : label)}
       testID={testID}
     >
       <View style={[styles.disc, { backgroundColor: colors.surfaceRaised }]}>{icon}</View>
@@ -375,6 +453,11 @@ function ActionRow({
       >
         {label}
       </Text>
+      {sub ? (
+        <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={1}>
+          {sub}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -419,6 +502,17 @@ const styles = StyleSheet.create({
     ...TYPE_RAMP.sectionTitle,
     fontFamily: 'Figtree 800',
     letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
+  },
+  pageTitle: {
+    minHeight: 48,
+    paddingHorizontal: 4,
+    paddingTop: 10,
+    marginBottom: 2,
+  },
+  rowSub: {
+    ...TYPE_RAMP.bodySmall,
+    flex: 1,
+    textAlign: 'right',
   },
   headerSub: {
     ...TYPE_RAMP.bodySmall,

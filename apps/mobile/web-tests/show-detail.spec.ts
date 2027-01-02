@@ -38,32 +38,40 @@ for (const vp of VIEWPORTS) {
   test.describe(`show detail controls at ${vp.name}`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
-    test('overview: header, tabs, actions, venue link, lineup, delete', async ({ page }) => {
+    test('overview: ticket, tabs, cards and every show option', async ({ page }) => {
       await open(page, `/show/${UPCOMING_ID}`);
       await expect(page.getByTestId(`show-detail-layout-${vp.layout}`)).toBeVisible();
 
       await reachable(page.getByTestId('show-tabs-header'));
-      await reachable(page.getByTestId('show-ticket-stub'));
+      await reachable(page.getByTestId('show-stub'));
       await reachable(page.getByRole('button', { name: 'Back' }).first(), { minTarget: true });
       await reachable(page.getByTestId('show-detail-more').first(), { minTarget: true });
-      await reachable(page.getByTestId('show-tabs-header-venue-link'));
+      await reachable(page.getByTestId('show-hero-venue'));
       for (const key of ['overview', 'setlist', 'media', 'notes']) {
         await reachable(tab(page, key));
       }
-      // "I went" waits for the day of the show.
-      await expect(page.getByTestId('action-mark-went')).toHaveCount(0);
-      await reachable(page.getByTestId('show-detail-open-tickets'), { minTarget: true });
-      await reachable(page.getByTestId('action-edit-show'), { minTarget: true });
+      const width = (await page.getByTestId('show-tabs-header').boundingBox())!.width;
+      expect(width, 'the page keeps its column').toBeLessThanOrEqual(vp.layout === 'split' ? 1120 : 720);
+      await reachable(page.getByTestId('action-open-tickets'), { minTarget: true });
+      await reachable(page.getByTestId('edit-ticket'), { minTarget: true });
+      await reachable(page.getByTestId('venue-row'), { minTarget: true });
       await reachable(page.getByText('Wolf Parade').first());
       await reachable(page.getByText('Rich Aucoin').first());
-      await reachable(page.getByTestId('action-delete-show'), { minTarget: true });
-      if (vp.layout !== 'stacked') await reachable(page.getByTestId('venue-map-card'));
+
+      await page.getByTestId('show-detail-more').click();
+      for (const id of ['venue', 'artist', 'note', 'plan', 'edit-show', 'mark-cancelled']) {
+        await reachable(page.getByTestId(`action-${id}`), { minTarget: true });
+      }
+      await reachable(page.getByText('Delete show'));
+      // "I went" waits for the day of the show.
+      await expect(page.getByTestId('action-mark-went')).toHaveCount(0);
     });
 
     test('overview: watching show offers "I have tickets"', async ({ page }) => {
       await open(page, `/show/${THEATRE_ID}`);
-      await reachable(page.getByTestId('show-detail-mark-ticketed'), { minTarget: true });
-      await reachable(page.getByTestId('action-edit-show'), { minTarget: true });
+      await reachable(page.getByTestId('have-tickets-row'), { minTarget: true });
+      await page.getByTestId('show-detail-more').click();
+      await reachable(page.getByTestId('action-mark-sold-out'), { minTarget: true });
     });
 
     test('more opens the show action sheet', async ({ page }) => {
@@ -72,10 +80,10 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('show-action-sheet-body')).toBeVisible();
     });
 
-    test('past show: went badge, setlist, media and notes', async ({ page }) => {
+    test('past show: went, setlist, media and notes', async ({ page }) => {
       await open(page, `/show/${PAST_ID}`);
-      await reachable(page.getByTestId('went-badge'));
-      await reachable(page.getByTestId('show-tab-media-badge'));
+      await reachable(page.getByTestId('show-status'));
+      await expect(page.getByTestId('show-status')).toHaveText(/went/i);
 
       await tab(page, 'setlist').click();
       await reachable(page.getByTestId('show-tabs-header'));

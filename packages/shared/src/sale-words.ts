@@ -38,6 +38,9 @@ export interface SalesFacts {
   pushOn: boolean;
 }
 
+/** The card's title when it has no sale date to lead with. */
+export const WATCH_TITLE = 'Your watch';
+
 export interface SaleNote {
   kind: 'delayed' | 'moved' | 'silent';
   title: string;
@@ -182,7 +185,7 @@ export function saleCard(read: SalesFacts, now: Date = new Date()): SaleCard | n
 
   // Its published times can still say a sale is open. The listing knows better.
   if (!next || (facts.offSale && next.state !== 'upcoming')) {
-    if (!facts.offSale) return { title: 'Your watch', when: null, lines: [], ...official, ...rest };
+    if (!facts.offSale) return { title: WATCH_TITLE, when: null, lines: [], ...official, ...rest };
     return {
       title: 'Currently off sale',
       when: null,
@@ -205,7 +208,7 @@ export function saleCard(read: SalesFacts, now: Date = new Date()): SaleCard | n
   const upcoming = next.state === 'upcoming' && next.startsAt !== null;
   const remind = facts.canRemind && next.state !== 'open';
   return {
-    title: next.state === 'open' ? 'Your watch' : 'Next sale',
+    title: next.state === 'open' ? WATCH_TITLE : 'Next sale',
     when: upcoming ? saleMoment(next.startsAt!, next.timeZone) : null,
     lines,
     ...rest,
