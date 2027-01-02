@@ -161,6 +161,12 @@ test('01A turning a tablet keeps the list of nights open', async ({ browser, bas
 for (const action of ['Details', 'More actions', 'ArrowDown'] as const) {
   test(`01A ${action} returns focus to the same row across 900px`, async ({ browser, baseURL, request }) => {
     const title = `Come From Away ${randomUUID().slice(0, 6)}`;
+    if (action === 'ArrowDown') {
+      // Put this row below the fold even when this test runs alone.
+      for (let day = 1; day <= 14; day++) {
+        await listProduction(`Matinee ${day} ${randomUUID().slice(0, 6)}`, [`${addDays(firstNight, -day)} 13:00`]);
+      }
+    }
     await listProduction(title, [`${twoShows} 13:00`, `${twoShows} 19:00`]);
     expect((await runJob('venues/read-listings')).state).toBe('completed');
     await request.post('/api/trpc/venues.follow', {
@@ -181,6 +187,11 @@ for (const action of ['Details', 'More actions', 'ArrowDown'] as const) {
     const wide = row.locator('.discover-row__venue-link');
     const trigger = details ? narrow : action === 'ArrowDown' ? wide : page.getByRole('button', { name: `More actions for ${title}` });
     const panel = details ? page.getByTestId('discover-details') : page.getByRole('menu', { name: `Actions for ${title}` });
+    if (action === 'ArrowDown') {
+      // Start with a visible opener at the lower edge. Leave all scrolling after resize to the app.
+      await trigger.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+      await expect(trigger).toBeInViewport({ ratio: 1 });
+    }
     const open = async () => {
       await trigger.press(action === 'ArrowDown' ? 'ArrowDown' : 'Enter');
       await expect(panel).toBeVisible();
