@@ -10,6 +10,7 @@ export * from './show-validation';
 export * from './show-accessors';
 export * from './setlist-helpers';
 export * from './discover-feed';
+export * from './discover-sections';
 // Hooks live under `@showbook/shared/hooks` rather than the main barrel
 // so Next.js server components importing `@showbook/shared` (for pure
 // utils) don't pull React hooks into the server graph — the RSC

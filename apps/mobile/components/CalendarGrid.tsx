@@ -54,6 +54,8 @@ export interface CalendarGridProps {
   /** ISO date of the currently selected day (if any). */
   selectedISO?: string | null;
   onSelectDay?: (iso: string) => void;
+  /** Days before this one can't be chosen. */
+  minISO?: string;
   /** Defaults to `calendar-grid`. */
   testID?: string;
 }
@@ -158,6 +160,7 @@ export function CalendarGrid({
   todayISO,
   selectedISO,
   onSelectDay,
+  minISO,
   testID = 'calendar-grid',
 }: CalendarGridProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -211,17 +214,19 @@ export function CalendarGrid({
             const first = kinds[0];
             const isToday = iso === todayISO;
             const isSelected = iso === selectedISO;
+            const disabled = minISO !== undefined && iso < minISO;
             const ink = first ? tokens.kindInk(first) : isToday ? colors.accentStrong : colors.ink;
             return (
               <Pressable
                 key={cellIdx}
                 onPress={() => onSelectDay?.(iso)}
+                disabled={disabled}
                 accessibilityRole="button"
                 accessibilityLabel={
                   count > 0 ? `${iso}, ${count} ${count === 1 ? 'show' : 'shows'}` : iso
                 }
-                accessibilityState={{ selected: isSelected }}
-                style={styles.cell}
+                accessibilityState={{ selected: isSelected, disabled }}
+                style={[styles.cell, disabled && styles.disabled]}
               >
                 {({ pressed }) => (
                   <View
@@ -285,6 +290,9 @@ const styles = StyleSheet.create({
   cell: {
     width: `${100 / 7}%`,
     padding: 2,
+  },
+  disabled: {
+    opacity: 0.4,
   },
   day: {
     minHeight: 44,

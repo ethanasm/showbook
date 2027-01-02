@@ -1,5 +1,5 @@
 /**
- * Capture the header kind-filter feature on the Home, Shows, and Map tabs
+ * Capture the header kind-filter feature on the Shows and Map tabs
  * for PR visual review. tRPC is mocked so the Expo web bundle renders a
  * representative logbook without a backend. Not part of the smoke gate —
  * this spec only exists to produce the PR-body screenshots.
@@ -138,32 +138,6 @@ test.beforeEach(async ({ page }) => {
       body: JSON.stringify(body),
     });
   });
-});
-
-test('home — default (hero + sections)', async ({ page }) => {
-  await page.goto('/(tabs)');
-  await expect(page.getByText('showbook').first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('Recently attended').first()).toBeVisible({ timeout: 10_000 });
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: 'test-results/screenshots/home-default.png' });
-});
-
-test('home — kind chips', async ({ page }) => {
-  // Datebook Home (Task 4.1) replaced the Filter menu with a row of chips.
-  await page.goto('/(tabs)');
-  await expect(page.getByText('showbook').first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('home-kind-chips')).toBeVisible({ timeout: 5_000 });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: 'test-results/screenshots/home-kind-chips.png' });
-});
-
-test('home — filtered to comedy (empty upcoming message)', async ({ page }) => {
-  await page.goto('/(tabs)');
-  await expect(page.getByText('showbook').first()).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('home-kind-option-comedy').click();
-  await expect(page.getByText('No upcoming comedy shows.')).toBeVisible({ timeout: 5_000 });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: 'test-results/screenshots/home-filtered-comedy.png' });
 });
 
 test('shows — filtered empty state with clear', async ({ page }) => {

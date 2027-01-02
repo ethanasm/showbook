@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ListChecks, Music, RefreshCw, Search, X } from "lucide-react";
+import { ListChecks, Music, RefreshCw, Search, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useWidthClass } from "@/lib/useWidthClass";
 import {
@@ -11,7 +11,10 @@ import {
   applySelection,
   buildDiscoverFeed,
   describeSelection,
-  effectiveShowDate,
+  feedDayHeading,
+  feedSections,
+  isOnDay,
+  pickedDay,
   facetCounts,
   cutoffNote,
   feedCutoff,
@@ -33,7 +36,9 @@ import {
   type FeedCutoffs,
   type FeedEntry,
   DISCOVER_FEED_LIMIT,
-  upcomingCount,
+  PRODUCTIONS,
+  PRODUCTIONS_SHOWN,
+  stripDays,
 } from "@showbook/shared";
 import { EmptyState } from "@/components/design-system";
 import { Button } from "@/components/design-system/Button";
@@ -44,7 +49,6 @@ import {
   type MusicService,
 } from "@/lib/account-access";
 import { FollowArtistSearch } from "@/components/discover/FollowArtistSearch";
-import { ARTIST_SOURCE } from "@/components/preferences/artist-import";
 import { AppleMusicFollowRail } from "@/components/discover/AppleMusicFollowRail";
 import { SpotifyFollowRail } from "@/components/discover/SpotifyFollowRail";
 import { useAccountAccess } from "@/lib/useAccountAccess";
@@ -63,7 +67,7 @@ import {
   type FollowingPresentation,
   type FollowingSection,
 } from "./FollowingPanel";
-import { DayStrip, addDays } from "./DayStrip";
+import { DayStrip } from "./DayStrip";
 import { DiscoverMenu } from "./DiscoverMenu";
 import { CityPrompt } from "@/components/CityPrompt";
 import { Filters, type FilterOption } from "./Filters";
@@ -79,18 +83,6 @@ function formatCutoff(date: string): string {
     month: "short",
     day: "numeric",
     year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-/** "2026-12-10" → "Thursday, December 10" (plus the year when it isn't this year). */
-function formatDayHeading(date: string, today: string): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
     timeZone: "UTC",
   });
 }
@@ -131,6 +123,11 @@ const SORT_OPTIONS: { value: string; label: string; sort: DiscoverSortConfig }[]
 
 const sortValue = (s: DiscoverSortConfig) => `${s.field}:${s.dir}`;
 
+/** Days on the strip, between "All dates" and the calendar. */
+const DAYS_SHOWN = 4;
+/** The one section of a list that isn't in date order. */
+const ALL_DATES = "all";
+
 const PRESENTATION: Record<ReturnType<typeof useWidthClass>, FollowingPresentation> = {
   wide: "side",
   expanded: "float",
@@ -150,10 +147,15 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
   const [requested, setRequested] = useState<DiscoverSelection>(() =>
     selectionFromParams((name) => searchParams.get(name)),
   );
+  // The day picked in the strip; null for all dates. In the URL like the
+  // filters, so Back from a show returns to it.
+  const [dayParam, setDayParam] = useState(() => searchParams.get("day"));
+  const day = pickedDay(dayParam, today);
   // Follow the URL while mounted: the Spotify importer soft-navigates to
   // /discover?tab=artists after an import, which reuses this view.
   useEffect(() => {
     setRequested(selectionFromParams((name) => searchParams.get(name)));
+    setDayParam(searchParams.get("day"));
   }, [searchParams]);
 
   // Keep the URL in step so the view is linkable. replaceState (not
@@ -163,6 +165,14 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     const url = new URL(window.location.href);
     writeSelectionParams(url.searchParams, next);
     // Commas between ids read better unescaped, and are allowed in a query.
+    url.search = url.search.replaceAll("%2C", ",");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  const setDay = useCallback((next: string | null) => {
+    setDayParam(next);
+    const url = new URL(window.location.href);
+    if (next === null) url.searchParams.delete("day");
+    else url.searchParams.set("day", next);
     url.search = url.search.replaceAll("%2C", ",");
     window.history.replaceState(window.history.state, "", url);
   }, []);
@@ -460,19 +470,24 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     () => regionsByAnnouncement([...feed, ...(regionItems ?? [])], activeRegions),
     [feed, regionItems, activeRegions],
   );
+  // What the Filters counts are of: with a day picked, only what is on then.
+  const countedFeed = useMemo(
+    () => (day === null ? searchedFeed : searchedFeed.filter((a) => isOnDay(a, day))),
+    [searchedFeed, day],
+  );
   const countOf = (sel: DiscoverSelection) =>
-    applySelection(searchedFeed, sel, regionMemberships, cutoffs, today).length;
+    applySelection(countedFeed, sel, regionMemberships, cutoffs, today).length;
   const newCount = useMemo(
     () => countOf({ ...selection, newOnly: true }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- countOf closes over exactly these
-    [searchedFeed, selection, regionMemberships, cutoffs, today],
+    [countedFeed, selection, regionMemberships, cutoffs, today],
   );
 
   // Each menu lists what the user follows, counted against the search, New
   // and the other two menus.
   const menus = useMemo<Record<FacetKey, { any: number; options: FilterOption[] }>>(() => {
     const countsFor = (key: FacetKey) =>
-      facetCounts(searchedFeed, selection, key, regionMemberships, cutoffs, today);
+      facetCounts(countedFeed, selection, key, regionMemberships, cutoffs, today);
     const venueCounts = countsFor("venues");
     const artistCounts = countsFor("artists");
     const regionCounts = countsFor("regions");
@@ -513,7 +528,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       },
     };
   }, [
-    searchedFeed,
+    countedFeed,
     selection,
     regionMemberships,
     cutoffs,
@@ -534,79 +549,20 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     [searchedFeed, selection, regionMemberships, cutoffs, sort, today],
   );
 
-  // Sorted by show date, the list falls into one section per day. Any
-  // other sort is one flat list.
-  const byDay = sort.field === "showDate";
-  const daySections = useMemo(() => {
-    if (!byDay) return null;
-    const sections: { date: string; items: FeedEntry<Announcement>[] }[] = [];
-    for (const item of visibleItems) {
-      const date = effectiveShowDate(item.showDate, today);
-      const last = sections[sections.length - 1];
-      if (last && last.date === date) last.items.push(item);
-      else sections.push({ date, items: [item] });
-    }
-    return sections;
-  }, [byDay, visibleItems, today]);
-
-  // Day strip: jump to a day's section, or the next one with shows. A
-  // non-date sort switches back to "Soonest first" first; the scroll then
-  // happens once the sections exist.
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const [pendingJump, setPendingJump] = useState<string | null>(null);
-  const [jumpMessage, setJumpMessage] = useState<string | null>(null);
-  const [scrollTarget, setScrollTarget] = useState<string | null>(null);
-  const jumpToDay = useCallback(
-    (date: string) => {
-      setSelectedDay(date);
-      if (sort.field !== "showDate" || sort.dir !== "asc") {
-        setSort({ field: "showDate", dir: "asc" });
-      }
-      setPendingJump(date);
-    },
-    [sort],
+  const [allProductions, setAllProductions] = useState(false);
+  const days = useMemo(
+    () => stripDays(visibleItems, today, day, DAYS_SHOWN),
+    [visibleItems, today, day],
   );
-
-  // The strip marks the day being read: the one jumped to, until the list
-  // scrolls on to another.
-  const [dayInView, setDayInView] = useState<string | null>(null);
-  const landedOn = useRef<string | null>(null);
-  const readDayInView = useCallback((): string | null => {
-    const bar = pinnedRef.current;
-    const sections = feedRef.current?.querySelectorAll<HTMLElement>("[data-day]");
-    if (!bar || !sections?.length) return null;
-    const edge = Math.max(
-      ...pinnedParts(bar)
-        .filter((el) => getComputedStyle(el).position === "sticky")
-        .map((el) => el.getBoundingClientRect().bottom),
-      0,
-    );
-    let day = sections[0]!.dataset.day!;
-    for (const section of sections) {
-      if (section.getBoundingClientRect().top > edge + 8) break;
-      day = section.dataset.day!;
-    }
-    return day;
-  }, []);
-  useEffect(() => {
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      const day = readDayInView();
-      setDayInView(day);
-      if (day !== landedOn.current) setSelectedDay(null);
-    };
-    const onScroll = () => {
-      frame ||= requestAnimationFrame(read);
-    };
-    setDayInView(readDayInView());
-    // Capture: the page scrolls inside .app-shell__content.
-    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => {
-      document.removeEventListener("scroll", onScroll, { capture: true });
-      cancelAnimationFrame(frame);
-    };
-  }, [readDayInView, daySections]);
+  // Any sort but show date is one flat list.
+  const byDay = sort.field === "showDate";
+  const sections = useMemo(() => {
+    const dated = feedSections(visibleItems, today, day, sort.dir === "desc");
+    if (byDay || day !== null) return dated;
+    return visibleItems.length > 0 ? [{ key: ALL_DATES, items: visibleItems }] : [];
+  }, [byDay, day, visibleItems, today, sort.dir]);
+  const shownCount =
+    day === null ? visibleItems.length : sections.reduce((sum, s) => sum + s.items.length, 0);
 
   // On a phone the header's search button opens this page's own search.
   const compact = widthClass === "compact";
@@ -648,8 +604,8 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
 
   // The day strip and filters stay pinned to the top of the page scroller.
   // How far they reach once stuck (it changes with the width, the window
-  // height and the jump message) goes into --discover-pinned-h, which the
-  // feed's headings and controls take as scroll-margin, so a jumped-to
+  // height) goes into --discover-pinned-h, which the
+  // feed's headings and controls take as scroll-margin, so a
   // heading or a row reached by Tab is never left underneath the bar.
   const pinnedRef = useRef<HTMLDivElement>(null);
   const syncPinnedHeight = useCallback(() => {
@@ -684,57 +640,13 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
         break;
       }
     }
-    setJumpMessage(null);
-    setSelectedDay(null);
-  }, [requested, searchQuery]);
+  }, [requested, searchQuery, day, sort]);
 
   const feedError =
     followedFeed.isError ||
     followedArtistsFeed.isError ||
     nearbyFeed.isError ||
     digestFeed.isError;
-
-  // Runs once the feed has loaded and the sections exist. The messages say
-  // "in this list" because a filter or search can hide shows on that day.
-  useEffect(() => {
-    if (!pendingJump || isLoading || !daySections || sort.dir !== "asc") return;
-    setPendingJump(null);
-    const target = daySections.find((s) => s.date >= pendingJump);
-    if (!target) {
-      setJumpMessage(`Nothing in this list on or after ${formatDayHeading(pendingJump, today)}.`);
-      return;
-    }
-    setJumpMessage(
-      target.date === pendingJump
-        ? null
-        : `Nothing in this list on ${formatDayHeading(pendingJump, today)}. Showing the next day with shows.`,
-    );
-    setScrollTarget(target.date);
-  }, [pendingJump, isLoading, daySections, sort.dir, today]);
-
-  // Scroll a render after the jump, once the message above has committed:
-  // it sits in the pinned bar, so it changes how much of the list the bar
-  // covers. The height is measured again first so the heading lands just
-  // under the bar, not beneath it.
-  useEffect(() => {
-    if (!scrollTarget) return;
-    setScrollTarget(null);
-    syncPinnedHeight();
-    const heading = document.getElementById(`discover-day-${scrollTarget}`);
-    // The section, because its heading may be stuck to the top already.
-    heading?.parentElement?.scrollIntoView({ block: "start" });
-    heading?.focus({ preventScroll: true });
-    landedOn.current = readDayInView();
-  }, [scrollTarget, syncPinnedHeight, readDayInView]);
-
-  // A day choice belongs to the list it was made in: a new sort, filter or
-  // search clears the pressed day and its message.
-  useEffect(() => {
-    if (sort.field !== "showDate" || sort.dir !== "asc") {
-      setSelectedDay(null);
-      setJumpMessage(null);
-    }
-  }, [sort]);
 
   // Refresh button stays "in progress" while either the mutation is
   // round-tripping or the ingest poller still sees pending jobs.
@@ -901,6 +813,28 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
         };
   }
 
+  function emptyState() {
+    if (day === null || visibleItems.length === 0) return renderEmpty();
+    return {
+      title: `Nothing on ${feedDayHeading(day)}`,
+      body:
+        (cutoff.date !== null && day > cutoff.date && cutoffNote(cutoff, formatCutoff)) ||
+        "Nothing in this list is on that day.",
+      action: (
+        <Button
+          variant="soft"
+          onClick={() => {
+            setDay(null);
+            // This button goes away: on to the one it did the work of.
+            pinnedRef.current?.querySelector<HTMLElement>(".discover-day--all")?.focus();
+          }}
+        >
+          Show all dates
+        </Button>
+      ),
+    };
+  }
+
   const renderRow = (item: FeedEntry<Announcement>) => (
     <AnnouncementRow
       key={item.id}
@@ -911,7 +845,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       savedShow={savedById.get(item.id)}
       onToggleWatch={handleToggleWatch}
       today={today}
-      showDate={!daySections}
+      showDate={sections[0]?.key === ALL_DATES}
       tapForDetails={tapForDetails}
     />
   );
@@ -941,8 +875,8 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
         />
       </div>
     );
-  } else if (visibleItems.length === 0) {
-    const empty = renderEmpty();
+  } else if (shownCount === 0) {
+    const empty = emptyState();
     body = (
       <div className="discover-empty">
         {nothingFollowed && <CityPrompt onAdded={handleFollowChanged} />}
@@ -955,68 +889,46 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       </div>
     );
   } else {
-    const tomorrow = addDays(today, 1);
     body = (
       <>
-        {/* Zero height and pinned, so it stays on the current heading's line. */}
-        <div className="discover-sortline">
-          <label className="discover-sort">
-            <span className="discover-sort__label" aria-hidden="true">
-              {SORT_OPTIONS.find((o) => o.value === sortValue(sort))?.label ?? SORT_OPTIONS[0]?.label}
-            </span>
-            <ChevronDown aria-hidden="true" className="discover-sort__chevron" />
-            <select
-              aria-label="Sort the feed"
-              value={sortValue(sort)}
-              onChange={(e) => {
-                const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
-                if (next) setSort(next.sort);
-              }}
-              className="discover-sort__select"
-              data-testid="discover-sort"
-            >
-              {SORT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
         <div className="discover-list" data-testid="discover-feed-rows">
-          {daySections
-            ? daySections.map((section) => (
-                <section
-                  key={section.date}
-                  data-day={section.date}
-                  className="discover-day-section"
-                  aria-labelledby={`discover-day-${section.date}`}
-                >
-                  <h2
-                    id={`discover-day-${section.date}`}
-                    className="discover-day-section__title"
-                    tabIndex={-1}
-                  >
-                    {formatDayHeading(section.date, today)}
-                    {(section.date === today || section.date === tomorrow) && (
-                      <span className="discover-day-section__rel">
-                        {section.date === today ? "Today" : "Tomorrow"}
-                      </span>
-                    )}
-                  </h2>
-                  <div className="discover-day-section__rows">
-                    {section.items.map(renderRow)}
-                  </div>
-                </section>
-              ))
-            : (
-              <section className="discover-day-section" aria-labelledby="discover-all-dates">
-                <h2 id="discover-all-dates" className="discover-day-section__title">
-                  All dates
+          {sections.map(({ key, items }) => {
+            const productions = key === PRODUCTIONS;
+            const capped = productions && !allProductions && items.length > PRODUCTIONS_SHOWN;
+            return (
+              <section
+                key={key}
+                className="discover-day-section"
+                aria-labelledby={`discover-section-${key}`}
+              >
+                <h2 id={`discover-section-${key}`} className="discover-day-section__title">
+                  {productions ? "Productions" : key === ALL_DATES ? "All dates" : feedDayHeading(key)}
+                  {productions && <span className="discover-day-section__note">Multiple dates</span>}
                 </h2>
-                <div className="discover-day-section__rows">{visibleItems.map(renderRow)}</div>
+                <div className="discover-day-section__rows">
+                  {(capped ? items.slice(0, PRODUCTIONS_SHOWN) : items).map(renderRow)}
+                </div>
+                {capped && (
+                  <button
+                    type="button"
+                    className="discover-day-section__more"
+                    onClick={(e) => {
+                      // This button goes away: on to the first row it adds.
+                      const rows = e.currentTarget.previousElementSibling;
+                      setAllProductions(true);
+                      requestAnimationFrame(() =>
+                        rows?.children[PRODUCTIONS_SHOWN]
+                          ?.querySelector<HTMLElement>("a, button")
+                          ?.focus({ preventScroll: true }),
+                      );
+                    }}
+                  >
+                    Show all {items.length} productions
+                  </button>
+                )}
               </section>
-            )}
+            );
+          })}
         </div>
         <footer className="discover-footer">
           <span>
@@ -1042,7 +954,13 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       newCount={newCount}
       showCounts={!isLoading}
       sheet={compact}
-      resultCount={visibleItems.length}
+      resultCount={shownCount}
+      sorts={SORT_OPTIONS}
+      sort={sortValue(sort)}
+      onSort={(value) => {
+        const next = SORT_OPTIONS.find((o) => o.value === value);
+        if (next) setSort(next.sort);
+      }}
       onChange={select}
       onFollow={(facet) => {
         setPanelSection(facet);
@@ -1060,61 +978,11 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       <div className="discover-layout">
         <div className="discover-main">
           <header className="discover-header">
-            <div className="discover-header__text">
-              <h1 className="discover-header__title">Discover</h1>
-              <p className="discover-header__subtitle">
-                {isLoading ? " " : upcomingCount(visibleItems.length, cutoff.date)}
-              </p>
-            </div>
-            {compact ? (
-              <div className="discover-header__actions">
-                {filters}
-                <DiscoverMenu triggerRef={followingButtonRef} items={menuActions} />
-              </div>
-            ) : (
+            <h1 className="discover-header__title">Discover</h1>
             <div className="discover-header__actions">
-              <button
-                ref={followingButtonRef}
-                type="button"
-                className={`dbk-chip discover-header__chip${panelOpen ? " dbk-chip--on" : ""}`}
-                onClick={() => (panelOpen ? closePanel() : setPanelOpen(true))}
-                title="The venues, artists and regions this feed is built from"
-                aria-expanded={panelOpen}
-                aria-haspopup={presentation === "side" ? undefined : "dialog"}
-              >
-                Following
-                {followsLoaded && (
-                  <span className="dbk-chip__count discover-header__count">{followingCount}</span>
-                )}
-              </button>
-              {importServices.map((service) => (
-                <button
-                  key={service}
-                  type="button"
-                  className="dbk-chip discover-header__chip"
-                  onClick={() => setImportFrom(service)}
-                  title={`Import ${ARTIST_SOURCE[service]}`}
-                >
-                  <Music aria-hidden="true" className="discover-header__icon" />
-                  Import from {MUSIC_SERVICE_NAME[service]}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="dbk-chip discover-header__chip discover-refresh-btn"
-                onClick={() => refreshNow.mutate()}
-                disabled={refreshInFlight}
-                title="Pull the latest events from Ticketmaster for everything you follow"
-              >
-                {totalPending > 0 ? (
-                  <span aria-hidden="true" className="discover-ingest-dot" />
-                ) : (
-                  <RefreshCw aria-hidden="true" className="discover-header__icon" />
-                )}
-                {refreshLabel}
-              </button>
+              {filters}
+              <DiscoverMenu triggerRef={followingButtonRef} items={menuActions} />
             </div>
-            )}
           </header>
           {(ingestProgressLabel || refreshError) && (
             <div role="status" aria-live="polite" className="discover-status">
@@ -1129,14 +997,14 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
               day is always in reach. The title row scrolls away. */}
           {!nothingFollowed && (
           <div className="discover-pinned" ref={pinnedRef} data-testid="discover-pinned">
-            <DayStrip today={today} selected={selectedDay ?? dayInView} onJump={jumpToDay} />
-            {/* Always mounted, so screen readers announce a new message. */}
-            <p role="status" className={jumpMessage ? "discover-status" : "sr-only"}>
-              {jumpMessage}
+            <DayStrip today={today} days={days} selected={day} onPick={setDay} />
+            {/* Always mounted, so screen readers announce what a day left. */}
+            <p role="status" className="sr-only">
+              {day !== null && !isLoading
+                ? `${shownCount} ${shownCount === 1 ? "show" : "shows"} on ${feedDayHeading(day)}`
+                : ""}
             </p>
-
             {showSearch && (
-              <div className="discover-controls">
                 <label className="discover-search">
                   <Search aria-hidden="true" className="discover-search__icon" />
                   <input
@@ -1148,7 +1016,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
                     onKeyDown={(e) => {
                       if (compact && e.key === "Escape") closeSearch();
                     }}
-                    placeholder="Search Discover"
+                    placeholder="Search shows, artists or venues"
                     aria-label="Search Discover"
                     data-testid="discover-search-input"
                     className="discover-search__input"
@@ -1165,15 +1033,13 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
                     </button>
                   )}
                 </label>
-                {!compact && filters}
-              </div>
             )}
           </div>
           )}
 
           {filtered && !isLoading && (
             <p className="discover-summary" data-testid="discover-summary">
-              {selectionSummary(visibleItems.length, selection, nameOf)}
+              {selectionSummary(shownCount, selection, nameOf)}
               <button type="button" className="discover-summary__clear" onClick={clearFilters}>
                 Clear filters
               </button>

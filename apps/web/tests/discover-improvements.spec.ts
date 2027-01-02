@@ -50,16 +50,16 @@ test.describe('Discover one feed', () => {
     await expect(page.getByRole('button', { name: /Followed venues/i })).toHaveCount(0);
   });
 
-  test('All mixes followed-venue and nearby rows, each with its reason', async ({ page }) => {
+  test('All mixes followed-venue and nearby rows', async ({ page }) => {
     await openDiscover(page);
     const rows = page.locator('.discover-row');
-    await expect(rows.filter({ hasText: 'Bon Iver' })).toContainText('Venue you follow');
+    await expect(rows.filter({ hasText: 'Bon Iver' })).toBeVisible();
     // Mitski plays Irving Plaza: not followed, inside the New York region.
-    await expect(rows.filter({ hasText: 'Mitski' })).toContainText('Near you');
+    await expect(rows.filter({ hasText: 'Mitski' })).toBeVisible();
     // The venue is on the row now that per-venue sections are gone. Below
     // 900px the whole row opens its details, which have the venue link ("Go to
     // venue", covered by discover-layout.spec.ts).
-    const venueCell = rows.filter({ hasText: 'Bon Iver' }).locator('.discover-row__venue-cell');
+    const venueCell = rows.filter({ hasText: 'Bon Iver' }).locator('.discover-row__venue');
     if ((page.viewportSize()?.width ?? 1440) >= 900) {
       await expect(venueCell.locator('a')).toHaveAttribute('href', /^\/venues\//);
     } else {
@@ -85,8 +85,7 @@ test.describe('Discover one feed', () => {
     await expect(page).toHaveURL(/[?&]region=any/);
     await expect(page.locator('.discover-row', { hasText: 'Mitski' })).toBeVisible();
     // Madison Square Garden is followed and in the region: it counts for both.
-    const bonIver = page.locator('.discover-row', { hasText: 'Bon Iver' });
-    await expect(bonIver.getByTestId('discover-row-reason')).toContainText('Near you');
+    await expect(page.locator('.discover-row', { hasText: 'Bon Iver' })).toBeVisible();
   });
 
   test('the Venue menu picks one venue, then several, and keeps the URL in step', async ({ page }) => {
@@ -111,7 +110,7 @@ test.describe('Discover one feed', () => {
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
 
-    const venues = await page.locator('.discover-row__venue-cell').allInnerTexts();
+    const venues = await page.locator('.discover-row__venue').allInnerTexts();
     expect(venues.length).toBeGreaterThan(0);
     for (const venue of venues) expect(venue).toMatch(/Madison Square Garden|Beacon Theatre/);
     await expect(page.getByTestId('discover-summary')).toContainText(
@@ -198,7 +197,11 @@ test.describe('Discover one feed', () => {
     await expect(panel.getByTestId('following-venues')).not.toContainText('Madison Square Garden', { timeout: 5000 });
     // "Close Following" on the side / floating panel, the sheet's "Close" below 900.
     await page.getByRole('button', { name: /^Close( Following)?$/ }).click();
-    await expect(page.locator('.discover-row', { hasText: 'Bon Iver' })).toContainText('Near you', { timeout: 10_000 });
+    // Still in the region, so it stays, but not as a show at a followed venue.
+    await expect(page.locator('.discover-row', { hasText: 'Bon Iver' })).toBeVisible();
+    await openFilters(page, 'venues');
+    await page.getByTestId('discover-option-venues-any').click();
+    await expect(page.locator('.discover-row', { hasText: 'Bon Iver' })).toHaveCount(0, { timeout: 10_000 });
   });
 
   test('regions in the panel can be unfollowed', async ({ page }) => {

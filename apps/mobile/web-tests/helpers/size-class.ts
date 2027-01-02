@@ -125,7 +125,7 @@ export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
     screen: 'M2',
     shell: 'tabs',
     stubs: { 'shows.list': [] },
-    ready: text(/Build your\s*showbook/i),
+    ready: testId('home-first-visit'),
   },
   { name: 'shows', path: '/shows', screen: 'M3', cap: 'list', shell: 'tabs', ready: testId('show-card-row-0') },
   {

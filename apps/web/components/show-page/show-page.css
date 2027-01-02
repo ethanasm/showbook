@@ -272,6 +272,17 @@
     font-size: var(--fs-body);
   }
 }
+/* Large text or a very narrow window: words before the picture. */
+@container (inline-size < 270px) {
+  .sp-hero__thumb,
+  .sp-hero--archive .sp-hero__thumb {
+    display: none;
+  }
+  .sp-hero__stub {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
 @media (max-height: 700px) {
   .sp-hero__stage {
     height: 94px;

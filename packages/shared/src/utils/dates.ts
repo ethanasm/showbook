@@ -119,31 +119,6 @@ export function isOnToday(
   return hasShowDayArrived(show.date, nowMs) && !isShowEffectivelyPast(last, nowMs);
 }
 
-// The show Home leads with today, if there is one. One already marked Went
-// makes way for one still to come, then the earliest wins (of those marked
-// Went, the latest: tonight's concert over a running festival). After midnight last
-// night's show stays up, marked Went or not, rather than the next evening's.
-export function pickShowOnToday<
-  T extends { state: string; kind: string; date: string | null; endDate?: string | null },
->(shows: readonly T[], nowMs: number = Date.now()): T | null {
-  const now = new Date(nowMs);
-  const smallHours = now.getHours() < SHOW_DAY_ROLLOVER_HOUR;
-  const midnight = new Date(nowMs).setHours(0, 0, 0, 0);
-  // Compared left to right; the lowest leads.
-  const rank = (show: T): [number, number, number] => {
-    const start = startOfLocalDay(show.date!)!.getTime();
-    return [Number(smallHours && start === midnight), Number(show.state === 'past'), show.state === 'past' ? -start : start];
-  };
-  let best: { show: T; rank: [number, number, number] } | null = null;
-  for (const show of shows) {
-    if (!isOnToday(show, nowMs)) continue;
-    const r = rank(show);
-    const diff = best ? r.map((v, i) => v - best!.rank[i]).find((d) => d !== 0) ?? 0 : -1;
-    if (diff < 0) best = { show, rank: r };
-  }
-  return best?.show ?? null;
-}
-
 // Display-level state: a ticketed show whose (last) day is over
 // reads as 'past' even though the nightly DB transition hasn't run
 // yet. Watching shows are left alone — an unconfirmed show isn't logged

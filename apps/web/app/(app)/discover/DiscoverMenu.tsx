@@ -22,9 +22,8 @@ export interface DiscoverMenuItem {
 }
 
 /**
- * The page's actions on a phone-width window, behind one button beside the
- * title: Following, the music imports and Refresh. Wider windows show them
- * as buttons.
+ * The page's actions behind one button beside the title: Following, the
+ * music imports and Refresh.
  */
 export function DiscoverMenu({
   items,

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 // Mobile Discover used to flatten multi-night runs (Phantom of the Opera
 // at the Orpheum, May 28 – Jun 24) into a single `showDate` row, losing
 // the other dates entirely. This spec proves:
-//   - The row renders "N dates to <last night>" instead
+//   - The row renders the run's dates and how many, instead
 //     of a single night.
 //   - Tapping "Got ticket" opens the pick-a-date sheet with the full
 //     `performanceDates` list (not just the first night).
