@@ -220,8 +220,7 @@ export default function AddPage() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [showStep, showImport]);
-  // The import list has its own place too. An import that lands closes it, and
-  // one that failed after the person moved on opens it again with the reason.
+  // The import list has its own place too. An import that lands closes it.
   useEffect(() => {
     if (importOpen) goToAddPlace("import");
     else if (atAddPlace("import")) window.history.back();

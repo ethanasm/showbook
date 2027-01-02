@@ -63,14 +63,21 @@ export interface MediaTabProps {
 
 export function MediaTab(props: MediaTabProps): React.JSX.Element {
   const { isPast, mediaCount, photoGrid } = props;
+  const stubs = preShowStubs(props.isMusicKind, props.onMap !== false);
   return (
     <View testID="show-tab-media">
       <SectionFrame title="Photos" count={mediaCount}>
         {photoGrid}
       </SectionFrame>
-      <SectionFrame title={isPast ? 'From the night' : 'What shows up after the show'}>
-        <NightCard>{isPast ? <PastNightRows {...props} /> : <PreShowRows isMusicKind={props.isMusicKind} onMap={props.onMap !== false} />}</NightCard>
-      </SectionFrame>
+      {isPast ? (
+        <SectionFrame title="From the night">
+          <NightCard><PastNightRows {...props} /></NightCard>
+        </SectionFrame>
+      ) : stubs.length > 0 ? (
+        <SectionFrame title="What shows up after the show">
+          <NightCard><PreShowRows stubs={stubs} /></NightCard>
+        </SectionFrame>
+      ) : null}
     </View>
   );
 }
@@ -120,13 +127,17 @@ function PastNightRows({
     return url ? [{ service, url }] : [];
   });
 
-  const openVenueOnMap = React.useCallback(() => {
+  const openVenue = React.useCallback(() => {
     if (!venueId) return;
+    if (!onMap) {
+      router.push(`/venues/${venueId}`);
+      return;
+    }
     router.push({
       pathname: '/map',
       params: { focusVenueId: venueId },
     });
-  }, [router, venueId]);
+  }, [router, venueId, onMap]);
 
   return (
     <View>
@@ -171,12 +182,12 @@ function PastNightRows({
           testID="from-night-heard-playlist"
         />
       ) : null}
-      {venueId && onMap ? (
+      {venueId ? (
         <NightRow
           icon={MapPin}
-          title="Venue map"
-          sub="See it on your map"
-          onPress={openVenueOnMap}
+          title={onMap ? 'Venue map' : 'Presenter'}
+          sub={onMap ? 'See it on your map' : 'Who put the show on'}
+          onPress={openVenue}
           testID="from-night-venue-map"
           isLast
         />
@@ -199,15 +210,18 @@ const PRE_STUBS: { icon: React.ComponentType<{ size: number; color: string; stro
   { icon: MapPin, title: 'Venue map', sub: 'Shows up on your map automatically' },
 ];
 
-function PreShowRows({ isMusicKind, onMap }: { isMusicKind: boolean; onMap: boolean }): React.JSX.Element {
+function preShowStubs(isMusicKind: boolean, onMap: boolean): typeof PRE_STUBS {
   // The ticket-stub stub describes the Apple Wallet share-sheet import,
   // which only exists on iOS — drop it on Android.
-  const stubs = PRE_STUBS.filter(
+  return PRE_STUBS.filter(
     (stub) =>
       (Platform.OS === 'ios' || stub.title !== 'Ticket stub') &&
       (isMusicKind || stub.title !== 'Live playlist') &&
       (onMap || stub.title !== 'Venue map'),
   );
+}
+
+function PreShowRows({ stubs }: { stubs: typeof PRE_STUBS }): React.JSX.Element {
   return (
     <View>
       {stubs.map((stub, idx) => (

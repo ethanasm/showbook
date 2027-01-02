@@ -286,7 +286,8 @@ export function useAddShowForm() {
     meta: { dailyLimitToast: false },
   });
   const extractFromPdf = trpc.enrichment.extractFromPdf.useMutation({
-    meta: { dailyLimitToast: false },
+    // The import list says why, or a toast once it was left.
+    meta: { errorToast: false, dailyLimitToast: false },
   });
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   // Undo for create reuses the same delete mutation. Silenced so the
@@ -700,11 +701,11 @@ export function useAddShowForm() {
       finishImport("your PDF ticket");
     } catch (err) {
       const limit = getDailyLimit(err);
+      const reason = err instanceof Error ? err.message : "Failed to extract from PDF";
       setPdfLimit(limit);
+      if (importsLeft.current !== sent) toast.error(`Your PDF ticket wasn't read. ${reason}`);
       if (!limit) {
-        const reason = err instanceof Error ? err.message : "Failed to extract from PDF";
         setPdfError(reason);
-        if (importsLeft.current !== sent) toast.error(`Your PDF ticket couldn't be read. ${reason}`);
       }
     } finally {
       setPdfImporting(false);
