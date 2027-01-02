@@ -53,6 +53,7 @@ async function open(page: Page, { at = EVENING, allowed = true, path = '/show/go
     window.open = (url) => ((window as unknown as { __opened: string[] }).__opened.push(String(url)), null);
   }, allowed);
   if (SHOT_DIR) {
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.addInitScript(() => {
       const insert = CSSStyleSheet.prototype.insertRule;
       CSSStyleSheet.prototype.insertRule = function (rule: string, index?: number) {
@@ -63,11 +64,12 @@ async function open(page: Page, { at = EVENING, allowed = true, path = '/show/go
   await page.goto(path);
 }
 
-async function shoot(page: Page, name: string) {
+async function shoot(page: Page, name: string, at?: string) {
   if (!SHOT_DIR) return;
   mkdirSync(SHOT_DIR, { recursive: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => document.fonts.ready);
+  if (at) await page.getByTestId(at).evaluate((el) => el.scrollIntoView({ block: 'end' }));
   await page.screenshot({ path: `${SHOT_DIR}/${name}.png` });
 }
 
@@ -80,7 +82,7 @@ test('starts with the show, hides its details on request, and ends with it', asy
   expect(given.staleAt).toBe(Date.parse(show.clock.doorsAt));
   expect(given.links.button).toBe('showbook:///show/golden-hour?tickets=1');
   expect(JSON.stringify(given)).not.toMatch(/120|Maya|tickets\.example/);
-  await shoot(page, 'live-row');
+  await shoot(page, 'live-row', 'live-activity-row');
 
   await row.click();
   const card = page.getByTestId('live-activity-card');
@@ -149,6 +151,7 @@ test('with plans on it is for Pro, and for the show the pass is on', async ({ pa
   await page.clock.fastForward('02:00');
   await expect(page.getByTestId('live-activity-row')).toHaveCount(0);
   expect((await phone(page)).shown).toBeNull();
+  await shoot(page, 'live-row-before', 'note-card');
 });
 
 test('works the same offline, from the saved copy', async ({ page }) => {
