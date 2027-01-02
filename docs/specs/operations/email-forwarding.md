@@ -297,8 +297,10 @@ are in `packages/api/src/show-news.ts`:
   when the mail came. News whose show is gone goes too.
 
 Before switching it on: saved news on the show page itself (`newsOfShow`; until
-then only its review page shows it), a line in the privacy page and in the words people agree
-to when they turn forwarding on, and a run with the real model.
+then only its review page shows it), and a run with the real model. That is
+`pnpm prod:tools pnpm --filter @showbook/api try-email-updates` on the server.
+It reads invented emails, says which answers are wrong, and saves nothing. Each
+run is about ten small Groq calls, which count towards the app's daily limit.
 
 ## Which show a ticket goes on
 

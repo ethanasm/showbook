@@ -50,6 +50,7 @@ function ticket(id: string, patch: Partial<ForwardedTicket> = {}): ForwardedTick
 describe('email forwarding copy', () => {
   it('names Groq before the user turns it on', () => {
     assert.match(GROQ_DISCLOSURE, /Groq/);
+    assert.match(GROQ_DISCLOSURE, /presale times and codes/);
     assert.match(GROQ_DISCLOSURE, /not the email/);
   });
 

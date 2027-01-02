@@ -91,7 +91,10 @@ export default function PrivacyPage() {
           email forwarding, we create a private address for you and
           store it. When mail arrives there we keep the ticket details
           found in it (artist, venue, date, seat, price) until you add
-          or dismiss them, and a record that the message was handled:
+          or dismiss them. From an email about ticket sales or a change
+          to a show we keep the show it is about, the sale times, the
+          presale code, a link, the domain it says it came from, the
+          venue&apos;s instructions, or what changed. We also keep a record that the message was handled:
           one-way fingerprints of its ID and its contents, the time, and the outcome, so a repeat is skipped and the daily limit can be counted. If
           Gmail sends a forwarding confirmation to the address, we keep
           its code and link until you dismiss them. We do not keep the
@@ -201,9 +204,10 @@ export default function PrivacyPage() {
             <li>
               Email forwarding: the same parts of each email you
               forward to your Showbook address (subject, sender, date,
-              body, or the text of an attached PDF ticket), to extract
-              ticket details. You consent to this when you turn
-              forwarding on.
+              body, or the text of an attached PDF ticket), plus the
+              links in it, to extract ticket details, presale times and
+              codes, and news from the venue. You consent to this when
+              you turn forwarding on.
             </li>
             <li>
               Adding a show by typing or chat: your message, plus a
@@ -487,7 +491,11 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Email forwarding</strong> — ticket details wait
-          until you add or dismiss them, then they are cleared. The
+          until you add or dismiss them, then they are cleared. News
+          about a show waits until you save or skip it, and saved news
+          is deleted with the show. A presale code is deleted within
+          two days of the sale ending, or of the show if the email gave
+          no end, and after about six months if it gave neither. The
           record that a message was handled (fingerprints, time,
           outcome) is kept until you delete your account.
         </li>
