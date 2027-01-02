@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { EmailImportTicket } from '@showbook/db';
-import { cleanTime, fitTime, matchTicket, mergeTickets, nameKey, ticketAdds, ticketStatus, type SavedShow } from '../ticket-match';
+import { cleanTime, fitTime, matchTicket, seatsAgree, mergeTickets, nameKey, ticketAdds, ticketStatus, type SavedShow } from '../ticket-match';
 
 const ticket: EmailImportTicket = {
   headliner: 'A Lead Actor',
@@ -40,6 +40,27 @@ const verdict = (t: Partial<EmailImportTicket>, ...saved: SavedShow[]): string =
   if (match.kind === 'none') return 'none';
   return match.kind === 'match' ? match.show.id : `ask ${match.shows.map((s) => s.id).join()}`;
 };
+
+describe('seatsAgree', () => {
+  for (const [a, b, same] of [
+    ['SEC Orchestra · ROW C · SEAT 4', 'Orchestra, Row C, Seat 4', true],
+    ['SEC 101 · ROW C · SEAT 4', 'Section 101, Row C, Seats 3, 4', true],
+    ['GA', 'ga', true],
+    ['SEC 101 · ROW C · SEAT 4', 'Section 101, Row D, Seat 4', false],
+    ['SEC 101 · ROW C · SEAT 5', 'Section 101, Row C, Seats 3, 4', false],
+    ['SEAT 4', 'Row 4, Seat 9', false],
+    ['C 4', 'Row C, Seat 4', true],
+    ['Section 101 (Row C, Seat 4)', 'Section 101 (Row D, Seat 9)', false],
+    ['GA (Floor)', 'GA (Balcony)', false],
+    ['Orchestra (Left), Row C, Seat 4', 'Orchestra (Right), Row C, Seat 4', false],
+    ['Section 101, Row 5', 'Section 101, Seat 5', false],
+    ['Section 101, Row 5', 'Section 101, Row C, Seat 5', false],
+    ['Section 12, Row 4', 'Section 12, Row 8, Seat 4', false],
+    ['Balcony, Seat 4', 'Balcony, Row 4, Seat 9', false],
+    ['Section 101, Row 2, Seat 2', 'Section 101, Row 2, Seats 4, 5 (2 tickets)', false],
+    ['Section 101, Row 2, Seat 4', 'Section 101, Row 2, Seats 4, 5 (2 tickets)', true],
+  ] as const) it(`${a} and ${b}: ${same}`, () => assert.deepEqual([seatsAgree(a, b), seatsAgree(b, a)], [same, same]));
+});
 
 describe('matchTicket', () => {
   const unlisted: SavedShow = { ...evening, id: 'unlisted', time: null, twoThatDay: false };

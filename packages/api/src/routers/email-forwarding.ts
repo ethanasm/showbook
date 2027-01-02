@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
-import { EMAIL_IMPORT_BATCH_SIZE, InputMaxLength } from '@showbook/shared';
+import { EMAIL_IMPORT_BATCH_SIZE } from '@showbook/shared';
 import {
   emailForwardingAddresses,
   emailImports,
@@ -18,20 +18,17 @@ import {
   inboundEmailsPerDay,
 } from '../inbound-email/config';
 import { applyEdits, matchOrAsk, reviewTicket, ticketEditsSchema } from '../import-review';
+import { choiceSchema, saveTicket, ticketShow } from '../import-ticket';
 import { isIsoDate, UNREAD_TTL_MS, unreadEmail } from '../inbound-email/process';
 import { dropNews, newsOfShow, revealCode, reviewNews, saveNews, saveNewsInput, shown } from '../show-news';
-import { addToSavedShow, savedShows, ticketValues } from '../saved-show-tickets';
+import { savedShows, ticketValues } from '../saved-show-tickets';
 import { cleanTime, ticketStatus, type SavedShow } from '../ticket-match';
-import { showsRouter } from './shows';
 
 const log = child({ component: 'api.email_forwarding' });
 
 /** Gmail's confirmation codes stop working after a while; stop showing them. */
 const CONFIRMATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_IDS = EMAIL_IMPORT_BATCH_SIZE;
-
-/** A saved show, or a show of its own. */
-const choiceSchema = z.union([z.string().uuid(), z.literal('new')]);
 
 const idsInput = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_IDS) });
 
@@ -53,27 +50,10 @@ function requireConfig() {
 const matchable = (ticket: EmailImportTicket): EmailImportTicket =>
   isIsoDate(ticket.date) ? ticket : { ...ticket, date: null };
 
-/**
- * The same mapping the Gmail and setlist.fm review flows send to
- * `shows.create`. Model output is clamped to the create schema's limits so
- * an over-long seat string cannot fail the whole import.
- */
+/** What a forwarded ticket sends to `shows.create`. */
 export function ticketToShowInput(ticket: EmailImportTicket, importId: string, date: string) {
   return {
-    kind: ticket.kind_hint ?? ('concert' as const),
-    headliner: { name: ticket.headliner.slice(0, InputMaxLength.performerName) },
-    venue: {
-      name: (ticket.venue_name ?? 'Unknown Venue').slice(0, InputMaxLength.venueName),
-      city: (ticket.venue_city ?? 'Unknown').slice(0, InputMaxLength.venueCity),
-      stateRegion: ticket.venue_state?.slice(0, InputMaxLength.venueRegion) ?? undefined,
-    },
-    date,
-    // A forwarded ticket is a ticket, with or without a seat or a price. Left
-    // out, it would be filed as watching, which the nightly job deletes once
-    // the date has passed.
-    hasTickets: true,
-    ...ticketValues(ticket),
-    productionName: ticket.production_name?.slice(0, InputMaxLength.productionName) ?? undefined,
+    ...ticketShow(ticket, date),
     // Persisted so a show can be traced back to the forwarded message that
     // produced it, the way Gmail imports keep `gmailMessageId`.
     // The start time is what tells two showings on one day apart.
@@ -341,7 +321,6 @@ export const emailForwardingRouter = router({
           ),
         );
 
-      const createShow = showsRouter.createCaller(ctx).create;
       let imported = 0;
       let failed = 0;
       let changed = 0;
@@ -396,20 +375,9 @@ export const emailForwardingRouter = router({
           // The row can have gained details from a second email since it was read.
           const ticket = edits ? applyEdits(claimed.ticket, edits) : claimed.ticket;
           const showInput = { ...ticketToShowInput(ticket, row.id, date), clientToday: input.clientToday };
-          // Read again for each ticket: the one before may have made the show.
-          const match = await matchOrAsk(ctx.db, { ...ticket, date }, await savedShows(ctx.db, userId, [date]));
-          const fits = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
-          const target = choice ? fits.find((s) => s.id === choice) : match.kind === 'match' ? match.show : undefined;
-          if (choice && choice !== 'new' && !target) {
-            throw new TRPCError({ code: 'NOT_FOUND', message: 'That show does not fit this ticket any more.' });
-          }
-          let showId = target && (await addToSavedShow(ctx.db, userId, target, showInput)) ? target.id : null;
-          // Deleted this moment. A new show is not what was asked for.
-          if (!showId && choice && choice !== 'new') {
-            throw new TRPCError({ code: 'NOT_FOUND', message: 'That show is not here any more.' });
-          }
-          if (showId) matched += 1;
-          else showId = (await createShow(showInput))?.id ?? null;
+          // Reads the shows again for each ticket: the one before may have made the show.
+          const { showId, matched: onSaved } = await saveTicket(ctx, { ...ticket, date }, showInput, choice);
+          if (onSaved) matched += 1;
           await ctx.db
             .update(emailImports)
             .set({ showId, ticket: null })
