@@ -8,6 +8,7 @@ import {
   type TMAttraction,
 } from './ticketmaster';
 import { matchOrCreatePerformer } from './performer-matcher';
+import { followImported } from './active-follows';
 import { enqueueIngestPerformer } from './job-queue';
 import { child } from '@showbook/observability';
 
@@ -204,10 +205,7 @@ export async function importSelectedArtists(
         musicbrainzId: artist.musicbrainzId,
         spotifyArtistId: artist.spotifyArtistId,
       });
-      await db
-        .insert(userPerformerFollows)
-        .values({ userId, performerId: performer.id })
-        .onConflictDoNothing();
+      await followImported(db, userId, performer.id);
       await enqueueIngestPerformer(performer.id, { userId });
       imported.push({ performerId: performer.id, name: performer.name });
     } catch (err) {

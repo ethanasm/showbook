@@ -295,16 +295,17 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 
 ### Performance sale
 
-`performance_sales` has a row for the public sale and for each presale of a performance, as the source announced them. `recordSales` (`packages/api/src/performance-sales.ts`) writes them. `sales.forShow` reads them, which no screen calls yet.
+`performance_sales` has a row for the public sale and for each presale of a performance, as the source announced them. `recordSales` (`packages/api/src/performance-sales.ts`) writes them. `sales.forShow` reads them.
 
 | Field | Notes |
 |-------|-------|
 | `kind`, `name` | `public`, or `presale` with the source's name for it |
 | `starts_at`, `ends_at` | `starts_at` is null while the source lists the sale without a usable time, such as one still to be announced. Neither is ever worked out |
 | `revision` | Goes up by one when the start changes. Anything written about a sale has to remember its id and this: a later presale of the same name can take over the row |
+| `moved_from`, `moved_at` | The time it was set for before, and when that changed. Not for a sale that only then got a time |
 | `missing_since` | The first look that no longer listed it. Most have ended by then, so it isn't a cancelled sale |
 
-`sale_reminders` has a row for each sale somebody wants to hear about: the show and the sale. It goes when either does. It has no `revision` on purpose: it follows the sale to a new time, and to a later presale of the same name. See [push notifications](push-notifications.md#sale-reminders).
+`sale_reminders` has a row for each sale somebody wants to hear about: the show, the sale and `minutes_before` (15, 60 or 1440). It goes when either does. It has no `revision` on purpose: it follows the sale to a new time, and to a later presale of the same name. See [push notifications](push-notifications.md#sale-reminders).
 
 ## User
 
@@ -377,6 +378,11 @@ One row per user. All fields have defaults so the row can be sparse.
 | `digest_time` | time | `08:00` | User-configurable. Time in user's local timezone |
 | `email_notifications` | boolean | `true` | |
 | `push_notifications` | boolean | `true` | |
+| `quiet_start`, `quiet_end` | time | `22:00`, `08:00` | No notification makes a sound in between. Equal means no quiet hours |
+| `time_zone` | string | null | Where their phone or browser last was. For quiet hours |
+| `follow_alerts` | boolean | `true` | News about artists and venues they follow. Nothing sends it yet |
+| `seen_artist_alerts` | boolean | `false` | The same for artists they have seen |
+| `presale_programs` | text[] | `{}` | Names of presale programs they say they belong to |
 | `show_day_reminder` | boolean | `true` | |
 
 ---
@@ -406,6 +412,7 @@ Defines geographic areas for the Discover region feed and its Region filter. A u
 | `user_id` | FK → User | |
 | `venue_id` | FK → Venue | |
 | `followed_at` | timestamp | |
+| `active` | boolean | Default true. Which follows count on Free Logbook, as they chose; ignored with Pro and while plans are off. Read it through `activeFollowIds` (`packages/api/src/active-follows.ts`), never directly |
 
 **Composite PK:** `(user_id, venue_id)`
 
@@ -418,6 +425,7 @@ For the "tracked artist" feature in Discover.
 | `user_id` | FK → User | |
 | `performer_id` | FK → Performer | |
 | `followed_at` | timestamp | |
+| `active` | boolean | As above |
 
 **Composite PK:** `(user_id, performer_id)`
 

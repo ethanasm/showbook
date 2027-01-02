@@ -845,6 +845,12 @@ both. What costs money or draws on a shared key is checked where it is spent:
   path that already carries on without the lookup does so here too. Clients can
   tell them apart by `data.planRequired`.
 
+**Follows.** Free Logbook keeps everything somebody follows, but 3 artists and
+1 venue count (`active-follows.ts`): those are in Discover's followed feeds. Until
+somebody chooses, the newest count, and Pro brings all of them back. One more asks
+which gives way (`data.followLimit`, then `replacing`), and the one set aside stays
+followed.
+
 **The pass** (`show-pass.ts`) is one row per account, so it can be used once
 however many phones ask at the same moment. It ends by the venue's clock: at the
 published start or the end of that day without a ticket, at noon the day after

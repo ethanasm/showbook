@@ -202,6 +202,32 @@ describe('00G who is told', () => {
 });
 
 describe('00G what is still true when it is due', () => {
+  it('lets news wait for the morning, and sends silently what would be too late by then', async () => {
+    const t = await setUp('quiet', [1]);
+    // 5 AM where they are, with quiet hours until 8.
+    await db.insert(userPreferences).values({ userId: t.id, timeZone: 'America/Los_Angeles' })
+      .onConflictDoUpdate({ target: userPreferences.userId, set: { timeZone: 'America/Los_Angeles' } });
+    await t.queue({ expiresAt: later(600) });
+    assert.deepEqual((await t.deliver()).reasons, { quiet_hours: 1 });
+    await t.deliver(later(179));
+    assert.equal(t.sent.length, 0);
+    await t.deliver(later(180));
+    assert.equal(t.sent.length, 1);
+    assert.match(JSON.stringify(t.sent[0]!.payload), /"sound"/);
+    await t.queue({ about: 'sooner', expiresAt: later(60) });
+    await t.deliver(later(1));
+    assert.equal(t.sent.length, 2);
+    assert.match(JSON.stringify(t.sent[1]!.payload), /passive/);
+    assert.doesNotMatch(JSON.stringify(t.sent[1]!.payload), /sound/);
+  });
+
+  it('sends nothing about a muted show', async () => {
+    const t = await setUp('muted', [2]);
+    await t.queue();
+    await db.update(shows).set({ alertsMuted: true }).where(eq(shows.id, showId('muted')));
+    assert.deepEqual((await t.deliver()).reasons, { muted: 1 });
+  });
+
   it('drops news about a date that has moved, and keeps one on the phone', async () => {
     const { night, queue, deliver, sent } = await setUp('moved', [10]);
     await queue();

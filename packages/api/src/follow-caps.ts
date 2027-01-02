@@ -34,3 +34,21 @@ export function assertUnderFollowCap(
     });
   }
 }
+
+export type FollowKind = 'artists' | 'venues';
+
+export interface FollowLimitInfo {
+  kind: FollowKind;
+  max: number;
+  /** What counts now, to choose which one gives way. */
+  active: { id: string; name: string }[];
+}
+
+/** One more than Free Logbook has room for. The clients ask which one to set aside and try again with `replacing`. */
+export class FollowLimitError extends TRPCError {
+  constructor(readonly info: FollowLimitInfo) {
+    const noun = info.kind === 'artists' ? 'artist' : 'venue';
+    super({ code: 'FORBIDDEN', message: `Free Logbook has room for ${info.max} active ${noun}${info.max === 1 ? '' : 's'}.` });
+    this.name = 'FollowLimitError';
+  }
+}

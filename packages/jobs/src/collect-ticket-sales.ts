@@ -105,7 +105,7 @@ export class TicketSales {
           continue;
         }
         try {
-          const recorded = await this.storeOne(listing, announcement);
+          const recorded = await storeTmListing(listing, announcement);
           failedInARow = 0;
           if (!recorded) {
             counts.outdated++;
@@ -143,36 +143,36 @@ export class TicketSales {
     this.firstError ??= err;
     this.failed++;
   }
+}
 
-  /** Null when a later answer is stored already: the nightly run keeps its answers until its end. */
-  private storeOne(
-    { eventId, sales, fetchedAt, dateSettled, ...listing }: TmListing & { fetchedAt: Date },
-    announcement: { id: string; venueId: string; timeZone: string | null },
-  ) {
-    return db.transaction(async (tx) => {
-      const [known] = await tx
-        .select({
-          lastSeenAt: performances.lastSeenAt,
-          localDate: performances.localDate,
-          localTime: performances.localTime,
-          endsAt: performances.endsAt,
-        })
-        .from(performances)
-        .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)))
-        .for('update');
-      if (known && known.lastSeenAt > fetchedAt) return null;
-      const performance = await recordPerformance(tx, {
-        ...listing,
-        // Until a postponed show has its new date, it keeps the old one.
-        ...(known && !dateSettled && { localDate: known.localDate, localTime: known.localTime, endsAt: known.endsAt }),
-        source: 'ticketmaster',
-        sourceId: eventId,
-        venueId: announcement.venueId,
-        announcementId: announcement.id,
-        timeZone: listing.timeZone ?? announcement.timeZone,
-        seenAt: fetchedAt,
-      });
-      return sales ? recordSales(tx, performance.id, sales, fetchedAt) : { added: 0, moved: 0, gone: 0 };
+/** Null when a later answer is stored already: the nightly run keeps its answers until its end. */
+export function storeTmListing(
+  { eventId, sales, fetchedAt, dateSettled, ...listing }: TmListing & { fetchedAt: Date },
+  announcement: { id: string | null; venueId: string; timeZone: string | null },
+) {
+  return db.transaction(async (tx) => {
+    const [known] = await tx
+      .select({
+        lastSeenAt: performances.lastSeenAt,
+        localDate: performances.localDate,
+        localTime: performances.localTime,
+        endsAt: performances.endsAt,
+      })
+      .from(performances)
+      .where(and(eq(performances.source, 'ticketmaster'), eq(performances.sourceId, eventId)))
+      .for('update');
+    if (known && known.lastSeenAt > fetchedAt) return null;
+    const performance = await recordPerformance(tx, {
+      ...listing,
+      // Until a postponed show has its new date, it keeps the old one.
+      ...(known && !dateSettled && { localDate: known.localDate, localTime: known.localTime, endsAt: known.endsAt }),
+      source: 'ticketmaster',
+      sourceId: eventId,
+      venueId: announcement.venueId,
+      announcementId: announcement.id,
+      timeZone: listing.timeZone ?? announcement.timeZone,
+      seenAt: fetchedAt,
     });
-  }
+    return sales ? recordSales(tx, performance.id, sales, fetchedAt) : { added: 0, moved: 0, gone: 0 };
+  });
 }
