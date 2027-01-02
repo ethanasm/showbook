@@ -850,6 +850,17 @@ both. What costs money or draws on a shared key is checked where it is spent:
 somebody chooses, the newest count, and Pro brings all of them back. One more asks
 which gives way (`data.followLimit`, then `replacing`), and the one set aside stays
 followed.
+`/preferences/subscription/follows` (web) and `/active-follows` (phone) let
+somebody choose which count after losing Pro.
+
+**Recovery.** `pass.status` lists each store's subscription (`stores`), so somebody
+paying Apple and Stripe at once sees both and where to change each. A failed
+renewal stops Pro at once and isn't offered a second subscription. Coming back from
+Stripe, `completeCheckout` answers `not_paid` for a payment that didn't go through,
+and a purchase nobody has confirmed yet stays on "Confirming purchase", which checks
+again and never sells. Restoring on the web only looks at this account again: it
+can't move a purchase from another one. The words for all of it are `PLAN_WORDS` in
+`plans.ts`, shared by the web and the phone.
 
 **The pass** (`show-pass.ts`) is one row per account, so it can be used once
 however many phones ask at the same moment. It ends by the venue's clock: at the

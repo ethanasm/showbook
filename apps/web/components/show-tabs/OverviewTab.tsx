@@ -51,6 +51,8 @@ interface OverviewTabProps {
    * shows). Pass nothing to hide the card.
    */
   musicLayerPlaceholder?: ReactNode;
+  /** The free pass on this show (`ShowPassCard`), which shows itself or nothing. */
+  passCard?: ReactNode;
 }
 
 function initials(name: string): string {
@@ -89,6 +91,7 @@ export function OverviewTab({
   onToggleTicketStatus,
   lineupLabel = "Lineup",
   musicLayerPlaceholder,
+  passCard,
 }: OverviewTabProps) {
   const compact = useWidthClass() === "compact";
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -227,6 +230,7 @@ export function OverviewTab({
           </SectionFrame>
           <DeliveryReminder showId={showId} />
           <PrivateCalendarRow showId={showId} />
+          {passCard}
         </div>
 
         {!compact && (
