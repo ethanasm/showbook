@@ -105,6 +105,8 @@ const shoot = async (page: Page, name: string) => {
   if (!process.env.SCHEDULE_SHOTS) return;
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready);
+  // A sheet or a dialog is still sliding in.
+  await page.waitForTimeout(500);
   await page.screenshot({ path: `${process.env.SCHEDULE_SHOTS}/${name}.png` });
 };
 const noSideScroll = async (page: Page) =>
@@ -223,4 +225,5 @@ test('nothing of it shows while it is off', async ({ page }) => {
   await page.goto(`/show/${UPCOMING_ID}`);
   await expect(page.getByTestId('action-delete-show')).toBeVisible();
   await expect(page.getByText(/Private calendar|Waiting for delivery|Refund information/)).toHaveCount(0);
+  await shoot(page, 'phone-off');
 });
