@@ -708,6 +708,13 @@
       "when": 1798920000000,
       "tag": "0100_venue_guide",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798923600000,
+      "tag": "0101_impossible_sale_dates",
+      "breakpoints": true
     }
   ]
 }
