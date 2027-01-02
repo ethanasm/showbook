@@ -9,7 +9,7 @@ const plan = (showId: string, title = 'Golden Hour'): LiveActivityPlan =>
 
 function phone({ allowed = true, kept = {} as Record<string, string> } = {}) {
   const calls: string[] = [];
-  const ios = { allowed, on: false, hold: Promise.resolve() as Promise<void> };
+  const ios = { allowed, on: false, ended: false, hold: Promise.resolve() as Promise<void> };
   const native: LiveActivityNative = {
     running: () => ios.on,
     async show(shown, links, staleAt) {
@@ -22,6 +22,10 @@ function phone({ allowed = true, kept = {} as Record<string, string> } = {}) {
     async end() {
       calls.push('end');
       ios.on = false;
+    },
+    async clearEnded() {
+      if (ios.ended) calls.push('clear');
+      ios.ended = false;
     },
   };
   const store = {
@@ -127,6 +131,28 @@ test('a choice that cannot be read hides', async () => {
   const session = again();
   await session.load();
   assert.equal(session.now().hidden, true);
+});
+
+test('one that iOS ended but still shows goes away when the app is next open, and at sign-out', async () => {
+  const { session, ios, calls } = phone();
+  await session.sync(plan('a'));
+  Object.assign(ios, { on: false, ended: true });
+  await session.sync(plan('a'));
+  assert.deepEqual([session.now().state, calls.at(-1), ios.ended], ['closed', 'clear', false]);
+  ios.ended = true;
+  await session.leave();
+  assert.deepEqual([calls.at(-1), ios.ended], ['clear', false]);
+});
+
+test('one that cannot be cleared is reported, and holds nothing up', async () => {
+  const { session, ios, kept, native } = phone();
+  native.clearEnded = async () => {
+    throw new Error('busy');
+  };
+  await assert.rejects(session.sync(plan('a')), /busy/);
+  assert.deepEqual([session.now().state, ios.on], ['on', true]);
+  await assert.rejects(session.leave(), /busy/);
+  assert.deepEqual([ios.on, kept], [false, {}]);
 });
 
 test('signing out tries twice, and forgets the person either way', async () => {

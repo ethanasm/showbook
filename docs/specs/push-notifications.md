@@ -6,8 +6,8 @@
 [news about what somebody follows](#news-about-what-somebody-follows) start
 only with `SHOW_ALERTS=on`, which also shows the sale card on a watched show and
 the Show alerts settings (`/preferences/alerts`, `/alerts` in the app), and
-[schedule changes](#schedule-changes) only with `SCHEDULE_CHANGES=on`. No store
-build can receive a notification yet. The words and rules of alerts are shared:
+[schedule changes](#schedule-changes) only with `SCHEDULE_CHANGES=on`. The iPhone
+and iPad app can receive them from version 0.13.0. The words and rules of alerts are shared:
 `packages/shared/src/{sale,alert}-words.ts`.
 
 ## From news to phone
@@ -143,8 +143,8 @@ and in the Dynamic Island. The website and iPad have the show's Overview.
   away when it is next opened. Without a known end it says "Started" and never
   that the show is over.
 - iOS ends any after eight hours and can leave that one on the lock screen for
-  four more. expo-widgets doesn't list an ended one, so signing out or hiding
-  the details can't change it. Patch that before this ships.
+  four more. The app takes that one away when it is next open and at sign-out.
+  expo-widgets doesn't list ended ones, so `patches/` adds that.
 - `livePlan` (`packages/shared/src/utils/live-plan.ts`) decides what it says.
   iOS draws it without running the app, so a countdown is iOS's own timer, and
   `later` is what to say once its moment has passed. Nothing updates it in the
@@ -157,21 +157,18 @@ and in the Dynamic Island. The website and iPad have the show's Overview.
 
 `lib/live-activity/session.ts` keeps it true to the show and to who is signed
 in, `components/LiveActivityBridge.tsx` feeds it, and
-`native-preview/live-activity.tsx` draws it. The lock screen cuts a card off at
+`lib/live-activity/native.ios.tsx` draws it. The lock screen cuts a card off at
 160 points, so its text doesn't grow with the phone's text size.
 
-## The preview build
+## The native code
 
-`lib/push/native.ts` and `lib/live-activity/native.ts` are `null`, so the
-published app never mentions notifications or Live Activities. The native code is in `apps/mobile/native-preview/`, and only
-the iPhone journey in `.github/workflows/mobile-ios.yml` builds it, after
-`prepare.mjs` adds the packages, the config plugins and the code to its
-checkout. The same build has a minimal widget. It is kept out
-of `package.json` and `app.config.ts` because a change to either sends the next
-merge to the app stores.
+`lib/push/native.ios.ts` and `lib/live-activity/native.ios.tsx`. Android and the
+web get the files without `.ios`, which are `null`, and `package.json` keeps the
+two packages out of the Android build. Both native files of a pair need the same
+ending (`.ts` or `.tsx`), or Metro can pick the empty one on an iPhone.
 
-To ship it: move the packages and plugins into the app, set up the push
-entitlement and App Group with Apple, and raise the version.
+Apple has to know the push capability, the extension's id and the App Group
+before a signed build: [mobile deployment](mobile-deployment.md).
 
 ## Checks
 

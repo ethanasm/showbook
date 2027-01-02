@@ -210,8 +210,8 @@ jobs:
           retention-days: 14
 
   # Saves on the iPhone against the real server, Postgres and job worker, and
-  # the app's notification, widget and Live Activity code, which no store build
-  # has yet. It builds its own app so the one above stays what the stores get.
+  # the app's notifications and Live Activity. It builds its own app, with a page
+  # for the test, so the one above stays what the stores get.
   # On a macos-26 Mac because those are easier to come by.
   journey:
     name: Save on a real server (iOS 26)
@@ -239,7 +239,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the server
         run: pnpm build
-      - name: Add the notification and widget code
+      - name: Add the test page
         run: node apps/mobile/native-preview/prepare.mjs --change-this-checkout
       - name: Typecheck it
         working-directory: apps/mobile

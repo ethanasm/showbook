@@ -93,6 +93,12 @@ approving its release, run the iOS `eas build` command above once on a laptop
 from an up-to-date `main`, log in to Apple when asked and accept the new
 profile. CI reuses it from then on.
 
+Version 0.13.0 needs that refresh for notifications and the Live Activity: the
+Push Notifications and App Groups capabilities, the App Group
+`group.me.ethanasm.showbook`, and a second App ID and profile for the extension,
+`me.ethanasm.showbook.widgets`. EAS reads all of them from the app config and
+offers to make them in that same command.
+
 **3 — Production env: nothing to do.** The `production` profile extends
 `preview` in `eas.json`, so it inherits the same `EXPO_PUBLIC_*` values
 (public by design: they ship inside the app). An OTA `eas update` does not
@@ -336,30 +342,11 @@ bundle ID is registered to a Showbook app record, it can't be reused.
 
 ## Part 1 — Run on your own iPhone (dev)
 
-You have two options. Pick (B) if you ever want to test push
-notifications, deep linking from outside Expo Go, or anything that needs
-custom native code; pick (A) for a 60-second smoke test.
+Expo Go no longer works on an iPhone: since 0.13.0 the app needs native code
+Expo Go doesn't have (`expo-widgets`, for the lock screen show). A development
+build from before 0.13.0 doesn't start either, so make a new one.
 
-### Option A — Expo Go (fastest, limited)
-
-Expo Go is Apple's hosted Expo runtime; it runs your JS bundle inside
-their pre-built shell. Caveat: any native module we add that Expo Go
-doesn't ship will silently no-op. Fine for UI work, not fine for auth
-end-to-end.
-
-1. Install **Expo Go** from the App Store on your iPhone.
-2. Make sure your phone and laptop are on the same Wi-Fi (or use
-   `--tunnel`).
-3. From the repo root:
-   ```bash
-   pnpm --filter mobile start
-   # or, if Wi-Fi is flaky / you're tethered:
-   pnpm --filter mobile exec expo start --tunnel
-   ```
-4. Scan the QR code in the terminal with the iPhone Camera app. It will
-   open Expo Go and load the bundle.
-
-### Option B — Dev client on a physical device (recommended)
+### Dev client on a physical device
 
 A dev client is a custom build of the app that includes our exact native
 modules, but loads JS over the Metro bundler the same way Expo Go does.

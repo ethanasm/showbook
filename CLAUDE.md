@@ -178,8 +178,7 @@ What the sandbox actually *can't* do, for the avoidance of further wrong excuses
 Showbook ships on **web** (Next.js, `apps/web`) and **mobile** (Expo,
 `apps/mobile`). User-visible features and admin tooling reach parity
 on both surfaces unless a platform constraint genuinely prevents it
-(e.g. push notifications need server-side work the mobile side is
-blocked on). When you change one surface, check the other.
+(e.g. notifications and the lock screen show are iPhone only). When you change one surface, check the other.
 
 Before you finalise a change, ask:
 

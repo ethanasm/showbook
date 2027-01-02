@@ -1,4 +1,4 @@
-/** What the app needs from iOS for notifications. Implemented in `native-preview/`. */
+/** What the app needs from iOS for notifications. Implemented in `native.ios.ts`. */
 export interface PushNative {
   permission(): Promise<'granted' | 'denied' | 'undetermined'>;
   /** Shows Apple's question. True if they said yes. */

@@ -14,5 +14,6 @@ export const liveActivityNative = phone
       async end() {
         phone.shown = null;
       },
+      async clearEnded() {},
     }
   : null;

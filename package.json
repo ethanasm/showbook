@@ -64,7 +64,6 @@
     "mobile:trust-localhost-cert": "node scripts/trust-ios-localhost-cert.mjs",
     "mobile:ios": "pnpm --filter mobile ios",
     "mobile:ios:dev": "pnpm --filter mobile ios:dev",
-    "mobile:ios:go": "pnpm --filter mobile ios:go",
     "mobile:android": "pnpm --filter mobile android",
     "mobile:android:dev": "pnpm --filter mobile android:dev",
     "mobile:android:go": "pnpm --filter mobile android:go",
@@ -138,7 +137,8 @@
       "unrs-resolver"
     ],
     "patchedDependencies": {
-      "react-native-draggable-flatlist@4.0.3": "patches/react-native-draggable-flatlist@4.0.3.patch"
+      "react-native-draggable-flatlist@4.0.3": "patches/react-native-draggable-flatlist@4.0.3.patch",
+      "expo-widgets@58.0.30": "patches/expo-widgets@58.0.30.patch"
     }
   }
 }

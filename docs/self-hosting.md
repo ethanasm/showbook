@@ -70,7 +70,7 @@ defaults and inline notes. The groups are below.
 
 ### iPhone notifications (optional)
 
-`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` file's text, line breaks as `\n`): Apple's push key. Unset → no phone is registered and nothing is sent. Don't set them yet: no published app can receive notifications. [How it works](specs/push-notifications.md)
+`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` file's text, line breaks as `\n`): Apple's push key. Unset → no phone is registered and nothing is sent. Set them only once people have app version 0.13.0 or newer, or the site offers reminders that no phone can receive. [How it works](specs/push-notifications.md)
 
 `SHOW_ALERTS=on` shows ticket sales on watched shows and the Show alerts settings, on the website and in the app, finds news about followed artists and venues, and sends the daily email at 8 AM by each reader's clock, in its new look and led by that news. It also shows on a venue's page where its shows come from and lets people note its official page, and gives a show saved without a date one. Still being built. Off unless set
 

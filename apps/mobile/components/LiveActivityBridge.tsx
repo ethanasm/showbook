@@ -1,8 +1,8 @@
 /**
  * Puts tonight's show on the lock screen and in the Dynamic Island while the
  * app is open, keeps it up to date, and takes it away once the show is over or
- * the person signs out. Renders nothing, and does nothing in a build without
- * the native code (`lib/live-activity/native.ts`).
+ * the person signs out. Renders nothing, and does nothing where
+ * there is no native code (`lib/live-activity/native.ts`).
  */
 import React from 'react';
 import { AppState } from 'react-native';

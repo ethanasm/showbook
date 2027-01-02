@@ -189,7 +189,6 @@ try {
     await editOnTheWebsite(show.id);
     await maestro('2-reopen.yaml');
   });
-  await step('00G the widget updates', () => maestro('7-widget.yaml'));
   await step('03C the Live Activity starts with the show, hides its details and ends', async () => {
     const tonight = await showTonight();
     await maestro('8-live.yaml', { SHOW_ID: tonight.id });

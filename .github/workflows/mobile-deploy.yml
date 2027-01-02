@@ -228,6 +228,8 @@ jobs:
       #                                      JS is embedded into the AAB)
       #   - apps/mobile/assets/**          — icon / splash / adaptive-icon
       #                                      get bundled into the binary
+      #   - patches/**                     — can change a package's Swift or
+      #                                      Kotlin (expo-widgets does)
       #
       # Why widen this: when `apps/mobile/modules/showbook-spotify-sdk/src/`
       # was patched (PR #454) to stop crashing at startup, the previous

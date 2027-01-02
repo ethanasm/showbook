@@ -9,7 +9,7 @@ conventions; this file covers what's specific to the mobile app.
 The app is feature-complete against the design handoff. The build
 plan (`mobile-build.md`) and the planned-improvements backlog both
 live in the knowledge vault (`brain/projects/showbook/plans/`) —
-see the backlog for outstanding follow-ups (push notifications wiring + the smaller
+see the backlog for outstanding follow-ups (the smaller
 remaining items called out in the post-M5 audit, which has otherwise
 been fully addressed).
 
@@ -70,7 +70,9 @@ code to `POST /api/auth/apple-token` and gets the same JWT back.
 Google sign-in cannot be validated in Expo Go because Expo Go produces
 an `exp://...` redirect URI that Google rejects for this native flow.
 Use a development build locally (`pnpm mobile:ios`, then
-`pnpm mobile:start` for JS-only reloads) or a signed native build.
+`pnpm mobile:start` for JS-only reloads) or a signed native build. On an
+iPhone the app doesn't start in Expo Go, nor in a development build from
+before 0.13.0: both lack the code for the lock screen show.
 
 The web side is documented in
 [`../web/CLAUDE.md`](../web/CLAUDE.md). The web env must set
@@ -101,8 +103,7 @@ From the repo root:
 pnpm mobile:start      # Metro bundler for development client
 pnpm mobile:ios        # build + install iOS development client
 pnpm mobile:android    # build + install Android development client
-pnpm mobile:ios:go     # Expo Go only; Google sign-in will not work
-pnpm mobile:android:go
+pnpm mobile:android:go # Expo Go only; Google sign-in will not work
 pnpm mobile:typecheck
 pnpm mobile:lint
 pnpm mobile:test
