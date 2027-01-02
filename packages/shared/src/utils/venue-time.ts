@@ -63,7 +63,7 @@ export function addDays(date: string, days: number): string {
 }
 
 /** What a venue's clock says, when the venue's zone isn't known. */
-const LAST_ZONE_ON_EARTH = 'Etc/GMT+12';
+export const LAST_ZONE_ON_EARTH = 'Etc/GMT+12';
 
 export interface ShowSpan {
   /** The show's last day where it is played (YYYY-MM-DD). */

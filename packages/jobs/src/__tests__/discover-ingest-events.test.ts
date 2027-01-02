@@ -185,6 +185,7 @@ mock.module('@showbook/api', {
     // real slug-format regex; treat them all as primary so the pipeline
     // assertions remain about event counts, not URL shape.
     isPrimaryEventUrl: () => true,
+    eventTimeZone: () => 'America/Los_Angeles',
     matchOrCreateVenue: async () => ({
       venue: { id: 'v1', name: 'Greek', city: 'Berkeley' },
       created: false,

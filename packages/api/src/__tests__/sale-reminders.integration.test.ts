@@ -5,7 +5,8 @@
 import { after, afterEach, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { eq, like } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { eq, like, sql } from 'drizzle-orm';
 import type { TRPCError } from '@trpc/server';
 import {
   announcements, db, performances, performanceSales, pushDevices, pushNotifications, saleReminders, showAnnouncementLinks, showPasses, shows, userPreferences,
@@ -141,6 +142,21 @@ describe('a reminder', () => {
       url: `/show/${t.showId}`,
     });
     assert.deepEqual(t.sent[0]!.expiresAt, at(DAY));
+  });
+
+  it('waits while its sale has no believable time, and goes out once when it has one again', async () => {
+    const late = new Date('2031-08-11T07:01:00Z');
+    const real = new Date('2031-08-11T02:00:00Z');
+    const t = await setUp('midnight', [sale(null, late)]);
+    await t.remind(null);
+    const migration = readFileSync(new URL('../../../db/drizzle/0102_sale_dates_by_venue_clock.sql', import.meta.url), 'utf8');
+    for (const statement of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
+    assert.deepEqual((await t.sales()).map((s) => [s.state, s.startsAt]), [['unknown', null]]);
+    assert.equal(await t.minute(new Date(late.getTime() - 30 * 60_000)), 0);
+    await t.list(t.performance.id, [sale(null, real)]);
+    for (const minutes of [30, 20, 10]) await t.minute(new Date(real.getTime() - minutes * 60_000));
+    assert.equal(t.sent.length, 1);
+    assert.equal((await db.select().from(shows).where(eq(shows.id, t.showId)))[0]!.state, 'watching');
   });
 
   it('is one for two sales that open together', async () => {
