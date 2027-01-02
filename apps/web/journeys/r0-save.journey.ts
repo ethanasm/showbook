@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { assertSavedOnce, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
 import { deliverEmail, faultLog, modelAnswers, outsideCalls, setFault } from './stack.mjs';
@@ -474,3 +474,149 @@ test('the health answer says which version is running', async ({ request }) => {
 test('nothing unexpected was called outside', () => {
   expect(outsideCalls().filter((call) => !call.known)).toEqual([]);
 });
+
+async function openImportForKeyboard(page: Page, largeText = false) {
+  // As in typeShow, let the initial Add render settle. ImportFrame then
+  // moves focus to the heading on mount, before we choose a source.
+  await page.goto('/add', { waitUntil: 'networkidle' });
+  if (largeText) await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+  const opener = page.locator('main').getByTestId('add-import-open');
+  await expect(opener).toHaveCount(1);
+  await opener.click();
+  await expect(page.getByRole('heading', { name: 'Import tickets' })).toBeFocused();
+}
+
+test('02A Escape from a link returns to its Import button', async ({ browser, baseURL }) => {
+  const page = await signIn(browser, baseURL!);
+  await openImportForKeyboard(page);
+  const link = page.getByRole('button', { name: /Ticketmaster link/ });
+  await link.press('Enter');
+  const field = page.getByRole('textbox', { name: 'Ticketmaster link' });
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(field).toBeHidden();
+  await expect(link).toBeFocused();
+});
+
+async function expectExposed(page: Page, destination: Locator) {
+  await expect(destination).toBeFocused();
+  await expect(page.getByTestId('bottom-bar')).toBeVisible();
+  // Visibility alone includes controls under the tabs. Let the refusal's scroll
+  // effect run, then hit-test without an action that could scroll the button back.
+  await expect.poll(() => destination.evaluate(async (button) => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const { top, bottom, left, width } = button.getBoundingClientRect();
+    const tabs = document.querySelector('[data-testid="bottom-bar"]')!.getBoundingClientRect().top;
+    const exposed = [top + 1, (top + bottom) / 2, bottom - 1].every((y) =>
+      button.contains(document.elementFromPoint(left + width / 2, y)));
+    const focused = button === document.activeElement;
+    if (focused && exposed && top >= 0 && bottom <= tabs) return 'exposed';
+    return { top, bottom, tabs, exposed, focused };
+  }), { timeout: 2000 }).toBe('exposed');
+}
+
+for (const [source, move, width] of [
+  ['Fill in', null, 320],
+  ['link field', null, 320],
+  ['PDF ticket', null, 320],
+  ['Fill in', 'Scan a flyer', 320],
+  ['Fill in', 'Enter details by hand', 320],
+  ['Fill in', 'Scan a flyer', 390],
+  ['Fill in', 'Enter details by hand', 390],
+] as const) {
+  const title = move ? `late refusal keeps ${move} exposed at ${width}px` : `keyboard retry from ${source} after refusal`;
+  test(`02A ${title}`, async ({ browser, baseURL }) => {
+    const page = await signIn(browser, baseURL!);
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    await openImportForKeyboard(page, width === 320);
+    const destination = move && page.getByRole('button', { name: move });
+
+    const pdf = source === 'PDF ticket';
+    const procedure = pdf ? 'enrichment.extractFromPdf' : 'enrichment.fetchTMEventByUrl';
+    const field = page.getByRole('textbox', { name: 'Ticketmaster link' });
+    const submit = page.getByRole('button', { name: /^(Fill in|Loading…)/ });
+    const picker = page.getByRole('button', { name: /PDF ticket/ });
+    const target = pdf ? picker : source === 'Fill in' ? submit : field;
+    const error = page.locator('.imp-error[role=alert]');
+    // Hold the first request until focus has been checked, then let the
+    // journey proxy refuse each attempt before any external service runs.
+    const before = (await faultLog()).length;
+    await setFault('reject', procedure, move ? 1 : 2);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let attempts = 0;
+    await page.route(`**/api/trpc/**${procedure}**`, async (route) => {
+      attempts++;
+      await gate;
+      await route.continue();
+    });
+    const choose = async () => {
+      const [file] = await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }), page.keyboard.press('Enter')]);
+      await file.setFiles({ name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+    };
+    try {
+      if (pdf) {
+        await picker.focus();
+        await expect(picker).toBeFocused();
+        await choose();
+        const yes = page.getByRole('button', { name: 'Yes, use AI' });
+        await expect.poll(async () => attempts === 1 || await yes.isVisible()).toBe(true);
+        if (await yes.isVisible()) await yes.click();
+      } else {
+        await page.getByRole('button', { name: /Ticketmaster link/ }).press('Enter');
+        await field.fill('https://www.ticketmaster.com/event/1234567890ABCDEF');
+        if (source === 'Fill in') await page.keyboard.press('Tab');
+        await expect(target).toBeFocused();
+        await page.keyboard.press('Enter');
+      }
+      await expect.poll(() => attempts).toBe(1);
+      if (pdf) await expect(picker).toHaveAttribute('aria-busy', 'true');
+      else await expect(submit).toHaveText('Loading…');
+      await expect.soft(target).toBeFocused({ timeout: 1000 });
+      if (destination) {
+        if (move === 'Scan a flyer') {
+          for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab');
+        } else await page.keyboard.press('Tab');
+        await expectExposed(page, destination);
+      }
+    } finally {
+      release();
+    }
+    await expect(error).toBeVisible();
+    if (destination) {
+      await expectExposed(page, destination);
+      // Use the current focus. A locator press could refocus the destination.
+      const activation = await destination.evaluateHandle((button) => {
+        const observed = { clicks: 0 };
+        button.addEventListener('click', () => { observed.clicks++; });
+        return observed;
+      });
+      await page.keyboard.press('Enter');
+      if (move === 'Scan a flyer') {
+        await expect(page.getByRole('heading', { name: 'Scan a flyer' })).toBeVisible();
+      } else {
+        await expect(page.getByTestId('import-list')).toBeHidden();
+        await expect(page.locator('#add-headliner')).toBeVisible();
+      }
+      expect(await activation.jsonValue()).toEqual({ clicks: 1 });
+      await activation.dispose();
+      expect(attempts).toBe(1);
+      expect((await faultLog()).slice(before)).toEqual([{ mode: 'reject', procedure }]);
+      return;
+    }
+    await expect.soft(error).toBeInViewport({ ratio: 1, timeout: 1500 });
+    await expect.soft(target).toBeFocused({ timeout: 1000 });
+    // A locator press would silently repair lost focus.
+    expect(attempts).toBe(1);
+    const [reply] = await Promise.all([
+      page.waitForResponse((response) => response.url().includes(procedure), { timeout: 6000 }),
+      pdf ? choose() : page.keyboard.press('Enter'),
+    ]);
+    expect(reply.status()).toBe(503);
+    await expect.poll(async () => (await faultLog()).slice(before)).toEqual([
+      { mode: 'reject', procedure }, { mode: 'reject', procedure },
+    ]);
+    await expect(error).toBeVisible();
+    expect(attempts).toBe(2);
+  });
+}
