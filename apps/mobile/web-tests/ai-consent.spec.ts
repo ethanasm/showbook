@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { openChat, openLineup, openMore, openTicketStep } from './add-helpers';
 import { test, expect, type Page } from '@playwright/test';
 
 // Nothing goes to the AI service before the user has said yes: the chat, the
@@ -71,6 +72,7 @@ test.describe('AI consent', () => {
 
   test('chat asks first, and a no sends nothing', async ({ page }) => {
     const { calls } = await setup(page, '/add');
+    await openChat(page);
     const box = page.getByTestId('add-chat-input');
     await box.fill('Wolf Parade Feb 7 2024');
     await page.getByTestId('add-chat-send').click();
@@ -97,6 +99,7 @@ test.describe('AI consent', () => {
 
   test('says so when the answer cannot be saved, and sends nothing', async ({ page }) => {
     const { calls } = await setup(page, '/add', { failSave: true });
+    await openChat(page);
     await page.getByTestId('add-chat-input').fill('Wolf Parade');
     await page.getByTestId('add-chat-send').click();
     await page.getByTestId('ai-consent-accept').click();
@@ -107,6 +110,7 @@ test.describe('AI consent', () => {
   test('the poster and playbill readers ask before the photo picker', async ({ page }) => {
     const { calls } = await setup(page, '/add');
     await page.getByRole('radio', { name: 'Festival', exact: true }).first().click();
+    await openLineup(page);
     await page.getByTestId('extract-lineup-from-poster').click();
     await page.getByRole('button', { name: 'Pick a poster image' }).click();
     await expect(question(page)).toBeVisible();
@@ -115,7 +119,10 @@ test.describe('AI consent', () => {
     await expect(question(page)).toHaveCount(0);
     await page.keyboard.press('Escape');
 
+    await page.getByTestId('add-back').click();
     await page.getByRole('radio', { name: 'Theatre', exact: true }).first().click();
+    await openTicketStep(page);
+    await openMore(page);
     await page.getByTestId('extract-cast-from-playbill').click();
     await page.getByRole('button', { name: 'Pick a playbill image' }).click();
     await expect(question(page)).toBeVisible();
@@ -153,6 +160,7 @@ test.describe('AI consent', () => {
 
   test('offline, saying yes shows an error', async ({ page, context }) => {
     const { calls } = await setup(page, '/add');
+    await openChat(page);
     await page.getByTestId('add-chat-input').fill('Wolf Parade');
     await page.getByTestId('add-chat-send').click();
     await expect(question(page)).toBeVisible();
@@ -166,6 +174,7 @@ test.describe('AI consent', () => {
   test('closing the poster sheet while the answer loads asks nothing later', async ({ page }) => {
     const { state } = await setup(page, '/add');
     await page.getByRole('radio', { name: 'Festival', exact: true }).first().click();
+    await openLineup(page);
     await page.getByTestId('extract-lineup-from-poster').click();
     let answer = () => {};
     state.holdPrefs = new Promise<void>((resolve) => (answer = resolve));
@@ -187,6 +196,7 @@ test.describe('AI consent', () => {
     const { state } = await setup(page, '/add', { agreed: true });
     let answer = () => {};
     state.holdPrefs = new Promise<void>((resolve) => (answer = resolve));
+    await openChat(page);
     const box = page.getByTestId('add-chat-input');
     await box.fill('Wolf Parade');
     await page.getByTestId('add-chat-send').click();

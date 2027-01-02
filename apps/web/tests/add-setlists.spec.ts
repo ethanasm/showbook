@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { ADD_WITH_VENUE, openTicketsStep } from './helpers/add';
 import { loginAndSeedAsWorker, workerShowId } from './helpers/auth';
 
 async function loginAndSeed(page: Page) {
@@ -15,7 +16,7 @@ test.describe('Add page — per-performer setlist input', () => {
   });
 
   test('shows setlist input blocks for headliner on past concerts', async ({ page }) => {
-    await page.goto('/add?mode=form');
+    await page.goto(ADD_WITH_VENUE);
 
     // Select "Concert" kind
     await page.getByText('Concert').first().click();
@@ -26,16 +27,11 @@ test.describe('Add page — per-performer setlist input', () => {
     // Use "Use..." manual entry option
     await page.getByText(/Use "Test Artist"/i).click();
 
-    // Enter venue
-    const venueInput = page.locator('input[placeholder*="venue"]').first();
-    if (await venueInput.isVisible()) {
-      await venueInput.fill('Test Venue');
-    }
-
     // Enter a past date
     const dateInput = page.locator('input[type="date"]').first();
     await dateInput.fill('2024-01-15');
 
+    await openTicketsStep(page);
     // The setlist section should appear for past concerts
     await expect(page.getByTestId('setlist-section')).toBeVisible({ timeout: 5000 });
 
@@ -49,7 +45,7 @@ test.describe('Add page — per-performer setlist input', () => {
   });
 
   test('shows "Search setlist.fm" button for headliner', async ({ page }) => {
-    await page.goto('/add?mode=form');
+    await page.goto(ADD_WITH_VENUE);
     await page.getByText('Concert').first().click();
 
     const headlinerInput = page.locator('input[placeholder="Search for an artist or show..."]').first();
@@ -58,6 +54,7 @@ test.describe('Add page — per-performer setlist input', () => {
 
     const dateInput = page.locator('input[type="date"]').first();
     await dateInput.fill('2024-01-15');
+    await openTicketsStep(page);
 
     await expect(page.getByTestId('setlist-section')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('search-setlist-radiohead')).toBeVisible();

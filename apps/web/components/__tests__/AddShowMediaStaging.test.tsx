@@ -5,9 +5,10 @@
  * per-performer setlist block that sits next to it.
  */
 
-import { describe, it, beforeEach, before, after } from 'node:test';
+import { describe, it, beforeEach, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { useState } from 'react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { singleMainSet, type PerformerSetlist } from '@showbook/shared';
 import {
   AddShowMediaStaging,
@@ -15,6 +16,8 @@ import {
   type StagedMediaItem,
 } from '../media/AddShowMediaStaging';
 import { PerformerSetlistBlock } from '../PerformerSetlistBlock';
+
+mock.module('heic-to', { namedExports: { heicTo: async () => new Blob(['jpeg']) } });
 
 const revoked: string[] = [];
 const origCreate = URL.createObjectURL;
@@ -44,6 +47,31 @@ function item(id: string, f: File, extra: Partial<StagedMediaItem> = {}): Staged
 }
 
 describe('AddShowMediaStaging', () => {
+  it('makes the previews again when the list comes back with files in it', () => {
+    let next: StagedMediaItem[] = [];
+    render(<AddShowMediaStaging staged={[item('old', file('a.jpg', 'image/jpeg'))]} onChange={(n) => { next = n; }} />);
+    assert.equal(next.length, 1);
+    assert.match(next[0]!.previewUrl, /^blob:\d+$/);
+  });
+
+  it('converts a HEIC again, unless the list has gone by then', async () => {
+    const heic = item('h', file('a.heic', 'image/heic'));
+    const calls: StagedMediaItem[][] = [];
+    function List() {
+      const [staged, setStaged] = useState([heic]);
+      return <AddShowMediaStaging staged={staged} onChange={(n) => { calls.push(n); setStaged(n); }} />;
+    }
+    render(<List />);
+    assert.equal(calls[0]![0]!.previewUrl, '');
+    await waitFor(() => assert.match(calls.at(-1)![0]!.previewUrl, /^blob:\d+$/));
+    cleanup();
+
+    calls.length = 0;
+    render(<List />).unmount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(calls.length, 1);
+  });
+
   it('stages photos and videos, skipping other files, and tags a solo act', () => {
     let next: StagedMediaItem[] = [];
     const { getByTestId } = render(

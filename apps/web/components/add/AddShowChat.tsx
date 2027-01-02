@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { ImagePlus, Sparkles } from "lucide-react";
+import { ImagePlus, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/design-system/Button";
 import "./add.css";
 import type { ChatParsedResult, TMResult } from "@/app/(app)/add/types";
@@ -38,6 +38,9 @@ const GREETING =
 type ParseChatMutation = ReturnType<typeof trpc.enrichment.parseChat.useMutation>;
 
 interface AddShowChatProps {
+  /** The page shows the panel. It stays mounted, so closing it keeps the thread. */
+  open: boolean;
+  onClose: () => void;
   /** Asks before anything goes to the AI service; false means send nothing. */
   askAi: () => Promise<boolean>;
   parseChat: ParseChatMutation;
@@ -88,13 +91,12 @@ export function describeFill(
  * these?" picker; choosing a match prefills the form from the event.
  * Past shows skip the lookup: Ticketmaster only lists upcoming events.
  *
- * Layout: on wide screens the page renders it as a full-height side
- * column; below that it docks at the bottom of the screen, collapsed
- * to the composer until the user sends something or opens the thread.
- * The `is-expanded` class drives that; the page's CSS decides whether
- * collapsing applies at the current width.
+ * Layout: hidden until "Use chat" is pressed. From 900 it is a card under the
+ * ticket; below that it docks at the bottom of the screen.
  */
 export function AddShowChat({
+  open,
+  onClose,
   askAi,
   parseChat,
   festivalFlowPhase,
@@ -114,7 +116,6 @@ export function AddShowChat({
   const [lastParsed, setLastParsed] = useState<ChatParsedResult | null>(null);
   const [tmMatches, setTmMatches] = useState<TMResult[] | null>(null);
   const [tmSearching, setTmSearching] = useState(false);
-  const [expanded, setExpanded] = useState(false);
 
   const busy = parseChat.isPending || tmSearching;
   // Each send gets a number; a reply that comes back after a newer send
@@ -127,6 +128,10 @@ export function AddShowChat({
   useEffect(() => {
     onParsedRef.current = onParsed;
   }, [onParsed]);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView?.({ block: "end" });
@@ -216,7 +221,6 @@ export function AddShowChat({
     // Keep anything typed while the saved answer was loading.
     setChatInput((now) => (now === chatInput ? "" : now));
     setTmMatches(null);
-    setExpanded(true);
 
     let result: ChatParsedResult;
     try {
@@ -310,7 +314,6 @@ export function AddShowChat({
       const file = e.target.files?.[0];
       e.target.value = "";
       if (!file || !(await askAi())) return;
-      setExpanded(true);
       setChatMessages((prev) => [
         ...prev,
         { role: "user", content: `📎 ${file.name}` },
@@ -326,7 +329,7 @@ export function AddShowChat({
   return (
     <div
       ref={rootRef}
-      className={`add-chat${expanded ? " is-expanded" : ""}`}
+      className="add-chat"
       data-testid="add-chat"
       style={
         visibleHeight === null
@@ -339,17 +342,15 @@ export function AddShowChat({
           <Sparkles size={20} aria-hidden="true" />
           Fill it in by chat
         </h2>
-        <Button
-          variant="soft"
-          size="sm"
-          className="add-chat__toggle"
-          aria-expanded={expanded}
-          aria-controls="add-chat-thread"
-          data-testid="add-chat-toggle"
-          onClick={() => setExpanded((v) => !v)}
+        <button
+          type="button"
+          className="add-chat__close"
+          aria-label="Close chat"
+          data-testid="add-chat-close"
+          onClick={onClose}
         >
-          {expanded ? "Hide" : chatMessages.length > 1 ? "Show chat" : "How it works"}
-        </Button>
+          <X size={20} aria-hidden="true" />
+        </button>
       </div>
 
       <div

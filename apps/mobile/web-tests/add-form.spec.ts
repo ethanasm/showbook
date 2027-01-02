@@ -93,7 +93,7 @@ test.describe('mobile web — add form route', () => {
     );
     await page.waitForLoadState('networkidle');
 
-    await expect(page.getByText('New show', { exact: true }).first()).toBeVisible({
+    await expect(page.getByText('Add a show', { exact: true }).first()).toBeVisible({
       timeout: 10_000,
     });
     await expect(page.locator('input[value="Phoebe Bridgers"]').first()).toBeVisible({

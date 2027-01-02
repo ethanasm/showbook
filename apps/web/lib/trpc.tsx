@@ -34,12 +34,15 @@ function getBaseUrl() {
 // `dailyLimitToast: false` silences only the "daily limit reached" toast,
 // for mutations whose screen shows the DailyLimitNotice itself; their
 // other errors still toast.
+// `inlineError: true` is for a mutation whose screen shows its failures
+// itself: no generic error toast, but the demo and daily-limit ones stay.
 declare module '@tanstack/react-query' {
   interface Register {
     mutationMeta: {
       successToast?: string;
       errorToast?: string | false;
       dailyLimitToast?: false;
+      inlineError?: boolean;
     };
   }
 }
@@ -59,6 +62,12 @@ function defaultErrorMessage(err: unknown): string {
   return 'Something went wrong';
 }
 
+/** One error at a time for each thing acted on. */
+function errorToastId(key: readonly unknown[] | undefined, variables: unknown): string {
+  const { showId, announcementId, venueId, performerId } = (variables ?? {}) as Record<string, unknown>;
+  return `error-${JSON.stringify([key, showId ?? announcementId ?? venueId ?? performerId])}`;
+}
+
 export function TRPCProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [queryClient] = useState(
@@ -73,6 +82,8 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
         }),
         mutationCache: new MutationCache({
           onSuccess: (_data, vars, _ctx, mutation) => {
+            // It worked this time, so the last failure is out of date.
+            toast.dismiss(errorToastId(mutation.options.mutationKey, vars));
             // The dialog that asked which one gives way says so itself.
             if (isReplacing(vars)) return;
             const msg = mutation.meta?.successToast;
@@ -114,10 +125,11 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
               });
               return;
             }
+            if (mutation.meta?.inlineError) return;
             const msg = typeof override === 'string' && override.length > 0
               ? override
               : defaultErrorMessage(err);
-            toast.error(msg);
+            toast.error(msg, { id: errorToastId(mutation.options.mutationKey, vars) });
           },
         }),
         defaultOptions: {

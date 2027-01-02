@@ -4,6 +4,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
+import { openAddChat } from './helpers/add';
 import { gotoSettings } from './helpers/settings';
 
 const PARSED = {
@@ -46,6 +47,7 @@ test('AI is asked for once, can be refused, and can be turned off', async ({ pag
 
   await page.goto('/add');
   const main = page.locator('main');
+  await openAddChat(page);
   const box = main.getByPlaceholder(/Describe your show/i);
   await box.fill('Wolf Parade Feb 7 2024');
   await main.getByRole('button', { name: 'Send' }).click();
@@ -89,6 +91,7 @@ test('offline, saying yes shows an error and sends nothing', async ({ page, cont
   await expect(aiSwitch(page)).not.toBeChecked();
   await page.goto('/add');
   const main = page.locator('main');
+  await openAddChat(page);
   await main.getByPlaceholder(/Describe your show/i).fill('Wolf Parade');
   await main.getByRole('button', { name: 'Send' }).click();
   await expect(question(page)).toBeVisible();

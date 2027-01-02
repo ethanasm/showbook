@@ -35,6 +35,8 @@ export interface CollapsibleProps {
    * field filled from elsewhere, like the Add chat's seat, is visible.
    */
   revealWhen?: boolean;
+  /** No block of its own, for a section already inside a card. */
+  flush?: boolean;
   children: React.ReactNode;
   testID?: string;
 }
@@ -43,6 +45,7 @@ export function Collapsible({
   label,
   defaultExpanded = false,
   revealWhen = false,
+  flush = false,
   children,
   testID,
 }: CollapsibleProps): React.JSX.Element {
@@ -63,11 +66,15 @@ export function Collapsible({
   const Chevron = expanded ? ChevronDown : ChevronRight;
 
   return (
-    <View style={[styles.wrap, { backgroundColor: colors.surface }]} testID={testID}>
+    <View
+      style={flush ? undefined : [styles.wrap, { backgroundColor: colors.surface }]}
+      testID={testID}
+    >
       <Pressable
         onPress={toggle}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
+        aria-expanded={expanded}
         accessibilityLabel={label}
         style={({ pressed }) => [styles.header, pressed && { opacity: 0.7 }]}
       >

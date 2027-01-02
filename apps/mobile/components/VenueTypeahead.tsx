@@ -174,8 +174,8 @@ export function VenueTypeahead({
         style={[
           styles.inputWrap,
           {
-            borderColor: highlighted ? colors.accentStrong : 'transparent',
-            backgroundColor: colors.surfaceRaised,
+            borderColor: highlighted ? colors.accentStrong : colors.controlLine,
+            backgroundColor: colors.surface,
           },
         ]}
       >
@@ -184,7 +184,7 @@ export function VenueTypeahead({
           value={value}
           onChangeText={handleChangeText}
           placeholder={placeholder}
-          placeholderTextColor={colors.faint}
+          placeholderTextColor={colors.muted}
           autoCapitalize="words"
           autoCorrect={false}
           onFocus={handleFocus}
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   wrap: {
     gap: 6,
   },
-  // Datebook `.in`: a filled field, no outline at rest (FormField's look).
+  // Datebook `.in`: an outlined field (FormField's look).
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
