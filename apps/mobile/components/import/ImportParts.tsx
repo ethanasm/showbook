@@ -135,16 +135,25 @@ export function ImportLink({
   Icon,
   label,
   onPress,
+  disabled = false,
   testID,
 }: {
   Icon: LucideIcon;
   label: string;
   onPress: () => void;
+  disabled?: boolean;
   testID?: string;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" testID={testID} style={styles.link}>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      testID={testID}
+      style={[styles.link, disabled && styles.off]}
+    >
       <Icon size={18} color={colors.accentStrong} strokeWidth={2} />
       <Text style={[styles.linkText, { color: colors.accentStrong }]}>{label}</Text>
     </Pressable>
@@ -155,10 +164,12 @@ export function ImportDetails({
   title,
   rows,
   onEdit,
+  disabled,
 }: {
   title: string;
   rows: readonly (readonly [string, string])[];
   onEdit: () => void;
+  disabled?: boolean;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   return (
@@ -167,7 +178,7 @@ export function ImportDetails({
         <View style={styles.grow}>
           <ImportHeading>{title}</ImportHeading>
         </View>
-        <ImportLink Icon={Pencil} label="Edit" onPress={onEdit} testID="import-edit" />
+        <ImportLink Icon={Pencil} label="Edit" onPress={onEdit} disabled={disabled} testID="import-edit" />
       </View>
       {rows.map(([label, value], i) => (
         <View
@@ -191,6 +202,7 @@ export function ImportDetails({
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  off: { opacity: 0.5 },
   ticketTop: {
     flexDirection: 'row',
     flexWrap: 'wrap',

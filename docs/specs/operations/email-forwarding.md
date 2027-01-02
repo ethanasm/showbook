@@ -296,7 +296,12 @@ missing date, for the start when a venue we read lists several that day, and
 which show is meant. Nothing is picked beforehand. The person can correct the
 date, start, seat, count and total first, and the corrections are sent with
 `importTickets` (`edits`), so leaving the page saves nothing and keeps the
-ticket waiting. A ticket that differs from what is saved never replaces it.
+ticket waiting. A ticket that differs from what is saved never replaces it: the
+page shows the show as it will be (`result`) next to what the email says. When
+two showings are listed and the saved show's start isn't known, it asks. The
+page sends back the review's `seen` with the save (`reviewed`), and the server
+reviews the ticket again first. If a show or the ticket changed meanwhile, it
+saves nothing and answers `changed`, and the page shows the new review.
 
 Tickets from the Gmail import follow the same rules inside `shows.create`. The
 scan marks each with `duplicate` and `unsure` first. Phone apps from before this

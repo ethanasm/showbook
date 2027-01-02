@@ -25,11 +25,14 @@ export const emailUpdatesOn = (env: NodeJS.ProcessEnv = process.env): boolean =>
 // Anyone can send this mail: every pattern here stays linear.
 const SALE = /\bpre-?sales?\b|\b(?:on|go(?:es)?|general|public) (?:on )?sale\b|\b(?:access|unlock|promo) code\b/i;
 const CHANGED =
-  /\b(?:has|have|had|was|were|is|are) (?:now |\w{1,12}ly )?(?:being |been )?(?:\w{1,12}ly )?(?:cancell?ed|postponed|rescheduled|moved|moving|relocated)\b(?! to your\b)|\b(?:date|day|time|venue|location|schedule|show|event) (?:has|was|is) (?:now |been )?changed\b|\brescheduled (?:to|for|from)\b|\bis now (?:on|at)\b|\bwill now (?:take place|be held|be at|start|begin|play)\b|\b(?:had|have|need|forced) to (?:cancel|postpone|reschedule|move)\b|\bnew (?:date|venue|show ?time|start time)\b/gi;
+  /\b(?:has|have|had|was|were|is|are) (?:now |\w{1,12}ly )?(?:being |been )?(?:\w{1,12}ly )?(?:cancell?ed|postponed|rescheduled|moved|moving|relocated)\b(?! to your\b)|\b(?:date|day|(?:show|start)? ?time|venue|location|schedule|show|event|performance)s? (?:has|have|was|were|is|are) (?:now |been )?changed\b|\brescheduled (?:to|for|from)\b|\bis now (?:on|at)\b|\bwill now (?:take place|be held|be at|start|begin|play)\b|\b(?:had|have|need|forced) to (?:cancel|postpone|reschedule|move)\b|\bnew (?:date|venue|show ?time|start time)\b/gi;
 const CHANGE_WORD =
   /\b(?:cancell?ed|cancell?ation|postponed|rescheduled|relocated|venue change|date change|event update|new (?:date|venue|show ?time|start time))\b/i;
-/** A receipt's small print, just before the change: "if the event is cancelled". */
-const SMALL_PRINT = /\b(?:if|unless|should|in the event|in case|when|whether)\b[^;:]{0,40}$/i;
+/**
+ * A receipt's small print, before the change: "if the event is cancelled". It
+ * can be a long clause, or a short one with a comma in it.
+ */
+const SMALL_PRINT = /\b(?:if|unless|should|in the event|in case|when|whether)\b(?:[^;:,]{0,200}|[^;:]{0,40})$/i;
 const INFO =
   /\b(?:know before you go|bag policy|clear bags?|before you arrive|plan your visit|doors? open|entry requirements|important information)\b/i;
 
@@ -40,7 +43,7 @@ const INFO =
  */
 export function looksLikeUpdate({ subject, body }: Pick<UnwrappedEmail, 'subject' | 'body'>): 'no' | 'info' | 'first' | 'change' {
   const says = (sentence: string) =>
-    [...sentence.matchAll(CHANGED)].some((m) => !SMALL_PRINT.test(sentence.slice(Math.max(0, m.index - 60), m.index)));
+    [...sentence.matchAll(CHANGED)].some((m) => !SMALL_PRINT.test(sentence.slice(Math.max(0, m.index - 220), m.index)));
   // Whole sentences, so that a wrapped line can't lose its "if".
   const sentences = body.replace(/\s+/g, ' ').split(/(?<=[.!?]) /);
   if (CHANGE_WORD.test(subject) || says(subject) || sentences.some(says)) return 'change';

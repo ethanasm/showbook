@@ -9,8 +9,8 @@
  */
 
 import React from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   draftErrors,
@@ -18,6 +18,7 @@ import {
   editsOf,
   emailSays,
   formatClockTime,
+  hasAdds,
   IMPORT_WORDS,
   localIsoDate,
   reviewCopy,
@@ -47,7 +48,7 @@ import {
 import { BackButton } from '../../../components/settings/SettingsList';
 import { normalizeDateInput } from '@/lib/dateInput';
 import { FORWARDING_ROUTE } from '@/lib/email-forwarding';
-import { CircleCheck, Clock, Info, Mail, StickyNote } from '@/lib/icons';
+import { CircleCheck, CirclePlus, Clock, Info, Mail, StickyNote } from '@/lib/icons';
 import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -66,12 +67,12 @@ export default function TicketReviewScreen(): React.JSX.Element {
 
   const [width, setWidth] = React.useState(0);
   const [edits, setEdits] = React.useState<TicketDraftEdits>({});
-  // "It's this one", or "none of these", for a ticket that could be for several.
+  // The saved show they say it is for, or "new" for none of them.
   const [choice, setChoice] = React.useState<string | null>(null);
   const [mode, setMode] = React.useState<'review' | 'edit' | 'time'>('review');
 
   const query = trpc.emailForwarding.review.useQuery(
-    { id, edits },
+    { id, edits, ...(choice && { choice }) },
     // The ticket stays on screen while the answer to a change is fetched.
     { placeholderData: (before) => before, retry: false, enabled: network.online },
   );
@@ -79,10 +80,30 @@ export default function TicketReviewScreen(): React.JSX.Element {
 
   // Each question starts at its own top, not where the last one was scrolled to.
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const heading = React.useRef<React.ComponentRef<typeof Text>>(null);
   const step = review?.step;
+  const asked = React.useRef(step);
   React.useEffect(() => {
     scroller.current?.scrollTo({ y: 0, animated: false });
+    // VoiceOver goes to the new question too, but not on the way in.
+    if (Platform.OS !== 'web' && asked.current && heading.current)
+      AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+    asked.current = step;
   }, [mode, step]);
+
+  // Back from editing the saved show, what this page says may be out of date.
+  const left = React.useRef(false);
+  const again = utils.emailForwarding.review.invalidate;
+  const lookAgain = React.useRef(again);
+  lookAgain.current = again;
+  useFocusEffect(
+    React.useCallback(() => {
+      if (left.current) void lookAgain.current();
+      return () => {
+        left.current = true;
+      };
+    }, []),
+  );
 
   const refresh = () =>
     Promise.all([utils.emailForwarding.invalidate(), utils.shows.invalidate()]);
@@ -93,6 +114,8 @@ export default function TicketReviewScreen(): React.JSX.Element {
       const showId = result.showIds[id];
       if (showId) router.replace(`/show/${showId}`);
     },
+    // No answer doesn't mean it wasn't saved: look again.
+    onError: () => void refresh(),
   });
   const dismiss = trpc.emailForwarding.dismiss.useMutation({
     onSuccess: () => {
@@ -101,19 +124,27 @@ export default function TicketReviewScreen(): React.JSX.Element {
       if (show) router.replace(`/show/${show.id}`);
       else leave();
     },
+    onError: () => void refresh(),
   });
   const busy = save.isPending || dismiss.isPending || query.isPlaceholderData || !network.online;
 
+  const decide = (next: string | null) => {
+    save.reset();
+    setChoice(next);
+  };
   const change = (next: TicketDraftEdits) => {
     setEdits({ ...edits, ...next });
-    setChoice(null);
+    decide(null);
     setMode('review');
   };
-  const add = (chosen?: string) =>
+  // The server saves this only if it is still what the page shows.
+  const add = () =>
+    review &&
     save.mutate({
       ids: [id],
       edits: { [id]: edits },
-      ...(chosen && { choices: { [id]: chosen } }),
+      ...(choice && { choices: { [id]: choice } }),
+      reviewed: { [id]: review.seen },
       clientToday: localIsoDate(),
     });
 
@@ -131,10 +162,10 @@ export default function TicketReviewScreen(): React.JSX.Element {
         <View style={styles.column} testID="content-column">
           <BackButton
             testID="import-back"
-            onPress={() => (mode === 'review' ? leave() : setMode('review'))}
+            onPress={() => (mode !== 'review' ? setMode('review') : choice ? decide(null) : leave())}
           />
           <View>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+            <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
               {title}
             </Text>
             {intro ? <Text style={[styles.intro, { color: colors.muted }]}>{intro}</Text> : null}
@@ -189,90 +220,75 @@ export default function TicketReviewScreen(): React.JSX.Element {
           save: null,
         }
       : reviewCopy(review);
-  // Nothing in it goes on the show, so there is nothing to add.
-  const settled = review.step === 'same' || review.step === 'differs';
+  const fills = hasAdds(review);
+  // Nothing in it goes on the show, so what is saved is what there is to edit.
+  const settled = review.step === 'same' || (review.step === 'differs' && !fills);
+  // The saved show has its ticket, so this one can be turned down for good.
+  const optional = fills && (review.step === 'adds' || review.step === 'differs');
   const saved =
     review.shows.length === 1 && !picking && review.step !== 'which' ? review.shows[0]! : null;
-  const gone = (save.data?.missing ?? 0) > 0;
-  const failed = (save.data?.failed ?? 0) > 0 || save.error !== null || dismiss.error !== null;
+  const otherTime = review.times.length > 1 && !settled;
+  const problem =
+    save.error || dismiss.error
+      ? IMPORT_WORDS.unsure
+      : save.data?.missing
+        ? 'This ticket was added or dismissed somewhere else.'
+        : save.data?.changed
+          ? IMPORT_WORDS.changed
+          : save.data?.failed
+            ? IMPORT_WORDS.failed
+            : null;
   const wide = width >= SIDE_BY_SIDE;
-
-  const details = (
-    <ImportDetails
-      title={settled && saved ? IMPORT_WORDS.saved : IMPORT_WORDS.details}
-      rows={reviewDetails(settled && saved ? { ...saved, price: saved.pricePaid } : review.ticket)}
-      onEdit={() => (settled && saved ? router.push(`/show/${saved.id}/edit`) : setMode('edit'))}
-    />
-  );
 
   const body = () => {
     if (mode === 'edit') {
       return <EditForm review={review} onCancel={() => setMode('review')} onSave={change} />;
     }
-    if (picking) return <TimePicker review={review} busy={busy} onLater={leave} onPick={(time) => change({ time })} />;
+    if (picking) return <TimePicker review={review} busy={busy} onLater={leave} onPick={(time) => change({ time })} onOther={() => setMode('edit')} />;
     if (review.step === 'date') return <DateForm busy={busy} onLater={leave} onSave={(date) => change({ date })} />;
-    if (review.step === 'which') {
-      return (
-        <>
-          <View accessibilityRole="radiogroup" style={styles.choices}>
-            {review.shows.map((show) => (
-              <ImportChoice
-                key={show.id}
-                checked={choice === show.id}
-                onPick={() => setChoice(show.id)}
-                label={showWhen(show)}
-                detail={[show.title, show.venueName, show.seat].filter(Boolean).join(', ')}
-              />
-            ))}
-            <ImportChoice
-              checked={choice === 'new'}
-              onPick={() => setChoice('new')}
-              label="None of these"
-              detail="Add it as a separate show."
-            />
-          </View>
-          {details}
-          <View style={styles.actions}>
-            <Button label={IMPORT_WORDS.later} variant="secondary" onPress={leave} />
-            <Button
-              label="Save ticket"
-              testID="import-save"
-              loading={save.isPending}
-              disabled={!choice || busy}
-              onPress={() => choice && add(choice)}
-              style={styles.main}
-            />
-          </View>
-        </>
-      );
-    }
+    if (review.step === 'which') return <ShowPicker review={review} busy={busy} onLater={leave} onPick={decide} />;
     return (
       <>
-        {details}
-        {review.step === 'differs' ? (
+        <ImportDetails
+          title={settled ? IMPORT_WORDS.saved : IMPORT_WORDS.details}
+          rows={reviewDetails(review.result)}
+          disabled={query.isPlaceholderData}
+          onEdit={() => (settled && saved ? router.push(`/show/${saved.id}/edit`) : setMode('edit'))}
+        />
+        {review.conflicts ? (
           <ImportNote Icon={Mail} title="In the email" text={emailSays(review.ticket)} />
         ) : null}
-        {review.times.length > 1 ? (
+        {otherTime ? (
           <ImportLink
             Icon={Clock}
-            label={settled ? IMPORT_WORDS.different : IMPORT_WORDS.otherTime}
+            label={IMPORT_WORDS.otherTime}
+            disabled={query.isPlaceholderData}
             onPress={() => setMode('time')}
             testID="import-other-time"
           />
         ) : null}
+        {saved && !(otherTime && saved.time) ? (
+          <ImportLink
+            Icon={CirclePlus}
+            label={IMPORT_WORDS.different}
+            disabled={busy}
+            onPress={() => decide('new')}
+            testID="import-different"
+          />
+        ) : null}
         <View style={styles.actions}>
           <Button
-            label={review.step === 'adds' ? 'Skip' : IMPORT_WORDS.later}
+            label={optional ? 'Skip' : IMPORT_WORDS.later}
             variant="secondary"
-            disabled={busy && review.step === 'adds'}
-            onPress={() => (review.step === 'adds' ? dismiss.mutate({ ids: [id] }) : leave())}
+            disabled={busy && optional}
+            onPress={() => (optional ? dismiss.mutate({ ids: [id] }) : leave())}
           />
           <Button
             label={copy.save ?? ''}
             testID="import-save"
-            loading={save.isPending || (settled && dismiss.isPending)}
+            loading={save.isPending}
             disabled={busy}
-            onPress={() => (settled ? dismiss.mutate({ ids: [id] }) : add())}
+            onPress={add}
             style={styles.main}
           />
         </View>
@@ -322,15 +338,56 @@ export default function TicketReviewScreen(): React.JSX.Element {
           <Text accessibilityRole="alert" style={[styles.sourceTitle, { color: colors.muted }]}>
             You’re offline. The ticket is still waiting.
           </Text>
-        ) : gone || failed ? (
+        ) : problem && !busy ? (
           <Text accessibilityRole="alert" style={[styles.sourceTitle, { color: colors.danger }]}>
-            {gone
-              ? 'This ticket was added or dismissed somewhere else.'
-              : 'That didn’t save. Nothing changed. Try again.'}
+            {problem}
           </Text>
         ) : null}
       </View>
     </View>,
+  );
+}
+
+interface PickerProps {
+  review: TicketReview;
+  busy: boolean;
+  onPick: (value: string) => void;
+  onLater: () => void;
+}
+
+/** Which saved show it is for. The page after it says what that would change. */
+function ShowPicker({ review, busy, onPick, onLater }: PickerProps): React.JSX.Element {
+  const [picked, setPicked] = React.useState<string | null>(null);
+  return (
+    <>
+      <View accessibilityRole="radiogroup" style={styles.choices}>
+        {review.shows.map((show) => (
+          <ImportChoice
+            key={show.id}
+            checked={picked === show.id}
+            onPick={() => setPicked(show.id)}
+            label={showWhen(show)}
+            detail={[show.title, show.venueName, show.seat].filter(Boolean).join(', ')}
+          />
+        ))}
+        <ImportChoice
+          checked={picked === 'new'}
+          onPick={() => setPicked('new')}
+          label="None of these"
+          detail="Add it as a separate show."
+        />
+      </View>
+      <View style={styles.actions}>
+        <Button label={IMPORT_WORDS.later} variant="secondary" onPress={onLater} />
+        <Button
+          label={IMPORT_WORDS.review}
+          testID="import-continue"
+          disabled={!picked || busy}
+          onPress={() => picked && onPick(picked)}
+          style={styles.main}
+        />
+      </View>
+    </>
   );
 }
 
@@ -340,12 +397,8 @@ function TimePicker({
   busy,
   onPick,
   onLater,
-}: {
-  review: TicketReview;
-  busy: boolean;
-  onPick: (time: string) => void;
-  onLater: () => void;
-}): React.JSX.Element {
+  onOther,
+}: PickerProps & { onOther: () => void }): React.JSX.Element {
   const [time, setTime] = React.useState<string | null>(null);
   return (
     <>
@@ -362,6 +415,13 @@ function TimePicker({
           />
         ))}
       </View>
+      <ImportLink
+        Icon={Clock}
+        label={IMPORT_WORDS.unlistedTime}
+        disabled={busy}
+        onPress={onOther}
+        testID="import-unlisted-time"
+      />
       <View style={styles.actions}>
         <Button label={IMPORT_WORDS.later} variant="secondary" onPress={onLater} />
         <Button
@@ -418,8 +478,10 @@ function EditForm({
   onSave: (edits: TicketDraftEdits) => void;
   onCancel: () => void;
 }): React.JSX.Element {
+  // A second email can add to the ticket while this is open. Only what is typed here may win over that.
+  const [opened] = React.useState(review);
   const [draft, setDraft] = React.useState<TicketDraft>(() => {
-    const from = draftOf(review);
+    const from = draftOf(opened);
     return { ...from, time: formatClockTime(from.time) };
   });
   const [tried, setTried] = React.useState(false);
@@ -473,7 +535,7 @@ function EditForm({
           testID="import-edit-save"
           onPress={() => {
             setTried(true);
-            if (Object.keys(draftErrors(ready)).length === 0) onSave(editsOf(review, ready));
+            if (Object.keys(draftErrors(ready)).length === 0) onSave(editsOf(opened, ready));
           }}
           style={styles.main}
         />

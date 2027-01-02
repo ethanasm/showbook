@@ -995,6 +995,7 @@ describe('email forwarding', () => {
         imported: 0,
         failed: 0,
         missing: 1,
+        changed: 0,
         showIds: {},
       });
       assert.deepEqual(await callerFor(stranger).emailForwarding.dismiss({ ids: [newBandId] }), {
@@ -1006,7 +1007,7 @@ describe('email forwarding', () => {
       const undatedId = byName.get('No Date')!.id;
       assert.deepEqual(
         await caller.emailForwarding.importTickets({ ids: [undatedId], clientToday: '2026-12-12' }),
-        { imported: 0, failed: 1, missing: 0, showIds: {} },
+        { imported: 0, failed: 1, missing: 0, changed: 0, showIds: {} },
       );
       assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 6 });
       const dated = await caller.emailForwarding.importTickets({
@@ -1015,7 +1016,7 @@ describe('email forwarding', () => {
         clientToday: '2026-12-12',
       });
       const [undatedRow] = await db.select().from(emailImports).where(eq(emailImports.id, undatedId));
-      assert.deepEqual(dated, { imported: 1, failed: 0, missing: 0, showIds: { [undatedId]: undatedRow!.showId } });
+      assert.deepEqual(dated, { imported: 1, failed: 0, missing: 0, changed: 0, showIds: { [undatedId]: undatedRow!.showId } });
       const [undatedShow] = await db.select().from(shows).where(eq(shows.id, undatedRow!.showId!));
       assert.equal(undatedShow!.date, '2027-02-03');
       // No seat or price in the email, and still a ticket rather than a
@@ -1027,7 +1028,7 @@ describe('email forwarding', () => {
         clientToday: '2026-12-12',
       });
       const [row] = await db.select().from(emailImports).where(eq(emailImports.id, newBandId));
-      assert.deepEqual(result, { imported: 1, failed: 1, missing: 1, showIds: { [newBandId]: row!.showId } });
+      assert.deepEqual(result, { imported: 1, failed: 1, missing: 1, changed: 0, showIds: { [newBandId]: row!.showId } });
       assert.equal(row!.status, 'imported');
       assert.equal(row!.ticket, null);
       assert.ok(row!.resolvedAt);
@@ -1044,6 +1045,7 @@ describe('email forwarding', () => {
         imported: 0,
         failed: 0,
         missing: 1,
+        changed: 0,
         showIds: {},
       });
 
@@ -1194,7 +1196,7 @@ describe('email forwarding', () => {
         const other = await watching('ask-other');
         assert.deepEqual(
           await caller.emailForwarding.importTickets({ ids: [waiting!.id], choices: { [waiting!.id]: other.showId } }),
-          { imported: 0, failed: 1, missing: 0, showIds: {} },
+          { imported: 0, failed: 1, missing: 0, changed: 0, showIds: {} },
         );
         assert.equal((await other.mine())[0]!.state, 'watching');
 

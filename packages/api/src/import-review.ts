@@ -1,9 +1,10 @@
 /**
  * What a person is asked about one forwarded ticket before it is added. It
- * only reads; `importTickets` does the adding, from the same facts, so what
- * the review says will happen is what happens.
+ * only reads. `importTickets` does the adding: it reviews the ticket once more
+ * and refuses when the answer is no longer the one the person saw (`seen`).
  */
 
+import { createHash } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
 import { and, count, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
@@ -24,7 +25,8 @@ import { cleanTime, fitVenue, matchTicket, nameKey, ticketAdds, type SavedShow }
 /** What the person filled in or changed during the review. It wins over the email. */
 export const ticketEditsSchema = z.object({
   date: z.string().refine(isRealCalendarDate).optional(),
-  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  /** Empty: not known. */
+  time: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/).optional(),
   seat: z.string().max(InputMaxLength.seat).optional(),
   /** Empty: not known. */
   price: z.string().regex(/^(\d{1,8}(\.\d{1,2})?)?$/).optional(),
@@ -37,7 +39,7 @@ export function applyEdits(ticket: EmailImportTicket, edits: TicketEdits | undef
     ...ticket,
     // A day a model made up ("2027-02-31") is no day.
     date: edits?.date ?? (ticket.date && isRealCalendarDate(ticket.date) ? ticket.date : null),
-    time: edits?.time ?? cleanTime(ticket.time),
+    time: edits?.time === undefined ? cleanTime(ticket.time) : edits.time || null,
     seat: edits?.seat === undefined ? ticket.seat : edits.seat.trim() || null,
     price: edits?.price === undefined ? ticket.price : edits.price || null,
     ticket_count: edits?.ticketCount ?? ticket.ticket_count,
@@ -47,10 +49,11 @@ export function applyEdits(ticket: EmailImportTicket, edits: TicketEdits | undef
 /**
  * - `date`: the email gave no day.
  * - `time`: it gave a day with more than one showing, but no start.
- * - `which`: it could be for more than one saved show, or isn't certainly for the one.
+ * - `which`: it could be for more than one saved show, or isn't certainly for the one:
+ *   with two showings listed, a saved show whose start isn't known could be either.
  * - `watch`: it is for a show the person watches, which becomes ticketed.
  * - `adds`: that show has its ticket, and this fills a gap in it, such as the price.
- * - `differs`: that show has its ticket, with another seat, price or count.
+ * - `differs`: that show has its ticket, with another seat, price or count. A gap is still filled.
  * - `same`: nothing in it is new.
  * - `new`: no saved show is for it.
  */
@@ -137,16 +140,17 @@ async function showDetails(db: Database, saved: SavedShow[]): Promise<ReviewShow
   });
 }
 
-/** Whether the email says something else than the ticket that is saved. */
+/** Whether the email says something that the saved show will not take over. */
 function differs(show: SavedShow, values: ReturnType<typeof ticketValues>, saidCount: boolean): boolean {
   return (
     Boolean(show.seat && values.seat && nameKey(show.seat) !== nameKey(values.seat)) ||
     Boolean(show.pricePaid && values.pricePaid && Number(show.pricePaid) !== Number(values.pricePaid)) ||
-    (saidCount && show.ticketCount > 1 && show.ticketCount !== values.ticketCount)
+    (saidCount && show.ticketCount !== values.ticketCount && !ticketAdds(show, values).ticketCount)
   );
 }
 
-export async function reviewTicket(db: Database, userId: string, id: string, edits?: TicketEdits) {
+/** `choice` is the saved show the person says it is for, or `new`. One that doesn't fit any more is asked again. */
+export async function reviewTicket(db: Database, userId: string, id: string, edits?: TicketEdits, choice?: string) {
   const [row] = await db
     .select({
       status: emailImports.status,
@@ -164,7 +168,12 @@ export async function reviewTicket(db: Database, userId: string, id: string, edi
   const values = ticketValues(ticket);
   const saved = await savedShows(db, userId, ticket.date ? [ticket.date] : []);
   const [match, times] = [matchTicket(ticket, saved), await listedTimes(db, ticket)];
-  const fits = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
+  const possible = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
+  const chosen = possible.find((show) => show.id === choice);
+  const target = chosen ?? (match.kind === 'match' ? match.show : null);
+  const unclear =
+    !chosen && (match.kind === 'ask' || (target !== null && !target.time && !target.endDate && times.length > 1));
+  const fits = choice === 'new' ? [] : unclear || !target ? possible : [target];
   // The day's other showing, when the person has it saved: it stays as it is.
   const title = (show: SavedShow) => [show.production, ...show.headliners].map(nameKey);
   const others = saved.filter(
@@ -174,20 +183,37 @@ export async function reviewTicket(db: Database, userId: string, id: string, edi
       title(show).some((name) => name && [ticket.headliner, ticket.production_name].map(nameKey).includes(name)),
   );
 
+  const adds = target ? ticketAdds(target, values) : {};
+  const conflicts = target !== null && differs(target, values, ticket.ticket_count !== null);
   let step: ReviewStep;
   if (!ticket.date) step = 'date';
   else if (!ticket.time && times.length > 1) step = 'time';
-  else if (match.kind === 'none') step = 'new';
-  else if (match.kind === 'ask') step = 'which';
-  else if (match.show.state === 'watching') step = 'watch';
-  else if (differs(match.show, values, ticket.ticket_count !== null)) step = 'differs';
-  else step = Object.keys(ticketAdds(match.show, values)).length > 0 ? 'adds' : 'same';
+  else if (fits.length === 0) step = 'new';
+  else if (unclear || !target) step = 'which';
+  else if (target.state === 'watching') step = 'watch';
+  else if (conflicts) step = 'differs';
+  else step = Object.keys(adds).length > 0 ? 'adds' : 'same';
+
+  const settled = fits.length > 0 && step !== 'time' && step !== 'which' ? target : null;
+  /** The ticket as it will be saved: what the show has already stays. */
+  const result = {
+    seat: settled?.seat || values.seat || null,
+    price: settled?.pricePaid ?? values.pricePaid ?? null,
+    ticketCount: settled ? (adds.ticketCount ?? settled.ticketCount) : values.ticketCount,
+  };
+  const facts = [step, ticket, result, fits.map((s) => [s.id, s.state, s.date, s.time, s.seat, s.pricePaid, s.ticketCount])];
 
   return {
     open: true as const,
     id,
     receivedAt: row.receivedAt,
     step,
+    /** Stands for all of this. Sent back with the save, it proves the person saw what is about to happen. */
+    seen: createHash('sha256').update(JSON.stringify(facts)).digest('base64url').slice(0, 24),
+    result,
+    adds: settled ? { seat: adds.seat, price: adds.pricePaid, ticketCount: adds.ticketCount } : {},
+    /** The email says something else than what stays. */
+    conflicts: settled !== null && conflicts,
     ticket: {
       title: ticket.production_name ?? ticket.headliner,
       kind: ticket.kind_hint,

@@ -30,6 +30,9 @@
   text-align: left;
   cursor: pointer;
 }
+.imp-link:disabled {
+  opacity: 0.5;
+}
 .imp-link--muted {
   color: var(--muted);
 }

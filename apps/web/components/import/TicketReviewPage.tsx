@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CircleCheck, Clock3, Info, Mail, Pencil, StickyNote, X } from "lucide-react";
+import { ArrowLeft, Check, CircleCheck, CirclePlus, Clock3, Info, Mail, Pencil, StickyNote, X } from "lucide-react";
 import {
   draftErrors,
   draftOf,
   editsOf,
   emailSays,
+  hasAdds,
   IMPORT_WORDS,
   localIsoDate,
   reviewCopy,
@@ -40,13 +41,13 @@ export function TicketReviewPage({ id }: { id: string }) {
   const utils = trpc.useUtils();
   const refreshCounts = useInvalidateSidebarCounts();
   const [edits, setEdits] = useState<TicketDraftEdits>({});
-  // "It's this one", or "none of these", for a ticket that could be for several.
+  // The saved show they say it is for, or "new" for none of them.
   const [choice, setChoice] = useState<string | null>(null);
   const [mode, setMode] = useState<"review" | "edit" | "time">("review");
   const heading = useRef<HTMLHeadingElement>(null);
 
   const query = trpc.emailForwarding.review.useQuery(
-    { id, edits },
+    { id, edits, ...(choice && { choice }) },
     // The ticket stays on screen while the answer to a change is fetched.
     { placeholderData: (before) => before, retry: false, refetchOnWindowFocus: true },
   );
@@ -71,6 +72,8 @@ export function TicketReviewPage({ id }: { id: string }) {
       const showId = result.showIds[id];
       if (showId) router.replace(`/shows/${showId}`);
     },
+    // No answer doesn't mean it wasn't saved: look again.
+    onError: () => void refresh(),
   });
   const dismiss = trpc.emailForwarding.dismiss.useMutation({
     onSuccess: () => {
@@ -78,6 +81,7 @@ export function TicketReviewPage({ id }: { id: string }) {
       const show = review?.shows[0];
       router.replace(show ? `/shows/${show.id}` : IMPORT_HOME);
     },
+    onError: () => void refresh(),
   });
   const busy = save.isPending || dismiss.isPending || query.isPlaceholderData;
 
@@ -104,9 +108,13 @@ export function TicketReviewPage({ id }: { id: string }) {
     );
   }
 
+  const decide = (next: string | null) => {
+    save.reset();
+    setChoice(next);
+  };
   const change = (next: TicketDraftEdits) => {
     setEdits({ ...edits, ...next });
-    setChoice(null);
+    decide(null);
     setMode("review");
   };
   const picking = mode === "time" || review.step === "time";
@@ -115,19 +123,38 @@ export function TicketReviewPage({ id }: { id: string }) {
     : mode === "edit"
       ? { title: "Edit ticket details", intro: "Only what Showbook saves changes. Your ticket stays as issued.", notice: null, save: null }
       : reviewCopy(review);
-  const add = (chosen?: string) =>
+  // The server saves this only if it is still what the page shows.
+  const add = () =>
     save.mutate({
       ids: [id],
       edits: { [id]: edits },
-      ...(chosen && { choices: { [id]: chosen } }),
+      ...(choice && { choices: { [id]: choice } }),
+      reviewed: { [id]: review.seen },
       clientToday: localIsoDate(),
     });
-  // Nothing in it goes on the show, so there is nothing to add.
-  const settled = review.step === "same" || review.step === "differs";
+  const fills = hasAdds(review);
+  // Nothing in it goes on the show, so what is saved is what there is to edit.
+  const settled = review.step === "same" || (review.step === "differs" && !fills);
+  // The saved show has its ticket, so this one can be turned down for good.
+  const optional = fills && (review.step === "adds" || review.step === "differs");
   const saved = review.shows.length === 1 && !picking && review.step !== "which" ? review.shows[0]! : null;
   const note = saved?.notes ?? null;
-  const failed = (save.data?.failed ?? 0) > 0 || save.error || dismiss.error;
-  const gone = (save.data?.missing ?? 0) > 0;
+  const otherTime = review.times.length > 1 && !settled;
+  const problem =
+    save.error || dismiss.error
+      ? IMPORT_WORDS.unsure
+      : save.data?.missing
+        ? "This ticket was added or dismissed somewhere else."
+        : save.data?.changed
+          ? IMPORT_WORDS.changed
+          : save.data?.failed
+            ? IMPORT_WORDS.failed
+            : null;
+  const back = () => {
+    if (mode !== "review") setMode("review");
+    else if (choice) decide(null);
+    else router.push(IMPORT_HOME);
+  };
 
   return (
     <div className="imp-page" data-testid="ticket-review" data-step={review.step}>
@@ -135,7 +162,7 @@ export function TicketReviewPage({ id }: { id: string }) {
         <button
           type="button"
           className="imp-link imp-link--muted"
-          onClick={() => (mode === "review" ? router.push(IMPORT_HOME) : setMode("review"))}
+          onClick={back}
         >
           <ArrowLeft size={18} aria-hidden="true" />
           Back
@@ -182,83 +209,55 @@ export function TicketReviewPage({ id }: { id: string }) {
           {mode === "edit" ? (
             <EditForm review={review} onCancel={() => setMode("review")} onSave={change} />
           ) : picking ? (
-            <TimePicker review={review} busy={busy} onLater={() => router.push(IMPORT_HOME)} onPick={(time) => change({ time })} />
+            <TimePicker review={review} busy={busy} onLater={() => router.push(IMPORT_HOME)} onPick={(time) => change({ time })} onOther={() => setMode("edit")} />
           ) : review.step === "date" ? (
             <DateForm busy={busy} onLater={() => router.push(IMPORT_HOME)} onSave={(date) => change({ date })} />
           ) : review.step === "which" ? (
-            <>
-              <fieldset className="imp-choices">
-                <legend className="sr-only">Which show is it for?</legend>
-                {review.shows.map((show) => (
-                  <Choice
-                    key={show.id}
-                    checked={choice === show.id}
-                    onPick={() => setChoice(show.id)}
-                    label={showWhen(show)}
-                    detail={[show.title, show.venueName, show.seat].filter(Boolean).join(", ")}
-                  />
-                ))}
-                <Choice
-                  checked={choice === "new"}
-                  onPick={() => setChoice("new")}
-                  label="None of these"
-                  detail="Add it as a separate show."
-                />
-              </fieldset>
-              <Details review={review} onEdit={() => setMode("edit")} />
-              <div className="imp-actions">
-                <Button variant="soft" href={IMPORT_HOME}>
-                  {IMPORT_WORDS.later}
-                </Button>
-                <Button variant="accent" disabled={!choice || busy} onClick={() => choice && add(choice)}>
-                  {save.isPending ? "Saving…" : "Save ticket"}
-                </Button>
-              </div>
-            </>
+            <ShowPicker review={review} busy={busy} onLater={() => router.push(IMPORT_HOME)} onPick={decide} />
           ) : (
             <>
-              {settled && saved ? (
-                <Details
-                  title={IMPORT_WORDS.saved}
-                  review={{ ...review, ticket: { ...review.ticket, seat: saved.seat, price: saved.pricePaid, ticketCount: saved.ticketCount } }}
-                  editHref={`/add?editId=${saved.id}`}
-                />
-              ) : (
-                <Details review={review} onEdit={() => setMode("edit")} />
-              )}
-              {review.step === "differs" && (
+              <Details
+                title={settled ? IMPORT_WORDS.saved : IMPORT_WORDS.details}
+                result={review.result}
+                editHref={settled && saved ? `/add?editId=${saved.id}` : undefined}
+                disabled={query.isPlaceholderData}
+                onEdit={() => setMode("edit")}
+              />
+              {review.conflicts && (
                 <Note icon={<Mail size={19} aria-hidden="true" />} title="In the email">
                   {emailSays(review.ticket)}
                 </Note>
               )}
-              {review.times.length > 1 && (
-                <button type="button" className="imp-link" onClick={() => setMode("time")}>
+              {otherTime && (
+                <button type="button" className="imp-link" disabled={query.isPlaceholderData} onClick={() => setMode("time")}>
                   <Clock3 size={18} aria-hidden="true" />
-                  {settled ? IMPORT_WORDS.different : IMPORT_WORDS.otherTime}
+                  {IMPORT_WORDS.otherTime}
+                </button>
+              )}
+              {saved && !(otherTime && saved.time) && (
+                <button type="button" className="imp-link" disabled={busy} onClick={() => decide("new")}>
+                  <CirclePlus size={18} aria-hidden="true" />
+                  {IMPORT_WORDS.different}
                 </button>
               )}
               <div className="imp-actions">
                 <Button
                   variant="soft"
                   disabled={busy}
-                  onClick={() => (review.step === "adds" ? dismiss.mutate({ ids: [id] }) : router.push(IMPORT_HOME))}
+                  onClick={() => (optional ? dismiss.mutate({ ids: [id] }) : router.push(IMPORT_HOME))}
                 >
-                  {review.step === "adds" ? "Skip" : IMPORT_WORDS.later}
+                  {optional ? "Skip" : IMPORT_WORDS.later}
                 </Button>
-                <Button
-                  variant="accent"
-                  disabled={busy}
-                  onClick={() => (settled ? dismiss.mutate({ ids: [id] }) : add())}
-                >
+                <Button variant="accent" disabled={busy} onClick={add}>
                   {save.isPending ? "Saving…" : copy.save}
                   {!save.isPending && <Check aria-hidden="true" />}
                 </Button>
               </div>
             </>
           )}
-          {(failed || gone) && (
+          {problem && !busy && (
             <p className="imp-error" role="alert">
-              {gone ? "This ticket was added or dismissed somewhere else." : "That didn’t save. Nothing changed. Try again."}
+              {problem}
             </p>
           )}
         </div>
@@ -280,15 +279,18 @@ function Note({ icon, title, tone, children }: { icon: ReactNode; title: string;
 }
 
 function Details({
-  review: { ticket },
-  title = IMPORT_WORDS.details,
+  result,
+  title,
   onEdit,
   editHref,
+  disabled,
 }: {
-  review: TicketReview;
-  title?: string;
-  onEdit?: () => void;
+  result: TicketReview["result"];
+  title: string;
+  onEdit: () => void;
+  /** Where the saved show is edited, when that is what these are. */
   editHref?: string;
+  disabled: boolean;
 }) {
   return (
     <section aria-label={title}>
@@ -300,14 +302,14 @@ function Details({
             {IMPORT_WORDS.edit}
           </a>
         ) : (
-          <button type="button" className="imp-link" onClick={onEdit}>
+          <button type="button" className="imp-link" disabled={disabled} onClick={onEdit}>
             <Pencil size={17} aria-hidden="true" />
             {IMPORT_WORDS.edit}
           </button>
         )}
       </div>
       <dl className="imp-details">
-        {reviewDetails(ticket).map(([label, value]) => (
+        {reviewDetails(result).map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
@@ -330,8 +332,43 @@ function Choice({ checked, onPick, label, detail }: { checked: boolean; onPick: 
   );
 }
 
+interface PickerProps {
+  review: TicketReview;
+  busy: boolean;
+  onPick: (value: string) => void;
+  onLater: () => void;
+}
+
+/** Which saved show it is for. The page after it says what that would change. */
+function ShowPicker({ review, busy, onPick, onLater }: PickerProps) {
+  const [picked, setPicked] = useState<string | null>(null);
+  return (
+    <>
+      <fieldset className="imp-choices">
+        <legend className="sr-only">Which show is it for?</legend>
+        {review.shows.map((show) => (
+          <Choice
+            key={show.id}
+            checked={picked === show.id}
+            onPick={() => setPicked(show.id)}
+            label={showWhen(show)}
+            detail={[show.title, show.venueName, show.seat].filter(Boolean).join(", ")}
+          />
+        ))}
+        <Choice checked={picked === "new"} onPick={() => setPicked("new")} label="None of these" detail="Add it as a separate show." />
+      </fieldset>
+      <div className="imp-actions">
+        <Button variant="soft" onClick={onLater}>{IMPORT_WORDS.later}</Button>
+        <Button variant="accent" disabled={!picked || busy} onClick={() => picked && onPick(picked)}>
+          {IMPORT_WORDS.review}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 /** Nothing is picked to start with: a guess here is a show at the wrong time. */
-function TimePicker({ review, busy, onPick, onLater }: { review: TicketReview; busy: boolean; onPick: (time: string) => void; onLater: () => void }) {
+function TimePicker({ review, busy, onPick, onLater, onOther }: PickerProps & { onOther: () => void }) {
   const [time, setTime] = useState<string | null>(null);
   return (
     <>
@@ -347,6 +384,10 @@ function TimePicker({ review, busy, onPick, onLater }: { review: TicketReview; b
           />
         ))}
       </fieldset>
+      <button type="button" className="imp-link" disabled={busy} onClick={onOther}>
+        <Clock3 size={18} aria-hidden="true" />
+        {IMPORT_WORDS.unlistedTime}
+      </button>
       <div className="imp-actions">
         <Button variant="soft" onClick={onLater}>{IMPORT_WORDS.later}</Button>
         <Button variant="accent" disabled={!time || busy} onClick={() => time && onPick(time)}>
@@ -383,7 +424,10 @@ function DateForm({ busy, onSave, onLater }: { busy: boolean; onSave: (date: str
 }
 
 function EditForm({ review, onSave, onCancel }: { review: TicketReview; onSave: (edits: TicketDraftEdits) => void; onCancel: () => void }) {
-  const [draft, setDraft] = useState<TicketDraft>(() => draftOf(review));
+  // A second email can add to the ticket while this is open. Only what is typed here may win over that.
+  const [opened] = useState(review);
+  const [draft, setDraft] = useState<TicketDraft>(() => draftOf(opened));
+  const [badTime, setBadTime] = useState(false);
   const [tried, setTried] = useState(false);
   const set = (key: keyof TicketDraft) => (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value });
   const errors = draftErrors(draft);
@@ -395,14 +439,17 @@ function EditForm({ review, onSave, onCancel }: { review: TicketReview; onSave: 
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
-        if (Object.keys(errors).length === 0) onSave(editsOf(review, draft));
+        // The browser reports a half-typed time as an empty one.
+        const half = e.currentTarget.querySelector<HTMLInputElement>('input[type="time"]')?.validity.badInput ?? false;
+        setBadTime(half);
+        if (!half && Object.keys(errors).length === 0) onSave(editsOf(opened, draft));
       }}
     >
       <div className="imp-form__pair">
         <Field label="Date" error={shown("date")}>
           <FieldInput type="date" value={draft.date} onChange={set("date")} />
         </Field>
-        <Field label="Start, venue time">
+        <Field label="Start, venue time" error={badTime ? IMPORT_WORDS.badTime : undefined}>
           <FieldInput type="time" value={draft.time} onChange={set("time")} />
         </Field>
       </div>

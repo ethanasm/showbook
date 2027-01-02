@@ -110,6 +110,9 @@ test('02B a receipt with no start time asks, and 02A the evening becomes the tic
   await again.goto(`/add/import/${await forward({ ...receipt, time: '19:00' })}`);
   await expect(again.getByRole('heading', { name: 'Keep what you saved?' })).toBeVisible();
   await shoot(again, 'differs');
+  await again.getByRole('button', { name: 'This is a different show' }).click();
+  await expect(again.getByRole('heading', { name: 'Add a separate show?' })).toBeVisible();
+  await again.getByRole('button', { name: 'Back' }).click();
   await again.getByRole('button', { name: 'Keep my details' }).click();
   await again.waitForURL(`**/shows/${showId}`);
   expect(await stored()).toMatchObject([ticket]);
@@ -121,4 +124,17 @@ test('02B a receipt with no start time asks, and 02A the evening becomes the tic
   await again.getByRole('button', { name: 'Add separate show' }).click();
   await expect.poll(async () => (await stored()).length).toBe(2);
   expect((await stored()).find((s) => s.id === showId)).toMatchObject(ticket);
+
+  // Saved on the phone while the page was open: it asks again instead of adding a second show.
+  const next = addDays(date, 1);
+  await again.goto(`/add/import/${await forward({ ...receipt, date: next, time: '19:00' })}`);
+  await expect(again.getByRole('button', { name: 'Add to my shows' })).toBeEnabled();
+  await call('shows.create', {
+    id: randomUUID(), kind: 'theatre', headliner: { name: title }, productionName: title,
+    venue: { name: venue, city, country: 'US' }, date: next, hasTickets: false, sourceRefs: { startTime: '19:00' },
+  });
+  await again.getByRole('button', { name: 'Add to my shows' }).click();
+  await expect(again.getByText('Check it again.', { exact: false })).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Update my show' })).toBeEnabled();
+  expect((await storedShows(fan)).filter((s) => s.date === next && s.state === 'ticketed')).toEqual([]);
 });

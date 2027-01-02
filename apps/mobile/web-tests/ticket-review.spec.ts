@@ -23,8 +23,8 @@ const PENDING = {
   date: '2027-02-20', seat: 'Orchestra, Row C, Seat 4', price: '48.00', ticket_count: 2, kind_hint: 'theatre', confidence: 'high',
 };
 
-type Edits = { time?: string; price?: string; date?: string };
-type Server = { review?: (edits: Edits) => object; refuse?: string };
+type Edits = { time?: string; price?: string; date?: string; seat?: string };
+type Server = { review?: (edits: Edits, choice?: string) => object; refuse?: string };
 
 /** A receipt with no start time, for a day with two showings. */
 const receipt = (edits: Edits) => {
@@ -33,7 +33,11 @@ const receipt = (edits: Edits) => {
   return {
     open: true, id: ID, receivedAt: '2027-01-02T18:00:00.000Z',
     step: !time ? 'time' : evening ? 'watch' : 'new',
+    seen: `seen-${time}-${edits.price ?? ''}`,
     ticket: { ...TICKET, ...edits, time },
+    result: { seat: edits.seat ?? TICKET.seat, price: edits.price ?? TICKET.price, ticketCount: 2 },
+    adds: { price: edits.price ?? TICKET.price },
+    conflicts: false,
     times: TIMES,
     shows: !time || evening ? [SHOW] : [],
     others: time && !evening ? [SHOW] : [],
@@ -71,11 +75,11 @@ async function start(page: Page, { review = receipt, refuse }: Server = {}, them
         return { error: { json: { message: 'Something went wrong', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, path } } } };
       }
       const data: Record<string, unknown> = {
-        'emailForwarding.review': review(input.edits ?? {}),
+        'emailForwarding.review': review(input.edits ?? {}, input.choice),
         'emailForwarding.status': { configured: true, address: 'tickets+fan@in.example.com', receivedToday: 1, dailyCap: 25 },
         'emailForwarding.pending': { tickets: [PENDING], confirmation: null },
         'emailForwarding.pendingCount': { count: 1 },
-        'emailForwarding.importTickets': { imported: 1, matched: 1, failed: 0, missing: 0, showIds: { [ID]: SHOW.id } },
+        'emailForwarding.importTickets': { imported: 1, matched: 1, failed: 0, missing: 0, changed: 0, showIds: { [ID]: SHOW.id } },
         'emailForwarding.dismiss': { dismissed: 1 },
       };
       return { result: { data: { json: data[path] ?? null } } };
@@ -144,7 +148,7 @@ for (const [size, width, height] of [['phone', 390, 844], ['small phone', 320, 6
     await page.getByTestId('import-save').click();
     await page.waitForURL(`**/show/${SHOW.id}`);
     expect(writes.filter((w) => w.path.startsWith('emailForwarding'))).toMatchObject([
-      { path: 'emailForwarding.importTickets', input: { ids: [ID], edits: { [ID]: { time: '19:00', price: '52' } } } },
+      { path: 'emailForwarding.importTickets', input: { ids: [ID], edits: { [ID]: { time: '19:00', price: '52' } }, reviewed: { [ID]: 'seen-19:00-52' } } },
     ]);
   });
 }
@@ -181,12 +185,23 @@ test('the matinee is offered as a show of its own', async ({ page }) => {
 
 test('a ticket that could be for a saved show waits for an answer', async ({ page }) => {
   const writes = await start(page, {
-    review: () => ({ ...receipt({ time: '19:00' }), step: 'which', times: [], shows: [{ ...SHOW, time: null }] }),
+    review: (_edits, choice) => ({
+      ...receipt({ time: '19:00' }), times: [], adds: {},
+      step: choice === 'new' ? 'new' : 'which', shows: choice === 'new' ? [] : [{ ...SHOW, time: null }],
+    }),
   });
   await openReview(page);
   await expect(page.getByText('Is it this show?')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('import-save')).toBeDisabled();
+  await expect(page.getByTestId('import-continue')).toBeDisabled();
   await page.getByText('None of these').click();
+  await page.getByTestId('import-continue').click();
+  // Back asks again, and nothing is saved by the answer alone.
+  await expect(page.getByTestId('import-step-new')).toBeVisible();
+  await page.getByTestId('import-back').click();
+  await expect(page.getByTestId('import-step-which')).toBeVisible();
+  await page.getByText('None of these').click();
+  await page.getByTestId('import-continue').click();
+  expect(writes).toEqual([]);
   await page.getByTestId('import-save').click();
   await expect.poll(() => writes.map((w) => w.input)).toMatchObject([{ choices: { [ID]: 'new' } }]);
 });
@@ -206,21 +221,72 @@ test('a ticket whose email gives no day asks for it', async ({ page }) => {
 
 test('the same ticket again changes nothing', async ({ page }) => {
   const writes = await start(page, {
-    review: () => ({ ...receipt({ time: '19:00' }), step: 'same', shows: [{ ...SHOW, state: 'ticketed', seat: 'Orchestra, Row C, Seat 4', pricePaid: '48.00', ticketCount: 2 }] }),
+    review: () => ({ ...receipt({ time: '19:00' }), step: 'same', adds: {}, shows: [{ ...SHOW, state: 'ticketed', seat: 'Orchestra, Row C, Seat 4', pricePaid: '48.00', ticketCount: 2 }] }),
   });
   await openReview(page);
   await expect(page.getByText('Already in your shows')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('import-save').click();
   await page.waitForURL(`**/show/${SHOW.id}`);
-  expect(writes.map((w) => w.path)).toEqual(['emailForwarding.dismiss']);
+  expect(writes.map((w) => w.path)).toEqual(['emailForwarding.importTickets']);
 });
 
 test('a save that fails says so and keeps the ticket', async ({ page }) => {
   await start(page, { refuse: 'emailForwarding.importTickets', review: () => receipt({ time: '19:00' }) });
   await openReview(page);
   await page.getByTestId('import-save').click();
-  await expect(page.getByText('That didn’t save. Nothing changed. Try again.')).toBeVisible();
+  await expect(page.getByText('We couldn’t tell whether that saved.', { exact: false })).toBeVisible();
   await expect(page.getByTestId('import-save')).toBeEnabled();
+});
+
+test('details that arrive while the form is open are kept', async ({ page }) => {
+  let seat = TICKET.seat;
+  const writes = await start(page, {
+    review: (edits) => receipt({ time: '19:00', seat, ...edits }),
+  });
+  await openReview(page);
+  await page.getByTestId('import-edit').click();
+  await page.getByTestId('import-edit-price').fill('60');
+  seat = 'Box 9';
+  const fetched = page.waitForResponse(/emailForwarding\.review/);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await Promise.race([fetched, page.waitForTimeout(1500)]);
+  await page.getByTestId('import-edit-save').click();
+  await expect(page.getByText('Box 9')).toBeVisible();
+  await page.getByTestId('import-save').click();
+  await expect.poll(() => writes.map((w) => w.input)).toMatchObject([{ edits: { [ID]: { price: '60' } } }]);
+});
+
+test('a saved ticket can still turn out to be for another show', async ({ page }) => {
+  await start(page, {
+    review: (_edits, choice) => ({
+      ...receipt({ time: '19:00' }), adds: {}, times: [],
+      ...(choice === 'new' ? { step: 'new', shows: [], others: [SHOW] } : { step: 'differs', conflicts: true, shows: [{ ...SHOW, state: 'ticketed' }] }),
+    }),
+  });
+  await openReview(page);
+  await expect(page.getByText('In the email')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('import-different').click();
+  await expect(page.getByText('Add a separate show?')).toBeVisible();
+});
+
+test('a start that isn’t listed can be typed', async ({ page }) => {
+  await start(page);
+  await openReview(page);
+  await page.getByTestId('import-unlisted-time').click();
+  await page.getByTestId('import-edit-time').fill('7 PM');
+  await page.getByTestId('import-edit-save').click();
+  await expect(page.getByTestId('import-step-watch')).toBeVisible();
+});
+
+test('going offline with a review open stops the save and says so', async ({ page, context }) => {
+  await start(page, { review: () => receipt({ time: '19:00' }) });
+  await openReview(page);
+  await expect(page.getByTestId('import-save')).toBeEnabled({ timeout: 20_000 });
+  await context.setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expect(page.getByText('You’re offline. The ticket is still waiting.')).toBeVisible();
+  await expect(page.getByTestId('import-save')).toBeDisabled();
+  await context.setOffline(false);
 });
 
 test('a ticket handled on another device points to its show', async ({ page }) => {

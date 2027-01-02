@@ -32,6 +32,7 @@ export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
 export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
 export { default as CircleCheck } from 'lucide-react-native/icons/circle-check';
+export { default as CirclePlus } from 'lucide-react-native/icons/circle-plus';
 export { default as Info } from 'lucide-react-native/icons/info';
 export { default as StickyNote } from 'lucide-react-native/icons/sticky-note';
 export { default as Circle } from 'lucide-react-native/icons/circle';

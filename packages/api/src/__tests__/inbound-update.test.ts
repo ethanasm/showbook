@@ -54,6 +54,7 @@ describe('looksLikeUpdate', () => {
       'We had to postpone tonight.', 'We have rescheduled the show.', 'It will now take place on May 2.', 'New date: May 2',
       'The show is postponed until May 2.', 'Tonight is cancelled.', 'Wilco is now on May 2.', 'It is now at the Fox Theater.',
       'The new date for Wilco is May 2.', 'The show has a new date of May 2.', 'The date has changed to May 2.',
+      'The performance has been changed to May 5, 2031.', 'The showtimes have changed.', 'Dates have been changed.',
       'The show is being moved to May 2.', 'We are moving to the Fox.', 'It has been officially rescheduled.',
     ]) {
       assert.equal(of('About your tickets', line), 'change', line);
@@ -66,6 +67,8 @@ describe('looksLikeUpdate', () => {
   it("does not take a receipt's small print for a change", () => {
     assert.equal(of('Your order confirmation', 'Section 1. If the event is cancelled,\nor has been moved, you get a refund.'), 'first');
     assert.equal(of('Your order confirmation', 'Section 1. Two tickets.'), 'no');
+    const long = 'In the event that the show you have purchased tickets for has been cancelled, we will refund you.';
+    assert.equal(of('Your order confirmation', long), 'first');
     // An "if" about something else doesn't make the change small print.
     assert.equal(of('News', 'Wilco has been rescheduled to May 2, and you can get a refund if the day does not suit you.'), 'change');
     for (const body of ['Your tickets have been moved to your account.', 'Our terms have changed.']) assert.equal(of('Hello', body), 'no');

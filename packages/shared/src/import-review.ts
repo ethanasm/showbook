@@ -5,6 +5,7 @@
 
 import { formatClockTime } from './utils/performance-label';
 import { parseValidTicketCount, validatePricePaid, validateShowDate, validateTicketCount } from './show-validation';
+import { localIsoDate } from './utils/add-show-timing';
 import { parseLocalDate } from './utils/dates';
 
 export interface ReviewedShow {
@@ -36,6 +37,12 @@ export interface TicketReview {
     price: string | null;
     ticketCount: number | null;
   };
+  /** The ticket as it will be saved: what the show has already stays. */
+  result: { seat: string | null; price: string | null; ticketCount: number };
+  /** What of it the saved show doesn't have yet. */
+  adds: { seat?: string; price?: string; ticketCount?: number };
+  /** The email says something else than what stays. */
+  conflicts: boolean;
   times: { time: string; timeZone: string | null }[];
   shows: ReviewedShow[];
   others: ReviewedShow[];
@@ -49,9 +56,15 @@ export const IMPORT_WORDS = {
   later: 'Decide later',
   edit: 'Edit',
   otherTime: 'Choose a different time',
+  unlistedTime: 'Another time',
   different: 'This is a different show',
   source: 'Email you forwarded',
   closed: 'This ticket was already taken care of',
+  badTime: 'Enter the whole time, or clear it.',
+  failed: 'That didn’t save. Nothing changed. Try again.',
+  /** No answer came back, so it may have been saved after all. */
+  unsure: 'We couldn’t tell whether that saved. Check the ticket and try again.',
+  changed: 'Your shows or this ticket changed since you opened it. Check it again.',
   keepPass: 'Keep the original ticket for entry. Showbook only saves the details.',
 } as const;
 
@@ -60,13 +73,22 @@ export function reviewDay(date: string): string {
   return parseLocalDate(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** "PT". Undefined where the engine doesn't know the option, or the zone. */
+function zoneName(timeZone: string): string | undefined {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'shortGeneric' })
+      .formatToParts(new Date())
+      .find((part) => part.type === 'timeZoneName')?.value;
+  } catch {
+    return undefined;
+  }
+}
+
 /** "7 PM PT", or "7 PM" where the venue's time zone isn't known. */
 export function reviewTime(time: string, timeZone: string | null): string {
   const clock = formatClockTime(time);
   if (!timeZone) return clock;
-  const zone = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'shortGeneric' })
-    .formatToParts(new Date())
-    .find((part) => part.type === 'timeZoneName')?.value;
+  const zone = zoneName(timeZone);
   // Places without a short name of their own come back as "Lisbon Time".
   return zone && /^[A-Z]{2,4}$/.test(zone) ? `${clock} ${zone}` : clock;
 }
@@ -121,6 +143,9 @@ export function reviewHeader(review: TicketReview): ImportHeader {
   };
 }
 
+/** Saving fills a gap in the saved show. */
+export const hasAdds = ({ adds }: Pick<TicketReview, 'adds'>): boolean => Boolean(adds.seat || adds.price || adds.ticketCount);
+
 /** The heading, what will happen, and the button that does it. */
 export function reviewCopy(review: TicketReview): {
   title: string;
@@ -131,6 +156,8 @@ export function reviewCopy(review: TicketReview): {
 } {
   const [show] = review.shows;
   const stays = show?.notes ? 'Your note stays. ' : '';
+  const { adds } = review;
+  const gap = adds.price ? `${reviewPrice(adds.price)} is added to your spending. ` : hasAdds(review) ? 'Only the gaps are filled in. ' : '';
   switch (review.step) {
     case 'date':
       return { title: 'When is it?', intro: 'The email gives no date for this show.', notice: null, save: null };
@@ -145,30 +172,31 @@ export function reviewCopy(review: TicketReview): {
         notice: {
           tone: 'ok',
           title: 'Matches the show you’re watching',
-          text: `${stays}${show?.saleReminder ? 'The sale reminder stops. ' : ''}`.trim() || 'It changes to a show you have tickets to.',
+          text: `${stays}${show?.saleReminder ? 'The sale reminder stops. ' : ''}`.trim() ||
+            (review.ticket.date && review.ticket.date < localIsoDate() ? 'It moves to your past shows.' : 'It changes to a show you have tickets to.'),
         },
         save: 'Update my show',
       };
     case 'adds':
-      return show && !show.pricePaid && review.ticket.price
+      return adds.price
         ? {
             title: 'Add the missing price?',
             intro: 'You already have this ticket in your shows.',
-            notice: { tone: 'ok', title: 'One show, counted once', text: `${stays}${reviewPrice(review.ticket.price)} is added to your spending.` },
+            notice: { tone: 'ok', title: 'One show, counted once', text: `${stays}${gap}`.trim() },
             save: 'Add price',
           }
         : {
             title: 'Add the missing details?',
             intro: 'You already have this ticket in your shows.',
-            notice: { tone: 'ok', title: 'One show, counted once', text: `${stays}Only the gaps are filled in.` },
+            notice: { tone: 'ok', title: 'One show, counted once', text: `${stays}${gap}`.trim() },
             save: 'Add details',
           };
     case 'differs':
       return {
         title: 'Keep what you saved?',
         intro: 'This email differs from the ticket in your shows.',
-        notice: { tone: 'check', title: 'Your saved details stay', text: 'To change them, edit the show.' },
-        save: 'Keep my details',
+        notice: { tone: 'check', title: 'Your saved details stay', text: `${gap}To change them, edit the show.` },
+        save: adds.price ? 'Add price' : hasAdds(review) ? 'Add details' : 'Keep my details',
       };
     case 'same':
       return {
@@ -244,10 +272,10 @@ export function parseClockTime(text: string): string | null {
 }
 
 /** The seat, the count and the total, with the gaps named. */
-export function reviewDetails(ticket: Pick<TicketReview['ticket'], 'seat' | 'price' | 'ticketCount'>): [string, string][] {
+export function reviewDetails(ticket: TicketReview['result']): [string, string][] {
   return [
     ['Seat', ticket.seat ?? 'Not given'],
-    ['Tickets', String(ticket.ticketCount ?? 1)],
+    ['Tickets', String(ticket.ticketCount)],
     ['Total paid', ticket.price ? reviewPrice(ticket.price) : 'Unknown'],
   ];
 }
@@ -260,19 +288,23 @@ export function emailSays({ seat, ticketCount, price }: TicketReview['ticket']):
 }
 
 /** What is known about a start the person could pick. */
-export function timeDetail(review: Pick<TicketReview, 'shows' | 'others'>, time: string): string {
-  const show = [...review.shows, ...review.others].find((s) => s.time === time);
-  if (!show) return 'A separate show';
+export function timeDetail(review: Pick<TicketReview, 'ticket' | 'shows' | 'others'>, time: string): string {
+  const saved = [...review.shows, ...review.others];
+  const show = saved.find((s) => s.time === time);
+  if (!show) {
+    return saved.some((s) => s.date === review.ticket.date && !s.time) ? 'Could be the show you saved' : 'A separate show';
+  }
   return show.state === 'watching' ? 'The show you’re watching' : 'Already in your shows';
 }
 
-/** What of the form differs from the ticket. Only that is sent. */
+/** What of the form differs from the review it was opened with. Only that is sent. */
 export function editsOf(review: Pick<TicketReview, 'ticket'>, draft: TicketDraft): TicketDraftEdits {
   const was = draftOf(review);
   const time = parseClockTime(draft.time);
   return {
     ...(draft.date && draft.date !== was.date && { date: draft.date }),
     ...(time && time !== was.time && { time }),
+    ...(!draft.time.trim() && was.time && { time: '' }),
     ...(draft.seat.trim() !== was.seat && { seat: draft.seat.trim() }),
     ...(draft.price.trim() !== was.price && { price: draft.price.trim() }),
     ...(draft.ticketCount.trim() !== was.ticketCount && { ticketCount: parseValidTicketCount(draft.ticketCount) }),

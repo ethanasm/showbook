@@ -28,6 +28,9 @@ const log = child({ component: 'api.email_forwarding' });
 const CONFIRMATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_IDS = EMAIL_IMPORT_BATCH_SIZE;
 
+/** A saved show, or a show of its own. */
+const choiceSchema = z.union([z.string().uuid(), z.literal('new')]);
+
 const idsInput = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_IDS) });
 
 function utcMidnight(now: Date): Date {
@@ -256,8 +259,8 @@ export const emailForwardingRouter = router({
 
   /** One ticket, and what adding it would do. `edits` are the person's, not saved until it is added. */
   review: protectedProcedure
-    .input(z.object({ id: z.string().uuid(), edits: ticketEditsSchema.optional() }))
-    .query(({ ctx, input }) => reviewTicket(ctx.db, ctx.session.user.id, input.id, input.edits)),
+    .input(z.object({ id: z.string().uuid(), edits: ticketEditsSchema.optional(), choice: choiceSchema.optional() }))
+    .query(({ ctx, input }) => reviewTicket(ctx.db, ctx.session.user.id, input.id, input.edits, input.choice)),
 
   /**
    * Add the chosen pending tickets. One that fits a saved show goes on that
@@ -278,7 +281,9 @@ export const emailForwardingRouter = router({
         /** What the person changed in the review, by import id. */
         edits: z.record(z.string().uuid(), ticketEditsSchema).optional(),
         /** The saved show a ticket is for, or `new`, by import id. */
-        choices: z.record(z.string().uuid(), z.union([z.string().uuid(), z.literal('new')])).optional(),
+        choices: z.record(z.string().uuid(), choiceSchema).optional(),
+        /** `seen` of the review the person is saving, by import id. Anything else by now is refused as `changed`. */
+        reviewed: z.record(z.string().uuid(), z.string().max(64)).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -297,6 +302,7 @@ export const emailForwardingRouter = router({
       const createShow = showsRouter.createCaller(ctx).create;
       let imported = 0;
       let failed = 0;
+      let changed = 0;
       let claimedElsewhere = 0;
       let matched = 0;
       const showIds: Record<string, string> = {};
@@ -310,6 +316,21 @@ export const emailForwardingRouter = router({
         if (!date || !isIsoDate(date)) {
           failed += 1;
           continue;
+        }
+        let choice = input.choices?.[row.id];
+        const seen = input.reviewed?.[row.id];
+        if (seen !== undefined) {
+          const now = await reviewTicket(ctx.db, userId, row.id, edits, choice);
+          if (!now.open) {
+            claimedElsewhere += 1;
+            continue;
+          }
+          if (now.seen !== seen || ['date', 'time', 'which'].includes(now.step)) {
+            changed += 1;
+            continue;
+          }
+          // Exactly the show that was on the screen, or exactly none.
+          choice = now.shows[0]?.id ?? 'new';
         }
         // Claim the row before creating its show. A double tap, or the web
         // and the phone at once, both read it as pending above; only one
@@ -336,12 +357,15 @@ export const emailForwardingRouter = router({
           // Read again for each ticket: the one before may have made the show.
           const match = matchTicket({ ...ticket, date }, await savedShows(ctx.db, userId, [date]));
           const fits = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
-          const choice = input.choices?.[row.id];
           const target = choice ? fits.find((s) => s.id === choice) : match.kind === 'match' ? match.show : undefined;
           if (choice && choice !== 'new' && !target) {
             throw new TRPCError({ code: 'NOT_FOUND', message: 'That show does not fit this ticket any more.' });
           }
           let showId = target && (await addToSavedShow(ctx.db, userId, target, showInput)) ? target.id : null;
+          // Deleted this moment. A new show is not what was asked for.
+          if (!showId && choice && choice !== 'new') {
+            throw new TRPCError({ code: 'NOT_FOUND', message: 'That show is not here any more.' });
+          }
           if (showId) matched += 1;
           else showId = (await createShow(showInput))?.id ?? null;
           await ctx.db
@@ -366,10 +390,10 @@ export const emailForwardingRouter = router({
       // Ids that were not pending any more (imported from another device).
       const missing = input.ids.length - rows.length + claimedElsewhere;
       log.info(
-        { event: 'email_forwarding.imported', userId, imported, matched, failed, missing },
+        { event: 'email_forwarding.imported', userId, imported, matched, failed, missing, changed },
         'Forwarded tickets imported',
       );
-      return { imported, failed, missing, showIds };
+      return { imported, failed, missing, changed, showIds };
     }),
 
   /** Discard pending tickets. The stored extraction is cleared. */
