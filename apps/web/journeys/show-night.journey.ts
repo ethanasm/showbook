@@ -109,7 +109,8 @@ test('doors and entry survive a refused save, a lost reply and a new sign-in', a
   // Meanwhile another browser changes the way in. Back within seconds, or after
   // a first try that failed, the page catches up without a reload.
   const change = async (doors: string, entrance: string) => {
-    const plan = { showId: id, start: '20:00', doors, ends: '22:30', entrance, entryNotes: 'Bring photo ID' };
+    // `was` empty: everything was edited.
+    const plan = { showId: id, start: '20:00', doors, ends: '22:30', entrance, entryNotes: 'Bring photo ID', was: {} };
     expect((await page.request.post('/api/trpc/shows.setPlan', { data: { json: plan } })).status()).toBe(200);
   };
   await change('18:30', 'South gate');
@@ -144,7 +145,7 @@ test('a note leaves a gate and doors changed elsewhere alone', async ({ browser,
   const desk = await signIn(browser, baseURL!);
   const was = { start: '20:00', doors: '19:00', ends: '22:30', entrance: 'North gate', entryNotes: 'Clear bags only' };
   const save = async (id: string, plan: object) =>
-    expect((await desk.request.post('/api/trpc/shows.setPlan', { data: { json: { showId: id, ...was, ...plan } } })).status()).toBe(200);
+    expect((await desk.request.post('/api/trpc/shows.setPlan', { data: { json: { showId: id, ...was, ...plan, was: {} } } })).status()).toBe(200);
   const merged = { doors: '18:30:00', ends: '22:30:00', entrance: 'South gate', entry_notes: 'Bring photo ID', for_date: night };
 
   // The form is opened while the page is still catching up. It is saved before
@@ -176,6 +177,9 @@ test('a note leaves a gate and doors changed elsewhere alone', async ({ browser,
     await expect(form).toHaveCount(0);
     await phone.unroute('**/api/trpc/**shows.detail**');
 
+    // A late save from an app that doesn't say what was edited is refused.
+    const old = await desk.request.post('/api/trpc/shows.setPlan', { data: { json: { showId: id, forDate: night, ...was, entryNotes: 'Late' } } });
+    expect(old.status(), await old.text()).toBe(409);
     expect((await storedPlans(id)).map((row) => ({ ...row }))).toEqual([merged]);
     for (const page of [phone, await signIn(browser, baseURL!, { at })]) {
       await page.goto(`/shows/${id}`);
@@ -190,7 +194,7 @@ test('the same field changed in two places is asked about, never overwritten', a
   const page = await signIn(browser, baseURL!);
   const id = await ticketFor(page);
   const save = (gate: string) =>
-    page.request.post('/api/trpc/shows.setPlan', { data: { json: { showId: id, doors: '19:00', ends: null, entrance: gate, entryNotes: 'Clear bags only' } } });
+    page.request.post('/api/trpc/shows.setPlan', { data: { json: { showId: id, doors: '19:00', ends: null, entrance: gate, entryNotes: 'Clear bags only', was: {} } } });
   expect((await save('North gate')).status()).toBe(200);
   await page.goto(`/shows/${id}`);
 
