@@ -147,17 +147,18 @@ export interface ShowDetailTabsViewProps {
   onBack?: () => void;
 }
 
-/** The show, and its note, with the changes that are still waiting to sync. */
-function withWaiting(show: ShowDetail, entries: PendingWrite[]): { show: ShowDetail; notes: ShowDetail['notes'] } {
-  const waiting = waitingFor(show.id, entries);
-  const plan = waiting.filter((w) => w.mutation === 'shows.setPlan').at(-1);
+/** The show, and its note, with the changes that are still waiting to sync, each on top of the last as the server will take them. */
+function withWaiting(saved: ShowDetail, entries: readonly PendingWrite[]): { show: ShowDetail; notes: ShowDetail['notes'] } {
+  const waiting = waitingFor(saved.id, entries);
+  const planned = waiting
+    .filter((w) => w.mutation === 'shows.setPlan')
+    .reduce((was, w) => withPlan(was, planOf(w.payload), w.createdAt), saved);
   const seen = waiting.filter((w) => w.mutation === 'shows.setAttendance').at(-1);
-  const planned = plan ? withPlan(show, planOf(plan.payload), plan.createdAt) : show;
   return {
     show: seen
       ? { ...planned, ...withAttendance((seen.payload as { attendance: AttendanceChoice }).attendance) }
       : planned,
-    notes: noteWithWaiting(show, waiting),
+    notes: noteWithWaiting(saved, waiting),
   };
 }
 

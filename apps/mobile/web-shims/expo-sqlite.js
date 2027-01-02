@@ -6,9 +6,18 @@
 // the imports to resolve and the handle methods to return sensible
 // empty results so the app boots into the auth gate.
 
+//
+// A test that needs saves to wait for a connection, and to outlast a reload,
+// puts a real database behind it: web-tests/helpers/sqlite.ts.
+
 const databases = new Map();
 
 function makeHandle(name) {
+  const real = globalThis.__testSqlite;
+  if (real) {
+    const call = (op) => (sql, params) => real(op, sql, params ?? []);
+    return { execAsync: call('exec'), runAsync: call('run'), getFirstAsync: call('get'), getAllAsync: call('all') };
+  }
   return {
     _name: name,
     async closeAsync() {

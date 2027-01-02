@@ -3,6 +3,7 @@ import { hasShowDayArrived, parseLocalDate, SHOW_DAY_ROLLOVER_HOUR, TONIGHT_FROM
 import { ATTENDANCE_LABELS, type Attendance } from '../constants/states';
 import { isVenuePlaceholder } from './format';
 import { formatClockTime, formatPerformanceDay } from './performance-label';
+import { mergePlan, planValues, type PlanValues } from './show-plan';
 import { addDays, instantInZone, isTimeZone } from './venue-time';
 
 /**
@@ -218,6 +219,8 @@ export function readClockTime(text: string, { late = false }: { late?: boolean }
 export interface PlanInput {
   /** The show's date when the form was filled in: the times are for that day. */
   forDate?: string | null;
+  /** What the form showed when it opened, so a field left alone doesn't undo a newer change. */
+  was?: Partial<PlanValues>;
   /** Left out when a listing says it. */
   start?: string | null;
   doors: string | null;
@@ -226,17 +229,19 @@ export interface PlanInput {
   entryNotes: string | null;
 }
 
-type SavedPlan = Omit<PlanInput, 'start' | 'forDate'>;
+type SavedPlan = Omit<PlanInput, 'start' | 'forDate' | 'was'>;
 
 /** What `shows.setPlan` will answer, for a phone that saves it later. */
 export function withPlan<
   S extends Pick<ShowNightInput, 'date' | 'clock'> & { plan?: (SavedPlan & { updatedAt: string }) | null },
 >(
   show: S,
-  { start: ownStart, forDate, ...input }: PlanInput,
+  { forDate, was, ...sent }: PlanInput,
   now: number = Date.now(),
 ): Omit<S, 'clock' | 'plan'> & { clock: ShowClock | null; plan: SavedPlan & { updatedAt: string } } {
   const updatedAt = new Date(now).toISOString();
+  const { start: merged, ...input } = mergePlan(planValues(show), sent, was).values;
+  const ownStart = sent.start === undefined ? undefined : merged;
   if (forDate !== undefined && forDate !== show.date) {
     const { doors = null, ends = null } = show.plan ?? {};
     return { ...show, clock: show.clock ?? null, plan: { ...input, doors, ends, updatedAt } };

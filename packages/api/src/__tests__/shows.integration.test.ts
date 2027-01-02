@@ -1354,6 +1354,51 @@ describe('shows router', () => {
     assert.deepEqual([kept.showTime, kept.clock?.doors, kept.plan?.entrance], ['20:00', '18:30', 'South gate']);
   });
 
+  it('saving a plan changes only what was edited, and refuses to undo a newer change', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'planmerge');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2099-07-05' });
+    const was = { start: '20:00', doors: '19:00', ends: '22:30', entrance: 'North gate', entryNotes: 'Clear bags only' };
+    const newer = { ...was, doors: '18:30', entrance: 'South gate' };
+    const stored = async () => {
+      const { clock, plan } = await caller.shows.detail({ showId });
+      return { start: clock?.start, doors: plan?.doors, ends: plan?.ends, entrance: plan?.entrance, entryNotes: plan?.entryNotes };
+    };
+    const conflict = (err: unknown) => err instanceof TRPCError && err.code === 'CONFLICT';
+    await caller.shows.setPlan({ showId, ...was });
+    await caller.shows.setPlan({ showId, ...newer });
+
+    // The whole old form with one field edited, and one cleared on purpose.
+    const note = { showId, forDate: '2099-07-05', ...was, entryNotes: 'Bring photo ID', ends: null, was };
+    await caller.shows.setPlan(note);
+    const merged = { ...newer, entryNotes: 'Bring photo ID', ends: null };
+    assert.deepEqual(await stored(), merged);
+    // Sent again because its answer got lost.
+    await caller.shows.setPlan(note);
+    assert.deepEqual(await stored(), merged);
+
+    // The same field on both sides: nothing of it is stored, the note included.
+    await assert.rejects(() => caller.shows.setPlan({ showId, ...was, entrance: 'East gate', entryNotes: 'x', was }), conflict);
+    assert.deepEqual(await stored(), merged);
+    await caller.shows.setPlan({ showId, ...merged, entrance: 'East gate', was: merged });
+    assert.equal((await stored()).entrance, 'East gate');
+
+    // Fine on its own, but not with the start somebody else saved.
+    await caller.shows.setPlan({ showId, ...merged, start: '19:00', was: merged });
+    await assert.rejects(
+      () => caller.shows.setPlan({ showId, ...merged, doors: '19:30', was: merged }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+    );
+
+    // Moved: the old times count as none, and a late note for the old date changes only that.
+    await db.update(shows).set({ date: '2099-08-05' }).where(eq(shows.id, showId));
+    await caller.shows.setPlan({ showId, forDate: '2099-08-05', start: '19:00', doors: '18:00', ends: null, entrance: 'East gate', entryNotes: null, was: { start: '19:00', doors: null, ends: null, entrance: 'East gate', entryNotes: 'Bring photo ID' } });
+    await caller.shows.setPlan({ showId, forDate: '2099-07-05', ...was, entryNotes: 'Late', was: { ...was, entryNotes: null } });
+    // Times typed for the day it has left are turned down, not dropped.
+    await assert.rejects(() => caller.shows.setPlan({ showId, forDate: '2099-07-05', ...was, doors: '17:00', was }), conflict);
+    assert.deepEqual(await stored(), { start: '19:00', doors: '18:00', ends: null, entrance: 'East gate', entryNotes: 'Late' });
+  });
+
   it('a start typed in a plan counts as typed, and saving it unchanged leaves a ticket\'s own alone', async () => {
     const caller = callerFor(USER);
     const showId = fakeUuid(PREFIX, 'plantyped');

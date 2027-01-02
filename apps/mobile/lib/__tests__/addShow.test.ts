@@ -107,6 +107,13 @@ describe('validateShowForm', () => {
     assert.equal(result.date, '2027-02-07');
   });
 
+  it('refuses a number of tickets it cannot save, and takes an empty one', () => {
+    const problem = (ticketCount: string) =>
+      validateShowForm(emptyShowFormValues({ ticketCount }), NOW).errors.ticketCount;
+    for (const bad of ['0', '2.5', '-1', '1000', 'two']) assert.ok(problem(bad), bad);
+    for (const good of ['', ' 2 ', '999']) assert.equal(problem(good), undefined, good);
+  });
+
   it('flags missing fields with a kind-specific title noun', () => {
     const { errors } = validateShowForm(emptyShowFormValues({ kind: 'theatre' }), NOW);
     assert.equal(errors.title, 'Add a production name');

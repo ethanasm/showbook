@@ -79,7 +79,7 @@ export function FormField({
         </View>
       )}
       {error && (
-        <Text style={[styles.error, { color: colors.danger }]}>{error}</Text>
+        <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text>
       )}
     </View>
   );
