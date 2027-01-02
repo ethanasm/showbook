@@ -47,6 +47,7 @@ export function ShowPass({
   const shows = trpc.pass.shows.useQuery(undefined, { enabled: choosing, refetchOnMount: "always" });
   // Kept here, so that what it says outlives the preview.
   const claim = trpc.pass.claim.useMutation({
+    meta: { errorToast: false },
     onSettled: () => Promise.all([refresh(), utils.pass.shows.invalidate()]),
   });
   // Pro covers every show, and without plans there is no pass.
@@ -144,6 +145,7 @@ function CheckTicket({ showId }: { showId: string }) {
   const [typed, setTyped] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const save = trpc.pass.confirmStart.useMutation({
+    meta: { errorToast: false },
     onSuccess: async () => {
       // The show's own page says the time too.
       await Promise.all([utils.pass.invalidate(), utils.shows.invalidate()]);
