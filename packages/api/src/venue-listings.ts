@@ -62,12 +62,19 @@ export async function listedChoices(db: Reader, announcementId: string, now = ne
   }));
 }
 
+interface ListedRow {
+  id: string;
+  performanceDates: string[] | null;
+  runStartDate: string | null;
+  runEndDate: string | null;
+}
+
 /**
  * Adds `listing` to the rows with performances to choose from, and `room` to a
  * run whose site names only that. Leaves the others as they are: a concert is
  * one night, so there is nothing to choose.
  */
-export async function withListings<T extends { id: string; performanceDates: string[] | null; runStartDate: string | null; runEndDate: string | null }>(
+export async function withListings<T extends ListedRow>(
   db: Reader,
   items: T[],
   now = new Date(),
@@ -144,7 +151,7 @@ export async function withStartTimes<T extends { id: string }>(
 }
 
 /** What the Discover feeds add to each announcement. */
-export async function withFeedFacts<T extends { id: string }>(db: Reader, items: T[]) {
+export async function withFeedFacts<T extends ListedRow>(db: Reader, items: T[]) {
   const [listed, timed] = await Promise.all([withListings(db, items), withStartTimes(db, items)]);
   return listed.map((item, i) => ({ ...timed[i]!, ...item }));
 }
