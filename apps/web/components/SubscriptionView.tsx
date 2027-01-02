@@ -44,9 +44,12 @@ const PAY_NOTE =
 export function SubscriptionView({
   paywall = false,
   confirming = false,
+  showId,
 }: {
   paywall?: boolean;
   confirming?: boolean;
+  /** The show the plans were opened from. */
+  showId?: string;
 }) {
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -101,7 +104,7 @@ export function SubscriptionView({
   // Someone with a payment to fix, or one still coming in, buys nothing here.
   // After withdrawing, the page says what happens to the money first.
   if (plan && plan.tier !== "pro" && canSubscribe(status) && !confirming && !withdraw.data && !withdraw.error)
-    return <ProPaywall plan={plan} />;
+    return <ProPaywall plan={plan} showId={showId} />;
 
   const { offer } = status;
   const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);

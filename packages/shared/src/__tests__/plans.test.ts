@@ -1,41 +1,72 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { passBenefits, passChoice, passCutoff, passLookalike, passWhen, planNotice, planSummary, proBenefits } from '../plans';
+import {
+  passCoverage,
+  passCutoff,
+  passLead,
+  passPlace,
+  passWhen,
+  planChoice,
+  planNotice,
+  planSummary,
+  proLine,
+  reviewLabel,
+  reviewLines,
+} from '../plans';
 
-const noon = 'noon PST on Sun, Feb 21';
+const day = 'Sat, Feb 20, 2027';
 
 test('the cutoff says when the pass ends, and what a ticket changes', () => {
-  assert.equal(
-    passCutoff({ until: '7 PM PST on Sat, Feb 20', untilWithTicket: noon }),
-    `It lasts until 7 PM PST on Sat, Feb 20. Add your ticket before then and it lasts until ${noon}.`,
-  );
-  assert.equal(passCutoff({ until: noon, untilWithTicket: null }), `It lasts until ${noon}.`);
-  assert.match(passCutoff({ until: null, untilWithTicket: null }), /new date/);
+  const until = `${day} · 7 PM PT`;
+  assert.deepEqual(passCutoff({ until, ticketed: false }, false), {
+    title: `Would cover through ${until}`,
+    detail: 'Confirm a ticket before then to extend through at least noon the next day.',
+  });
+  assert.match(passCutoff({ until, ticketed: true }, true).title, /^Active through/);
+  assert.match(passCutoff({ until, ticketed: true }, true).detail, /whichever is later/);
+  assert.match(passCutoff({ until: null, ticketed: false }, true).detail, /new date/);
 });
 
-test('two performances on one day can be told apart', () => {
-  const show = {
-    id: 'matinee', title: 'Summer Sky', day: 'Wed, Feb 10', detail: '1 PM', venue: 'Playhouse',
-    setlist: false, until: noon, untilWithTicket: null,
-  };
-  const evening = { ...show, id: 'evening', detail: '7 PM' };
-  assert.equal(passChoice(show), 'Wed, Feb 10, 1 PM: Summer Sky, Playhouse');
-  assert.equal(passWhen(evening), 'Wed, Feb 10, 7 PM, Playhouse');
-  assert.equal(passWhen({ ...show, detail: null }), 'Wed, Feb 10, Playhouse');
-  assert.equal(passLookalike(show, [show, evening]), null);
-  assert.match(passLookalike(show, [show, { ...show, id: 'again' }])!, /check which is which/);
+test('a row leads with the start, then the seat, and says when neither is known', () => {
+  assert.equal(passLead({ day, start: '1 PM PT', seat: 'GA' }), `1 PM PT · ${day}`);
+  assert.equal(passLead({ day, start: null, seat: 'GA' }), `GA · ${day}`);
+  assert.equal(passLead({ day, start: null, seat: null }), `Time pending · ${day}`);
+  assert.equal(passWhen({ day, start: null }), `${day} · Time pending`);
+  const festival = 'Sat, Feb 20 to Mon, Feb 22, 2027';
+  assert.equal(passLead({ day: festival, start: null, seat: null }), festival);
+  assert.equal(passWhen({ day: festival, start: null }), festival);
+  assert.equal(passPlace({ place: 'Fox', start: '1 PM PT', seat: 'Row F' }), 'Fox · Row F');
+  assert.equal(passPlace({ place: 'Fox', start: null, seat: 'Row F' }), 'Fox');
 });
 
-test('emailed tickets are only promised where they can be forwarded', () => {
-  const mentions = (lines: string[]) => lines.some((line) => /email.* you forward/.test(line));
-  assert.ok(mentions(proBenefits({ emailImport: true })));
-  assert.ok(!mentions(proBenefits({ emailImport: false })));
-  assert.match(passBenefits({ setlist: false }, { emailImport: true }).join(), /^Tickets read from up to 5 emails/);
+test('a pass names only what it does for that show', () => {
+  const plan = { emailImport: true, passEmails: 2 };
+  const before = passCoverage({ setlist: false }, plan, false);
+  assert.deepEqual([before.worthIt, before.lines.map((l) => l.included)], [true, [true, false]]);
+  assert.match(before.lines[0]!.detail, /up to 5 emails/);
+  assert.match(passCoverage({ setlist: false }, plan, true).lines[0]!.detail, /^2 of 5 emails used/);
+  assert.match(passCoverage({ setlist: true }, { ...plan, emailImport: false }, false).lines[0]!.title, /setlist/);
+  assert.equal(passCoverage({ setlist: false }, { ...plan, emailImport: false }, false).worthIt, false);
+  assert.match(proLine({ emailImport: true }), /by email/);
+  assert.doesNotMatch(proLine({ emailImport: false }), /imports/);
 });
 
-test('a pass promises a setlist only where there are songs', () => {
-  assert.match(passBenefits({ setlist: true }, { emailImport: false }).join(), /setlist/);
-  assert.deepEqual(passBenefits({ setlist: false }, { emailImport: false }), []);
+test('the prices say what is due, and a trial says so before it is chosen', () => {
+  const offer = { currency: 'usd' as const, monthly: 2.99, yearly: 24.99, trialDays: 0 };
+  const now = new Date('2027-01-02T12:00:00Z');
+  assert.deepEqual(planChoice(offer, 'yearly'), { price: '$24.99 / year', billed: 'Billed annually · USD' });
+  assert.equal(reviewLabel(offer, 'yearly'), 'Review $24.99 yearly');
+  assert.deepEqual(reviewLines(offer, 'monthly', now), [
+    { label: 'Due today', value: '$2.99' },
+    { label: 'Renews', value: 'Every month' },
+  ]);
+  const trial = { ...offer, trialDays: 14 };
+  assert.equal(planChoice(trial, 'monthly').billed, 'Free for 14 days, then billed monthly');
+  assert.deepEqual(reviewLines(trial, 'yearly', now).slice(0, 2), [
+    { label: 'Due today', value: 'Nothing' },
+    { label: 'Due Jan 16, 2027', value: '$24.99' },
+  ]);
+  assert.equal(planChoice({ ...offer, storePrice: '€3.49' }, 'monthly').price, '€3.49 / month');
 });
 
 test('losing Pro never reads as losing the shows', () => {

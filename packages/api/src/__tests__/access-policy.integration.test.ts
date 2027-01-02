@@ -62,6 +62,8 @@ async function account(name: string, showNames: string[] = [], state: 'watching'
   await createTestUser(id);
   for (const show of showNames) {
     await createTestShow({ id: showId(show), userId: id, venueId: VENUE, state, date: '2031-05-10' });
+    // So that none of them looks like another.
+    await db.update(shows).set({ seat: show }).where(eq(shows.id, showId(show)));
   }
   return id;
 }
@@ -241,10 +243,10 @@ describe('00D the pass', () => {
 
     const found = await passShows(db, id, { now: NOW });
     assert.deepEqual(found.map((s) => s.id), ['look-ticket', 'look-watch', 'look-later'].map(showId));
-    assert.deepEqual(found.map(({ until, untilWithTicket }) => [until, untilWithTicket]), [
-      ['noon PDT on Sat, May 10', null],
-      ['7 PM PDT on Sat, May 10', 'noon PDT on Sun, May 11'],
-      ['the end of Fri, Jan 2, 2032', 'noon PST on Sat, Jan 3, 2032'],
+    assert.deepEqual(found.map(({ until, ticketed }) => [until, ticketed]), [
+      ['Sat, May 10, 2031 · noon PT', true],
+      ['Sat, May 10, 2031 · 7 PM PT', false],
+      ['Fri, Jan 2, 2032 · end of day PT', false],
     ]);
     assert.equal(found[2]!.title, 'The Play');
     assert.equal(await passOf(id), undefined);
@@ -268,17 +270,71 @@ describe('00D the pass', () => {
     const performance = async (name: string, localDate: string, localTime: string) =>
       (await recordPerformance(db, { source: PREFIX, sourceId: name, venueId: VENUE, localDate, localTime, timeZone: LA })).id;
     const date = '2031-05-10';
-    await set('when-listed', { date, performanceId: await performance('when-listed', date, '13:00'), sourceRefs: { startTime: '12:00' } });
+    await set('when-listed', { date, seat: null, performanceId: await performance('when-listed', date, '13:00'), sourceRefs: { startTime: '12:00' } });
     await set('when-ticket', { date, sourceRefs: { startTime: '19:30' }, seat: 'FLOOR' });
     // Moved to the next day at 9 PM: this ticket is still for the 10th.
-    await set('when-moved', { date, performanceId: await performance('when-moved', '2031-05-11', '21:00'), sourceRefs: { startTime: '20:00' } });
+    await set('when-moved', { date, seat: null, performanceId: await performance('when-moved', '2031-05-11', '21:00'), sourceRefs: { startTime: '20:00' } });
     await set('when-seat', { date, sourceRefs: { startTime: 'soon' }, seat: 'GA' });
     await set('when-none', { date, seat: ' ' });
-    const found = new Map((await passShows(db, id, { now: NOW })).map((show) => [show.id, show.detail]));
+    const found = new Map((await passShows(db, id, { now: NOW })).map((show) => [show.id, [show.start, show.seat]]));
     assert.deepEqual(
       ['when-listed', 'when-ticket', 'when-moved', 'when-seat', 'when-none'].map((name) => found.get(showId(name))),
-      ['1 PM', '7:30 PM', '8 PM', 'GA', null],
+      [['1 PM PT', null], ['7:30 PM PT', 'FLOOR'], ['8 PM PT', null], [null, 'GA'], [null, null]],
     );
+  });
+
+  it("can't be used on either of two tickets that look the same, until a start tells them apart", async () => {
+    const names = ['twin-a', 'twin-b', 'twin-seat', 'twin-timed'];
+    const id = await account('twins', names, 'ticketed');
+    const [matinee, evening, seated, timed] = names.map(showId) as [string, string, string, string];
+    const same = { kind: 'theatre' as const, productionName: 'Summer Sky and the Unusually Long Evening' };
+    for (const [show, more] of [
+      [matinee, { seat: 'GA', notes: 'Matinee with Sam' }],
+      [evening, { seat: 'ga ', notes: 'Evening with Alex' }],
+      [seated, { seat: 'Row F' }],
+      [timed, { seat: 'GA', sourceRefs: { startTime: '20:00' } }],
+    ] as const) await db.update(shows).set({ ...same, ...more }).where(eq(shows.id, show));
+    const caller = callerFor(id);
+
+    const twins = async () => (await passShows(db, id, { now: NOW })).filter((s) => s.lookalike).map((s) => s.id).sort();
+    assert.deepEqual(await twins(), [matinee, evening].sort());
+    for (const show of [matinee, evening]) await assert.rejects(claimPass(db, id, show, NOW), /same details/);
+    assert.equal(await passOf(id), undefined);
+
+    // Each is opened with its own note, and leads to the other.
+    const ticket = await caller.pass.ticket({ showId: evening });
+    assert.deepEqual([ticket?.note, ticket?.other, ticket?.zone], ['Evening with Alex', matinee, 'Pacific Time']);
+    assert.equal(await caller.pass.ticket({ showId: seated }), null);
+    await account('twins-other');
+    await assert.rejects(callerFor(user('twins-other')).pass.ticket({ showId: evening }), { code: 'NOT_FOUND' });
+    await assert.rejects(callerFor(user('twins-other')).pass.confirmStart({ showId: evening, time: '19:00' }), { code: 'NOT_FOUND' });
+    await assert.rejects(caller.pass.confirmStart({ showId: evening, time: '25:00' }));
+
+    await caller.pass.confirmStart({ showId: evening, time: '19:00' });
+    assert.deepEqual(await twins(), []);
+    const named = (await passShows(db, id, { now: NOW })).find((s) => s.start === '7 PM PT');
+    assert.equal(named?.id, evening);
+    assert.equal(await passOf(id), undefined, 'looking and confirming use nothing');
+    await claimPass(db, id, named!.id, NOW);
+    assert.equal((await passOf(id))?.showId, evening);
+    const [kept] = await db.select({ notes: shows.notes, seat: shows.seat }).from(shows).where(eq(shows.id, evening));
+    assert.deepEqual(kept, { notes: 'Evening with Alex', seat: 'ga ' });
+  });
+
+  it('can be used on a performance that was saved twice', async () => {
+    const id = await account('twice', ['twice-a', 'twice-b'], 'ticketed');
+    await db.update(shows).set({ seat: 'GA', sourceRefs: { startTime: '19:00' } }).where(eq(shows.userId, id));
+    await claimPass(db, id, showId('twice-b'), NOW);
+    assert.equal((await passOf(id))?.showId, showId('twice-b'));
+  });
+
+  it("keeps a listed performance's own start", async () => {
+    const id = await account('listed', ['listed']);
+    const performance = await recordPerformance(db, {
+      source: PREFIX, sourceId: 'listed', venueId: VENUE, localDate: '2031-05-10', localTime: '20:00', timeZone: LA,
+    });
+    await db.update(shows).set({ performanceId: performance.id }).where(eq(shows.id, showId('listed')));
+    await assert.rejects(callerFor(id).pass.confirmStart({ showId: showId('listed'), time: '13:00' }), { code: 'NOT_FOUND' });
   });
 
   it('says the new day of a show that moved after the pass was used on it', async () => {
@@ -289,13 +345,13 @@ describe('00D the pass', () => {
     await claimPass(db, id, showId('pass-moved'), NOW);
     const now = async () => {
       const [show] = await passShows(db, id, { showId: showId('pass-moved'), now: NOW });
-      return [show!.day, show!.detail];
+      return [show!.day, show!.start];
     };
     for (const [date, day] of [
-      ['2031-05-10', 'Sat, May 10'], ['2031-05-17', 'Sat, May 17'], ['2031-05-03', 'Sat, May 3'], [null, ''],
+      ['2031-05-10', 'Sat, May 10, 2031'], ['2031-05-17', 'Sat, May 17, 2031'], ['2031-05-03', 'Sat, May 3, 2031'], [null, ''],
     ] as const) {
       await set({ date });
-      assert.deepEqual(await now(), [day, '7 PM']);
+      assert.deepEqual(await now(), [day, date ? '7 PM PT' : '7 PM']);
     }
   });
 
@@ -308,7 +364,7 @@ describe('00D the pass', () => {
     await db.insert(showPerformers).values({ showId: showId('fest'), performerId: artist, role: 'headliner', sortOrder: 0 });
     const [found] = await passShows(db, id, { now: NOW });
     assert.deepEqual([found!.setlist, found!.day, found!.until], [
-      true, 'Sat, May 10 to Mon, May 12', 'the end of Mon, May 12',
+      true, 'Sat, May 10 to Mon, May 12, 2031', 'Mon, May 12, 2031 · end of day PT',
     ]);
 
     const holder = globalThis as unknown as { __showbookSender?: unknown };

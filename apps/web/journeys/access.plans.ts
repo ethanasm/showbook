@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
 import { outsideCalls, runJob } from './stack.mjs';
@@ -109,59 +109,107 @@ test('00D a pass is for one show, claimed once', async ({ request }) => {
   expect(data).toMatchObject({ tier: 'pass', pass: { id: show }, passAvailable: false });
 });
 
-test('00D the Pro screen uses the free pass for the show picked on it', async ({ page, request, baseURL }) => {
+const signIn = async (page: Page, persona: Persona, baseURL: string | undefined) =>
+  page.context().addCookies([{ name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL! }]);
+
+test('00D the Pro screen leads to the free pass, which goes on the show that was opened', async ({ page, request, baseURL }) => {
   const persona = PERSONAS.expired_user;
-  const [show] = await fillLogbook(request, persona);
-  await page.context().addCookies([
-    { name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL! },
-  ]);
+  const [show, , other] = await fillLogbook(request, persona);
+  await signIn(page, persona, baseURL);
   // Where the whole-app paywall is: nobody is held there with plans.
   await page.goto('/subscribe');
   await expect(page).toHaveURL(/\/preferences\/subscription$/);
   await expect(page.getByTestId('pro-paywall')).toBeVisible();
-  await page.getByRole('button', { name: 'Preview free pass' }).click();
-  await page.getByLabel('Show', { exact: true }).selectOption(show!);
-  await expect(page.getByTestId('pro-pass-cutoff')).toContainText('It lasts until the end of');
+  // The offer has one header, its own.
+  await expect(page.getByRole('navigation', { name: 'Primary' })).toBeHidden();
+  await page.getByRole('link', { name: 'Preview my free pass' }).click();
+  await page.getByTestId('pass-picker').getByRole('link', { name: /Time pending · .*Band/ }).click();
+  await expect(page.getByTestId('pass-preview')).toContainText('end of day');
   expect((await call(request, persona, 'pass.status')).data.pass).toBeNull();
-  await page.getByRole('button', { name: 'Use my free pass' }).click();
-  await expect(page.getByTestId('pro-pass-running')).toContainText('Your free pass is on Band');
+  await page.getByRole('button', { name: 'Activate for this show' }).click();
+  await expect(page.getByTestId('pass-active')).toContainText('Active through');
   expect((await call(request, persona, 'pass.status')).data.pass.id).toBe(show);
-  await page.getByRole('link', { name: 'Continue with Free Logbook' }).click();
-  await expect(page).toHaveURL(/\/preferences$/);
+  // It is still there after the page loads anew, and no other show can have it.
+  await page.reload();
+  await expect(page.getByTestId('pass-active')).toBeVisible();
+  await page.goto(`/preferences/subscription/pass?show=${other}`);
+  await expect(page.getByTestId('pass-taken')).toContainText('Your original choice stays covered');
 });
 
-test('04A the evening show gets the pass, not the matinee of the same day', async ({ page, request, baseURL }) => {
+/** A theatre ticket, all of them for the same title, day and room. */
+async function saveTicket(request: APIRequestContext, persona: Persona, title: string, more: object) {
+  const id = randomUUID();
+  const saved = await call(request, persona, 'shows.create', {
+    id, kind: 'theatre', date: inDays(40), clientToday: inDays(0), hasTickets: true,
+    headliner: { name: title }, productionName: title,
+    venue: { name: 'Playhouse', city: 'Berkeley', country: 'US' },
+    ...more,
+  });
+  expect(saved.status, JSON.stringify(saved)).toBe(200);
+  return saved.data.id as string;
+}
+
+test('04A two tickets with the same details keep the pass until a start tells them apart', async ({ page, request, baseURL }) => {
   const persona = PERSONAS.refunded_user;
-  const made: Record<string, string> = {};
-  for (const startTime of ['19:00', '13:00']) {
-    const id = randomUUID();
-    const saved = await call(request, persona, 'shows.create', {
-      id, kind: 'theatre', date: inDays(40), clientToday: inDays(0), hasTickets: true,
-      headliner: { name: 'Summer Sky' }, productionName: 'Summer Sky, or the Very Long Day by the Lake',
-      venue: { name: 'Playhouse', city: 'Berkeley', country: 'US' },
-      sourceRefs: { startTime, wallet: { serialNumber: id } },
-    });
-    expect(saved.status, JSON.stringify(saved)).toBe(200);
-    made[startTime] = saved.data.id;
+  const title = 'Summer Sky and the Unusually Long Evening at the Playhouse';
+  const evening = await saveTicket(request, persona, title, { seat: 'GA', notes: 'Evening with Alex' });
+  const matinee = await saveTicket(request, persona, title, { seat: 'GA', notes: 'Matinee with Sam' });
+  expect(matinee).not.toBe(evening);
+  for (const showId of [matinee, evening]) {
+    expect((await call(request, persona, 'pass.claim', { showId })).status).toBe(400);
   }
-  expect(made['13:00']).not.toBe(made['19:00']);
-  await page.context().addCookies([
-    { name: SESSION_COOKIE, value: await mintSession(persona), url: baseURL! },
-  ]);
-  await page.goto('/preferences/subscription');
-  await page.getByRole('button', { name: 'Preview free pass' }).click();
-  const picker = page.getByLabel('Show', { exact: true });
+  await signIn(page, persona, baseURL);
+  await page.goto('/preferences/subscription/pass');
+  const picker = page.getByTestId('pass-picker');
+  await expect(picker).toContainText('Your pass is safe');
+  await expect(picker).not.toContainText('with Alex');
+  // Whichever is first, the note says which one it is.
+  await picker.getByRole('link', { name: /Check saved ticket 1/ }).click();
+  const ticket = page.getByTestId('pass-check');
+  const start = ticket.getByLabel(/Start on your ticket/);
+  await expect(start).toBeVisible();
+  if (!(await ticket.getByText('Evening with Alex').isVisible())) {
+    await ticket.getByRole('link', { name: 'Check the other ticket' }).click();
+  }
+  await expect(ticket).toContainText('Evening with Alex');
+  // Leaving changes nothing.
+  await ticket.getByRole('link', { name: 'Cancel' }).click();
+  await expect(picker).toContainText('Your pass is safe');
+  await page.goto(`/preferences/subscription/pass?check=${evening}`);
+  await start.fill('19:00');
+  await ticket.getByRole('button', { name: 'Save time' }).click();
   await expect(picker).toBeVisible();
-  const names = await picker.locator('option').allTextContents();
-  const matinee = names.filter((name) => /, 1 PM: Summer Sky/.test(name));
-  const evening = names.filter((name) => /, 7 PM: Summer Sky/.test(name));
-  expect([matinee.length, evening.length]).toEqual([1, 1]);
-  await picker.selectOption({ label: evening[0]! });
-  await expect(page.getByTestId('pro-pass')).toContainText(', 7 PM, Playhouse');
-  await page.getByRole('button', { name: 'Use my free pass' }).click();
-  await expect(page.getByTestId('pro-pass-running')).toContainText(', 7 PM, Playhouse');
-  expect((await call(request, persona, 'pass.status')).data.pass.id).toBe(made['19:00']);
-  expect((await call(request, persona, 'pass.claim', { showId: made['13:00'] })).status).toBe(409);
+  await expect(picker).not.toContainText('Your pass is safe');
+  expect((await call(request, persona, 'pass.status')).data).toMatchObject({ passAvailable: true, pass: null });
+
+  await picker.getByRole('link', { name: /^7 PM/ }).click();
+  await expect(page.getByTestId('pass-preview')).toContainText('7 PM');
+  await page.getByRole('button', { name: 'Activate for this show' }).click();
+  await expect(page.getByTestId('pass-active')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('pass-active')).toContainText('7 PM');
+  expect((await call(request, persona, 'pass.status')).data.pass.id).toBe(evening);
+  expect((await call(request, persona, 'pass.claim', { showId: matinee })).status).toBe(409);
+  const kept = await storedShows(persona);
+  expect(kept.find((s) => s.id === evening)?.notes).toBe('Evening with Alex');
+});
+
+test('04A another phone used the pass while this one was looking', async ({ page, request, baseURL }) => {
+  const persona = PERSONAS.race_user;
+  const matinee = await saveTicket(request, persona, 'Hadestown', { sourceRefs: { startTime: '13:00', wallet: { serialNumber: 'm' } } });
+  const evening = await saveTicket(request, persona, 'Hadestown', { sourceRefs: { startTime: '19:00', wallet: { serialNumber: 'e' } } });
+  await signIn(page, persona, baseURL);
+  await page.goto('/preferences/subscription/pass');
+  await page.getByRole('link', { name: /^1 PM/ }).click();
+  await expect(page.getByTestId('pass-preview')).toContainText('1 PM');
+  expect((await call(request, persona, 'pass.claim', { showId: evening })).status).toBe(200);
+  await page.getByRole('button', { name: 'Activate for this show' }).click();
+  await expect(page.getByTestId('pass-taken')).toContainText('Activated on another device');
+  await expect(page.getByTestId('pass-taken')).toContainText('7 PM');
+  expect((await call(request, persona, 'pass.status')).data.pass.id).toBe(evening);
+  await page.getByRole('link', { name: 'View covered show' }).click();
+  await expect(page).toHaveURL(new RegExp(`/shows/${evening}`));
+  expect(matinee).not.toBe(evening);
 });
 
 test('00D the same day and night for Pro does cause calls', async ({ request }) => {
