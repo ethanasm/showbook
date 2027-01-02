@@ -373,9 +373,10 @@ is keyed by the user, so a new limit needs nothing extra.
   `prune/nightly` deletes them at 02:00 ET. The health check does so again at
   07:00 ET, so none lasts two days even if one of the two fails.
   `/privacy` and `/account-deletion` say so; keep them in step.
-- **Not the trial's record.** `used_trials` is for people who had a trial and
-  is kept as long as trials exist. The hashes are made the same way
-  (`identity-hashes.ts`), with a different key, so the two can't be matched.
+- **Not the trial's or the free pass's record.** `used_trials` is for people who
+  had a trial or used a free pass on an account they deleted, and is kept as long
+  as those are offered. The hashes are made the same way
+  (`identity-hashes.ts`), with a different key for each, so they can't be matched.
 - **Work still running** for the deleted account can't spend: the account's
   cost actor is closed when the deletion starts (`closeCostActor`). An AI call
   in progress at that moment is carried over at its worst-case price, so the
@@ -880,8 +881,21 @@ does. A time the venue published or an
 import brought can't be changed this way. A typed one is marked
 (`startTimeTyped`), can be corrected, and gives way to a later ticket's own.
 
-Still open before this can be for everybody: deleting an account and making a new
-one earns another pass.
+**One pass a person** (`used-passes.ts`). Deleting an account whose pass is used
+leaves hashes of its email and sign-ins in `used_trials`, made with a key of their
+own. A new account with the same email or sign-in isn't offered a pass and is
+refused one (`reason: 'earlier_account'`). A pass that was given back isn't used.
+Keeping the hashes never stops a deletion (`show_pass.keep_failed`). `/privacy` and
+`/account-deletion` say so while the policy is on.
+
+**After the pass ends,** `enrichment/setlist-retry` finishes looking for that show's
+setlist (`paidWork().endedPass`), then stops: after the second look in all, or one
+more if it had that many. A ticketed pass ends at noon, often before the first look,
+so the night it was used for isn't left without one. Nothing else runs for it.
+
+**Predictions** cost nothing to read, so they aren't refused where money is spent.
+`planIncludesShow` decides instead: the predicted setlist and its playlist need Pro,
+or the pass on that show. Anyone else gets `needs_pro` and one sentence about it.
 
 ## Per-user rate limits
 

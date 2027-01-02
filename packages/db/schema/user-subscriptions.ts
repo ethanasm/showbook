@@ -43,7 +43,8 @@ export const userSubscriptions = pgTable(
 
 // Who has had a free trial, so deleting the account doesn't earn another. A
 // keyed hash of the email and of each sign-in, never the values themselves, and
-// it outlives the account. Written by packages/api/src/billing/trials.ts.
+// it outlives the account. Written by packages/api/src/billing/trials.ts, and for
+// the free show pass, hashed with another key, by packages/api/src/used-passes.ts.
 export const usedTrials = pgTable('used_trials', {
   identityHash: text('identity_hash').primaryKey(),
   usedAt: timestamp('used_at', { withTimezone: true }).defaultNow().notNull(),

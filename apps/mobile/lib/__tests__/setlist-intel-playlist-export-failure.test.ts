@@ -34,6 +34,7 @@ describe('describePlaylistExportFailure', () => {
         trpcError('prediction_cold'),
         'Not enough setlist data yet — try again closer to the show.',
       ],
+      [trpcError('prediction_cold:needs_pro'), 'Predicted setlists come with Pro.'],
       [
         trpcError('prediction_empty'),
         'Not enough setlist data yet — try again closer to the show.',

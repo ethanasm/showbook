@@ -10,9 +10,11 @@
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 
-import { formatSetlistNote } from '@showbook/shared';
+import { formatSetlistNote, PLAN_WORDS } from '@showbook/shared';
 import { useTheme } from '@/lib/theme';
+import { ProLink } from '../ProParts';
 import { SectionFrame } from './SectionFrame';
 import { HypePlaylistCard } from './HypePlaylistCard';
 import { StableSetlistView } from './StableSetlistView';
@@ -140,6 +142,7 @@ function SetlistTabUpcoming(props: SetlistTabProps): React.JSX.Element {
             ? prediction.performerName
             : artistName
         }
+        showId={showId}
       />
     );
   }
@@ -372,10 +375,13 @@ function LoadingState(): React.JSX.Element {
 function ColdState({
   reason,
   artistName,
+  showId,
 }: {
   reason: string;
   artistName: string;
+  showId: string;
 }): React.JSX.Element {
+  const router = useRouter();
   const { tokens } = useTheme();
   const { colors } = tokens;
   const copy = coldCopy(reason, artistName);
@@ -393,6 +399,15 @@ function ColdState({
       <Text style={[styles.coldBody, { color: colors.muted }]}>
         {copy.body}
       </Text>
+      {reason === 'needs_pro' && (
+        <View>
+          <ProLink
+            label={PLAN_WORDS.predictionLink}
+            onPress={() => router.push({ pathname: '/subscribe', params: { show: showId } })}
+            testID="setlist-pro-link"
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -402,6 +417,8 @@ function coldCopy(
   artistName: string,
 ): { title: string; body: string } {
   switch (reason) {
+    case 'needs_pro':
+      return { title: PLAN_WORDS.predictionTitle, body: PLAN_WORDS.prediction };
     case 'no_mbid':
       return {
         title: "We can't pull recent setlists for this performer",

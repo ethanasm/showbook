@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import { PLAN_WORDS } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { AppleMusicMark, SpotifyMark } from "@/components/BrandIcons";
 import { MusicConnectModal } from "@/components/music/MusicConnectModal";
@@ -86,6 +87,9 @@ export function playlistErrorStatus(err: unknown, service: MusicService): Playli
   }
   if (msg.includes("no_tracks_resolved")) {
     return { text: `We couldn't find any of these songs on ${name}.` };
+  }
+  if (msg.includes("needs_pro")) {
+    return { text: `${PLAN_WORDS.predictionTitle}.` };
   }
   if (msg.includes("prediction_cold") || msg.includes("prediction_empty")) {
     return { text: "Not enough setlist data yet — try again closer to the show." };

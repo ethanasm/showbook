@@ -24,5 +24,10 @@ export function useSubscription({ fresh = false, enabled = true } = {}) {
 /** Ask again after anything that can change it. */
 export function useRefreshSubscription() {
   const utils = trpc.useUtils();
-  return () => Promise.all([utils.subscription.status.invalidate(), utils.pass.status.invalidate()]);
+  return () => Promise.all([
+    utils.subscription.status.invalidate(),
+    utils.pass.status.invalidate(),
+    utils.setlistIntel.predictedSetlist.invalidate(),
+    utils.setlistIntel.predictedFestivalSetlists.invalidate(),
+  ]);
 }
