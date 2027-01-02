@@ -95,6 +95,7 @@ function DateForm({ showId, facts, onClose }: { showId: string; facts: Undated; 
     onSuccess: async () => {
       await utils.shows.detail.invalidate({ showId });
       void utils.sales.invalidate();
+      void utils.schedule.invalidate();
       invalidateAllShowsLists(queryClient, utils);
       invalidateDiscoverFeeds(queryClient);
       showToast({ kind: 'success', text: W.saved });

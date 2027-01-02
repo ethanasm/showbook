@@ -17,6 +17,7 @@ import {
 } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { addDays, DATE_WORDS, instantInZone, isTimeZone, todayInTimeZone } from '@showbook/shared';
+import { leavePerformance } from './schedule/leave';
 import { zoneLabel } from './show-clock';
 import { timeZoneAt } from './venue-time-zone';
 import type { ListedChoice } from './venue-listings';
@@ -136,12 +137,16 @@ export async function setShowDate(
     // Typed, so a later ticket's own start replaces it.
     set = { date, sourceRefs: { ...rest, startTime: time, startTimeTyped: true } };
   }
-  const [saved] = await db
-    .update(shows)
-    .set({ ...set, updatedAt: new Date() })
-    // It can have got a date or a ticket since it was read.
-    .where(and(eq(shows.id, showId), eq(shows.userId, userId), eq(shows.state, 'watching'), sql`${shows.date} is null`))
-    .returning({ id: shows.id });
+  const saved = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(shows)
+      .set({ ...set, updatedAt: new Date() })
+      // It can have got a date or a ticket since it was read.
+      .where(and(eq(shows.id, showId), eq(shows.userId, userId), eq(shows.state, 'watching'), sql`${shows.date} is null`))
+      .returning({ id: shows.id });
+    if (row) await leavePerformance(tx, showId);
+    return row;
+  });
   if (!saved) {
     // The same choice, sent twice at once: the other one saved it.
     const now = await findUndated(db, userId, showId);

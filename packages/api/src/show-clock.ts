@@ -18,6 +18,7 @@ export interface ClockedShow {
   date: string | null;
   endDate: string | null;
   performanceId: string | null;
+  venueId: string;
   sourceRefs: unknown;
   ticketStatus: 'sold_out' | 'cancelled' | null;
   /** A new venue has coordinates at once, and its zone stored from the nightly job. */
@@ -115,6 +116,7 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
             source: performances.source,
             lastSeenAt: performances.lastSeenAt,
             room: listedPerformances.room,
+            venueId: performances.venueId,
             status: performances.status,
           })
           .from(performances)
@@ -149,7 +151,12 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
           },
           listing:
             performance && performance.localDate === show.date && performance.localTime && clockTime(performance.localTime) === clock?.start
-              ? { source: performance.source, checkedAt: performance.lastSeenAt.toISOString(), room: showAlertsOn() ? performance.room : null }
+              ? {
+                  source: performance.source,
+                  checkedAt: performance.lastSeenAt.toISOString(),
+                  // A show that moved to another venue keeps its performance, but not the room.
+                  room: showAlertsOn() && performance.venueId === show.venueId ? performance.room : null,
+                }
               : null,
         },
       ];

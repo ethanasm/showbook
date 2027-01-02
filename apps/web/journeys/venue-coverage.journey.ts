@@ -131,6 +131,7 @@ test('01B a run without a date gets the performance that is picked, and no other
   expect(await savedPerformances(user, title)).toMatchObject([{ date: null, day: null }]);
   await choices.getByTestId(`performance-${addDays(night, 1)}-13:00`).click();
   await expect(card).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Private calendar/ }), 'the page knows its night at once').toBeVisible();
   expect(await savedPerformances(user, title)).toMatchObject([
     { id, state: 'watching', date: addDays(night, 1), day: addDays(night, 1), time: '13:00' },
   ]);

@@ -24,6 +24,7 @@ import { DISCOVER_FEED_LIMIT, isNonWatchableKind, KIND_LABELS, regionBbox } from
 import { matchOrCreatePerformer } from '../performer-matcher';
 import { showAlertsOn } from '../show-alerts';
 import { activeFollowIds } from '../active-follows';
+import { leavePerformance } from '../schedule/leave';
 import { applyNestedVenueNameOverrides } from '../venue-names';
 import { LISTING_PREFIX, listedChoices, withListings } from '../venue-listings';
 import {
@@ -213,7 +214,9 @@ async function choosePerformance(
     .where(and(eq(shows.id, show.id), eq(shows.state, 'watching')))
     .returning();
   // They got tickets in the meantime, so it is no longer ours to move.
-  return moved ?? show;
+  if (!moved) return show;
+  await leavePerformance(q, show.id);
+  return { ...moved, ticketStatus: moved.ticketStatus === 'cancelled' ? null : moved.ticketStatus };
 }
 
 export const discoverRouter = router({
@@ -988,7 +991,7 @@ export const discoverRouter = router({
           });
         }
       }
-      if (existing) return choosePerformance(db, existing, chosen);
+      if (existing) return db.transaction((tx) => choosePerformance(tx, existing, chosen));
       await assertUnderShowCap(db, userId);
 
       const isRun =

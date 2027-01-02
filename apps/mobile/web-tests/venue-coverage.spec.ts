@@ -103,8 +103,10 @@ test('a listed performance is picked from its tile', async ({ page }) => {
   const tiles = page.getByTestId('undated-choices');
   await expect(tiles.getByTestId(/^performance-\d/)).toHaveCount(2);
   await shoot(page, 'phone-undated-choices');
+  const before = server.asked['schedule.forShow'] ?? 0;
   await tiles.getByTestId('performance-2027-04-02-19:00').click();
   await expect(page.getByTestId('undated-card')).toHaveCount(0);
+  await expect.poll(() => server.asked['schedule.forShow'], 'its schedule is read again').toBeGreaterThan(before);
   expect(server.writes).toEqual([{ path: 'sales.setDate', input: { showId: SHOW_ID, choice: { performanceId: PERFORMANCE_ID } } }]);
 });
 

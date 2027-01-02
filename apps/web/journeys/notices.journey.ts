@@ -88,7 +88,6 @@ test('01C a night that is added is one alert, and it leads to that night', async
   expect(sent()[0]!.body).not.toMatch(/North Coast|Independent|Saturday/);
 
   await openPage(page, `/notices/${notices[0]!.id}`);
-  // For a moment React also keeps a hidden copy of the streamed page.
   const card = page.getByTestId('notice');
   await expect(card.getByRole('heading')).toHaveText(`${artist} added Saturday`);
   await expect(card).toContainText('8 PM PT');
@@ -98,7 +97,7 @@ test('01C a night that is added is one alert, and it leads to that night', async
   await shoot(page, 'notice');
 
   // The show can't be read, however often the page tries by itself.
-  for (let i = 0; i < 12; i++) await setFault('reject', 'discover.one');
+  await setFault('reject', 'discover.one', 12);
   await card.getByRole('link', { name: 'See Saturday' }).click();
   const found = page.getByTestId('discover-from-alert');
   await expect(found).toContainText('Couldn’t load the show from your alert.', { timeout: 30_000 });

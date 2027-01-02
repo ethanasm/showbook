@@ -65,6 +65,7 @@ function DateDialog({ showId, facts, onClose }: { showId: string; facts: Undated
       await utils.shows.detail.invalidate({ showId });
       void utils.shows.invalidate();
       void utils.sales.invalidate();
+      void utils.schedule.invalidate();
       void utils.discover.invalidate();
       toast.success(W.saved);
       onClose();

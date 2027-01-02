@@ -197,7 +197,8 @@ export function saleCard(read: SalesFacts, now: Date = new Date()): SaleCard | n
       windowsNote: null,
       ...official,
       mainLabel: 'Check official seller',
-      resale: true,
+      // A listing can also be off sale because it hasn't opened yet.
+      resale: facts.sales.some((sale) => sale.state === 'open' || sale.state === 'ended'),
     };
   }
 

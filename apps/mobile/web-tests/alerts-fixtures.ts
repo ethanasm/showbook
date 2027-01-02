@@ -57,7 +57,10 @@ export const MOVED = {
   sales: [sale({ startsAt: '2027-03-03T20:00:00Z', movedFrom: '2027-03-03T18:00:00Z', reminder: true, minutesBefore: 60 }), SALES.sales[1]],
 };
 export const DELAYED = { ...SALES, delayed: true };
-export const OFF_SALE = { ...SALES, sales: [], nextId: null, offSale: true };
+export const OFF_SALE = {
+  ...SALES, nextId: null, offSale: true,
+  sales: [sale({ id: PUBLIC_ID, kind: 'public', name: null, startsAt: '2027-02-01T18:00:00Z', endsAt: '2027-02-20T18:00:00Z', state: 'ended' })],
+};
 
 export const SETTINGS = {
   push: true, dailyEmail: false, follows: true, seenArtists: false, presalePrograms: ['Member Club'], quietStart: '22:00',
