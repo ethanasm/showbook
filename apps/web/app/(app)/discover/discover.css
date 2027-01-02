@@ -840,10 +840,9 @@ button.discover-day:hover {
   right: 126px;
   max-width: calc(100% - 126px);
 }
-@media (max-width: 899px) {
-  .discover-list .dbk-pop--hover .dbk-pop__hint {
-    display: none;
-  }
+/* The row already names the venue, and a long name would run on over Watch. */
+.discover-list .dbk-pop--hover .dbk-pop__hint {
+  display: none;
 }
 
 .discover-day-section__title:focus {
