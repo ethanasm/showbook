@@ -86,6 +86,7 @@ Only with `SCHEDULE_CHANGES=on` ([what is stored](schema.md#schedule-changes)):
   the day before one that is only a date.
 - `delivery_check` at 9 AM at the venue on the day somebody picked. It stops
   when the show is postponed or cancelled.
+- A reminder that was taken away and set again for the same day goes out once.
 
 ## Phones
 

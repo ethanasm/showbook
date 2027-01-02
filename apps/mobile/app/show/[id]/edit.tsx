@@ -75,11 +75,14 @@ export default function EditShowScreen(): React.JSX.Element {
 
   const [initial, setInitial] = React.useState<ShowFormValues | null>(null);
   const [values, setValues] = React.useState<ShowFormValues | null>(null);
+  // What the form started from. The show can move while it is open, or while the save waits offline.
+  const [opened, setOpened] = React.useState<{ date: string | null; venueId: string }>();
 
   React.useEffect(() => {
     if (detail && initial === null) {
       const next = buildShowFormFromDetail(detail, newPerformerRowId);
       setInitial(next);
+      if (detail.venue) setOpened({ date: detail.date, venueId: detail.venue.id });
       setValues(next);
     }
   }, [detail, initial]);
@@ -190,7 +193,7 @@ export default function EditShowScreen(): React.JSX.Element {
       endDate: normalizedEndDate,
     });
     // clientToday: the server files the show against the device's day.
-    const input = { showId, ...serialized, clientToday: clientToday() };
+    const input = { showId, ...serialized, clientToday: clientToday(), opened };
 
     setSaving(true);
     // Mirror what tRPC's useQuery uses internally so optimistic

@@ -83,11 +83,36 @@ export async function changeSchedule(
     if (time && !night.time && on) {
       await tx.update(showSchedules).set({ startTime: time }).where(and(eq(showSchedules.showId, showId), eq(showSchedules.forDate, date!)));
     }
+    // Known already from an email or by hand. The pass waited for the seller.
+    if (to.status === 'cancelled' && cancellation !== undefined && (await restorePass(tx, showId, cancellation))) {
+      await tx.update(showChanges).set({ passRestored: true }).where(eq(showChanges.id, sql`(
+        select id from show_changes where show_id = ${showId} and kind = 'cancelled' order by created_at desc limit 1)`));
+    }
     return 'same';
   }
 
   const { startTime: _old, ...refs } = (show.sourceRefs ?? {}) as Record<string, unknown>;
   const moved = on && !sameTime;
+  const kind = on ? (sameNight ? ('venue' as const) : ('moved' as const)) : (to.status as 'postponed' | 'cancelled');
+  // Before the show leaves its old venue: one with nothing left there is deleted.
+  const [change] = await tx
+    .insert(showChanges)
+    .values({
+      showId,
+      kind,
+      source,
+      fromStatus: night.status,
+      fromDate: night.date,
+      fromTime: night.time,
+      fromVenueId: show.venueId,
+      fromVenueName: held.venue.name,
+      toDate: on ? date : null,
+      toTime: on ? schedule.startTime : null,
+      toVenueId: venueId,
+      timeZone: schedule.timeZone,
+      checkedAt,
+    })
+    .returning({ id: showChanges.id });
   await tx
     .update(shows)
     .set({
@@ -103,27 +128,9 @@ export async function changeSchedule(
     .where(eq(shows.id, showId));
   await tx.insert(showSchedules).values({ showId, ...schedule }).onConflictDoUpdate({ target: showSchedules.showId, set: schedule });
 
-  const passRestored =
-    to.status === 'cancelled' && cancellation !== undefined && (await restorePass(tx, showId, cancellation));
-  const kind = on ? (sameNight ? ('venue' as const) : ('moved' as const)) : to.status as 'postponed' | 'cancelled';
-  const [change] = await tx
-    .insert(showChanges)
-    .values({
-      showId,
-      kind,
-      source,
-      fromStatus: night.status,
-      fromDate: night.date,
-      fromTime: night.time,
-      fromVenueId: show.venueId,
-      toDate: on ? date : null,
-      toTime: on ? schedule.startTime : null,
-      toVenueId: venueId,
-      timeZone: schedule.timeZone,
-      checkedAt,
-      passRestored,
-    })
-    .returning({ id: showChanges.id });
+  if (to.status === 'cancelled' && cancellation !== undefined && (await restorePass(tx, showId, cancellation))) {
+    await tx.update(showChanges).set({ passRestored: true }).where(eq(showChanges.id, change!.id));
+  }
   if (source === 'seller' && pushConfigured()) {
     const now = new Date();
     await queuePush(tx as Database, {
@@ -153,39 +160,58 @@ export const scheduleDiffers = (a: Listed, b: Listed): boolean =>
  * on that date could be it, such as a matinee or the plain tickets next to a
  * VIP package, it is left out: nobody should hear that the wrong one moved.
  */
-export async function holdersOf(tx: Db, known: Pick<Performance, 'id' | 'localTime'>): Promise<{ id: string; userId: string; venueId: string }[]> {
+export async function holdersOf(tx: Db, known: Pick<Performance, 'id' | 'localTime' | 'source'>): Promise<Holder[]> {
   const rows = await tx
     .select({
       id: shows.id,
       userId: shows.userId,
       venueId: shows.venueId,
+      date: shows.date,
       performanceId: shows.performanceId,
       kind: shows.kind,
       time: sql<string | null>`coalesce(
         (select start_time::text from show_schedules s where s.show_id = ${shows.id} and s.for_date = ${shows.date}),
-        ${shows.sourceRefs}->>'startTime')`,
+        ${shows.sourceRefs}->>'startTime',
+        (select local_time::text from performances picked where picked.id = ${shows.performanceId}))`,
     })
     .from(shows)
     .innerJoin(performances, and(eq(performances.id, known.id), isOfShow()))
     .where(ne(shows.state, 'past'));
   const holders = [];
-  for (const { performanceId, kind, time, ...show } of rows) {
-    if (performanceId === null) {
+  for (const { kind, time, ...show } of rows) {
+    // Tied to another source's performance, it is matched like one tied to none.
+    if (show.performanceId !== known.id) {
       // A day pass and a weekend are the same listing.
       if (kind === 'festival') continue;
       const own = cleanTime(time);
       const listed = cleanTime(known.localTime);
       if (own && listed && own !== listed) continue;
       const others = await tx
-        .select({ localTime: performances.localTime })
+        .select({ localTime: performances.localTime, status: performances.status })
         .from(performances)
         .innerJoin(shows, and(eq(shows.id, show.id), isOfShow()))
-        .where(and(ne(performances.id, known.id), eq(performances.status, 'scheduled')));
-      if (others.some(({ localTime }) => !own || !cleanTime(localTime) || cleanTime(localTime) === own)) continue;
+        .where(and(ne(performances.id, known.id), eq(performances.source, known.source)));
+      const couldBe = (other: (typeof others)[number]) => {
+        const at = cleanTime(other.localTime);
+        // One that is off at another hour may still be theirs, such as the matinee.
+        if (other.status !== 'scheduled') return !own && Boolean(at && listed && at !== listed);
+        return !own || !at || at === own;
+      };
+      if (others.some(couldBe)) continue;
     }
     holders.push(show);
   }
   return holders;
+}
+
+/** A saved show as it was when it was matched with a performance. */
+export type Holder = Pick<typeof shows.$inferSelect, 'id' | 'userId' | 'venueId' | 'date' | 'performanceId'>;
+
+/** Holds one, unless its owner gave it another date, place or performance in between. */
+export async function holdHolder(tx: Db, was: Holder): Promise<LoadedNight | null> {
+  const held = await holdShow(tx, was.id);
+  const same = held && held.show.date === was.date && held.show.venueId === was.venueId && held.show.performanceId === was.performanceId;
+  return same ? held : null;
 }
 
 /** Whether changes are followed for this show. Always, until plans are switched on. */

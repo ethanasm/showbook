@@ -116,7 +116,7 @@ function RefundCard({
       {refund.canRemind || refund.reminder ? (
         <TextAction
           icon={Bell}
-          label={refund.reminder ? 'Reminder set · 24 hours before' : 'Remind me a day before'}
+          label={refund.reminder ? 'Reminder set · the day before' : 'Remind me a day before'}
           selected={refund.reminder}
           disabled={remind.isPending}
           onPress={() => remind.mutate({ showId, on: !refund.reminder })}

@@ -108,6 +108,13 @@ test("buildIcs: folds long lines past 75 chars", () => {
   assert.ok(out.includes("\r\n A"), "expected folded continuation");
 });
 
+test("buildIcs: folds by octets, never inside a character", () => {
+  const summary = "Sigur Rós í Hörpu 🎻 ".repeat(12).trim();
+  const out = buildIcs([event({ summary })]);
+  for (const line of out.split("\r\n")) assert.ok(Buffer.byteLength(line) <= 75, line);
+  assert.ok(out.replaceAll("\r\n ", "").includes(summary));
+});
+
 // ── slugifyForFilename ──────────────────────────────────────────────────
 
 test("slugifyForFilename: lowercases, replaces non-alphanum with dashes", () => {

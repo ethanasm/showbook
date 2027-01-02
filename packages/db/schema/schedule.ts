@@ -6,7 +6,7 @@ import { venues } from './venues';
 /**
  * What happened to the date, time or place of a saved show, one row per real
  * change. The show itself holds the schedule as it is now. Written only by
- * packages/api/src/show-changes.ts, and by nothing while `SCHEDULE_CHANGES`
+ * packages/api/src/schedule/changes.ts, and by nothing while `SCHEDULE_CHANGES`
  * is off.
  */
 export const showChanges = pgTable(
@@ -23,6 +23,8 @@ export const showChanges = pgTable(
     fromDate: date('from_date'),
     fromTime: time('from_time'),
     fromVenueId: uuid('from_venue_id').references(() => venues.id, { onDelete: 'set null' }),
+    /** A venue nobody has a show at any more is deleted, and then only this is left. */
+    fromVenueName: text('from_venue_name'),
     /** Null while a postponed show has no new date. */
     toDate: date('to_date'),
     toTime: time('to_time'),

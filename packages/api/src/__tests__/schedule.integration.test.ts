@@ -7,13 +7,14 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { eq, like } from 'drizzle-orm';
 import {
-  announcements, calendarFeeds, db, emailImports, performances, showAnnouncementLinks, showChanges, showPasses, shows, venues,
+  announcements, calendarFeeds, db, emailImports, performances, showAnnouncementLinks, showChanges, showPasses, shows, users, venues,
   type EmailUpdate,
 } from '@showbook/db';
 import { recordPerformance, type PerformanceInput } from '../performances';
 import type { PushMessage } from '../push/apns';
 import { deliverDuePushes } from '../push/deliver';
-import { openFeed, readFeed, revokeFeed } from '../schedule/calendar';
+import { FeedBusyError, openFeed, readFeed, revokeFeed } from '../schedule/calendar';
+import { holdHolder } from '../schedule/changes';
 import { applyEmailChange } from '../schedule/email';
 import { scheduleOfShow } from '../schedule/read';
 import { queueDueScheduleReminders } from '../schedule/reminders';
@@ -159,12 +160,67 @@ describe('a show its seller moved', () => {
     assert.equal((await t.changes()).length, 1);
   });
 
+  it('is not cancelled by a VIP package when it was picked from the venue itself', async () => {
+    const t = await setUp('picked');
+    const [picked] = await db.select().from(performances).where(eq(performances.sourceId, 'picked-main'));
+    await db.update(shows).set({ performanceId: picked!.id }).where(eq(shows.id, t.showId));
+    await t.list({ source: 'ticketmaster', sourceId: `${PREFIX}-tm` });
+    await t.list({ source: 'ticketmaster', sourceId: `${PREFIX}-tm-vip` });
+    await t.list({ source: 'ticketmaster', sourceId: `${PREFIX}-tm-vip`, status: 'cancelled', seenAt: later(1) });
+    assert.equal((await t.show()).ticketStatus, null);
+    await t.list({ source: 'ticketmaster', sourceId: `${PREFIX}-tm`, status: 'cancelled', seenAt: later(2) });
+    assert.equal((await t.show()).ticketStatus, 'cancelled');
+    assert.equal(await t.push(), 1, 'although the venue still lists it');
+  });
+
+  it('does not take the evening for theirs once the matinee is off', async () => {
+    const t = await setUp('matinee');
+    await t.list({ localTime: '14:00' }, 'matinee');
+    await t.list({ localTime: '14:00', status: 'cancelled', seenAt: later(1) }, 'matinee');
+    await t.list({ ...MOVED, seenAt: later(2) });
+    assert.deepEqual([(await t.show()).date, (await t.show()).ticketStatus, (await t.changes()).length], ['2031-02-20', null, 0]);
+  });
+
+  it('keeps a venue set by hand when only the id of the place changes', async () => {
+    const t = await setUp('sameplace');
+    await t.list({ sourceVenueId: 'A', seenAt: later(1) });
+    await db.update(shows).set({ venueId: OTHER }).where(eq(shows.id, t.showId));
+    await t.list({ sourceVenueId: 'B', seenAt: later(2) });
+    assert.deepEqual([(await t.show()).venueId, (await t.changes()).length], [OTHER, 0]);
+  });
+
+  it('leaves a show alone that its owner changed in between', async () => {
+    const t = await setUp('between');
+    const was = { id: t.showId, userId: t.userId, venueId: VENUE, date: '2031-02-20', performanceId: null };
+    assert.equal((await holdHolder(db, was))?.show.id, t.showId);
+    await db.update(shows).set({ date: '2031-02-21' }).where(eq(shows.id, t.showId));
+    assert.equal(await holdHolder(db, was), null);
+  });
+
+  it('survives an edit in a form that was opened before', async () => {
+    const t = await setUp('form');
+    const edit = (date: string, opened?: string) =>
+      callerFor(t.userId).shows.update({
+        showId: t.showId, kind: 'concert', headliner: { name: `${PREFIX} act` }, venue: { name: `${PREFIX} Hall`, city: 'Oakland', country: 'US' },
+        date, seat: 'Row G', ...(opened && { opened: { date: opened, venueId: VENUE } }),
+      });
+    await t.list({ ...MOVED, sourceVenueId: 'A' });
+    await t.list({ ...MOVED, sourceVenueId: 'B', venueId: OTHER, seenAt: later(2) });
+    await edit('2031-02-20', '2031-02-20');
+    let show = await t.show();
+    assert.deepEqual([show.date, show.venueId, show.seat], ['2031-03-20', OTHER, 'Row G']);
+    await edit('2031-02-22', '2031-02-20');
+    show = await t.show();
+    assert.equal(show.date, '2031-02-22', 'a date they typed is theirs');
+  });
+
   it('only changes venue when the seller names another one', async () => {
     const t = await setUp('room');
     await t.list({ sourceVenueId: 'A', seenAt: later(1) });
     await t.list({ sourceVenueId: 'A', venueId: OTHER, seenAt: later(2) });
-    assert.equal((await t.changes()).length, 0);
-    await t.list({ sourceVenueId: 'B', venueId: OTHER, seenAt: later(3) });
+    await t.list({ sourceVenueId: 'A', seenAt: later(3) });
+    assert.equal((await t.changes()).length, 0, 'the same place, filed under another of our venues and back');
+    await t.list({ sourceVenueId: 'B', venueId: OTHER, seenAt: later(4) });
     assert.equal((await t.show()).venueId, OTHER);
     const { change } = await t.page();
     assert.deepEqual([change!.previously, change!.now, change!.directionsUrl], [
@@ -267,6 +323,20 @@ describe('the pass and the private calendar', () => {
   });
 });
 
+describe('who can read a calendar', () => {
+  it('not with the address of an account that was taken away, and not without end', async () => {
+    const t = await setUp('reader');
+    const token = /([a-z2-7]{24})\.ics$/.exec(await openFeed(db, t.userId))![1]!;
+    assert.ok(await readFeed(db, token, SEEN));
+    assert.equal(await readFeed(db, token, SEEN, () => false), null);
+    await db.update(users).set({ approved: false }).where(eq(users.id, t.userId));
+    assert.equal(await readFeed(db, token, SEEN), null);
+    await db.update(users).set({ approved: true }).where(eq(users.id, t.userId));
+    for (let i = 1; i < 30; i++) await readFeed(db, token, SEEN);
+    await assert.rejects(readFeed(db, token, SEEN), FeedBusyError);
+  });
+});
+
 describe('a change somebody forwarded', () => {
   const change = (more: Partial<Extract<EmailUpdate, { kind: 'change' }>>): EmailUpdate => ({
     kind: 'change', headliner: 'X', production_name: null, venue_name: null, venue_city: null, date: '2031-02-20', time: null, link: null,
@@ -318,6 +388,22 @@ describe('a change somebody forwarded', () => {
     assert.equal((await t.page()).status, 'cancelled');
     const [pass] = await db.select().from(showPasses).where(eq(showPasses.userId, t.userId));
     assert.equal(pass!.showId, t.showId);
+    await t.list({ status: 'cancelled', seenAt: later(1) });
+    const [back] = await db.select().from(showPasses).where(eq(showPasses.userId, t.userId));
+    assert.equal(back!.showId, null, 'the seller says so too');
+    assert.equal((await t.page()).change!.passRestored, true);
+  });
+
+  it('moves a show out of a venue that nothing else uses', async () => {
+    const t = await setUp('lastone');
+    const alone = fakeUuid(PREFIX, 'alone');
+    await createTestVenue({ id: alone, name: `${PREFIX} Cellar`, city: 'Oakland' });
+    await db.update(shows).set({ venueId: alone }).where(eq(shows.id, t.showId));
+    const mail = await forward(t.userId, t.showId, 'a', change({ change: 'venue', new_venue: `${PREFIX} Annex` }));
+    assert.equal(await applyEmailChange(db, t.userId, mail), 'applied');
+    assert.equal((await t.show()).venueId, OTHER);
+    assert.equal((await db.select().from(venues).where(eq(venues.id, alone))).length, 0);
+    assert.equal((await t.page()).change!.previously, `${PREFIX} Cellar`);
   });
 
   it('reminds of the last refund deadline only', async () => {
@@ -353,6 +439,14 @@ describe('waiting for a delivery', () => {
     assert.equal(await t.push(new Date('2031-02-14T10:00:00Z')), 0);
     assert.equal(await t.push(new Date('2031-02-14T18:00:00Z')), 1);
     assert.equal(await t.push(new Date('2031-02-14T19:00:00Z')), 1);
+    // Queued, taken away before it went out, and set again.
+    await me.setDeliveryReminder({ showId: t.showId, date: '2031-02-16' });
+    const morning = new Date('2031-02-16T18:00:00Z');
+    await queueDueScheduleReminders(db, morning, { userIds: [t.userId] });
+    await me.setDeliveryReminder({ showId: t.showId, date: null });
+    assert.equal(await t.push(morning), 1);
+    await me.setDeliveryReminder({ showId: t.showId, date: '2031-02-16' });
+    assert.equal(await t.push(morning), 2);
     await me.setDeliveryReminder({ showId: t.showId, date: '2031-02-15' });
     await t.list({ status: 'postponed', seenAt: later(1) });
     t.sent.length = 0;

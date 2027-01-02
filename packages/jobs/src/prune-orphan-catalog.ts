@@ -33,6 +33,8 @@ export async function runPruneOrphanCatalog(): Promise<PruneOrphanCatalogResult>
       WHERE NOT EXISTS (SELECT 1 FROM shows WHERE venue_id = v.id)
         AND NOT EXISTS (SELECT 1 FROM user_venue_follows WHERE venue_id = v.id)
         AND NOT EXISTS (SELECT 1 FROM announcements WHERE venue_id = v.id)
+        -- Where a listing was moved to, which its announcement doesn't know.
+        AND NOT EXISTS (SELECT 1 FROM performances WHERE venue_id = v.id AND local_date >= current_date - 7)
       RETURNING v.id
     `);
 

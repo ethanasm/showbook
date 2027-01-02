@@ -1,10 +1,22 @@
 import { announcements, db, sql } from '@showbook/db';
+import type { SQLWrapper } from 'drizzle-orm';
 import { addDays, isShowOver } from '@showbook/shared';
 
 export type PrunePastAnnouncementsResult = {
   announcements: number;
   performances: number;
 };
+
+/**
+ * Announcements of a show somebody saved that is postponed. Its old date
+ * passing means nothing, and the new one is found through the announcement.
+ */
+export const isWaitingForDate = (announcementId: SQLWrapper) => sql`EXISTS (
+  SELECT 1 FROM show_announcement_links l
+  JOIN shows s ON s.id = l.show_id AND s.state <> 'past'
+  JOIN show_schedules put_off
+    ON put_off.show_id = s.id AND put_off.for_date = s.date AND put_off.status = 'postponed'
+  WHERE l.announcement_id = ${announcementId})`;
 
 /**
  * Deletes announcements whose LAST night is over at the venue. These
@@ -35,6 +47,7 @@ export async function runPrunePastAnnouncements(now: Date = new Date()): Promise
     SELECT a.id, COALESCE(a.run_end_date, a.show_date)::text AS last_day, v.time_zone
     FROM announcements a JOIN venues v ON v.id = a.venue_id
     WHERE COALESCE(a.run_end_date, a.show_date) <= ${today}::date
+      AND NOT ${isWaitingForDate(sql`a.id`)}
   `);
   const over = ended
     .filter((row) => isShowOver({ lastDay: row.last_day, timeZone: row.time_zone }, now))

@@ -79,7 +79,16 @@ export async function queuePush(db: Database, input: QueueInput): Promise<boolea
       performanceRevision: show.revision,
       dedupeKey: [input.kind, input.showId, about, show.revision ?? 0].join(':'),
     })
-    .onConflictDoNothing()
+    .onConflictDoUpdate({
+      target: [pushNotifications.userId, pushNotifications.dedupeKey],
+      set: { status: 'pending', reason: null, finishedAt: null, sendAt: input.sendAt, expiresAt: input.expiresAt },
+      // A reminder that was taken away before it went out, and then set again.
+      setWhere: and(
+        eq(pushNotifications.status, 'skipped'),
+        inArray(pushNotifications.kind, ['refund_soon', 'delivery_check']),
+        inArray(pushNotifications.reason, ['superseded', 'muted', 'opted_out']),
+      ),
+    })
     .returning({ id: pushNotifications.id });
   return queued.length > 0;
 }
@@ -129,8 +138,8 @@ async function staleBecause(db: Database, due: Due, current: Current | undefined
   // Another performance was picked, or its schedule moved since.
   if ((current.performance?.id ?? null) !== due.performanceId) return 'superseded';
   if (due.performanceRevision !== (current.performance?.revision ?? null)) return 'superseded';
-  // A show from a listing isn't tied to its performance, and then it says so itself.
-  const cancelled = (current.performance?.status ?? current.ticketStatus) === 'cancelled';
+  // A show that isn't tied to the seller's performance says so itself.
+  const cancelled = current.performance?.status === 'cancelled' || current.ticketStatus === 'cancelled';
   if (cancelled !== (due.kind === 'show_cancelled')) return 'superseded';
   // A ticket in hand makes its sale old news.
   if (due.kind === 'sale_soon' && current.state !== 'watching') return 'has_ticket';

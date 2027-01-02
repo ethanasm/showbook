@@ -343,6 +343,7 @@ export async function buildAccountExport(userId: string) {
       fromDate: showChanges.fromDate,
       fromTime: showChanges.fromTime,
       fromVenueId: showChanges.fromVenueId,
+      fromVenueName: showChanges.fromVenueName,
       toDate: showChanges.toDate,
       toTime: showChanges.toTime,
       toVenueId: showChanges.toVenueId,

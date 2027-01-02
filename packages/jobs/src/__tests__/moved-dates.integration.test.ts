@@ -2,12 +2,14 @@
  * What Discover does when Ticketmaster moves a show. Only the network is a
  * stand-in: the ingest and Postgres are real.
  */
+import { generateKeyPairSync } from 'node:crypto';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcements, db, eq, performances, performers, showAnnouncementLinks, showChanges, shows, userVenueFollows, users, venues } from '@showbook/db';
+import { announcements, db, eq, performances, performers, pushNotifications, showAnnouncementLinks, showChanges, shows, userVenueFollows, users, venues } from '@showbook/db';
 import { like } from 'drizzle-orm';
 import type { TMEvent } from '@showbook/api';
 import { ingestVenue } from '../discover-ingest';
+import { runPrunePastAnnouncements } from '../prune-past-announcements';
 
 const P = 'ee5da7e5';
 const USER = `${P}-1111-4111-8111-111111111111`;
@@ -163,6 +165,67 @@ describe('a show that Ticketmaster moves', () => {
       await ingest(tmEvent('a', day(90), { status: 'cancelled' }));
       assert.equal((await show(id)).ticketStatus, 'cancelled');
       assert.deepEqual((await changes(id)).map((c) => c.kind), ['postponed', 'moved', 'cancelled']);
+    });
+
+    it('finds the new date of a postponed show after the old one has passed', async () => {
+      const [first] = await ingest(tmEvent('a', day(4)));
+      const ids = [await only(first!.id, { date: day(4) }), await only(first!.id, { date: day(4), state: 'ticketed' })];
+      await ingest(tmEvent('a', day(4), { status: 'postponed' }));
+      const after = new Date(Date.now() + 30 * 86_400_000);
+      await runPrunePastAnnouncements(after);
+      assert.equal((await listings()).length, 1, 'somebody is waiting for its date');
+      await ingest(tmEvent('a', day(90), { status: 'rescheduled' }));
+      for (const id of ids) assert.equal((await show(id)).date, day(90));
+      await runPrunePastAnnouncements(new Date(Date.now() + 120 * 86_400_000));
+      assert.equal((await listings()).length, 0, 'over like any other');
+    });
+
+    it('moves a watched show and its room together, and tells its owner', async () => {
+      const keys = { APNS_KEY_ID: 'KEY1234567', APNS_TEAM_ID: 'TEAM123456', APNS_PRIVATE_KEY: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
+      Object.assign(process.env, keys);
+      try {
+        await db.insert(venues).values({ id: ROOM, name: 'Moved Date Annex', city: 'San Francisco', country: 'US', ticketmasterVenueId: `${P}-tm2` });
+        const [first] = await ingest(tmEvent('a', day(40)));
+        const [performance] = await db.select().from(performances).where(eq(performances.sourceId, `${P}-a`));
+        const ids = [await only(first!.id, { date: day(40) }), await only(first!.id, { date: day(40), performanceId: performance!.id })];
+        const moved = tmEvent('a', day(75), { status: 'rescheduled' });
+        Object.assign(moved._embedded!.venues![0]!, { id: `${P}-tm2`, name: 'Moved Date Annex' });
+        await ingest(moved);
+        const [now] = await db.select().from(performances).where(eq(performances.sourceId, `${P}-a`));
+        for (const id of ids) {
+          assert.deepEqual([(await show(id)).date, (await show(id)).venueId, (await changes(id)).length], [day(75), ROOM, 1]);
+          const [news] = await db.select().from(pushNotifications).where(eq(pushNotifications.showId, id));
+          const tied = id === ids[1];
+          assert.equal(news!.performanceRevision, tied ? now!.revision : null, 'the schedule as it is now');
+        }
+      } finally {
+        for (const key of Object.keys(keys)) delete process.env[key];
+      }
+    });
+
+    it('still moves a watched show that could be either of two performances', async () => {
+      const both = (date: string, status?: string) => [
+        tmEvent('early', date, { status, start: { localTime: '14:00:00' } }),
+        tmEvent('late', date, { status }),
+      ];
+      const [first] = await ingest(...both(day(40)));
+      const id = await only(first!.id, { date: day(40) });
+      await ingest(...both(day(75), 'rescheduled'));
+      assert.deepEqual([(await show(id)).date, (await changes(id)).length], [day(75), 1]);
+    });
+
+    it('notices a move from before it was switched on', async () => {
+      await db.insert(venues).values({ id: ROOM, name: 'Moved Date Annex', city: 'San Francisco', country: 'US', ticketmasterVenueId: `${P}-tm2` });
+      const [first] = await ingest(tmEvent('a', day(40)));
+      const id = await only(first!.id, { date: day(40), state: 'ticketed' });
+      const moved = tmEvent('a', day(40));
+      Object.assign(moved._embedded!.venues![0]!, { id: `${P}-tm2`, name: 'Moved Date Annex' });
+      delete process.env.SCHEDULE_CHANGES;
+      await ingest(moved);
+      assert.equal((await show(id)).venueId, VENUE);
+      process.env.SCHEDULE_CHANGES = 'on';
+      await ingest(moved);
+      assert.equal((await show(id)).venueId, ROOM);
     });
 
     it('follows a show to another venue, and back to no other', async () => {

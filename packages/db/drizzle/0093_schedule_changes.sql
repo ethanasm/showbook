@@ -7,6 +7,7 @@ CREATE TABLE "show_changes" (
   "from_date" date,
   "from_time" time,
   "from_venue_id" uuid REFERENCES "venues"("id") ON DELETE set null,
+  "from_venue_name" text,
   "to_date" date,
   "to_time" time,
   "to_venue_id" uuid REFERENCES "venues"("id") ON DELETE set null,

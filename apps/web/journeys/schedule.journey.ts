@@ -80,11 +80,23 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
   const before = await calendarEntry(url, showId);
   expect(before.start).toBe(at8(first));
 
+  // Somebody else in the house is editing it meanwhile.
+  const editing = await signIn(browser, baseURL!, fan);
+  await editing.goto(`/add?editId=${showId}`);
+  await expect(editing.getByLabel('Date', { exact: true })).toHaveValue(first);
+
   // The seller moves it, and is read again the night after.
   await readSeller(listing(tag, second, 'rescheduled'));
   await readSeller(listing(tag, second, 'rescheduled'));
   expect(await stored()).toMatchObject([{ ...mine, date: second }]);
   expect(await scheduleChanges(showId)).toEqual([{ kind: 'moved', from: first, to: second, source: 'seller', restored: false, seen: false }]);
+
+  // Correcting the seat in the form from before doesn't put the old date back.
+  mine.seat = 'Balcony D 102';
+  await editing.getByLabel('Seat').fill(mine.seat);
+  await editing.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(stored).toMatchObject([{ ...mine, date: second }]);
+  expect(await scheduleChanges(showId)).toHaveLength(1);
 
   // Another browser: this one is asking whether to open a calendar app.
   page = await signIn(browser, baseURL!, fan);

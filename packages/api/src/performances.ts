@@ -1,6 +1,6 @@
 import { and, eq, performances, shows, sql, type Database } from '@showbook/db';
 import { instantInZone, isTimeZone } from '@showbook/shared';
-import { changeSchedule, followsChanges, holdersOf, holdShow, scheduleDiffers } from './schedule/changes';
+import { changeSchedule, followsChanges, holdersOf, holdHolder, scheduleDiffers } from './schedule/changes';
 import { scheduleChangesOn, type LoadedNight } from './schedule/night';
 import { restorePass } from './show-pass';
 
@@ -47,13 +47,16 @@ export async function recordPerformance(db: Db, input: PerformanceInput) {
       .for('update');
     // An answer from before the one that is stored.
     if (known && input.seenAt && input.seenAt < known.lastSeenAt) return known;
-    const venueMoved = Boolean(known?.sourceVenueId && input.sourceVenueId && known.sourceVenueId !== input.sourceVenueId);
+    // Another id alone can be the same place.
+    const venueMoved = Boolean(
+      known?.sourceVenueId && input.sourceVenueId && known.sourceVenueId !== input.sourceVenueId && known.venueId !== input.venueId,
+    );
     const now = { localDate: input.localDate, localTime: input.localTime ?? null, status: input.status ?? ('scheduled' as const) };
     const followers: LoadedNight[] = [];
     if (known && (venueMoved || scheduleDiffers(known, now))) {
       // All of it before the new schedule is stored, while the old one can be read.
       for (const show of await holdersOf(tx, known)) {
-        const held = (await followsChanges(tx, show)) && (await holdShow(tx, show.id));
+        const held = (await followsChanges(tx, show)) && (await holdHolder(tx, show));
         if (held) followers.push(held);
       }
     }

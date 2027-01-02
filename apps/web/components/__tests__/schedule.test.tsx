@@ -118,7 +118,7 @@ describe('a changed schedule', () => {
     schedule = { ...schedule, refund: { ...REFUND, deadline: 'Request by Jan 21', reminder: true }, hasPhone: false };
     page = render(<ScheduleChange showId="s1" />);
     page.getByText(/Showbook iPhone app/);
-    fireEvent.click(page.getByText('Reminder set · 24 hours before'));
+    fireEvent.click(page.getByText('Reminder set · the day before'));
     assert.deepEqual(calls.map(([, input]) => (input as { on: boolean }).on), [true, false]);
   });
 });

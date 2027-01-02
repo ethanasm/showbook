@@ -171,7 +171,7 @@ test('reminders: the refund switch, and a delivery day typed, kept through a fai
   const writes = await start(page, world);
   await page.goto(`/show/${UPCOMING_ID}`);
   await page.getByRole('button', { name: 'Remind me a day before' }).click();
-  await expect(page.getByRole('button', { name: 'Reminder set · 24 hours before' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reminder set · the day before' })).toBeVisible();
   await expect(page.getByText(/Reminders go to the Showbook iPhone app/)).toBeVisible();
 
   world.schedule = QUIET;

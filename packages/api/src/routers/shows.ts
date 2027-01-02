@@ -1235,24 +1235,30 @@ export const showsRouter = router({
         performers: performerListSchema.optional(),
         sourceRefs: sourceRefsSchema,
         clientToday: clientTodaySchema,
+        /** What the form was opened with. A date or place left alone in it doesn't undo a seller's change. */
+        opened: z.object({ date: calendarDateSchema.nullable(), venueId: z.string().uuid() }).optional(),
       })
       .refine((v) => v.kind !== 'festival' || !v.endDate || v.endDate >= v.date, {
         message: 'End date must be on or after the start date',
         path: ['endDate'],
       })
     )
-    .mutation(async ({ ctx, input }) => {
+    .mutation(async ({ ctx, input: form }) => {
       const userId = ctx.session.user.id;
 
       const [existing] = await ctx.db
         .select()
         .from(shows)
-        .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)))
+        .where(and(eq(shows.id, form.showId), eq(shows.userId, userId)))
         .limit(1);
 
       if (!existing) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
+
+      const { opened } = form;
+      const dateMoved = opened && existing.date && form.date === opened.date && existing.date !== opened.date;
+      const input = dateMoved ? { ...form, date: existing.date!, endDate: existing.endDate ?? undefined } : form;
 
       // An edit never takes tickets away. A ticketed show with no seat
       // (from "Got tickets? Yes") stays ticketed while its date is ahead,
@@ -1280,6 +1286,7 @@ export const showsRouter = router({
       const venueResult = await runForTarget({ showId: input.showId }, () =>
         matchOrCreateVenue(input.venue as VenueInput),
       );
+      const venueId = venueResult.venue.id === opened?.venueId ? existing.venueId : venueResult.venue.id;
 
       // Festivals + theatre carry their title in productionName, not as a
       // synthetic headliner performer (see shows.create). The headliner
@@ -1389,12 +1396,12 @@ export const showsRouter = router({
           .set({
             kind: input.kind,
             state,
-            venueId: venueResult.venue.id,
+            venueId,
             date: input.date,
             endDate,
             // Another day or place is another performance.
             performanceId:
-              input.date === existing.date && venueResult.venue.id === existing.venueId
+              input.date === existing.date && venueId === existing.venueId
                 ? existing.performanceId
                 : null,
             seat: input.seat ?? null,

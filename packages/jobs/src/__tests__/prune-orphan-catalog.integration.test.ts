@@ -22,6 +22,7 @@ import {
   users,
   shows,
   showPerformers,
+  performances,
   performers,
   venues,
   announcements,
@@ -165,6 +166,19 @@ describe('runPruneOrphanCatalog', () => {
     assert.ok(result.venues >= 1, 'venues sweep removed at least the seeded row');
     const ven = await db.select().from(venues).where(eq(venues.id, VENUE_ORPHAN));
     assert.equal(ven.length, 0);
+  });
+
+  it('keeps a venue something is listed at, until that is over', async () => {
+    await db.insert(venues).values([{ id: VENUE_ORPHAN, name: 'New Room', city: 'NYC', country: 'US' }]);
+    const at = { source: 'test', sourceId: `${PREFIX}-p`, venueId: VENUE_ORPHAN, firstSeenAt: new Date(), lastSeenAt: new Date() };
+    await db.insert(performances).values({ ...at, localDate: '2099-06-01' });
+    const left = async () => {
+      await runPruneOrphanCatalog();
+      return (await db.select().from(venues).where(eq(venues.id, VENUE_ORPHAN))).length;
+    };
+    assert.equal(await left(), 1);
+    await db.update(performances).set({ localDate: '2001-06-01' }).where(eq(performances.sourceId, at.sourceId));
+    assert.equal(await left(), 0);
   });
 
   it('removes a standalone orphan performer (no shows / follows / announcements)', async () => {

@@ -10,11 +10,12 @@
 
 import { createHash } from 'node:crypto';
 import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
-import { calendarFeeds, shows, showSchedules, type Database } from '@showbook/db';
+import { calendarFeeds, shows, showSchedules, users, type Database } from '@showbook/db';
 import { addDays, buildIcs, getHeadliner, isShowOver, type IcsEvent } from '@showbook/shared';
 import { getAccess, type Access } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
 import { generateForwardingToken } from '../inbound-email/config';
+import { isRateLimited } from '../rate-limit';
 import { canUseApp } from '../subscription';
 import { loadVenueNameOverrides } from '../venue-names';
 import { loadNights, scheduleChangesOn, type LoadedNight } from './night';
@@ -52,12 +53,25 @@ export async function revokeFeed(db: Pick<Database, 'delete'>, userId: string): 
   await db.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId));
 }
 
-/** The entries of a feed, or null when nobody has that address. */
-export async function readFeed(db: Database, token: string, now: Date = new Date()): Promise<string | null> {
+/** Somebody reads one address far more often than a calendar app does. */
+export class FeedBusyError extends Error {}
+
+/** The entries of a feed, or null when nobody has that address or its owner may not sign in any more. */
+export async function readFeed(
+  db: Database,
+  token: string,
+  now: Date = new Date(),
+  mayUse: (email: string | null) => boolean = () => true,
+): Promise<string | null> {
   if (!scheduleChangesOn() || !/^[a-z2-7]{24}$/.test(token)) return null;
-  const [feed] = await db.select({ userId: calendarFeeds.userId }).from(calendarFeeds).where(eq(calendarFeeds.token, token));
-  if (!feed) return null;
+  const [feed] = await db
+    .select({ userId: calendarFeeds.userId, email: users.email, approved: users.approved })
+    .from(calendarFeeds)
+    .innerJoin(users, eq(users.id, calendarFeeds.userId))
+    .where(eq(calendarFeeds.token, token));
+  if (!feed?.approved || !mayUse(feed.email)) return null;
   const { userId } = feed;
+  if (isRateLimited(`calendar:${userId}`, { max: 30, windowMs: 60_000 })) throw new FeedBusyError();
   const access = await calendarAccess(db, userId, now);
   const rows = (
     await loadNights(
@@ -71,6 +85,7 @@ export async function readFeed(db: Database, token: string, now: Date = new Date
     )
   )
     .filter((row) => belongs(row, access, now))
+    .sort((a, b) => b.show.date!.localeCompare(a.show.date!))
     .slice(0, MOST_ENTRIES);
 
   const ids = rows.map(({ show }) => show.id);

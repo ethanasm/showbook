@@ -49,13 +49,19 @@ function escapeText(value: string): string {
 }
 
 function foldLine(line: string): string {
-  if (line.length <= 75) return line;
-  const parts: string[] = [];
-  let i = 0;
-  while (i < line.length) {
-    const size = i === 0 ? 75 : 74;
-    parts.push((i === 0 ? '' : ' ') + line.slice(i, i + size));
-    i += size;
+  // By octets, as the format counts them, and never inside a character.
+  const size = (text: string) => new TextEncoder().encode(text).length;
+  if (size(line) <= 75) return line;
+  const parts = [''];
+  let used = 0;
+  for (const char of line) {
+    const bytes = size(char);
+    if (used + bytes > 75) {
+      parts.push(' ');
+      used = 1;
+    }
+    parts[parts.length - 1] += char;
+    used += bytes;
   }
   return parts.join('\r\n');
 }

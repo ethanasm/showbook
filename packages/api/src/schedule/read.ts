@@ -155,7 +155,7 @@ export async function scheduleOfShow(db: Database, userId: string, showId: strin
         detail: shown.kind === 'cancelled' ? 'The issuer confirmed this cancellation. Your notes stay with this show.' : 'Your private notes stay with this show.',
       }),
       ...(shown.source === 'email' && shown.kind === 'cancelled' && { detail: 'Your original purchase stays in your logbook.' }),
-      previously: both(before, place(shown.fromVenueId)),
+      previously: both(before, rooms ? (place(shown.fromVenueId) ?? shown.fromVenueName) : null),
       now: shown.kind === 'cancelled' ? null : both(after, place(shown.toVenueId, true)),
       directionsUrl:
         rooms && shown.kind !== 'cancelled'

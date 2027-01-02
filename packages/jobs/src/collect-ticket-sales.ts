@@ -2,6 +2,7 @@ import { announcements, db, eq, performances, and, venues } from '@showbook/db';
 import { LISTING_PREFIX, matchOrCreateVenue, readTmListing, recordPerformance, recordSales, scheduleChangesOn, type TMEvent, type TmListing } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { isNull, notLike, or } from 'drizzle-orm';
+import { moveLeftBehind, type LeftBehind } from './moved-dates';
 import type { EventRun } from './run-grouping';
 
 const ownLog = child({ component: 'jobs.ticket_sales' });
@@ -57,6 +58,8 @@ export class TicketSales {
   /** A run's announcement doesn't name its nights, so the ingest says which are whose. */
   private readonly runs = new Map<string, Run>();
   private readonly off = process.env.TICKET_SALES === 'off';
+  /** Watched shows whose night moved. Most follow their performance; the rest move after it. */
+  readonly left: LeftBehind[] = [];
   private failed = 0;
   private firstError: unknown;
 
@@ -80,6 +83,11 @@ export class TicketSales {
 
   /** Call it once the announcements are as they will stay. */
   async store(now: Date = new Date()): Promise<void> {
+    await this.storeListings(now);
+    await moveLeftBehind(this.left);
+  }
+
+  private async storeListings(now: Date): Promise<void> {
     if (this.listings.size === 0 && !this.firstError) return;
     const startedAt = Date.now();
     const counts = { stored: 0, unmatched: 0, outdated: 0, withSales: 0, upcoming: 0, added: 0, moved: 0, gone: 0 };
@@ -201,7 +209,8 @@ export async function storeTmListing(
       sourceId: eventId,
       // Once it is known to have moved, the announcement no longer says where it is.
       venueId: movedTo ?? (known?.sourceVenueId ? known.venueId : announcement.venueId),
-      sourceVenueId: venue?.id ?? null,
+      // While changes aren't followed, a new one is left for the day they are.
+      sourceVenueId: (scheduleChangesOn() ? null : known?.sourceVenueId) ?? venue?.id ?? null,
       announcementId: announcement.id,
       timeZone: listing.timeZone ?? announcement.timeZone,
       seenAt: fetchedAt,

@@ -114,7 +114,7 @@ function RefundCard({
           disabled={remind.isPending}
           onClick={() => remind.mutate({ showId, on: !refund.reminder })}
         >
-          {refund.reminder ? "Reminder set · 24 hours before" : "Remind me a day before"}
+          {refund.reminder ? "Reminder set · the day before" : "Remind me a day before"}
         </TextAction>
       )}
       {refund.reminder && !hasPhone && <p className="sch-small">{PHONE_ONLY}</p>}

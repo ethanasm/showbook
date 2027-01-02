@@ -58,11 +58,46 @@ export function nightsOf(row: Pick<AnnouncementNights, 'showDate' | 'performance
   return row.performanceDates?.length ? [...row.performanceDates].sort() : [row.showDate];
 }
 
+/** A watched show whose night moved, for after the performances were stored. */
+export interface LeftBehind {
+  showId: string;
+  from: string;
+  to: string;
+  time: string | null;
+}
+
+/**
+ * Moves the watched shows that storing their performance didn't: it isn't
+ * known which performance they are, or it was never stored. A watched show
+ * left on a date that has passed would be deleted.
+ */
+export async function moveLeftBehind(left: LeftBehind[]): Promise<void> {
+  for (const { showId, from, to, time } of left.splice(0)) {
+    try {
+      await db.transaction(async (tx) => {
+        const held = await holdShow(tx, showId);
+        if (held?.show.state !== 'watching' || held.show.date !== from) return;
+        await changeSchedule(tx, held, {
+          to: { status: 'scheduled', date: to, time, timeZone: null },
+          source: 'seller',
+          checkedAt: new Date(),
+        });
+      });
+    } catch (err) {
+      log.error({ err, event: 'discover.ingest.dates_change_failed', showId }, 'Failed to follow a moved night');
+    }
+  }
+}
+
 /** Follows the nights that Ticketmaster moved, over one fetch. */
 export class MovedDates {
   private readonly listed = new Map<string, Listed>();
 
-  constructor(private readonly today = new Date().toISOString().slice(0, 10)) {}
+  constructor(
+    /** With schedule changes on, gets the watched shows for `moveLeftBehind`. */
+    private readonly left: LeftBehind[],
+    private readonly today = new Date().toISOString().slice(0, 10),
+  ) {}
 
   /** An announcement as it was before this fetch, and a night listed for it. */
   seen(row: AnnouncementNights, eventId: string, night: ListedNight): void {
@@ -82,7 +117,7 @@ export class MovedDates {
       if (!change) continue;
       try {
         const times = new Set(nights.filter((n) => n.date === change.moved?.to && n.time).map((n) => n.time!));
-        await move(row, change, times.size === 1 ? [...times][0]! : null);
+        await move(row, change, times.size === 1 ? [...times][0]! : null, this.left);
       } catch (err) {
         log.error(
           { err, event: 'discover.ingest.dates_change_failed', announcementId: row.id },
@@ -149,13 +184,14 @@ function addDays(date: string, days: number): string {
  * move too while they still have the old date, because the nightly job deletes
  * a watched show once its date has passed. Tickets are left alone.
  */
-async function move(row: AnnouncementNights, { dates, moved }: Change, time: string | null): Promise<void> {
+async function move(row: AnnouncementNights, { dates, moved }: Change, time: string | null, left: LeftBehind[]): Promise<void> {
   const before = nightsOf(row);
   const first = dates[0]!;
   const last = dates[dates.length - 1]!;
   const oldFirst = before[0]!;
   const oldLast = before[before.length - 1]!;
   let watchers = 0;
+  const waiting: LeftBehind[] = [];
   await db.transaction(async (tx) => {
     await tx
       .update(announcements)
@@ -179,13 +215,7 @@ async function move(row: AnnouncementNights, { dates, moved }: Change, time: str
       );
     for (const show of watched) {
       if (scheduleChangesOn() && !festival && (await followsChanges(tx, show))) {
-        const held = await holdShow(tx, show.id);
-        if (!held) continue;
-        await changeSchedule(tx, held, {
-          to: { status: 'scheduled', date: moved!.to, time, timeZone: null },
-          source: 'seller',
-          checkedAt: new Date(),
-        });
+        waiting.push({ showId: show.id, from, to: moved!.to, time });
         watchers++;
         continue;
       }
@@ -198,6 +228,7 @@ async function move(row: AnnouncementNights, { dates, moved }: Change, time: str
       watchers++;
     }
   });
+  left.push(...waiting);
   log.info(
     {
       event: 'discover.ingest.dates_changed',
