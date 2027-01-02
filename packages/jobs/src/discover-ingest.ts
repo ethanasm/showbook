@@ -18,6 +18,7 @@ import {
   matchOrCreateVenue,
   matchOrCreatePerformer,
   isPrimaryEventUrl,
+  eventTimeZone,
   type TMEvent,
   isTmRateLimited,
   TmDailyShareError,
@@ -797,6 +798,24 @@ async function refreshExistingFromTmEvent(
 }
 
 /**
+ * Gives an event whose answer names no time zone the one we know its venue by:
+ * the day a show is over, and with it which sale times are believable, is the
+ * venue's.
+ */
+async function addKnownTimeZones(events: TMEvent[]): Promise<void> {
+  const without = events.filter((event) => event.dates && !eventTimeZone(event));
+  const venueOf = (event: TMEvent) => event._embedded?.venues?.[0]?.id;
+  const ids = [...new Set(without.flatMap((event) => venueOf(event) ?? []))];
+  if (ids.length === 0) return;
+  const known = await db
+    .select({ id: venues.ticketmasterVenueId, timeZone: venues.timeZone })
+    .from(venues)
+    .where(and(inArray(venues.ticketmasterVenueId, ids), isNotNull(venues.timeZone)));
+  const zones = new Map(known.map(({ id, timeZone }) => [id, timeZone]));
+  for (const event of without) event.dates.timezone = zones.get(venueOf(event) ?? '') ?? undefined;
+}
+
+/**
  * Take a flat list of TM events for a single (target, query), normalize and
  * group them, then write the announcements. Returns the number of new
  * announcement rows produced (insert + extend), and adds what each event says
@@ -808,6 +827,7 @@ async function ingestTmEvents(
   sales: TicketSales,
   resolvedVenueId?: string,
 ): Promise<number> {
+  await addKnownTimeZones(events);
   sales.read(events);
   const movedDates = new MovedDates(sales.left);
   const normalized: NormalizedEvent[] = [];

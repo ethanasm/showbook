@@ -69,6 +69,14 @@ describe('sales somebody is about to be reminded of', () => {
     assert.deepEqual(await run(() => assert.fail('asked twice')), []);
   });
 
+  it('lose a time past the midnight of the show, also when the answer has no zone', async () => {
+    const late = await watched('late', at(50));
+    const noZone = event(`${USER}-late`, new Date('2031-08-11T07:01:00Z'));
+    noZone.dates.timezone = undefined;
+    assert.deepEqual(await run(() => noZone), ['late']);
+    assert.equal((await late.sale()).startsAt, null);
+  });
+
   it('stop being announced when Ticketmaster has no such event, and keep their time when it gives no answer', async () => {
     await db.delete(saleReminders).where(inArray(saleReminders.showId, db.select({ id: shows.id }).from(shows).where(eq(shows.userId, USER))));
     const gone = await watched('gone', at(50));

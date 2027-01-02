@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readTmListing, type TMEvent } from '../ticketmaster';
+import { parseOnSaleDate, readTmListing, type TMEvent } from '../ticketmaster';
 
 const event = (over: Partial<TMEvent> = {}): TMEvent => ({
   id: 'e1',
@@ -69,6 +69,30 @@ describe('readTmListing', () => {
       })!.map((sale) => [sale.startsAt?.toISOString() ?? null, sale.endsAt?.toISOString() ?? null]),
       [[null, null], [null, null], ['2027-03-12T23:00:00.000Z', '2027-03-14T08:00:00.000Z']],
     );
+  });
+
+  it("ends the show's day at the venue's midnight, for a sale and a presale", () => {
+    /** Whether a sale at that time is believed, by both readers. */
+    const taken = (localDate: string, startDateTime: string, timezone?: string, venueZone?: string, code = 'onsale') => {
+      const read = event({
+        dates: { start: { localDate }, timezone, status: { code } },
+        sales: { public: { startDateTime }, presales: [{ name: 'Fans', startDateTime }] },
+        _embedded: { venues: [{ id: 'v', name: 'Hall', timezone: venueZone }] },
+      });
+      const [first, presale] = readTmListing(read)!.sales!;
+      const answers = [first!.startsAt, presale!.startsAt, parseOnSaleDate(read)].map((time) => time !== null);
+      assert.equal(new Set(answers).size, 1, String(answers));
+      return answers[0];
+    };
+    const LA = 'America/Los_Angeles';
+    assert.deepEqual(['2027-01-19T07:59:00Z', '2027-01-19T08:00:00Z', '2027-01-19T08:01:00Z'].map((t) => taken('2027-01-18', t, LA)), [true, false, false]);
+    // The clocks go forward on March 14, so that day ends an hour sooner than the one before.
+    assert.deepEqual(['2027-03-14T07:59:00Z', '2027-03-14T08:01:00Z'].map((t) => taken('2027-03-13', t, LA)), [true, false]);
+    assert.deepEqual(['2027-03-15T06:59:00Z', '2027-03-15T07:01:00Z'].map((t) => taken('2027-03-14', t, LA)), [true, false]);
+    assert.deepEqual(['2027-01-18T12:59:00Z', '2027-01-18T13:01:00Z'].map((t) => taken('2027-01-18', t, 'Australia/Sydney')), [true, false]);
+    assert.equal(taken('2027-01-18', '2027-01-19T08:01:00Z', undefined, LA), false, "the venue's zone does too");
+    assert.deepEqual(['2027-01-19T11:59:00Z', '2027-01-19T12:01:00Z'].map((t) => taken('2027-01-18', t, 'Nowhere/Here')), [true, false], 'over everywhere, without a zone');
+    assert.equal(taken('2027-01-18', '2027-01-19T08:01:00Z', LA, undefined, 'postponed'), true);
   });
 
   it('tells no sales from no word about sales', () => {
