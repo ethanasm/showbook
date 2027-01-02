@@ -25,7 +25,7 @@ const written = ({ entrance, entryNotes }: PlanValues) => ({
 /** Doors, the end, the entrance and notes for the door. An empty field clears it. */
 export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () => void }) {
   const utils = trpc.useUtils();
-  // A listing's start wins over ours, so there is nothing to edit then.
+  // A listing's start wins over ours, also over one typed before it was listed.
   const ownStart = show.listing === null;
   // The date on screen when the form opened, which is the one the times are for.
   const [forDate, setForDate] = useState(show.date);
@@ -35,7 +35,8 @@ export function PlanModal({ show, onClose }: { show: ShowEvening; onClose: () =>
     const draft = planValues(show);
     return { draft, was: draft, changed: {} };
   });
-  const { draft, was, changed } = form;
+  const { was, changed } = form;
+  const draft = ownStart ? form.draft : { ...form.draft, start: show.clock?.start ?? null };
   const set = (field: PlanField, value: string | null) =>
     setForm((prev) => ({ ...prev, draft: { ...prev.draft, [field]: value || null } }));
   const newer = newerFields(changed, draft, moved);

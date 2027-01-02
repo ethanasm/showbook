@@ -249,6 +249,7 @@ async function planServer(page: Page) {
     saves: [] as (Sent)[],
     down: false,
     date: '2027-02-20',
+    listed: false,
     detail: () => {
       const { start, doors, ends, ...entry } = server.plan;
       if (server.date !== '2027-02-20') {
@@ -257,7 +258,7 @@ async function planServer(page: Page) {
       const doorsAt = doors && `2027-02-21T0${Number(doors.slice(0, 2)) - 16}:${doors.slice(3)}:00.000Z`;
       return show({
         ...EVENING,
-        listing: null,
+        listing: server.listed ? EVENING.listing : null,
         clock: { ...EVENING.clock, start, doors, doorsAt, ends },
         plan: { doors, ends, ...entry, updatedAt: '2027-02-21T01:40:00.000Z' },
       });
@@ -283,6 +284,16 @@ async function planServer(page: Page) {
     await route.fulfill({ status: conflicts.length > 0 ? 409 : 200, json: batch ? [answer] : answer });
   });
   return server;
+}
+
+/** Lets the phone's clock run until its waiting saves have gone out. */
+async function synced(page: Page, server: { saves: unknown[] }, count: number): Promise<void> {
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(5_000);
+      return server.saves.length;
+    }, { timeout: 15_000 })
+    .toBe(count);
 }
 
 async function openPlan(page: Page): Promise<void> {
@@ -356,8 +367,7 @@ test('doors and entry: an offline save never undoes a newer change, and is not l
   server.plan = { ...server.plan, doors: '18:00', entrance: 'South gate' };
   server.down = false;
   await goOffline(page, false);
-  await page.clock.runFor(20_000);
-  await expect.poll(() => server.saves.length).toBe(2);
+  await synced(page, server, 2);
   await expect(card).toContainText('South gate');
   await expect(card).toContainText('Bring photo ID');
   expect(server.plan).toMatchObject({ doors: '18:00', entrance: 'South gate', entryNotes: 'Bring photo ID' });
@@ -396,8 +406,7 @@ test('doors and entry: a refused save is not taken for saved while the page cann
   let unread = true;
   await page.route('**/api/trpc/**shows.detail**', (route) => (unread ? route.abort() : route.fallback()));
   await goOffline(page, false);
-  await page.clock.runFor(20_000);
-  await expect.poll(() => server.saves.length).toBe(1);
+  await synced(page, server, 1);
   // The phone's own copy still says West gate, as if it had been saved.
   await openPlan(page);
   await expect(page.getByText(/haven't been saved yet/)).toBeVisible();
@@ -423,6 +432,23 @@ test('doors and entry: a time typed for a day the show has left is asked about',
   await expect(page.getByTestId('plan-save')).toHaveCount(0);
   expect(server.plan).toMatchObject({ doors: '18:15', ends: null, entrance: 'North gate' });
   expect(server.saves.at(-1)).toMatchObject({ forDate: '2027-02-26' });
+});
+
+test('doors and entry: a start typed before the show was listed is no longer in the way', async ({ page }) => {
+  const server = await planServer(page);
+  await openPlan(page);
+  await page.getByTestId('plan-start').fill('7:45 PM');
+  // The seller lists it meanwhile, with later doors and a later start.
+  server.listed = true;
+  server.plan = { ...server.plan, start: '21:00', doors: '20:00' };
+  await page.getByTestId('plan-save').click();
+  await expect(page.getByTestId('plan-start')).toHaveCount(0);
+  await expect(page.getByTestId('plan-doors')).toHaveValue('8 PM');
+  await expect(page.getByText(/Doors open before/)).toHaveCount(0);
+  await page.getByTestId('plan-entryNotes').fill('Bring photo ID');
+  await page.getByTestId('plan-save').click();
+  await expect(page.getByTestId('plan-save')).toHaveCount(0);
+  expect(server.plan).toMatchObject({ start: '21:00', doors: '20:00', entryNotes: 'Bring photo ID' });
 });
 
 test('a ticket: a count that cannot be saved is named and kept, and the next one is sent once', async ({ page }) => {

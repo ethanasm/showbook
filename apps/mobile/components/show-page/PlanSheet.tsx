@@ -93,12 +93,12 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
     setFailed(null);
   }, [open]);
 
-  // A listing's start wins over ours, so there is nothing to edit then.
+  // A listing's start wins over ours, also over one typed before it was listed.
   const ownStart = !show.listing;
   const read = (field: 'doors' | 'start' | 'ends') =>
     draft[field].trim() ? (readClockTime(draft[field], { late: field === 'ends' }) ?? undefined) : null;
   const doors = read('doors');
-  const start = read('start');
+  const start = ownStart ? read('start') : (show.clock?.start ?? null);
   const ends = read('ends');
   const problem = planProblem({ start, doors });
 

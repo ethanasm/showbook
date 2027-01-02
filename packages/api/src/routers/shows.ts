@@ -1170,7 +1170,9 @@ export const showsRouter = router({
           ? await tx.select().from(showSchedules).where(eq(showSchedules.showId, input.showId))
           : [];
         // The start on the show's page: a change of plans comes before the one typed or on the ticket.
-        const storedStart = (change?.forDate === show.date ? clockTime(change?.startTime) : null) ?? clockTime(startTime);
+        const storedStart = show.date
+          ? ((change?.forDate === show.date ? clockTime(change.startTime) : null) ?? clockTime(startTime))
+          : null;
         // Times saved for another date count as none.
         const own = saved?.forDate === show.date ? saved : null;
         // An older app's late save from before the show moved doesn't say what
