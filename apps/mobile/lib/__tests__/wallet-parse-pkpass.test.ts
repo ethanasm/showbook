@@ -47,7 +47,7 @@ describe('parsePkpassBytes', () => {
     assert.equal(parsed.headliner, 'Fred Armisen');
     assert.equal(parsed.venueName, 'The Castro Theatre');
     assert.equal(parsed.showDate, '2026-10-28');
-    assert.equal(parsed.seat, 'SEC 108 · ROW R · SEAT 5');
+    assert.equal(parsed.seat, 'Section 108 · Row R · Seat 5');
     assert.equal(parsed.kindHint, 'concert');
     assert.equal(parsed.serialNumber, 'tm-1234-5678');
     assert.equal(parsed.passTypeIdentifier, 'pass.com.ticketmaster.tickets');
@@ -111,7 +111,7 @@ describe('parsePkpassBytes', () => {
     const parsed = parsePkpassBytes(bytes);
     assert.ok(parsed);
     assert.equal(parsed.kindHint, 'theatre');
-    assert.equal(parsed.seat, 'SEC FRONT MEZZ · ROW B · SEAT 12');
+    assert.equal(parsed.seat, 'FRONT MEZZ · Row B · Seat 12');
   });
 
   test('Unknown issuer — kind hint is null but other fields parse', () => {

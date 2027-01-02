@@ -27,6 +27,8 @@ export interface SavedShow {
   seat: string | null;
   pricePaid: string | null;
   ticketCount: number;
+  /** It came from a Wallet pass, which doesn't say how many were bought. */
+  countUnsaid?: boolean;
 }
 
 export type TicketMatch =
@@ -57,6 +59,23 @@ export function nameKey(value: string | null | undefined): string {
     .replace(/\btheatre\b/g, 'theater')
     .trim()
     .replace(/^the (?=\S)/, '');
+}
+
+const seatWords = (seat: string): string[] =>
+  nameKey(seat)
+    .split(' ')
+    .filter((word) => !/^(sec|sect|section|row|seats?)$/.test(word));
+
+/**
+ * Whether two sources mean the same seat: "SEC Orchestra · ROW C · SEAT 4" on a
+ * pass is "Orchestra, Row C, Seat 4" on a receipt, and one of its "Seats 4, 5".
+ */
+export function seatsAgree(a: string, b: string): boolean {
+  const [few, many] = [seatWords(a), seatWords(b)].sort((x, y) => x.length - y.length) as [string[], string[]];
+  if (few.join(' ') === many.join(' ')) return true;
+  const place = few.slice(0, -1);
+  // A number with nothing to say where it is could be a row as well as a seat.
+  return place.length > 0 && place.every((word, i) => word === many[i]) && many.slice(place.length).includes(few.at(-1)!);
 }
 
 /** HH:MM on a 24-hour clock, or null for anything else. */
@@ -140,7 +159,7 @@ function fit(ticket: TicketFacts, show: SavedShow): Fit {
   if (ticketTime ? show.time : show.twoThatDay) return 'maybe';
   // Tickets to another seat may be for the day's other showing.
   const otherSeat =
-    show.state !== 'watching' && show.seat && ticket.seat && nameKey(show.seat) !== nameKey(ticket.seat);
+    show.state !== 'watching' && show.seat && ticket.seat && !seatsAgree(show.seat, ticket.seat);
   return otherSeat ? 'maybe' : 'yes';
 }
 
@@ -169,8 +188,9 @@ export function ticketAdds(
   show: SavedShow,
   ticket: { seat?: string; pricePaid?: string; ticketCount: number },
 ): { seat?: string; pricePaid?: string; ticketCount?: number; ticketed?: true } {
-  // The count starts at one, so it only means something next to a seat or price.
-  const untouched = !show.seat && !show.pricePaid && show.ticketCount === 1;
+  // The count starts at one, so it only means something next to a seat or price,
+  // and next to a Wallet pass's seat it still wasn't said.
+  const untouched = (!show.seat || show.countUnsaid) && !show.pricePaid && show.ticketCount === 1;
   return {
     ...(show.state === 'watching' && { ticketed: true as const }),
     ...(!show.seat && ticket.seat && { seat: ticket.seat }),

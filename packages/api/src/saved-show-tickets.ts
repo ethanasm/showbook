@@ -48,6 +48,11 @@ export function ticketValues(ticket: Pick<EmailImportTicket, 'seat' | 'price' | 
   };
 }
 
+function countUnsaid(sourceRefs: unknown): boolean {
+  const wallet = (sourceRefs as { wallet?: { countTyped?: boolean } } | null)?.wallet;
+  return Boolean(wallet) && !wallet?.countTyped;
+}
+
 /** The user's shows that a ticket for one of these days could be for. */
 export async function savedShows(db: Database, userId: string, dates: string[]): Promise<SavedShow[]> {
   if (dates.length === 0) return [];
@@ -119,6 +124,7 @@ export async function savedShows(db: Database, userId: string, dates: string[]):
       time: cleanTime(performanceTime ?? (sourceRefs as { startTime?: string } | null)?.startTime),
       production: productionName,
       headliners: [],
+      countUnsaid: countUnsaid(sourceRefs),
     };
     if (headliner) show.headliners.push(headliner);
     byId.set(row.id, show);

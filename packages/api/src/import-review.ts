@@ -1,7 +1,8 @@
 /**
- * What a person is asked about one forwarded ticket before it is added. It
- * only reads. `importTickets` does the adding: it reviews the ticket once more
- * and refuses when the answer is no longer the one the person saw (`seen`).
+ * What a person is asked about one ticket, from a forwarded email or a Wallet
+ * pass, before it is added. It only reads. `importTickets` and `wallet.save` do
+ * the adding: they review the ticket once more and refuse when the answer is
+ * no longer the one the person saw (`seen`).
  */
 
 import { createHash } from 'node:crypto';
@@ -20,7 +21,7 @@ import {
 } from '@showbook/db';
 import { InputMaxLength, isRealCalendarDate, TICKET_COUNT_MAX, TICKET_COUNT_MIN } from '@showbook/shared';
 import { savedShows, ticketValues } from './saved-show-tickets';
-import { cleanTime, fitVenue, matchTicket, nameKey, ticketAdds, type SavedShow, type TicketMatch } from './ticket-match';
+import { cleanTime, fitVenue, matchTicket, nameKey, seatsAgree, ticketAdds, type SavedShow, type TicketMatch } from './ticket-match';
 
 /** What the person filled in or changed during the review. It wins over the email. */
 export const ticketEditsSchema = z.object({
@@ -77,14 +78,21 @@ export interface ReviewShow {
   saleReminder: boolean;
 }
 
-/** The starts listed for this ticket's show on its day, earliest first. */
-async function listedTimes(db: Database, ticket: EmailImportTicket): Promise<{ time: string; timeZone: string | null }[]> {
-  if (!ticket.date) return [];
+interface Listing {
+  /** Earliest first. */
+  times: { time: string; timeZone: string | null }[];
+  kind: (typeof announcements.$inferSelect)['kind'] | null;
+}
+
+/** What is listed for this ticket's show on its day. */
+export async function listingOf(db: Database, ticket: EmailImportTicket): Promise<Listing> {
+  if (!ticket.date) return { times: [], kind: null };
   const said = [ticket.headliner, ticket.production_name].map(nameKey).filter(Boolean);
   const rows = await db
     .select({
       time: performances.localTime,
       timeZone: performances.timeZone,
+      kind: announcements.kind,
       headliner: announcements.headliner,
       production: announcements.productionName,
       venue: venues.name,
@@ -95,13 +103,16 @@ async function listedTimes(db: Database, ticket: EmailImportTicket): Promise<{ t
     .innerJoin(venues, eq(venues.id, performances.venueId))
     .where(and(eq(performances.localDate, ticket.date), ne(performances.status, 'cancelled')));
   const times = new Map<string, string | null>();
+  let kind: Listing['kind'] = null;
   for (const row of rows) {
     const time = cleanTime(row.time);
     const named = [row.headliner, row.production].some((name) => said.includes(nameKey(name)));
     const there = fitVenue({ name: row.venue, city: row.city }, { name: ticket.venue_name, city: ticket.venue_city });
-    if (time && named && there === 'yes') times.set(time, row.timeZone);
+    if (!named || there !== 'yes') continue;
+    kind = row.kind;
+    if (time) times.set(time, row.timeZone);
   }
-  return [...times].map(([time, timeZone]) => ({ time, timeZone })).sort((a, b) => a.time.localeCompare(b.time));
+  return { times: [...times].map(([time, timeZone]) => ({ time, timeZone })).sort((a, b) => a.time.localeCompare(b.time)), kind };
 }
 
 /**
@@ -116,7 +127,7 @@ export async function matchOrAsk(
 ): Promise<TicketMatch> {
   const match = matchTicket(ticket, saved);
   if (match.kind !== 'match' || match.show.time || match.show.endDate) return match;
-  return (times ?? (await listedTimes(db, ticket))).length > 1 ? { kind: 'ask', shows: [match.show] } : match;
+  return (times ?? (await listingOf(db, ticket)).times).length > 1 ? { kind: 'ask', shows: [match.show] } : match;
 }
 
 export async function showDetails(db: Database, saved: SavedShow[]): Promise<ReviewShow[]> {
@@ -158,13 +169,13 @@ export async function showDetails(db: Database, saved: SavedShow[]): Promise<Rev
 /** Whether the email says something that the saved show will not take over. */
 function differs(show: SavedShow, values: ReturnType<typeof ticketValues>, saidCount: boolean): boolean {
   return (
-    Boolean(show.seat && values.seat && nameKey(show.seat) !== nameKey(values.seat)) ||
+    Boolean(show.seat && values.seat && !seatsAgree(show.seat, values.seat)) ||
     Boolean(show.pricePaid && values.pricePaid && Number(show.pricePaid) !== Number(values.pricePaid)) ||
     (saidCount && show.ticketCount !== values.ticketCount && !ticketAdds(show, values).ticketCount)
   );
 }
 
-/** `choice` is the saved show the person says it is for, or `new`. One that doesn't fit any more is asked again. */
+/** One forwarded ticket. `choice` is the saved show the person says it is for, or `new`. One that doesn't fit any more is asked again. */
 export async function reviewTicket(db: Database, userId: string, id: string, edits?: TicketEdits, choice?: string) {
   const [row] = await db
     .select({
@@ -179,10 +190,14 @@ export async function reviewTicket(db: Database, userId: string, id: string, edi
   // Added or dismissed meanwhile, here or on another device.
   if (row.status !== 'pending' || !row.ticket) return { open: false as const, status: row.status, showId: row.showId };
 
-  const ticket = applyEdits(row.ticket, edits);
+  return { open: true as const, id, receivedAt: row.receivedAt, ...(await reviewOf(db, userId, applyEdits(row.ticket, edits), choice)) };
+}
+
+/** What adding this ticket, corrections included, would do. */
+export async function reviewOf(db: Database, userId: string, ticket: EmailImportTicket, choice?: string) {
   const values = ticketValues(ticket);
   const saved = await savedShows(db, userId, ticket.date ? [ticket.date] : []);
-  const times = await listedTimes(db, ticket);
+  const { times } = await listingOf(db, ticket);
   const match = await matchOrAsk(db, ticket, saved, times);
   const possible = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
   const chosen = possible.find((show) => show.id === choice);
@@ -218,9 +233,6 @@ export async function reviewTicket(db: Database, userId: string, id: string, edi
   const facts = [step, ticket, result, fits.map((s) => [s.id, s.state, s.date, s.time, s.seat, s.pricePaid, s.ticketCount])];
 
   return {
-    open: true as const,
-    id,
-    receivedAt: row.receivedAt,
     step,
     /** Stands for all of this. Sent back with the save, it proves the person saw what is about to happen. */
     seen: createHash('sha256').update(JSON.stringify(facts)).digest('base64url').slice(0, 24),

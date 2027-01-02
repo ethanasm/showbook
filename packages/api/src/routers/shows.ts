@@ -694,7 +694,8 @@ export const showsRouter = router({
 
       // A ticket from Gmail or Apple Wallet goes on the show it is for, when
       // that is certain. Done here so the phone apps already out there do it too.
-      if (input.sourceRefs?.gmail || input.sourceRefs?.wallet) {
+      // A pass from the review screen was matched there (`wallet.save`).
+      if (input.sourceRefs?.gmail || (input.sourceRefs?.wallet && !input.sourceRefs.wallet.reviewed)) {
         const ticket = {
           headliner: input.headliner.name,
           production_name: input.productionName ?? null,

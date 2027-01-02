@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { EmailImportTicket } from '@showbook/db';
-import { cleanTime, fitTime, matchTicket, mergeTickets, nameKey, ticketAdds, ticketStatus, type SavedShow } from '../ticket-match';
+import { cleanTime, fitTime, matchTicket, seatsAgree, mergeTickets, nameKey, ticketAdds, ticketStatus, type SavedShow } from '../ticket-match';
 
 const ticket: EmailImportTicket = {
   headliner: 'A Lead Actor',
@@ -40,6 +40,17 @@ const verdict = (t: Partial<EmailImportTicket>, ...saved: SavedShow[]): string =
   if (match.kind === 'none') return 'none';
   return match.kind === 'match' ? match.show.id : `ask ${match.shows.map((s) => s.id).join()}`;
 };
+
+describe('seatsAgree', () => {
+  for (const [a, b, same] of [
+    ['SEC Orchestra · ROW C · SEAT 4', 'Orchestra, Row C, Seat 4', true],
+    ['SEC 101 · ROW C · SEAT 4', 'Section 101, Row C, Seats 3, 4', true],
+    ['GA', 'ga', true],
+    ['SEC 101 · ROW C · SEAT 4', 'Section 101, Row D, Seat 4', false],
+    ['SEC 101 · ROW C · SEAT 5', 'Section 101, Row C, Seats 3, 4', false],
+    ['SEAT 4', 'Row 4, Seat 9', false],
+  ] as const) it(`${a} and ${b}: ${same}`, () => assert.deepEqual([seatsAgree(a, b), seatsAgree(b, a)], [same, same]));
+});
 
 describe('matchTicket', () => {
   const unlisted: SavedShow = { ...evening, id: 'unlisted', time: null, twoThatDay: false };
