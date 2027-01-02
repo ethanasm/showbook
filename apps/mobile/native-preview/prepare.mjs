@@ -9,7 +9,7 @@
  * move into the app proper with the first feature that ships them.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -34,5 +34,7 @@ if (config.split('  plugins: [\n').length !== 2) throw new Error('app.config.ts 
 writeFileSync(configPath, config.replace('  plugins: [\n', plugins));
 
 copyFileSync(path.join(here, 'push.ts'), path.join(app, 'lib/push/native.ts'));
+copyFileSync(path.join(here, 'live-activity.tsx'), path.join(app, 'lib/live-activity/native.tsx'));
+rmSync(path.join(app, 'lib/live-activity/native.ts'));
 copyFileSync(path.join(here, 'countdown.tsx'), path.join(app, 'lib/native-preview-countdown.tsx'));
 copyFileSync(path.join(here, 'screen.tsx'), path.join(app, 'app/native-preview.tsx'));

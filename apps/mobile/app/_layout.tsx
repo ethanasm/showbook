@@ -70,6 +70,7 @@ import { ForwardedTicketsBanner } from '../components/ForwardedTicketsBanner';
 import { sideSafeAreaScreenLayout } from '../components/SideSafeAreaLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PendingWritesDrawer } from '../components/PendingWritesDrawer';
+import { LiveActivityBridge } from '../components/LiveActivityBridge';
 import { PushBridge } from '../components/PushBridge';
 import { PreviewMiniPlayer } from '../components/PreviewMiniPlayer';
 import { PreviewPlayerProvider } from '@/lib/preview-player-provider';
@@ -145,6 +146,7 @@ export default function RootLayout(): React.JSX.Element {
                           <SubscriptionGate />
                           <WalletShareBridge />
                           <PushBridge />
+                          <LiveActivityBridge />
                           {/*
                            * Root <Stack>: see RootStack below. The banners
                            * sit above it and push it down.

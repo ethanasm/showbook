@@ -61,6 +61,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (platform === 'web' && Object.prototype.hasOwnProperty.call(WEB_SHIMS, moduleName)) {
     return { type: 'sourceFile', filePath: WEB_SHIMS[moduleName] };
   }
+  // Our own file, so it is matched by how it is imported.
+  if (platform === 'web' && moduleName === './native' && context.originModulePath.includes('/lib/live-activity/')) {
+    return { type: 'sourceFile', filePath: path.resolve(projectRoot, 'web-shims/live-activity-native.js') };
+  }
   if (defaultResolveRequest) {
     return defaultResolveRequest(context, moduleName, platform);
   }

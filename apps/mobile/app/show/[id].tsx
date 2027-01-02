@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertCircle } from '@/lib/icons';
@@ -20,6 +20,7 @@ import {
   type ShowDetail,
 } from '../../components/show-tabs/ShowDetailTabsView';
 import { useTheme } from '@/lib/theme';
+import { useFeedback } from '@/lib/feedback';
 import { trpc } from '@/lib/trpc';
 import { useNetwork } from '@/lib/network';
 import { useCatchUp } from '@showbook/shared/hooks';
@@ -44,7 +45,8 @@ export default function ShowDetailScreen(
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const params = useLocalSearchParams<{ id: string; tab?: string }>();
+  const { showToast } = useFeedback();
+  const params = useLocalSearchParams<{ id: string; tab?: string; tickets?: string }>();
   const paramId = typeof params.id === 'string' ? params.id : '';
   const showId = props.showIdProp ?? paramId;
   const embedded = props.embeddedInSplitView ?? false;
@@ -69,6 +71,14 @@ export default function ShowDetailScreen(
   });
 
   const show = gone ? undefined : (query.data as ShowDetail | undefined);
+
+  // "Open tickets" on the lock screen opens the app, which goes on from there.
+  const ticketUrl = !props.showIdProp && params.tickets === '1' ? show?.ticketUrl : null;
+  React.useEffect(() => {
+    if (!ticketUrl) return;
+    router.setParams({ tickets: undefined });
+    Linking.openURL(ticketUrl).catch(() => showToast({ kind: 'error', text: "Couldn't open the ticket page." }));
+  }, [router, showToast, ticketUrl]);
 
   const onBack = (): void => {
     if (router.canGoBack()) router.back();

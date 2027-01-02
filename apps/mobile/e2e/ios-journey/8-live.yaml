@@ -1,0 +1,58 @@
+# Tonight's show gets its Live Activity when the app opens. The row on its page
+# is there only once iOS has it.
+appId: me.ethanasm.showbook
+name: ios-journey-live
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "add-tab"
+    timeout: 180000
+- runFlow:
+    file: open-link.yaml
+    env:
+      LINK: "showbook:///show/${SHOW_ID}"
+      LANDS_ON: "Venue & evening"
+- scrollUntilVisible:
+    element: "Live Activity, iPhone.*"
+    timeout: 180000
+- takeScreenshot: 10-live-row
+- pressKey: Home
+# It takes a moment to shrink into the island.
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 11-live-island
+- longPressOn:
+    point: "50%,4%"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 12-live-expanded
+- pressKey: Home
+- pressKey: Lock
+- pressKey: Lock
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 13-live-locked
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Live Activity, iPhone.*"
+    timeout: 180000
+- tapOn: "Live Activity, iPhone.*"
+- extendedWaitUntil:
+    visible: "Hide while locked"
+    timeout: 180000
+- takeScreenshot: 14-live-page
+- tapOn: "Hide while locked"
+- extendedWaitUntil:
+    visible: "Show tonight|Show today"
+    timeout: 180000
+- pressKey: Home
+- pressKey: Lock
+- pressKey: Lock
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 15-live-private
+- launchApp:
+    stopApp: false

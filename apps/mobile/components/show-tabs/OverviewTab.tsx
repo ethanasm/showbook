@@ -14,6 +14,7 @@ import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { dollars, initialsFor } from '@/lib/show-detail-layout';
 import { ShowPassCard } from '../ShowPassCard';
+import { LiveActivityRow } from '../live-activity';
 import { SaleCard } from '../alerts/SaleCard';
 import { DeliveryReminder, PrivateCalendarRow, ScheduleChange, useShowSchedule } from '../schedule';
 import { Button, RemoteImage } from '../design-system';
@@ -138,6 +139,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
       <>
         <Text style={[styles.small, { color: colors.muted }]}>Saved plan only. Present your official ticket for entry.</Text>
         {noteCard}
+        <LiveActivityRow showId={show.id} />
         <ShowPassCard showId={show.id} date={show.date} over={false} />
       </>,
     );
