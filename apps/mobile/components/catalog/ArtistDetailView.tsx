@@ -25,6 +25,7 @@ import { announcementStatusText } from '@/lib/sheet-headers';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
+import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
 import { BackPill, CatalogSection, HeroImage, HeroPill } from './CatalogParts';
 import { CatalogPhotoGrid, toCatalogPhoto, useMeasuredWidth } from './CatalogLayout';
 import { CatalogShowList, useShowSheets } from './CatalogShowList';
@@ -46,6 +47,9 @@ import { useCachedQuery } from '@/lib/cache';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
+import { askFollowLimit } from '@/lib/follow-limit';
+import { isTerminal } from '@/lib/write-errors';
+import { toUserMessage } from '@/lib/errors';
 import { performerImageSource } from '@/lib/images';
 import { WATCHED_IDS_CACHE_KEY, useToggleWatch, type WatchToggle } from '@/lib/discover-watch';
 import {
@@ -291,6 +295,7 @@ export function ArtistDetailView({
           );
           return (
             <>
+              <FollowLimitSheet />
               <ScrollView
                 contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
                 showsVerticalScrollIndicator={false}
@@ -569,7 +574,16 @@ function FollowArtistButton({
           void utils.performers.list.invalidate();
         },
       });
-    } catch {
+    } catch (err) {
+      const asked = await askFollowLimit(err, (replacing) =>
+        utils.client.performers.follow.mutate({ performerId, replacing }),
+      );
+      if (asked !== null) return;
+      if (isTerminal(err)) {
+        showToast({ kind: 'error', text: toUserMessage(err, `Couldn't ${wasFollowed ? 'unfollow' : 'follow'}. Try again.`) });
+        return;
+      }
+      // The outbox has it, and sends it when there is a connection.
       showToast({
         kind: 'info',
         text: wasFollowed

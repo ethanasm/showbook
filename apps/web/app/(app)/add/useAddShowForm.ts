@@ -20,6 +20,7 @@ import {
 } from "@showbook/shared";
 import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
+import { followOrChoose } from "@/lib/follow-limit";
 import { useKeepInDraft, useKeptDraft } from "@/lib/kept-draft";
 import { keptNewerMessage } from "@/lib/kept-newer";
 import { trpc } from "@/lib/trpc";
@@ -360,12 +361,14 @@ export function useAddShowForm() {
           }
         },
         onFollowPerformer: async (performerId) => {
-          await utils.client.performers.follow.mutate({ performerId });
+          const followed = await followOrChoose((replacing) => utils.client.performers.follow.mutate({ performerId, replacing }));
           void utils.performers.followed.invalidate();
+          return followed;
         },
         onFollowVenue: async (venueId) => {
-          await utils.client.venues.follow.mutate({ venueId });
+          const followed = await followOrChoose((replacing) => utils.client.venues.follow.mutate({ venueId, replacing }));
           void utils.venues.followed.invalidate();
+          return followed;
         },
       },
     });

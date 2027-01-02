@@ -10,7 +10,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { announcementDayKey } from '@/lib/discover/day-sections';
+import { addFormDate } from '@/lib/discover/day-sections';
 import { localToday } from '@/lib/discover/upcoming';
 import { isNonWatchableKind } from '@showbook/shared';
 import { useTheme, type Kind } from '@/lib/theme';
@@ -19,7 +19,9 @@ import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import type { SavedShow, WatchToggle } from '@/lib/discover-watch';
 import {
   isRunItem,
+  rowDate,
   rowFactsLine,
+  runRangeLabel,
   type OnSaleStatus,
   type StatusTone,
 } from '@/lib/discover/day-sections';
@@ -41,6 +43,8 @@ export interface DiscoverRowItem {
   performanceDates?: string[] | null;
   /** Only for a production read from the venue's own website. */
   listing?: { performances: number; room: string | null };
+  /** The room of a run whose site doesn't name its performances. */
+  room?: string | null;
   kind: string;
   headliner: string;
   productionName?: string | null;
@@ -68,6 +72,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   onToggleWatch,
   compact = false,
   showCity = false,
+  showDate = false,
 }: {
   item: DiscoverRowItem;
   isWatching: boolean;
@@ -77,6 +82,8 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   compact?: boolean;
   /** Outside the user's regions: a room of the same name can be elsewhere. */
   showCity?: boolean;
+  /** No day heading above it. */
+  showDate?: boolean;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -97,11 +104,15 @@ export const DiscoverRow = React.memo(function DiscoverRow({
     if (savedShow) router.push(`/show/${savedShow.showId}`);
   };
   const line = rowFactsLine(item, localToday());
+  // A run that doesn't say how many dates it has would look like one night.
+  const range = runMode && !showDate && !item.listing && performanceDates.length === 0 ? ` · ${runRangeLabel(item)}` : '';
   // The company and the room it plays in, when the room has its own name.
-  const room = item.listing?.room && item.listing.room !== item.venue.name ? item.listing.room : null;
-  const venueLabel = [item.venue.name, room ?? (showCity ? item.venue.city : null)]
+  const named = item.listing?.room ?? item.room;
+  const room = named && named !== item.venue.name ? named : null;
+  const place = [item.venue.name, room ?? (showCity ? item.venue.city : null)]
     .filter((s) => s && s.trim() !== '')
     .join(room ? ' · ' : ', ');
+  const venueLabel = [showDate ? rowDate(item) : '', place].filter(Boolean).join(' · ');
   // Theatre productions use productionName as the title and have no
   // meaningful performer to open.
   const headlinerLinkId =
@@ -197,7 +208,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
           {!compact ? (
             <Text style={[styles.line, { color: colors.muted }]}>
               <Text style={[styles.status, { color: toneColor[line.tone] }]}>{line.status}</Text>
-              {` · ${line.facts}`}
+              {` · ${line.facts}${range}`}
             </Text>
           ) : item.onSaleStatus === 'sold_out' || isCancelled ? (
             <Text style={[styles.status, { color: toneColor[line.tone] }]}>{line.status}</Text>
@@ -248,7 +259,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
             setPickDateOpen(true);
             return;
           }
-          navigateToAddForm(announcementDayKey(item, localToday()));
+          navigateToAddForm(addFormDate(item, localToday()));
         }}
       />
       {performanceWatch.sheet}

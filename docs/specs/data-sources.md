@@ -537,13 +537,27 @@ Any address can be entered. Not every site can be read: some block automated rea
 
 ### Venue listings
 
-A second reader, for venues whose own website says exactly when each performance is. It uses no AI: `packages/scrapers/src/listings` follows the links from a venue's list of productions (15 at most) and reads the schema.org events on each page, which carry every start time, the room and the status.
+A second reader, for venues' own websites. It uses no AI. Each site in `sources.ts` is read in one of three ways:
+
+| Site | How | What it gives |
+|---|---|---|
+| Berkeley Playhouse | a page for each production, as described below | every performance |
+| San Francisco Playhouse (`site: 'runs'`) | a page for each production of this season and the next | the first and last day, the stage, and its street |
+| The Independent (`site: 'ticketweb'`) | one page with every night | every night, its bill and whether it is sold out |
+
+The last two are pilots. They are read, and shown, only where `VENUE_PILOT` names them (`VENUE_PILOT=sf-playhouse,the-independent`). Taken out of it, their shows leave Discover at the next nightly run.
+
+**San Francisco Playhouse** gives the exact performances only in a ticket shop that needs a browser. A run is stored with `run_start` and `run_end` and no performances, and shown that way: nobody is offered a night that the site doesn't name, and somebody who has a ticket types its date. A production on another stage keeps that stage's street (`room_address`), which is then where Directions lead. A page without dates we can read counts as failed, so the venue's card says when it was last read well.
+
+**The Independent** gives a weekday and a day without a year ("Sun 1.17"). The weekday decides the year, and a date that fits none counts as failed. A night that moved to another venue is taken out, and a pass for several nights is no show. The artist and the support acts are linked to artists we already have under exactly that name, never created. A night that Ticketmaster lists there on the same day at the same time is left out, whatever it is called. One night has one performance, so saving it asks nothing.
+
+For a site with schema.org events, `packages/scrapers/src/listings` follows the links from a venue's list of productions (15 at most) and reads the schema.org events on each page, which carry every start time, the room and the status.
 
 Where the page has a "Venture Event Manager" calendar, it also asks for that calendar, as the page's own script does. Only the calendar has the site's id for each performance and its ticket link.
 
 Results go to `listed_productions` and `listed_performances`. With `VENUE_SHOWS=on` (off unless set), `publishListings` in `packages/jobs` then makes one announcement of each production, from what is stored:
 
-- The announcement has the production's id and is filed under its next performance day, never an opening night that has passed.
+- The announcement has the production's id and is filed under its next performance day, never an opening night that has passed. A run without performances is filed from its first day, like Ticketmaster's.
 - A production that Ticketmaster lists at the venue for the same dates is left out, or taken out at the next nightly run if Ticketmaster lists it later. Shows saved from it then belong to Ticketmaster's row.
 - One whose remaining performances are all called off is taken out.
 - When a row that was taken out comes back, it finds the shows people saved from it again, by performance, or by title and place for one without a date.
@@ -552,6 +566,10 @@ Results go to `listed_productions` and `listed_performances`. With `VENUE_SHOWS=
 - Saving one asks which performance. The saved show points at that performance, so a 7 PM on a day that also has a 1 PM stays a 7 PM. "Watch without a date" saves the run with no date.
 - Someone who already has tickets is not moved to another performance. "I have tickets" still asks for the day only.
 - A performance the site moves does not yet change the date of a show someone saved.
+- The same goes for a night a club moves to another venue ("moved to" a day or date is still here): it leaves Discover, a saved show keeps the old place and date, and nobody is told yet.
+- A run the site extends doesn't send an "extension" notice; the new last day just shows.
+- A saved show remembers the production it came from (`shows.listed_production_id`), so it keeps its stage when the listing leaves Discover and is found again when it returns.
+- A night that Ticketmaster lists after the venue's own site had it in Discover isn't news a second time for who could know of it: the venue's followers, and those of an artist the site's listing was linked to. It is the same night with the same title that day or inside that run, or for a concert at the same time whatever its title. So a second start time Ticketmaster adds on a known day isn't announced either.
 
 **When tickets open:**
 

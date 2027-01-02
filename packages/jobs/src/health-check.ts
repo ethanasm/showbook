@@ -15,7 +15,7 @@ import {
 } from '@showbook/api';
 import { renderHealthSummary, type HealthSpendSummary } from '@showbook/emails';
 import { child } from '@showbook/observability';
-import { LISTING_SOURCES, readsListings } from '@showbook/scrapers';
+import { isSourceOn, LISTING_SOURCES, readsListings } from '@showbook/scrapers';
 import {
   checkFailedJobs,
   checkMissedSchedules,
@@ -255,7 +255,7 @@ export async function runHealthCheck(
     checkBackup(),
     checkExternalApis(pings),
     checkCiHealth(),
-    ...(readsListings() ? [checkVenueListings(LISTING_SOURCES, now)] : []),
+    ...(readsListings() ? [checkVenueListings(LISTING_SOURCES.filter((source) => isSourceOn(source)), now)] : []),
     // Elsewhere every purchase is a test one, or there are none.
     ...(webBilling() && !stripeIsSandbox() ? [checkTestPurchases()] : []),
   ]);

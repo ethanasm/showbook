@@ -14,6 +14,7 @@ import { deriveFollowSuggestions, type FollowSeedEntity } from '@showbook/shared
 
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
+import { askFollowLimit } from '@/lib/follow-limit';
 import { toUserMessage } from '@/lib/errors';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache';
@@ -191,7 +192,13 @@ export function useSavedShowConfirmation(
         }
         setChipState('done');
       } catch (err) {
-        setChipState('idle');
+        const asked = await askFollowLimit(err, (replacing) =>
+          chip.type === 'performer'
+            ? utils.client.performers.follow.mutate({ performerId: chip.id, replacing })
+            : utils.client.venues.follow.mutate({ venueId: chip.id, replacing }),
+        );
+        setChipState(asked ? 'done' : 'idle');
+        if (asked !== null) return;
         showToast({
           kind: 'error',
           text: toUserMessage(err, `Couldn't follow ${chip.name} — try again`),

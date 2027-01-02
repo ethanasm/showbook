@@ -11,11 +11,12 @@
 import { createHash } from 'node:crypto';
 import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { calendarFeeds, shows, showSchedules, users, type Database } from '@showbook/db';
-import { addDays, buildIcs, getHeadliner, isShowOver, type IcsEvent } from '@showbook/shared';
+import { addDays, buildIcs, getHeadliner, isShowOver, placeOf, type IcsEvent, type StagePlace } from '@showbook/shared';
 import { getAccess, type Access } from '../access-policy';
 import { accessPolicyOn } from '../billing/mode';
 import { generateForwardingToken } from '../inbound-email/config';
 import { isRateLimited } from '../rate-limit';
+import { placesOf } from '../show-clock';
 import { canUseApp } from '../subscription';
 import { loadVenueNameOverrides } from '../venue-names';
 import { loadNights, scheduleChangesOn, type LoadedNight } from './night';
@@ -91,7 +92,7 @@ export async function readFeed(
     .slice(0, MOST_ENTRIES);
 
   const ids = rows.map(({ show }) => show.id);
-  const [titled, names] = await Promise.all([
+  const [titled, names, places] = await Promise.all([
     ids.length === 0
       ? []
       : db.query.shows.findMany({
@@ -100,11 +101,12 @@ export async function readFeed(
           with: { showPerformers: { with: { performer: true } } },
         }),
     loadVenueNameOverrides(db, userId, rows.map(({ venue }) => venue.id)),
+    placesOf(db, ids),
   ]);
   const titles = new Map(titled.map((show) => [show.id, getHeadliner(show)]));
   const events: IcsEvent[] = [];
   for (const row of rows) {
-    const entry = entryOf(row, titles.get(row.show.id) ?? 'Show', names.get(row.venue.id) ?? row.venue.name);
+    const entry = entryOf(row, titles.get(row.show.id) ?? 'Show', names.get(row.venue.id) ?? row.venue.name, places.get(row.show.id));
     events.push({ ...entry, revision: { ...(await publish(db, row, entry, now)), status: statusOf(row) } });
   }
   return buildIcs(events, { name: 'Showbook', refreshHours: 1 });
@@ -127,7 +129,7 @@ function belongs({ show, schedule, night, venue }: LoadedNight, access: Access, 
   );
 }
 
-function entryOf({ show, venue, night }: LoadedNight, title: string, venueName: string): Omit<IcsEvent, 'revision'> {
+function entryOf({ show, venue, night }: LoadedNight, title: string, venueName: string, stage?: StagePlace): Omit<IcsEvent, 'revision'> {
   const prefix = night.status === 'scheduled' ? '' : night.status === 'postponed' ? 'Postponed: ' : 'Cancelled: ';
   const start = show.kind === 'festival' ? null : night.startsAt;
   const end = start && (night.endsAt && night.endsAt > start ? night.endsAt : new Date(start.getTime() + USUAL_LENGTH_MS));
@@ -143,7 +145,7 @@ function entryOf({ show, venue, night }: LoadedNight, title: string, venueName: 
       start && end && night.status !== 'postponed'
         ? { start, end }
         : { startDate: show.date!, endDate: show.kind === 'festival' ? show.endDate : null },
-    location: [venueName, venue.city, venue.stateRegion ?? venue.country].filter(Boolean).join(', '),
+    location: [placeOf({ name: venueName }, stage).name, venue.city, venue.stateRegion ?? venue.country].filter(Boolean).join(', '),
     ...(notes.length > 0 && { description: notes.join('\n') }),
     url: `${appUrl()}/shows/${show.id}`,
   };

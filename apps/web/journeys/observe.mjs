@@ -81,6 +81,13 @@ export async function listProduction(title, starts) {
   return id;
 }
 
+/** What a night's read of San Francisco Playhouse's website leaves behind: a run, its stage, and no performances. */
+export async function listRun(title, { start, end, room, address }) {
+  await sql`
+    INSERT INTO listed_productions (source, url, title, run_start, run_end, room, room_address, sale_state, first_seen_at, last_seen_at)
+    VALUES ('sf-playhouse', ${`https://sfplayhouse.org/2026-2027-season/${crypto.randomUUID()}/`}, ${title}, ${start}, ${end}, ${room}, ${address}, 'on_sale', now(), now())`;
+}
+
 export async function venueIdOf(name) {
   const [row] = await sql`SELECT id FROM venues WHERE name = ${name}`;
   return row.id;
@@ -176,6 +183,14 @@ export async function moveSale(performanceId, startsAt) {
     WHERE performance_id = ${performanceId} AND kind = 'presale'`;
 }
 
+/** The listing has nothing to buy any more, and its sales are over. */
+export async function closeSales(performanceId) {
+  await sql`UPDATE performances SET source_status = 'offsale' WHERE id = ${performanceId}`;
+  await sql`
+    UPDATE performance_sales SET starts_at = now() - interval '9 days', ends_at = now() - interval '1 day'
+    WHERE performance_id = ${performanceId}`;
+}
+
 /** The reminders an account has set, and what has been queued for them. */
 export function saleReminders(persona) {
   return sql`
@@ -215,6 +230,29 @@ export async function listPerformance(title, venue, start) {
 /** A run watched from Discover has no date until the person picks a night. Made from a saved show here. */
 export async function forgetDate(persona, showId) {
   await sql`UPDATE shows SET date = NULL WHERE id = ${showId} AND user_id = ${persona.id}`;
+}
+
+/** A venue's website last answered this long ago. It can't be asked from here. */
+export async function siteAnswered(source, venueId, hoursAgo = 0, { url = 'https://berkeleyplayhouse.org/shows/', level = 'performances' } = {}) {
+  const at = new Date(Date.now() - hoursAgo * 3_600_000);
+  await sql`
+    INSERT INTO listing_reads (source, last_read_at, venue_id, official_url, level)
+    VALUES (${source}, ${at}, ${venueId}, ${url}, ${level})
+    ON CONFLICT (source) DO UPDATE SET last_read_at = ${at}, venue_id = ${venueId}, official_url = excluded.official_url, level = excluded.level`;
+}
+
+export async function suggestionsBy(persona) {
+  const rows = await sql`SELECT venue_name, url FROM venue_listing_suggestions WHERE user_id = ${persona.id} ORDER BY created_at`;
+  return rows.map((row) => ({ ...row }));
+}
+
+/** The names of what an account follows and gets news about. */
+export async function activeFollows(persona) {
+  const rows = await sql`
+    SELECT v.name FROM user_venue_follows f JOIN venues v ON v.id = f.venue_id WHERE f.user_id = ${persona.id} AND f.active
+    UNION ALL SELECT p.name FROM user_performer_follows f JOIN performers p ON p.id = f.performer_id WHERE f.user_id = ${persona.id} AND f.active
+    ORDER BY 1`;
+  return rows.map((row) => row.name);
 }
 
 /** The photos kept with a show. */

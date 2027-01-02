@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { saleMoment } from '../../../packages/shared/src/sale-words';
 import { todayInTimeZone } from '../../../packages/shared/src/utils/add-show-timing';
 import { addDays, instantInZone } from '../../../packages/shared/src/utils/venue-time';
 import { standInForApple } from './apple.mjs';
-import { alertSettings, listConcert, moveSale, pushesFor, saleReminders, storedShows } from './observe.mjs';
+import { alertSettings, closeSales, listConcert, moveSale, pushesFor, saleReminders, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
-import { baseUrl, runJob, setClock, setFault } from './stack.mjs';
+import { baseUrl, openPage, runJob, setClock, setFault } from './stack.mjs';
 
 /**
  * R1, step 1 (01C): a club night watched from Discover, a reminder for its
@@ -29,6 +29,14 @@ test.afterEach(async () => {
   await setFault('none', '');
   await setClock('0');
 });
+
+/** What the phone app asks the server itself. */
+async function call(request: APIRequestContext, procedure: string, json: object) {
+  const answer = await request.post(`/api/trpc/${procedure}`, {
+    headers: { authorization: `Bearer ${await mintSession(user)}`, cookie: `${SESSION_COOKIE}=` }, data: { json },
+  });
+  expect(answer.status(), await answer.text()).toBe(200);
+}
 
 async function signIn(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ baseURL: baseUrl, timezoneId: PT, colorScheme: 'dark' });
@@ -58,17 +66,11 @@ test('01C a presale reminder is kept, follows the sale when it moves, and arrive
       { startsAt: instantInZone(addDays(today, 5), '10:00', PT) },
     ],
   });
-  const call = async (procedure: string, json: object) => {
-    const answer = await request.post(`/api/trpc/${procedure}`, {
-      headers: { authorization: `Bearer ${await mintSession(user)}`, cookie: `${SESSION_COOKIE}=` }, data: { json },
-    });
-    expect(answer.status(), await answer.text()).toBe(200);
-  };
-  await call('venues.follow', { venueId });
-  await call('push.register', { installationId: randomUUID(), token: phone, sandbox: true });
+  await call(request, 'venues.follow', { venueId });
+  await call(request, 'push.register', { installationId: randomUUID(), token: phone, sandbox: true });
 
   const page = await signIn(browser);
-  await page.goto('/discover');
+  await openPage(page, '/discover');
   const row = page.locator('.discover-row:visible', { hasText: artist });
   await row.getByRole('button', { name: /watch/i }).click();
   await expect(row.getByRole('button', { name: /watching/i })).toBeVisible();
@@ -77,7 +79,7 @@ test('01C a presale reminder is kept, follows the sale when it moves, and arrive
   const [show] = await stored();
 
   // Programs are only names, and the card says that the issuer decides.
-  await page.goto(`/preferences/alerts?show=${show.id}`);
+  await openPage(page, `/preferences/alerts?show=${show.id}`);
   await page.getByRole('checkbox', { name: 'Member presales', exact: true }).check();
   await page.getByRole('button', { name: 'Save preferences' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('at least one program');
@@ -97,7 +99,7 @@ test('01C a presale reminder is kept, follows the sale when it moves, and arrive
   expect(await alertSettings(user)).toMatchObject({ seen: true, programs: ['Member'], from: '03:00', until: '04:00' });
   await shoot(page, 'alerts');
 
-  await page.goto(`/shows/${show.id}`);
+  await openPage(page, `/shows/${show.id}`);
   const card = page.getByTestId('sale-card');
   await expect(card).toContainText(saleMoment(presale, PT));
   await expect(card).toContainText('The issuer checks eligibility');
@@ -120,7 +122,7 @@ test('01C a presale reminder is kept, follows the sale when it moves, and arrive
 
   await moveSale(performanceId, moved);
   const fresh = await signIn(browser);
-  await fresh.goto(`/shows/${show.id}`);
+  await openPage(fresh, `/shows/${show.id}`);
   const again = fresh.getByTestId('sale-card');
   await expect(again).toContainText(`Sale moved from ${saleMoment(presale, PT)}`);
   await expect(again).toContainText('Your reminder now follows the new time.');
@@ -146,18 +148,47 @@ test('01C a presale reminder is kept, follows the sale when it moves, and arrive
 test('01C a reminder can be taken back', async ({ browser }) => {
   const [show] = (await storedShows(user)).filter((s) => s.headliner.startsWith('North Coast')).slice(-1);
   const page = await signIn(browser);
-  await page.goto(`/shows/${show!.id}`);
+  await openPage(page, `/shows/${show!.id}`);
   await page.getByTestId('sale-remind').click();
   await page.getByRole('button', { name: 'Remove reminder' }).click();
   await expect(page.getByTestId('sale-remind')).toHaveText('Remind me');
   expect(await saleReminders(user)).toHaveLength(0);
 
   // Muting is for this show, and holds in the next browser too.
-  await page.goto(`/preferences/alerts?show=${show!.id}`);
+  await openPage(page, `/preferences/alerts?show=${show!.id}`);
   await page.getByRole('checkbox', { name: 'Mute this show', exact: true }).check();
   await page.getByRole('button', { name: 'Save preferences' }).click();
   await expect(page.getByText('Preferences saved')).toBeVisible();
   const fresh = await signIn(browser);
-  await fresh.goto(`/preferences/alerts?show=${show!.id}`);
+  await openPage(fresh, `/preferences/alerts?show=${show!.id}`);
   await expect(fresh.getByRole('checkbox', { name: 'Mute this show', exact: true })).toBeChecked();
+});
+
+test('01C a show that is off sale leads to the seller, then to resale', async ({ browser, request }) => {
+  const artist = `Closed Door ${randomUUID().slice(0, 6)}`;
+  const { venueId, performanceId } = await listConcert({
+    artist, venue: `The Independent ${artist}`, day: addDays(today, 30), sales: [{ startsAt: presale }],
+  });
+  await call(request, 'venues.follow', { venueId });
+  const page = await signIn(browser);
+  await openPage(page, '/discover');
+  const row = page.locator('.discover-row:visible', { hasText: artist });
+  await row.getByRole('button', { name: /watch/i }).click();
+  await expect(row.getByRole('button', { name: /watching/i })).toBeVisible();
+  const stored = async () => (await storedShows(user)).filter((s) => s.headliner === artist);
+  await expect.poll(async () => (await stored()).length).toBe(1);
+  const [show] = await stored();
+  await openPage(page, `/shows/${show!.id}`);
+  const card = page.getByTestId('sale-card');
+  await expect(card).toContainText('Next sale');
+  await expect(card.getByTestId('sale-resale')).toHaveCount(0);
+
+  await closeSales(performanceId);
+  await openPage(page, `/shows/${show!.id}`);
+  await expect(card).toContainText('Currently off sale');
+  await expect(card.getByTestId('sale-official')).toHaveText('Check official seller');
+  await shoot(page, 'off-sale');
+  await card.getByTestId('sale-resale').click();
+  await expect(page).toHaveURL(`/shows/${show!.id}/resale`);
+  await expect(page.getByRole('link', { name: /StubHub/ })).toHaveAttribute('href', /^https:\/\/www\.stubhub\.com/);
 });

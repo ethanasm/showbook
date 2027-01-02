@@ -12,7 +12,7 @@ import type { Kind } from '@/lib/theme';
 import { announcementSheetHeader } from '@/lib/sheet-headers';
 import { canWatchAnnouncement } from '@/lib/discover/watch-eligibility';
 import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
-import { announcementDayKey } from '@/lib/discover/day-sections';
+import { addFormDate } from '@/lib/discover/day-sections';
 import { localToday } from '@/lib/discover/upcoming';
 import type { WatchToggle } from '@/lib/discover-watch';
 import { usePerformanceWatch } from '../discover/PerformanceSheet';
@@ -102,7 +102,7 @@ export function useUpcomingSheet<T extends UpcomingSheetItem>({
             kindHint: sheetItem.kind,
             headliner: sheetItem.productionName ?? sheetItem.headliner,
             venueHint: venue?.name ?? undefined,
-            dateHint: announcementDayKey(sheetItem, localToday()),
+            dateHint: addFormDate(sheetItem, localToday()),
           },
         });
       }}

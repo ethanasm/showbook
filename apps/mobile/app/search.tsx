@@ -56,6 +56,8 @@ import { initials, pluralShows } from '@/lib/catalog-display';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
 import { useFeedback } from '@/lib/feedback';
+import { FollowLimitSheet } from '@/components/alerts/FollowLimitSheet';
+import { askFollowLimit } from '@/lib/follow-limit';
 import { hapticSelection } from '@/lib/haptics';
 import { trpc } from '@/lib/trpc';
 import { invalidateDiscoverFeeds } from '@/lib/cache';
@@ -207,7 +209,12 @@ export default function SearchScreen(): React.JSX.Element {
       });
       showToast({ kind: 'success', text: `Following ${vars.name}` });
     },
-    onError: (err) => {
+    onError: async (err, vars) => {
+      const asked = await askFollowLimit(err, (replacing) =>
+        utils.client.performers.followAttraction.mutate({ ...vars, replacing }),
+      );
+      if (asked) setFollowedArtistIds((prev) => new Set(prev).add(vars.tmAttractionId));
+      if (asked !== null) return;
       showToast({
         kind: 'error',
         text: err instanceof Error ? err.message : 'Could not follow artist',
@@ -254,6 +261,7 @@ export default function SearchScreen(): React.JSX.Element {
   return (
     <>
       <Stack.Screen options={SCREEN_OPTIONS} />
+      <FollowLimitSheet />
       <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top + 8 }]}>
         <ContentColumn kind="form" style={styles.column}>
           <View style={styles.header}>

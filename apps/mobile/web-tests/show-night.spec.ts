@@ -265,23 +265,31 @@ async function planServer(page: Page) {
     },
   };
   await open(page, server.detail(), THAT_EVENING, { 'shows.detail': () => server.detail() });
-  await page.route('**/api/trpc/shows.setPlan**', async (route) => {
-    if (server.down) return route.abort();
-    const body = route.request().postDataJSON() as Record<string, { json: Sent }>;
-    const batch = '0' in body;
-    const sent = batch ? body['0']!.json : (body as never as { json: Sent }).json;
+  const save = (sent: Sent): { status: number; answer: unknown } => {
     server.saves.push(sent);
-    if (sent.forDate !== server.date) {
-      const gone = { error: { json: { message: 'Moved.', code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } } };
-      return route.fulfill({ status: 409, json: batch ? [gone] : gone });
-    }
+    const refusal = (message: string) => ({
+      status: 409, answer: { error: { json: { message, code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } } },
+    });
+    if (sent.forDate !== server.date) return refusal('Moved.');
     const { values, conflicts } = mergePlan(server.plan, sent, sent.was);
-    if (conflicts.length === 0) server.plan = values;
-    const answer =
-      conflicts.length > 0
-        ? { error: { json: { message: `Changed elsewhere too: ${conflicts.join()}.`, code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } } }
-        : { result: { data: { json: EVENING } } };
-    await route.fulfill({ status: conflicts.length > 0 ? 409 : 200, json: batch ? [answer] : answer });
+    if (conflicts.length > 0) return refusal(`Changed elsewhere too: ${conflicts.join()}.`);
+    server.plan = values;
+    return { status: 200, answer: { result: { data: { json: EVENING } } } };
+  };
+  // The save can share a request with others, in any place.
+  await page.route(/\/api\/trpc\/[^?]*shows\.setPlan/, async (route) => {
+    if (server.down) return route.abort();
+    const url = new URL(route.request().url());
+    const names = url.pathname.split('/').pop()!.split(',');
+    const body = route.request().postDataJSON() as Record<string, { json: Sent }>;
+    if (!url.searchParams.has('batch')) {
+      const { status, answer } = save((body as never as { json: Sent }).json);
+      return route.fulfill({ status, json: answer });
+    }
+    const answers = names.map((name, n) =>
+      name === 'shows.setPlan' ? save(body[n]!.json) : { status: 200, answer: { result: { data: { json: null } } } });
+    const same = answers.every(({ status }) => status === answers[0]!.status);
+    await route.fulfill({ status: same ? answers[0]!.status : 207, json: answers.map(({ answer }) => answer) });
   });
   return server;
 }

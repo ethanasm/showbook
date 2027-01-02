@@ -52,8 +52,8 @@ export function ShowAddedToast({
   ) => {
     setState("pending");
     try {
-      await run(entity.id);
-      setState("done");
+      // False when they kept what they followed already.
+      setState((await run(entity.id)) === false ? "idle" : "done");
     } catch {
       setState("idle");
       toast.error(`Couldn't follow ${entity.name} — try again`);

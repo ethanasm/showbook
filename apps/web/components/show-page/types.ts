@@ -1,4 +1,4 @@
-import type { ShowClock } from "@showbook/shared";
+import type { ShowClock, StagePlace } from "@showbook/shared";
 
 /** What the show page knows about the evening, from `shows.detail`. */
 export interface ShowEvening {
@@ -12,7 +12,9 @@ export interface ShowEvening {
     entryNotes: string | null;
     updatedAt: string;
   } | null;
-  listing: { source: string; checkedAt: string } | null;
+  listing: { source: string; checkedAt: string; room?: string | null } | null;
+  /** The stage, when it has an address of its own. */
+  place?: StagePlace | null;
   venue: {
     id: string;
     name: string;
