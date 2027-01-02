@@ -36,6 +36,13 @@ async function giveUp(queueId: string, showId: string, performerId: string): Pro
   });
 }
 
+/**
+ * A ticketed pass ends at noon, before most shows were looked up even once, and
+ * setlists are often added a day later. So a show whose pass has ended is given
+ * up after its second look, or the next one if it had more.
+ */
+const LOOKS_AFTER_PASS = 2;
+
 export async function runSetlistRetry(): Promise<{
   processed: number;
   enriched: number;
@@ -53,7 +60,10 @@ export async function runSetlistRetry(): Promise<{
       performerId: enrichmentQueue.performerId,
       attempts: enrichmentQueue.attempts,
       maxAttempts: enrichmentQueue.maxAttempts,
-      covered: paid ? sql<boolean>`EXISTS (SELECT 1 FROM ${shows} WHERE ${shows.id} = ${enrichmentQueue.showId} AND ${paid.show()})` : sql<boolean>`true`,
+      // Aliased by hand: Drizzle leaves the table off a column in a select list.
+      covered: paid
+        ? sql<boolean>`EXISTS (SELECT 1 FROM shows s WHERE s.id = enrichment_queue.show_id AND ${paid.show({ id: sql`s.id`, userId: sql`s.user_id` })})`
+        : sql<boolean>`true`,
     })
     .from(enrichmentQueue)
     .where(
@@ -62,7 +72,7 @@ export async function runSetlistRetry(): Promise<{
         lte(enrichmentQueue.nextRetry, new Date()),
         // Checked when it runs, not when it was queued. A row that isn't
         // covered now waits, without using up its attempts. One whose pass has
-        // ended gets a last look.
+        // ended is still finished.
         paid
           ? sql`(EXISTS (SELECT 1 FROM ${shows} WHERE ${shows.id} = ${enrichmentQueue.showId} AND ${paid.show()}) OR ${paid.endedPass(enrichmentQueue.showId)})`
           : undefined,
@@ -176,7 +186,7 @@ export async function runSetlistRetry(): Promise<{
         // 2h. Not found — increment attempts
         const newAttempts = item.attempts + 1;
 
-        if (newAttempts >= item.maxAttempts || !item.covered) {
+        if (newAttempts >= (item.covered ? item.maxAttempts : LOOKS_AFTER_PASS)) {
           // Give up
           await giveUp(item.id, item.showId, item.performerId);
           counts.givenUp++;

@@ -31,7 +31,7 @@ export function SubscriptionGate(): React.JSX.Element {
   const { data, refetch } = trpc.subscription.status.useQuery(undefined, {
     enabled: Boolean(token) && online,
   });
-  const { status: paying, plan } = useSubscription({ enabled: Boolean(token) && online });
+  const { status: paying, plan, planAsOf } = useSubscription({ enabled: Boolean(token) && online });
   useAppleRenewals(token ? paying : null);
   const { client } = trpc.useUtils();
   const queryClient = useQueryClient();
@@ -60,16 +60,18 @@ export function SubscriptionGate(): React.JSX.Element {
     }
   }, [locked, data, signedIn, online, pathname, router, client, queryClient]);
 
-  // With Free, Pass and Pro nothing is held, so the change itself is what shows it.
+  // With Free, Pass and Pro nothing is held, so the change itself is what shows
+  // it. Not from an answer kept from an earlier launch: that may be days old.
   const couldBuy = React.useRef<string | null>(null);
+  const [openedAt] = React.useState(Date.now);
   React.useEffect(() => {
     if (!signedIn || !plan) couldBuy.current = null;
-    else if (canSubscribe(plan.subscription)) couldBuy.current = plan.subscription.email;
+    else if (canSubscribe(plan.subscription)) couldBuy.current = planAsOf > openedAt ? plan.subscription.email : null;
     else if (couldBuy.current === plan.subscription.email) {
       couldBuy.current = null;
       setThanking(subscriptionThanks(plan.subscription, 'Me') !== null);
     }
-  }, [signedIn, plan]);
+  }, [signedIn, plan, planAsOf, openedAt]);
 
   // They may have subscribed on the website since.
   React.useEffect(() => {

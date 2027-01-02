@@ -35,7 +35,7 @@ export const predictedSetlistTool = defineTool({
     "Showbook's predicted setlist for one of the user's upcoming shows, built from the " +
     "artist's recent setlist.fm history. The result's shape depends on the artist's " +
     'style (fixed, rotating, theatrical, improvised); a "cold" result means there is ' +
-    'not enough history yet. Not available for theatre productions.',
+    'not enough history yet, or with reason "needs_pro" that predictions need Showbook Pro. Not available for theatre productions.',
   input: z.object({ showId: z.string().uuid() }),
   write: false,
   async run({ showId }, { caller }) {

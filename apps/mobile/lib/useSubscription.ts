@@ -19,6 +19,8 @@ export function useSubscription(options: {
   return {
     status: locking.data ?? (off ? plan && plan.subscription : undefined),
     plan: off ? (plan ?? null) : null,
+    /** When the server last said so. The phone keeps old answers for offline. */
+    planAsOf: plans.dataUpdatedAt,
     isLoading: locking.isLoading || plans.isLoading,
     /** Nothing could be read, which isn't the same as nothing being sold. */
     failed: (locking.isError && locking.data === undefined) || (off && plans.isError && plans.data === undefined),

@@ -888,9 +888,10 @@ refused one (`reason: 'earlier_account'`). A pass that was given back isn't used
 Keeping the hashes never stops a deletion (`show_pass.keep_failed`). `/privacy` and
 `/account-deletion` say so while the policy is on.
 
-**After the pass ends,** `enrichment/setlist-retry` looks once more for that show's
-setlist (`paidWork().endedPass`), then stops, so the night it was used for isn't
-left without one. Nothing else runs for it.
+**After the pass ends,** `enrichment/setlist-retry` finishes looking for that show's
+setlist (`paidWork().endedPass`), then stops: after the second look in all, or one
+more if it had that many. A ticketed pass ends at noon, often before the first look,
+so the night it was used for isn't left without one. Nothing else runs for it.
 
 **Predictions** cost nothing to read, so they aren't refused where money is spent.
 `planIncludesShow` decides instead: the predicted setlist and its playlist need Pro,

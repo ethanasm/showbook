@@ -7,8 +7,9 @@
  */
 
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
-import { showPasses, usedTrials, type Database } from '@showbook/db';
+import { showPasses, usedTrials, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { accessPolicyOn } from './billing/mode';
 import { identityHashes } from './identity-hashes';
 
 const log = child({ component: 'api.show-pass' });
@@ -31,8 +32,11 @@ export async function usedPassBefore(db: Pick<Database, 'select'>, userId: strin
  * this must not stop someone from deleting their account.
  */
 export async function keepUsedPass(tx: Pick<Database, 'transaction'>, userId: string): Promise<void> {
+  if (!accessPolicyOn()) return;
   try {
     await tx.transaction(async (sp) => {
+      // A pass being used right now is either seen here or refused.
+      await sp.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
       const [used] = await sp
         .select({ userId: showPasses.userId })
         .from(showPasses)

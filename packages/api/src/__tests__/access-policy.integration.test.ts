@@ -584,6 +584,11 @@ describe('00D one pass a person', () => {
     assert.equal(await available(await signUp('unused-2', 'unused', 'sub-unused')), true);
     const back = await signUp('restored-2', 'restored', 'sub-restored');
     await claimPass(db, back, showId('restored-2'), NOW);
+
+    // Nothing is kept while this is off, and nobody is asked for a key.
+    Object.assign(process.env, { ACCESS_POLICY: '', BILLING_MODE: 'off', TOKEN_KEY: '' });
+    await remove(back);
+    assert.equal(await marks(), before);
   });
 });
 

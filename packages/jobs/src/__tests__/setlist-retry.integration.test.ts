@@ -239,7 +239,7 @@ describe('runSetlistRetry per-performer enrichment', () => {
     assert.deepEqual(setlists[PERF_SUPPORT_B].sections, [], 'marker is { sections: [] }');
   });
 
-  it('looks once more after the show pass has ended, and then stops', async () => {
+  it('finishes the lookup after the show pass has ended, and then stops', async () => {
     const queue = async () =>
       (await db.select({ attempts: enrichmentQueue.attempts }).from(enrichmentQueue).where(eq(enrichmentQueue.showId, SHOW_FESTIVAL)))
         .map(({ attempts }) => attempts);
@@ -253,22 +253,34 @@ describe('runSetlistRetry per-performer enrichment', () => {
     });
     try {
       await db.insert(enrichmentQueue).values({
-        showId: SHOW_FESTIVAL, performerId: PERF_SUPPORT_A, type: 'setlist', attempts: 2, maxAttempts: 14, nextRetry: new Date(0),
+        showId: SHOW_FESTIVAL, performerId: PERF_SUPPORT_A, type: 'setlist', attempts: 0, maxAttempts: 14, nextRetry: new Date(0),
       });
       await runSetlistRetry();
-      assert.deepEqual([calls, await queue()], [0, [2]], 'without a pass it waits');
+      assert.deepEqual([calls, await queue()], [0, [0]], 'without a pass it waits');
 
       await db.insert(showPasses).values({
         userId: USER, showId: SHOW_FESTIVAL, claimedAt: new Date('2022-08-01T00:00:00Z'), lastDay: '2022-08-15',
         ticketedAt: new Date('2022-08-01T00:00:00Z'),
       });
-      const last = await runSetlistRetry();
-      assert.equal(last.givenUp, 1);
+      const due = () => db.update(enrichmentQueue).set({ nextRetry: new Date(0) }).where(eq(enrichmentQueue.showId, SHOW_FESTIVAL));
+      // It ended before the first look, which doesn't use up the only one.
+      assert.equal((await runSetlistRetry()).givenUp, 0);
       assert.ok(calls > 0);
+      assert.deepEqual(await queue(), [1]);
+      await due();
+      assert.equal((await runSetlistRetry()).givenUp, 1);
       assert.deepEqual(await queue(), []);
       const asked = calls;
       await runSetlistRetry();
       assert.equal(calls, asked);
+
+      // While a pass runs, a miss is one of the usual tries.
+      await db.update(showPasses).set({ lastDay: '2099-08-15' }).where(eq(showPasses.userId, USER));
+      await db.insert(enrichmentQueue).values({
+        showId: SHOW_FESTIVAL, performerId: PERF_SUPPORT_A, type: 'setlist', attempts: 5, maxAttempts: 14, nextRetry: new Date(0),
+      });
+      assert.equal((await runSetlistRetry()).givenUp, 0);
+      assert.deepEqual(await queue(), [6]);
     } finally {
       process.env = saved;
       await db.delete(showPasses).where(eq(showPasses.userId, USER));
