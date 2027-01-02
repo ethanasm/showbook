@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ProStep, ProText } from '../components/ProParts';
+import { ProLink, ProStep, ProText } from '../components/ProParts';
 import { ShowPass } from '../components/ShowPass';
 import { useNetwork } from '@/lib/network';
 import { useSubscription } from '@/lib/useSubscription';
@@ -18,19 +18,23 @@ export default function PassScreen(): React.JSX.Element {
   const { online } = useNetwork();
   const params = useLocalSearchParams();
   // It may have been used on the website since.
-  const { status, plan } = useSubscription({ enabled: online, refetchOnMount: 'always' });
+  const { status, plan, failed, retry } = useSubscription({ enabled: online, refetchOnMount: 'always' });
   if (plan && plan.tier !== 'pro') {
     return <ShowPass plan={plan} showId={one(params.show)} check={one(params.check)} />;
   }
   // Pro covers every show, and without plans there is no pass.
-  if (status !== undefined) return <Redirect href={plan ? '/subscribe' : '/me'} />;
+  if (status !== undefined && !failed) return <Redirect href={plan ? '/subscribe' : '/me'} />;
   return (
     <ProStep
       title="Free Pro Show Pass"
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/me'))}
       testID="pass-loading"
     >
-      <ProText size="body">{online ? 'Checking…' : 'Available when online'}</ProText>
+      {online && failed ? (
+        <ProLink label="Couldn't load your pass. Try again" onPress={retry} testID="pass-retry" />
+      ) : (
+        <ProText size="body">{online ? 'Checking…' : 'Available when online'}</ProText>
+      )}
     </ProStep>
   );
 }

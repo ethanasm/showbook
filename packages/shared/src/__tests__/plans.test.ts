@@ -56,17 +56,25 @@ test('the prices say what is due, and a trial says so before it is chosen', () =
   const now = new Date('2027-01-02T12:00:00Z');
   assert.deepEqual(planChoice(offer, 'yearly'), { price: '$24.99 / year', billed: 'Billed annually · USD' });
   assert.equal(reviewLabel(offer, 'yearly'), 'Review $24.99 yearly');
-  assert.deepEqual(reviewLines(offer, 'monthly', now), [
+  assert.deepEqual(reviewLines(offer, 'monthly', 'iphone', now), [
     { label: 'Due today', value: '$2.99' },
     { label: 'Renews', value: 'Every month' },
   ]);
   const trial = { ...offer, trialDays: 14 };
   assert.equal(planChoice(trial, 'monthly').billed, 'Free for 14 days, then billed monthly');
-  assert.deepEqual(reviewLines(trial, 'yearly', now).slice(0, 2), [
+  assert.deepEqual(reviewLines(trial, 'yearly', 'iphone', now).slice(0, 2), [
     { label: 'Due today', value: 'Nothing' },
     { label: 'Due Jan 16, 2027', value: '$24.99' },
   ]);
-  assert.equal(planChoice({ ...offer, storePrice: '€3.49' }, 'monthly').price, '€3.49 / month');
+  // On the website US tax comes on top, and the rows say so like the terms do.
+  assert.equal(reviewLines(offer, 'yearly', 'web', now)[0]!.value, '$24.99 plus tax');
+  assert.equal(reviewLines(trial, 'yearly', 'web', now)[1]!.value, '$24.99 plus tax');
+  assert.equal(reviewLines({ ...offer, currency: 'eur' }, 'yearly', 'web', now)[0]!.value, '€24.99');
+  // Apple's price is in the store's own currency, whatever `currency` says.
+  assert.deepEqual(planChoice({ ...offer, storePrice: 'CA$34.99' }, 'yearly'), {
+    price: 'CA$34.99 / year',
+    billed: 'Billed annually',
+  });
 });
 
 test('losing Pro never reads as losing the shows', () => {

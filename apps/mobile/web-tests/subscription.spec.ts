@@ -83,6 +83,8 @@ const WILCO = {
   place: 'Fox Theater · Oakland',
   setlist: true,
   lookalike: false,
+  typed: false,
+  note: null as string | null,
   until: 'Sat, Feb 20, 2027 · 7 PM PT',
   ticketed: false,
 };
@@ -90,8 +92,8 @@ const PLAY = { ...WILCO, id: 'play', title: 'The Play', setlist: false };
 const MATINEE = { ...PLAY, id: 'matinee', start: '1 PM PT' };
 const TWINS = ['twin-1', 'twin-2'].map((id) => ({
   ...PLAY, id, title: 'Summer Sky', start: null, seat: 'GA', lookalike: true,
+  note: id === 'twin-1' ? 'Matinee with Sam' : 'Evening with Alex',
 }));
-const NOTES: Record<string, string> = { 'twin-1': 'Matinee with Sam', 'twin-2': 'Evening with Alex' };
 
 async function start(
   page: Page,
@@ -131,7 +133,9 @@ async function start(
     if (names.includes('pass.confirmStart')) {
       const { showId, time } = input('pass.confirmStart');
       const said = time === '19:00' ? '7 PM PT' : time;
-      shows = shows.map((show) => ({ ...show, lookalike: false, start: show.id === showId ? said : show.start }));
+      shows = shows.map((show) => ({
+        ...show, lookalike: false, ...(show.id === showId && { start: said, typed: true }),
+      }));
     }
     const locked = status !== null && ['none', 'unpaid', 'ended'].includes(status.state);
     const results = names.map((name) => {
@@ -153,8 +157,9 @@ async function start(
       if (name === 'pass.ticket') {
         const { showId } = input(name);
         const show = shows.find(({ id }) => id === showId);
-        answers[name] = show?.lookalike
-          ? { show, zone: 'Pacific Time', note: NOTES[showId], other: shows.find(({ id }) => id !== showId)?.id }
+        const other = show?.lookalike ? shows.find(({ id }) => id !== showId)?.id : null;
+        answers[name] = show?.lookalike || show?.typed
+          ? { show, zone: 'Pacific Time', time: show.typed ? '19:00' : null, other }
           : null;
       }
       const json = answers[name] ?? null;
@@ -462,6 +467,10 @@ test('two tickets that look the same are opened, and keep the pass until a start
   await expect(page.getByTestId('pass-show-twin-2')).toContainText('7 PM PT');
   await page.getByTestId('pass-show-twin-2').click();
   await expect(page.getByTestId('pass-activate')).toBeVisible();
+  // Typed on the wrong one? The note shows it, and the time can be changed.
+  await expect(page.getByTestId('pass-preview')).toContainText('Evening with Alex');
+  await page.getByTestId('pass-change-time').click();
+  await expect(page.getByTestId('pass-start')).toHaveValue('7:00');
 });
 
 test('a pass used on another phone stays where it is', async ({ page }) => {
@@ -484,6 +493,18 @@ test("the Pro screen shows Apple's prices and can restore a purchase", async ({ 
   await page.getByTestId('pro-back').click();
   await page.getByTestId('pro-close').click();
   await expect(page).not.toHaveURL(/\/subscribe$/);
+});
+
+test('giving up on a purchase that waits for approval leads to the plans, not to paying', async ({ page }) => {
+  await fakeAppStore(page, { buy: '20' });
+  await start(page, null, { plan: { ...WITH_PLANS, subscription: WITH_APPLE } });
+  await page.goto('/subscribe');
+  await page.getByTestId('pro-review-button').click({ timeout: 20_000 });
+  await page.getByTestId('subscribe-button').click();
+  await expect(page.getByTestId('subscription-waiting')).toContainText('once the purchase is approved');
+  await page.getByTestId('subscription-stop-waiting').click();
+  await expect(page.getByTestId('pro-review-button')).toBeVisible();
+  await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
 });
 
 test('leaving the Pro screen does not hide a purchase that is still going through', async ({ page }) => {

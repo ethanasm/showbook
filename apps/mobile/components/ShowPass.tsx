@@ -17,7 +17,7 @@ import {
   type PassShow,
   type PlanStatus,
 } from '@showbook/shared';
-import { parseClockInput } from '@/lib/clock-input';
+import { clockParts, parseClockInput } from '@/lib/clock-input';
 import { toUserMessage } from '@/lib/errors';
 import { useFeedback } from '@/lib/feedback';
 import { ArrowRightLeft, ChevronRight, CircleCheck, CircleMinus, Clock3, Lock, ShieldCheck, Ticket } from '@/lib/icons';
@@ -151,20 +151,22 @@ function CheckTicket({ showId, onBack }: { showId: string; onBack: () => void })
   const { showToast } = useFeedback();
   const ticket = trpc.pass.ticket.useQuery({ showId }, { refetchOnMount: 'always' });
   const { colors } = useTheme().tokens;
-  const [text, setText] = React.useState('');
-  const [half, setHalf] = React.useState<'AM' | 'PM'>('PM');
+  const [typed, setTyped] = React.useState<string | null>(null);
+  const [chosen, setHalf] = React.useState<'AM' | 'PM' | null>(null);
   const [missing, setMissing] = React.useState(false);
   const save = trpc.pass.confirmStart.useMutation({
     onSuccess: async () => {
       // The show's own page says the time too.
       await Promise.all([utils.pass.invalidate(), utils.shows.invalidate()]);
-      showToast({ kind: 'success', text: 'Updated. Your pass is still unused.' });
-      onBack();
+      showToast({ kind: 'success', text: PLAN_WORDS.checkSaved });
     },
     onError: (err) =>
       showToast({ kind: 'error', text: toUserMessage(err, "That didn't go through. Try again in a minute.") }),
   });
   const found = ticket.data;
+  const before = found?.time ? clockParts(found.time) : null;
+  const text = typed ?? before?.text ?? '';
+  const half = chosen ?? before?.half ?? 'PM';
   // It was told apart meanwhile, here or on the website.
   const settled = found === null && !ticket.isFetching && save.isIdle;
   React.useEffect(() => {
@@ -176,11 +178,14 @@ function CheckTicket({ showId, onBack }: { showId: string; onBack: () => void })
   const submit = () => {
     const time = parseClockInput(text, half);
     setMissing(!time);
-    if (time) save.mutate({ showId, time });
+    if (!time) AccessibilityInfo.announceForAccessibility(PLAN_WORDS.checkMissing);
+    // Not after someone has gone elsewhere.
+    else save.mutate({ showId, time }, { onSuccess: onBack });
   };
   const { other } = found ?? {};
   return (
     <ProStep title={PLAN_WORDS.checkTitle} onBack={onBack} testID="pass-check">
+      {ticket.isPending ? <ProText size="body">{online ? 'Loading…' : 'Available when online'}</ProText> : null}
       {ticket.error ? (
         <ProLink label="Couldn't load this ticket. Try again" onPress={() => void ticket.refetch()} />
       ) : null}
@@ -192,9 +197,9 @@ function CheckTicket({ showId, onBack }: { showId: string; onBack: () => void })
               <ProLine label="Date" value={found.show.day} last={!found.show.seat} />
               {found.show.seat ? <ProLine label="Seat" value={found.show.seat} last /> : null}
             </View>
-            {found.note ? (
+            {found.show.note ? (
               <ProNote icon={Lock} title="Private note">
-                {found.note}
+                {found.show.note}
               </ProNote>
             ) : null}
           </ProCard>
@@ -207,7 +212,7 @@ function CheckTicket({ showId, onBack }: { showId: string; onBack: () => void })
                 accessibilityLabel={['Start on your ticket', found.zone].filter(Boolean).join(', ')}
                 value={text}
                 onChangeText={(next) => {
-                  setText(next);
+                  setTyped(next);
                   setMissing(false);
                 }}
                 placeholder="7:30"
@@ -244,7 +249,7 @@ function CheckTicket({ showId, onBack }: { showId: string; onBack: () => void })
               <ProButton label="Save time" onPress={submit} loading={save.isPending} disabled={!online} testID="pass-save-time" />
             </View>
             <View style={styles.fill}>
-              <ProButton label="Cancel" variant="secondary" onPress={onBack} testID="pass-cancel-time" />
+              <ProButton label="Cancel" variant="secondary" onPress={onBack} disabled={save.isPending} testID="pass-cancel-time" />
             </View>
           </View>
           {other ? (
@@ -299,6 +304,20 @@ function Coverage({
           <ProNote icon={Clock3} title={cutoff.title} gold testID="pass-cutoff">
             {cutoff.detail}
           </ProNote>
+        ) : null}
+        {!active && show.typed ? (
+          <>
+            {show.note ? (
+              <ProNote icon={Lock} title="Private note">
+                {show.note}
+              </ProNote>
+            ) : null}
+            <ProLink
+              label={PLAN_WORDS.checkAgain}
+              onPress={() => router.push({ pathname: '/pass', params: { check: show.id } })}
+              testID="pass-change-time"
+            />
+          </>
         ) : null}
       </ProCard>
       {active || worthIt ? (

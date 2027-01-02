@@ -9,7 +9,7 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { performances, showPasses, showPassUses, shows, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { addDays, formatClockTime, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow, type PassTicket } from '@showbook/shared';
@@ -57,6 +57,9 @@ const MOST_SHOWS = 200;
  * has got to, and then it can't say whether another looks the same. Changes
  * nothing.
  */
+/** Whether the start in `sourceRefs` was typed by the owner (`confirmStart`). */
+const typedStart = sql<boolean>`coalesce(${shows.sourceRefs}->>'startTimeTyped' = 'true', false)`;
+
 export async function passShows(
   db: Database,
   userId: string,
@@ -69,6 +72,8 @@ export async function passShows(
       date: shows.date,
       seat: shows.seat,
       startTime: sql<string | null>`${shows.sourceRefs}->>'startTime'`,
+      typed: typedStart,
+      note: shows.notes,
       venueId: venues.id,
       venue: venues.name,
       city: venues.city,
@@ -139,6 +144,8 @@ export async function passShows(
       seat: row.seat?.trim() || null,
       place: [names.get(row.venueId) ?? row.venue, city === 'Unknown' ? null : city].filter(Boolean).join(' · '),
       lookalike: false,
+      typed: time !== null && !listed && row.typed,
+      note: row.note?.trim() || null,
       until: passEndLabel(clock),
       ticketed: clock.ticketedAt !== null,
     };
@@ -156,7 +163,10 @@ function lookalikes(show: PassShow, all: readonly PassShow[]): PassShow[] {
   return all.filter((each) => each.id !== show.id && !each.start && words(each) === words(show));
 }
 
-/** One of several tickets that look the same, with the owner's note on it. Null when it stands out by now. */
+/**
+ * One of several tickets that look the same, or one whose start was typed
+ * here before and may be wrong. Null when there is nothing to confirm.
+ */
 export async function lookAtTicket(
   db: Database,
   userId: string,
@@ -164,7 +174,7 @@ export async function lookAtTicket(
   now: Date = new Date(),
 ): Promise<PassTicket | null> {
   const [row] = await db
-    .select({ date: shows.date, note: shows.notes, venueZone: venues.timeZone, performance: performances })
+    .select({ date: shows.date, startTime: sql<string | null>`${shows.sourceRefs}->>'startTime'`, venueZone: venues.timeZone, performance: performances })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
@@ -172,32 +182,33 @@ export async function lookAtTicket(
   if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
   const sameDay = row.date ? await passShows(db, userId, { date: row.date, now }) : [];
   const show = sameDay.find(({ id }) => id === showId);
-  if (!show?.lookalike) return null;
+  if (!show || !(show.lookalike || show.typed)) return null;
   // Round and round, so that each of three can be reached.
   const same = sameDay.filter((each) => each === show || lookalikes(show, [each]).length > 0);
   return {
     show,
     zone: zoneName(zoneOf(row), new Date(`${row.date}T12:00:00Z`), 'longGeneric'),
-    note: row.note?.trim() || null,
-    other: same[(same.indexOf(show) + 1) % same.length]!.id,
+    time: show.typed ? cleanTime(row.startTime) : null,
+    other: same.length > 1 ? same[(same.indexOf(show) + 1) % same.length]!.id : null,
   };
 }
 
 /**
  * Saves the start the owner read on a ticket, where a ticket import would have
- * put it. Only for a show that has none: a listed performance knows its own.
+ * put it, and marks it as typed so that it can be corrected. Refused where a
+ * listed performance or an import already gave the start.
  * Leaves the pass alone, and doesn't move when it would end.
  */
 export async function confirmStart(db: Database, userId: string, showId: string, time: string): Promise<void> {
   const [changed] = await db
     .update(shows)
     .set({
-      sourceRefs: sql`(case when jsonb_typeof(${shows.sourceRefs}) = 'object' then ${shows.sourceRefs} else '{}'::jsonb end) || jsonb_build_object('startTime', ${time}::text)`,
+      sourceRefs: sql`(case when jsonb_typeof(${shows.sourceRefs}) = 'object' then ${shows.sourceRefs} else '{}'::jsonb end) || jsonb_build_object('startTime', ${time}::text, 'startTimeTyped', true)`,
       updatedAt: new Date(),
     })
     .where(and(eq(shows.id, showId), eq(shows.userId, userId), isNotNull(shows.date), sql`not exists (
       select 1 from ${performances} p where p.id = ${shows.performanceId} and p.local_date = ${shows.date} and p.local_time is not null
-    )`))
+    )`, or(typedStart, sql`coalesce(${shows.sourceRefs}->>'startTime', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]'`)))
     .returning({ id: shows.id });
   if (!changed) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
 }

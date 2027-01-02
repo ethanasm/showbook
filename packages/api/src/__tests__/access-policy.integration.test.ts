@@ -290,7 +290,7 @@ describe('00D the pass', () => {
     const same = { kind: 'theatre' as const, productionName: 'Summer Sky and the Unusually Long Evening' };
     for (const [show, more] of [
       [matinee, { seat: 'GA', notes: 'Matinee with Sam' }],
-      [evening, { seat: 'ga ', notes: 'Evening with Alex' }],
+      [evening, { seat: 'ga ', notes: 'Evening with Alex', sourceRefs: { gmailMessageId: 'm1', wallet: { serialNumber: 's1' } } }],
       [seated, { seat: 'Row F' }],
       [timed, { seat: 'GA', sourceRefs: { startTime: '20:00' } }],
     ] as const) await db.update(shows).set({ ...same, ...more }).where(eq(shows.id, show));
@@ -303,7 +303,7 @@ describe('00D the pass', () => {
 
     // Each is opened with its own note, and leads to the other.
     const ticket = await caller.pass.ticket({ showId: evening });
-    assert.deepEqual([ticket?.note, ticket?.other, ticket?.zone], ['Evening with Alex', matinee, 'Pacific Time']);
+    assert.deepEqual([ticket?.show.note, ticket?.other, ticket?.zone], ['Evening with Alex', matinee, 'Pacific Time']);
     assert.equal(await caller.pass.ticket({ showId: seated }), null);
     await account('twins-other');
     await assert.rejects(callerFor(user('twins-other')).pass.ticket({ showId: evening }), { code: 'NOT_FOUND' });
@@ -314,6 +314,18 @@ describe('00D the pass', () => {
     assert.deepEqual(await twins(), []);
     const named = (await passShows(db, id, { now: NOW })).find((s) => s.start === '7 PM PT');
     assert.equal(named?.id, evening);
+    // Where the ticket came from stays, or it would be imported twice.
+    const [refs] = await db.select({ refs: shows.sourceRefs }).from(shows).where(eq(shows.id, evening));
+    assert.deepEqual(refs!.refs, {
+      gmailMessageId: 'm1', wallet: { serialNumber: 's1' }, startTime: '19:00', startTimeTyped: true,
+    });
+    // A start typed wrong can be corrected. One from an import can't be changed here.
+    const again = await caller.pass.ticket({ showId: evening });
+    assert.deepEqual([again?.time, again?.other, again?.show.typed], ['19:00', null, true]);
+    await caller.pass.confirmStart({ showId: evening, time: '13:00' });
+    await caller.pass.confirmStart({ showId: evening, time: '19:00' });
+    await assert.rejects(caller.pass.confirmStart({ showId: timed, time: '13:00' }), { code: 'NOT_FOUND' });
+    assert.equal(await caller.pass.ticket({ showId: timed }), null);
     assert.equal(await passOf(id), undefined, 'looking and confirming use nothing');
     await claimPass(db, id, named!.id, NOW);
     assert.equal((await passOf(id))?.showId, evening);

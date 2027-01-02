@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseClockInput } from '../clock-input';
+import { clockParts, parseClockInput } from '../clock-input';
 
 test('reads a start the way a ticket prints it', () => {
   for (const [text, half, want] of [
@@ -15,6 +15,14 @@ test('reads a start the way a ticket prints it', () => {
     ['19:30', 'AM', '19:30'],
     ['00:15', 'PM', '00:15'],
   ] as const) assert.equal(parseClockInput(text, half), want, `${text} ${half}`);
+});
+
+test('shows a saved start the way the field takes it', () => {
+  for (const time of ['00:15', '09:05', '12:00', '19:30']) {
+    const { text, half } = clockParts(time);
+    assert.equal(parseClockInput(text, half), time);
+  }
+  assert.deepEqual(clockParts('19:30'), { text: '7:30', half: 'PM' });
 });
 
 test('refuses what is not a time', () => {

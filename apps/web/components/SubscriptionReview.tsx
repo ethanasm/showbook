@@ -33,6 +33,13 @@ export function SubscriptionReview({ period: asked }: { period: SubscriptionPeri
     onSuccess: ({ url }) => window.location.assign(url),
     onError: refresh,
   });
+  // Back from the payment page, a browser may show this one as it was left.
+  const { reset } = checkout;
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => event.persisted && reset();
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, [reset]);
   // Bought, here or on the phone, or not for sale: that page says which.
   const done = status !== undefined && (!plan || !canSubscribe(status) || !status?.soldOnWeb);
   useEffect(() => {
@@ -49,7 +56,7 @@ export function SubscriptionReview({ period: asked }: { period: SubscriptionPeri
       <section className="pro-card">
         <h2 className="pro-card__title">Showbook Pro</h2>
         <dl className="pro-lines">
-          {reviewLines(offer, period, now).map(({ label, value }) => (
+          {reviewLines(offer, period, "web", now).map(({ label, value }) => (
             <ProLine key={label} label={label}>
               {value}
             </ProLine>

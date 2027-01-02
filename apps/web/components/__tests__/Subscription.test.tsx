@@ -37,6 +37,8 @@ const wilco: PassShow = {
   place: 'Fox Theater · Oakland',
   setlist: true,
   lookalike: false,
+  typed: false,
+  note: null,
   until: 'Sat, Feb 20, 2027 · 7 PM PT',
   ticketed: false,
 };
@@ -474,7 +476,7 @@ describe('the Pro screen', () => {
   it('says what is charged and when before the payment page, and sells it once', () => {
     withPlan();
     const page = render(<SubscriptionReview period="yearly" />);
-    assert.match(page.getByTestId('pro-review').textContent!, /Due todayNothingDue .*\$24\.99RenewsEvery year/);
+    assert.match(page.getByTestId('pro-review').textContent!, /Due todayNothingDue .*\$24\.99 plus taxRenewsEvery year/);
     assert.match(page.getByTestId('subscription-terms').textContent!, /\$24\.99 a year/);
     assert.equal(page.getByText('Cancel checkout').getAttribute('href'), '/preferences/subscription');
     fireEvent.click(page.getByText('Start free trial, then $24.99 a year'));
@@ -529,7 +531,7 @@ describe('the Pro screen', () => {
     assert.equal(picker.queryByText('Activate for this show'), null);
     picker.unmount();
 
-    state.ticket = { show: twin, zone: 'Pacific Time', note: 'Evening with Alex', other: 'again' };
+    state.ticket = { show: { ...twin, note: 'Evening with Alex' }, zone: 'Pacific Time', time: null, other: 'again' };
     const page = render(<ShowPass check="play" />);
     assert.ok(page.getByText('Evening with Alex'));
     fireEvent.click(page.getByText('Save time'));
@@ -540,6 +542,19 @@ describe('the Pro screen', () => {
     assert.deepEqual(state.calls, [['confirm', { showId: 'play', time: '19:00' }]]);
     assert.equal(page.getByText('Check the other ticket').getAttribute('href'), '/preferences/subscription/pass?check=again');
     page.unmount();
+
+    // One typed before comes back to be corrected, from the preview with its note.
+    const typed = { ...play, typed: true, note: 'Evening with Alex' };
+    state.shows = [typed];
+    const preview = render(<ShowPass show="play" />);
+    assert.ok(preview.getByText('Evening with Alex'));
+    assert.equal(preview.getByText('Change start time').getAttribute('href'), '/preferences/subscription/pass?check=play');
+    preview.unmount();
+    state.ticket = { show: typed, zone: 'Pacific Time', time: '19:00', other: null };
+    const again = render(<ShowPass check="play" />);
+    assert.equal((again.getByLabelText(/Start on your ticket/) as HTMLInputElement).value, '19:00');
+    assert.equal(again.queryByText('Check the other ticket'), null);
+    again.unmount();
 
     // It was told apart meanwhile.
     state.ticket = null;

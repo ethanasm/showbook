@@ -173,7 +173,7 @@ test('04A two tickets with the same details keep the pass until a start tells th
   }
   await expect(ticket).toContainText('Evening with Alex');
   // Leaving changes nothing.
-  await ticket.getByRole('link', { name: 'Cancel' }).click();
+  await ticket.getByRole('button', { name: 'Cancel' }).click();
   await expect(picker).toContainText('Your pass is safe');
   await page.goto(`/preferences/subscription/pass?check=${evening}`);
   await start.fill('19:00');
@@ -184,6 +184,7 @@ test('04A two tickets with the same details keep the pass until a start tells th
 
   await picker.getByRole('link', { name: /^7 PM/ }).click();
   await expect(page.getByTestId('pass-preview')).toContainText('7 PM');
+  await expect(page.getByTestId('pass-preview')).toContainText('Evening with Alex');
   await page.getByRole('button', { name: 'Activate for this show' }).click();
   await expect(page.getByTestId('pass-active')).toBeVisible();
   await page.reload();

@@ -865,7 +865,9 @@ can't be told apart, and picking the wrong one would spend the only pass. So
 the apps send people to the ticket to type the time printed on it
 (`pass.ticket`, `pass.confirmStart`). That time is the person's own word: it
 tells the two apart and never ends the pass early, which only a published start
-does. A time the venue published can't be changed this way.
+does. A time the venue published or an
+import brought can't be changed this way. A typed one is marked
+(`startTimeTyped`), can be corrected, and gives way to a later ticket's own.
 
 Still open before this can be for everybody: deleting an account and making a new
 one earns another pass.

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, ChevronRight, CircleCheck, CircleMinus, Clock3, Lock, ShieldCheck, Ticket } from "lucide-react";
+import { toast } from "sonner";
 import {
   passCoverage,
   passCutoff,
@@ -129,23 +130,29 @@ function CheckTicket({ showId }: { showId: string }) {
   const router = useRouter();
   const utils = trpc.useUtils();
   const ticket = trpc.pass.ticket.useQuery({ showId }, { refetchOnMount: "always" });
-  const [time, setTime] = useState("");
+  const [typed, setTyped] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const save = trpc.pass.confirmStart.useMutation({
     onSuccess: async () => {
       // The show's own page says the time too.
       await Promise.all([utils.pass.invalidate(), utils.shows.invalidate()]);
-      router.push(passHref());
+      toast.success(PLAN_WORDS.checkSaved);
     },
   });
   const found = ticket.data;
-  const settled = found === null && !save.isPending && !save.isSuccess;
+  const time = typed ?? found?.time ?? "";
+  const settled = found === null && !ticket.isFetching && !save.isPending && !save.isSuccess;
   useEffect(() => {
     if (settled) router.replace(passHref());
   }, [settled, router]);
 
   return (
     <ProPage title={PLAN_WORDS.checkTitle} back={passHref()} testId="pass-check">
+      {ticket.isPending && (
+        <p className="pro-small" role="status">
+          Loading…
+        </p>
+      )}
       {ticket.error && (
         <button type="button" className="pro-link" onClick={() => void ticket.refetch()}>
           Couldn&apos;t load this ticket. Try again
@@ -158,7 +165,8 @@ function CheckTicket({ showId }: { showId: string }) {
           onSubmit={(event) => {
             event.preventDefault();
             setMissing(!time);
-            if (time) save.mutate({ showId, time });
+            // Not after someone has gone elsewhere.
+            if (time) save.mutate({ showId, time }, { onSuccess: () => router.push(passHref()) });
           }}
         >
           <section className="pro-card">
@@ -168,9 +176,9 @@ function CheckTicket({ showId }: { showId: string }) {
               <ProLine label="Date">{found.show.day}</ProLine>
               {found.show.seat && <ProLine label="Seat">{found.show.seat}</ProLine>}
             </dl>
-            {found.note && (
+            {found.show.note && (
               <ProNote icon={Lock} title="Private note">
-                {found.note}
+                {found.show.note}
               </ProNote>
             )}
           </section>
@@ -183,7 +191,7 @@ function CheckTicket({ showId }: { showId: string }) {
               aria-invalid={missing || undefined}
               aria-describedby={missing ? "pass-check-missing" : undefined}
               onChange={(event) => {
-                setTime(event.target.value);
+                setTyped(event.target.value);
                 setMissing(false);
               }}
             />
@@ -203,7 +211,7 @@ function CheckTicket({ showId }: { showId: string }) {
             <Button type="submit" variant="accent" className="pro-wide" disabled={save.isPending}>
               Save time
             </Button>
-            <Button variant="soft" className="pro-wide" href={passHref()}>
+            <Button variant="soft" className="pro-wide" disabled={save.isPending} onClick={() => router.push(passHref())}>
               Cancel
             </Button>
           </div>
@@ -257,6 +265,18 @@ function Coverage({
           <ProNote icon={Clock3} title={cutoff.title} gold>
             {cutoff.detail}
           </ProNote>
+        )}
+        {!active && show.typed && (
+          <>
+            {show.note && (
+              <ProNote icon={Lock} title="Private note">
+                {show.note}
+              </ProNote>
+            )}
+            <Link href={passHref({ check: show.id })} className="pro-link">
+              {PLAN_WORDS.checkAgain}
+            </Link>
+          </>
         )}
       </section>
       {active || worthIt ? (

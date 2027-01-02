@@ -32,19 +32,23 @@ export interface PassShow {
    * on either until a start is confirmed.
    */
   lookalike: boolean;
+  /** Whether its owner typed that start, so they can correct it. */
+  typed: boolean;
+  /** The owner's own note, which may say which one it is. Only on the pass's own screens. */
+  note: string | null;
   /** "Sat, Feb 20, 2027 · 7 PM PT". Null while a postponed show has no new date. */
   until: string | null;
   /** Whether a ticket is known, which makes the pass last until the next day. */
   ticketed: boolean;
 }
 
-/** One of two tickets that look the same, opened to confirm its start. */
+/** A ticket opened to confirm its start, or to correct one typed before. */
 export interface PassTicket {
   show: PassShow;
   /** "Pacific Time", the venue's clock. Null while its zone isn't known. */
   zone: string | null;
-  /** The owner's own note, which may say which one it is. Shown here only. */
-  note: string | null;
+  /** The start typed before, "19:00". */
+  time: string | null;
   /** The next one that looks the same. */
   other: string | null;
 }
@@ -87,6 +91,8 @@ export const PLAN_WORDS = {
   checkTitle: 'Check saved ticket',
   checkNote: 'Only use a confirmed time. This edits your logbook and leaves your pass unused.',
   checkTwice: 'Saved the same ticket twice? Open the show and delete the extra one.',
+  checkSaved: 'Updated. Your pass is still unused.',
+  checkAgain: 'Change start time',
   checkMissing: 'Check the start on your ticket.',
 
   activeTitle: 'Your Show Pass',
@@ -183,7 +189,8 @@ export function planChoice(offer: SubscriptionOffer, period: SubscriptionPeriod)
     billed:
       offer.trialDays > 0
         ? `Free for ${offer.trialDays} days, then billed ${often}`
-        : `Billed ${often} · ${offer.currency.toUpperCase()}`,
+        : // Apple's price names its own currency. Ours only picks the legal terms there.
+          `Billed ${often}${offer.storePrice ? '' : ` · ${offer.currency.toUpperCase()}`}`,
   };
 }
 
@@ -193,8 +200,14 @@ export function reviewLabel(offer: SubscriptionOffer, period: SubscriptionPeriod
 }
 
 /** The rows of the review: what is charged today, and after that. */
-export function reviewLines(offer: SubscriptionOffer, period: SubscriptionPeriod, now: Date): { label: string; value: string }[] {
-  const price = subscriptionPrice(offer, period).replace(/ a (month|year)$/, '');
+export function reviewLines(
+  offer: SubscriptionOffer,
+  period: SubscriptionPeriod,
+  boughtOn: 'web' | 'iphone',
+  now: Date,
+): { label: string; value: string }[] {
+  const taxed = boughtOn === 'web' && offer.currency === 'usd';
+  const price = subscriptionPrice(offer, period).replace(/ a (month|year)$/, taxed ? ' plus tax' : '');
   return [
     ...(offer.trialDays > 0
       ? [

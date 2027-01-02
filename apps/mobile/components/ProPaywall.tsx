@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -88,7 +88,7 @@ export function ProPaywall({
             testID="subscription-check"
           />
           {approval ? (
-            <ProLink label="Back to the plans" onPress={apple.stopWaiting} disabled={apple.busy} testID="subscription-stop-waiting" />
+            <ProLink label="Back to the plans" onPress={() => { setReviewing(false); apple.stopWaiting(); }} disabled={apple.busy} testID="subscription-stop-waiting" />
           ) : null}
           <ProLink label="Return to settings" onPress={onClose} testID="pro-close" />
         </ProCard>
@@ -98,7 +98,7 @@ export function ProPaywall({
   return (
     <>
       {/* Swiping back from the review would leave the plans too. */}
-      <Stack.Screen options={{ gestureEnabled: !reviewing }} />
+      <Stack.Screen options={{ gestureEnabled: !(reviewing && chosen) }} />
       {reviewing && chosen ? (
         <Review plan={plan} apple={apple} choice={chosen} viaApple={viaApple} onCancel={() => setReviewing(false)} />
       ) : (
@@ -330,10 +330,13 @@ function Review({
     onSettled: refresh,
     onError: (err) => showToast({ kind: 'error', text: toUserMessage(err, "Couldn't change that") }),
   });
+  const { colors } = useTheme().tokens;
+  // It takes the place of the plans, so nothing else says that it opened.
+  React.useEffect(() => AccessibilityInfo.announceForAccessibility('Review subscription'), []);
   const { subscription } = plan;
   const busy = subscribe.isPending || apple.busy;
   const now = new Date();
-  const lines = reviewLines(offer, period, now);
+  const lines = reviewLines(offer, period, 'iphone', now);
   return (
     <ProStep title="Review subscription" onBack={onCancel} backLabel="Cancel" testID="pro-review">
       <ProCard title="Showbook Pro">
@@ -356,7 +359,7 @@ function Review({
       {online ? null : <ProNote icon={Clock3} title="Available when online" />}
       <ProButton
         label={subscribeLabel(offer, period)}
-        leftIcon={<CreditCard size={18} color="#1A1408" strokeWidth={2} />}
+        leftIcon={<CreditCard size={18} color={colors.accentText} strokeWidth={2} />}
         onPress={() => {
           if (viaApple) apple.subscribe(period);
           else subscribe.mutate({ period, store: 'app_store' });

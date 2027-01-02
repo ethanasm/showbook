@@ -14,3 +14,9 @@ export function parseClockInput(text: string, half: 'AM' | 'PM'): string | null 
   const full = twelve ? (hour % 12) + (pm ? 12 : 0) : hour;
   return `${String(full).padStart(2, '0')}:${minutes}`;
 }
+
+/** "19:30" as the field and the choice next to it show it. */
+export function clockParts(time: string): { text: string; half: 'AM' | 'PM' } {
+  const [hour = 0, minute = 0] = time.split(':').map(Number);
+  return { text: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}`, half: hour < 12 ? 'AM' : 'PM' };
+}
