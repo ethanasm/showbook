@@ -133,13 +133,40 @@ address comes.
 
 The app's side is `apps/mobile/lib/push/` and `components/PushBridge.tsx`.
 
+## Live Activity
+
+On the day of a show with a ticket, the iPhone app puts it on the lock screen
+and in the Dynamic Island. The website and iPad have the show's Overview.
+
+- It starts when the app is opened within four hours of the doors, or of the
+  start when the doors aren't known. Once the show is over the app takes it
+  away when it is next opened. Without a known end it says "Started" and never
+  that the show is over.
+- iOS ends any after eight hours and can leave that one on the lock screen for
+  four more. expo-widgets doesn't list an ended one, so signing out or hiding
+  the details can't change it. Patch that before this ships.
+- `livePlan` (`packages/shared/src/utils/live-plan.ts`) decides what it says.
+  iOS draws it without running the app, so a countdown is iOS's own timer, and
+  `later` is what to say once its moment has passed. Nothing updates it in the
+  background yet, so a show that moves is only corrected when the app is opened.
+- It has the title, place, seat and times, never a price, an order or a note.
+  "Hide while locked", on the page the show's Live Activity row opens, keeps
+  all of that out of it. The choice stays on the phone and ends with sign-out.
+- One that somebody swiped away comes back only from that page.
+- With Free, Pass and Pro on it is for Pro, and for the show the pass is on.
+
+`lib/live-activity/session.ts` keeps it true to the show and to who is signed
+in, `components/LiveActivityBridge.tsx` feeds it, and
+`native-preview/live-activity.tsx` draws it. The lock screen cuts a card off at
+160 points, so its text doesn't grow with the phone's text size.
+
 ## The preview build
 
-`lib/push/native.ts` is `null`, so the published app never mentions
-notifications. The native code is in `apps/mobile/native-preview/`, and only
+`lib/push/native.ts` and `lib/live-activity/native.ts` are `null`, so the
+published app never mentions notifications or Live Activities. The native code is in `apps/mobile/native-preview/`, and only
 the iPhone journey in `.github/workflows/mobile-ios.yml` builds it, after
 `prepare.mjs` adds the packages, the config plugins and the code to its
-checkout. The same build has a minimal widget and Live Activity. It is kept out
+checkout. The same build has a minimal widget. It is kept out
 of `package.json` and `app.config.ts` because a change to either sends the next
 merge to the app stores.
 
@@ -153,6 +180,7 @@ entitlement and App Group with Apple, and raise the version.
 - News about follows: `packages/jobs/src/__tests__/find-notices.integration.test.ts` and, from a new night to a saved one, `apps/web/journeys/notices.journey.ts`
 - Through the real worker, over HTTP/2 to a stand-in for Apple: `apps/web/journeys/push.journey.ts`
 - Registration, sign-out and links in the app: `apps/mobile/lib/__tests__/push.test.ts`
+- The Live Activity: `packages/shared/src/__tests__/live-plan.test.ts`, `apps/mobile/lib/__tests__/live-activity*.test.ts` and `apps/mobile/web-tests/live-activity.spec.ts`
 - On a simulator: [journey tests](journey-tests.md#on-an-iphone)
 
 Apple's own delivery to a signed build on a real phone is not covered by any of

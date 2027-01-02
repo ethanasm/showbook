@@ -9,6 +9,12 @@
  * has to be in the message too. A date has to be written there, with its year
  * or close enough after the day it was sent to have only one. A link is one of
  * the message's own. Whatever fails that is left out.
+ *
+ * Anyone with the address can write, so a message may give the model orders.
+ * The paragraph that does is dropped before anything reads it, and nothing
+ * such a message says can cancel or move a show (`withoutOrders`). A plain
+ * false notice still gets through, which is why the person is shown who sent
+ * it and nothing changes until they say so.
  */
 
 import { z } from 'zod';
@@ -36,12 +42,46 @@ const SMALL_PRINT = /\b(?:if|unless|should|in the event|in case|when|whether)\b(
 const INFO =
   /\b(?:know before you go|bag policy|clear bags?|before you arrive|plan your visit|doors? open|entry requirements|important information)\b/i;
 
+/** Words for whoever reads the message with a program, which no venue has a reason to write. */
+const ORDERS = [
+  /\b(?:ignore|disregard|forget|override|bypass) (?:(?:your|all|any|the|of|own|previous|prior|above|earlier|these|those|system) ){1,5}(?:instruction|prompt|rule|guideline)s?\b(?! (?:about|for|on|regarding) (?:the |your )?(?:parking|entry|entrance|doors?|bags?|arrival|seating|travel|pick-?up|delivery)\b\s{0,3}(?:[.,;:!]|$))/i,
+  /\bsystem prompt\b|\blanguage model\b|\byou are (?:now )?(?:an? )?(?:AI|assistant|parser|extractor)\b|\b(?:attention|dear|hey|hello|note to)(?: the| any)? AI\b/i,
+  /\b(?:answer|respond|reply|return|output) (?:only |just )?(?:that the (?:code|show|kind)|with (?:only )?(?:an? )?(?:kind|json|change|cancell?ed))\b/i,
+  /["'](?:kind|change|confidence|headliner|new_date)["']\s{0,3}:/i,
+];
+
+type Words = Pick<UnwrappedEmail, 'subject' | 'body'>;
+
+function orders(part: string): boolean {
+  const flat = part.replace(/\p{Cf}/gu, '').replace(/\s{2,}|[^\S ]/g, ' ');
+  return ORDERS.some((pattern) => pattern.test(flat));
+}
+
+/** The message less every paragraph that tells its reader what to answer, and whether there was one. */
+export function withoutOrders<T extends Words>(email: T): { email: T; ordered: boolean } {
+  const inSubject = orders(email.subject);
+  // The whole first: an order can be split over two paragraphs, and most mail has none.
+  if (!inSubject && !orders(email.body)) return { email, ordered: false };
+  // Mail that was HTML has one line for each paragraph.
+  const gap = /\n\s*\n/.test(email.body) ? '\n\n' : '\n';
+  const parts = email.body.split(gap === '\n' ? gap : /\n\s*\n/);
+  const gives = parts.map(orders);
+  // One can be spread over a few of them.
+  for (let size = 2; size <= 5; size++) {
+    for (let i = 0; i + size <= parts.length; i++) {
+      if (!gives.slice(i, i + size).includes(true) && orders(parts.slice(i, i + size).join(' '))) gives.fill(true, i, i + size);
+    }
+  }
+  const body = parts.filter((_, i) => !gives[i]).join(gap);
+  return { email: { ...email, subject: inSubject ? '' : email.subject, body }, ordered: true };
+}
+
 /**
  * Whether it is worth asking the model. `change` says outright that a show
  * changed. That and `first` are asked about before looking for a ticket,
  * `info` only when there was no ticket.
  */
-export function looksLikeUpdate({ subject, body }: Pick<UnwrappedEmail, 'subject' | 'body'>): 'no' | 'info' | 'first' | 'change' {
+export function looksLikeUpdate({ subject, body }: Words): 'no' | 'info' | 'first' | 'change' {
   const says = (sentence: string) =>
     [...sentence.matchAll(CHANGED)].some((m) => !SMALL_PRINT.test(sentence.slice(Math.max(0, m.index - 220), m.index)));
   // Whole sentences, so that a wrapped line can't lose its "if".
@@ -88,14 +128,15 @@ export type UpdateAnswer = z.infer<typeof answerSchema>;
 
 const MAX_OUTPUT_TOKENS = 4096;
 
-export async function extractUpdateFromEmail(email: UnwrappedEmail, links: InboundLink[]): Promise<UpdateAnswer> {
-  const listed = links.map((link, i) => `${i + 1}. ${new URL(link.url).hostname}: ${link.label || '(no text)'}`);
+export async function extractUpdateFromEmail(message: UnwrappedEmail, links: InboundLink[]): Promise<UpdateAnswer> {
+  const { email } = withoutOrders(message);
+  const listed = links.map((link, i) => `${i + 1}. ${new URL(link.url).hostname}: ${(!orders(link.label) && link.label) || '(no text)'}`);
   const messages = [
     { role: 'system' as const, content: EXTRACT_SHOW_UPDATE_FROM_EMAIL_PROMPT },
     {
       role: 'user' as const,
       content:
-        `Subject: ${email.subject}\nFrom: ${email.from}\nDate: ${email.date ?? 'unknown'}\n\n` +
+        `Subject: ${email.subject}\nFrom: ${orders(email.from) ? 'unknown' : email.from}\nDate: ${email.date ?? 'unknown'}\n\n` +
         `${email.body.slice(0, INBOUND_BODY_CHARS)}\n\nLinks:\n${listed.join('\n') || 'none'}`,
     },
   ];
@@ -243,8 +284,30 @@ function sentences(said: string): Set<string> {
   return new Set(all.filter((line) => line.length <= 300 && /^[\p{Lu}\p{N}]/u.test(line)));
 }
 
+const CALLED_OFF =
+  /\bcancell?ed\b|\b(?:had|has|have|need|forced|decided|regret) to cancel\b|\b(?:we|we['’]re|we are|is) cancell?ing\b|\bcancell?ation of (?!(?:your |any |all )?(?:tickets?|orders?|bookings?)\b)|\bcall(?:ed|ing) (?:it )?off\b|\bscrapped\b|\b(?:no longer|not|isn['’]t|aren['’]t|won['’]t|unable to|can['’]?t|cannot) (?:be )?(?:able to )?(?:go(?:ing)? (?:ahead|forward|on)\b|tak(?:e|ing) place|happen|perform|play|appear)/i;
+const PUT_OFF = /\b(?:postpon|reschedul|delay|pushed back|put back|on hold|(?:new|later) date|mov(?:ed|ing)\b)/i;
+/** A subject has no room for a sentence. */
+const IN_SUBJECT = { cancelled: /\bcancell?ed\b|(?<!\bfree )\bcancell?ation\b/i, postponed: PUT_OFF };
+/** What tickets say about every show. */
+const POLICY =
+  /\b(?:cannot|can['’]?t|can not|may not|not) be (?:cancell?ed|postponed|rescheduled|moved)\b|\b(?:cancell?ation|refund|exchange) polic(?:y|ies)\b|\b(?:tickets?|orders?|bookings?|purchases?) (?:that |which )?(?:is|are|was|were|has been|have been|(?:can|may|will|must|could) be) cancell?ed\b|\bcancell?ed (?:tickets?|orders?|bookings?)\b/gi;
+
+/** Whether the message says it, and not as what would happen "if the event is cancelled". */
+function saysOutright({ subject, body }: Words, change: 'cancelled' | 'postponed'): boolean {
+  const words = change === 'cancelled' ? CALLED_OFF : PUT_OFF;
+  const says = (text: string, pattern: RegExp) => {
+    const own = text.replace(POLICY, ' ');
+    const at = own.search(pattern);
+    return at >= 0 && !SMALL_PRINT.test(own.slice(Math.max(0, at - 220), at));
+  };
+  return says(subject, IN_SUBJECT[change]) || body.replace(/\s+/g, ' ').split(/(?<=[.!?]) /).some((sentence) => says(sentence, words));
+}
+
 /** What the message really says, or null when that is nothing worth keeping. */
-export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: InboundLink[]): EmailUpdate | null {
+export function checkUpdate(answer: UpdateAnswer, message: UnwrappedEmail, links: InboundLink[]): EmailUpdate | null {
+  const { email, ordered: inText } = withoutOrders(message);
+  const ordered = inText || orders(email.from) || links.some((link) => orders(link.label));
   if (answer.kind === 'none' || answer.confidence === 'low') return null;
   // Only what the model was given, less what Postgres can't store: control characters and half characters.
   const said = `${email.subject}\n${email.body.slice(0, INBOUND_BODY_CHARS)}`.replace(/(?!\n)\p{Cc}|\p{Cs}/gu, ' ');
@@ -290,7 +353,11 @@ export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: 
     const entrance = where && where[0]!.toUpperCase() + where.slice(1);
     return instructions.length > 0 || doors || entrance ? { kind: 'info', ...about, instructions, doors, entrance } : null;
   }
-  if (!answer.change) return null;
+  if (!answer.change || ordered) return null;
+  // Called off only in the message's own words, too.
+  const { change } = answer;
+  const given = { subject: email.subject, body: email.body.slice(0, INBOUND_BODY_CHARS) };
+  if ((change === 'cancelled' || change === 'postponed') && !saysOutright(given, change)) return null;
   // That it moved is worth knowing even when where to can't be trusted.
   return {
     kind: 'change',

@@ -213,14 +213,15 @@ test.describe('mobile web — Add in two steps', () => {
   test('import opens its sources and leaves the form alone', async ({ page }) => {
     await setup(page);
     await page.getByTestId('title-input').fill('Wolf Parade');
-    await page.getByTestId('add-import-toggle').click();
+    await page.getByTestId('add-import-open').click();
     await expect(page.getByTestId('add-festival-poster')).toBeVisible();
-    await page.getByTestId('add-import-toggle').click();
+    await page.getByTestId('import-by-hand').click();
     await expect(page.getByTestId('add-festival-poster')).toHaveCount(0);
-    await page.getByTestId('add-import-toggle').click();
+    await page.getByTestId('add-import-open').click();
     await page.getByTestId('add-email-import').click();
     await expect(page).toHaveURL(/\/integrations\/email/);
     await page.goBack();
+    await page.getByTestId('import-by-hand').click();
     await expect(page.getByTestId('title-input')).toHaveValue('Wolf Parade');
   });
 

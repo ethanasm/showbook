@@ -44,7 +44,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, ArrowRight, Check, Image as ImageIcon, Mail, Ticket, X } from '@/lib/icons';
+import { ArrowLeft, ArrowRight, Check, X } from '@/lib/icons';
 import { NestableScrollContainer } from 'react-native-draggable-flatlist';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -59,7 +59,9 @@ import { WalletShareHowToSheet } from '../WalletShareHowToSheet';
 import { AddChatDock } from './AddChatDock';
 import { TabBarSafeArea, usesNativeTabBar } from '../TabBarSafeArea';
 import { AddPreviewTicket } from './AddPreviewTicket';
-import { AddStarters, type ImportSource } from './AddStarters';
+import { AddStarters } from './AddStarters';
+import { ImportList } from '../import/ImportList';
+import { takeByHand } from '@/lib/import-by-hand';
 import { SavedShowCard } from './SavedShowCard';
 import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
@@ -321,6 +323,18 @@ export function AddShowScreen({
     ),
   );
 
+  useFocusEffect(
+    React.useCallback(() => {
+      if (takeByHand()) setImportOpen(false);
+    }, [setImportOpen]),
+  );
+  useFocusEffect(
+    React.useCallback(
+      () => (importOpen ? closeOnHardwareBack(Platform.OS, BackHandler, () => setImportOpen(false)) : undefined),
+      [importOpen, setImportOpen],
+    ),
+  );
+
   /** The form as it will be sent, or null with what is wrong on screen. */
   const check = (): ShowFormValues | null => {
     // A price or count typed before "I have tickets" was unticked isn't sent.
@@ -407,37 +421,6 @@ export function AddShowScreen({
     }
   };
 
-  const sources: ImportSource[] = [
-    {
-      key: 'poster',
-      label: 'Festival poster',
-      hint: 'Reads the lineup, name and dates',
-      Icon: ImageIcon,
-      onPress: () => router.push('/add/festival-poster'),
-      testID: 'add-festival-poster',
-    },
-    ...(Platform.OS === 'ios'
-      ? [
-          {
-            key: 'wallet',
-            label: 'Apple Wallet',
-            hint: 'Share a ticket to Showbook',
-            Icon: Ticket,
-            onPress: () => setWalletSheetOpen(true),
-            testID: 'add-wallet-import',
-          },
-        ]
-      : []),
-    {
-      key: 'email',
-      label: 'Ticket emails',
-      hint: 'Forward or review a confirmation',
-      Icon: Mail,
-      onPress: () => router.push('/integrations/email'),
-      testID: 'add-email-import',
-    },
-  ];
-
   const preview = (
     <AddPreviewTicket preview={addPreview(values, hasTickets && !undated, startTime)} />
   );
@@ -474,9 +457,10 @@ export function AddShowScreen({
     <>
       {importSource ? <ImportSourceBanner variant={importSource} /> : null}
       <AddStarters
-        sources={sources}
-        importOpen={importOpen}
-        onToggleImport={() => setImportOpen((v) => !v)}
+        onImport={() => {
+          Keyboard.dismiss();
+          setImportOpen(true);
+        }}
         chatOpen={chatOpen}
         onToggleChat={() => setChatOpen((v) => !v)}
       />
@@ -590,7 +574,7 @@ export function AddShowScreen({
 
   return (
     <View
-      style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}
+      style={{ flex: 1, backgroundColor: colors.bg, paddingTop: importOpen ? 0 : insets.top }}
       onLayout={onRootLayout}
       testID="add-screen"
     >
@@ -603,6 +587,7 @@ export function AddShowScreen({
           // much so the title lines up with the 640 form column below.
           { maxWidth: layout === 'medium' ? FORM_COLUMN + TOPBAR_INSET * 2 : columnMax },
           layout === 'tablet' && styles.headerWrapTablet,
+          importOpen && styles.hidden,
         ]}
       >
         {step === 2 ? (
@@ -641,6 +626,8 @@ export function AddShowScreen({
         />
       </View>
 
+      {/* Hidden and not gone under the import list: the chat and the scroll position are kept. */}
+      <View style={[styles.fill, importOpen && styles.hidden]}>
       {/* The modal covers the bar and pads its own inset (bottomInset above). */}
       <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
         <KeyboardAvoidingView
@@ -687,6 +674,22 @@ export function AddShowScreen({
           </View>
         </KeyboardAvoidingView>
       </TabBarSafeArea>
+      </View>
+
+      {importOpen ? (
+        <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
+          <ImportList
+            draft={preview}
+            onClose={() => setImportOpen(false)}
+            onWallet={() => setWalletSheetOpen(true)}
+            onEvent={(event) => {
+              const message = onPickMatch(event);
+              setImportOpen(false);
+              showToast({ kind: 'success', text: message });
+            }}
+          />
+        </TabBarSafeArea>
+      ) : null}
 
       <FestivalPosterHowToSheet open={posterSheetOpen} onClose={() => setPosterSheetOpen(false)} />
       <PlaybillExtractSheet
@@ -701,6 +704,7 @@ export function AddShowScreen({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  hidden: { display: 'none' },
   headerWrap: {
     width: '100%',
     alignSelf: 'center',

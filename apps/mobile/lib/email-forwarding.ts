@@ -40,9 +40,6 @@ export const GMAIL_AUTO_FORWARD_STEPS: readonly string[] = [
   `Leave "Disable forwarding" selected so the rest of your mail stays put. Then, under Filters and blocked addresses, create a filter for your ticket senders, for example ${GMAIL_FILTER_EXAMPLE}, and tick "Forward it to" with this address.`,
 ];
 
-export const GROQ_DISCLOSURE =
-  'Turning this on gives you a private address. Mail you forward to it is sent to Groq, a third-party AI provider, to pull out ticket details, presale times and codes, and news from the venue. Showbook keeps what it finds, not the email.';
-
 /**
  * The Ticket emails row on Me: its second line and the screen it opens. A
  * server with no inbound domain can't forward, so the row goes straight to

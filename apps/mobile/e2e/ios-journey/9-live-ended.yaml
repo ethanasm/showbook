@@ -1,0 +1,20 @@
+# The evening's end has passed, so the app takes the Live Activity away. The
+# preview page asks iOS for it, not the app.
+appId: me.ethanasm.showbook
+name: ios-journey-live-ended
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "add-tab"
+    timeout: 180000
+- runFlow:
+    file: open-link.yaml
+    env:
+      LINK: "showbook:///native-preview"
+      LANDS_ON: "no activity"
+- pressKey: Home
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 16-live-ended

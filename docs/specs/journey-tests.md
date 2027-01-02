@@ -35,8 +35,8 @@ makes the server say a show was saved and throw it away. The run must end with
 simulator: save a show in the app, find it in the database, edit it on the
 website, start the app again and read the change; open a notification from a
 cold start; sign out, sign in as someone else and go offline without seeing
-the first person's show or seat; start, update and end a widget and Live
-Activity. The `Save on a real server (iOS 26)` job in
+the first person's show or seat; update a widget; start tonight's Live Activity,
+hide its details and see it end. The `Save on a real server (iOS 26)` job in
 `.github/workflows/mobile-ios.yml` runs it nightly and on ready PRs that change
 native code or the journey itself, and its steps are the commands to repeat it
 on a Mac. Its `ios-journey` artifact has the screenshots, Maestro's log and the

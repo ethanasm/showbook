@@ -52,6 +52,7 @@ export {
   type ShowNightInput,
   type ShowPhase,
 } from './show-night';
+export { livePlan, nextLivePlan, type LiveActivityPlan, type LivePlan, type LiveShow } from './live-plan';
 export {
   catchUpPlan,
   changedElsewhere,

@@ -4,7 +4,6 @@ import {
   FORWARD_ONE_STEPS,
   GMAIL_AUTO_FORWARD_STEPS,
   GMAIL_FILTER_EXAMPLE,
-  GROQ_DISCLOSURE,
   bannerText,
   buildPickerFlow,
   confirmationLine,
@@ -48,12 +47,6 @@ function ticket(id: string, patch: Partial<ForwardedTicket> = {}): ForwardedTick
 }
 
 describe('email forwarding copy', () => {
-  it('names Groq before the user turns it on', () => {
-    assert.match(GROQ_DISCLOSURE, /Groq/);
-    assert.match(GROQ_DISCLOSURE, /presale times and codes/);
-    assert.match(GROQ_DISCLOSURE, /not the email/);
-  });
-
   it('walks through both ways of forwarding', () => {
     assert.equal(FORWARD_ONE_STEPS.length, 2);
     assert.equal(GMAIL_AUTO_FORWARD_STEPS.length, 3);

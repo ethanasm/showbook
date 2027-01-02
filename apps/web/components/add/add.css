@@ -302,10 +302,10 @@ textarea.add-in__control {
 .add-start__btn svg {
   flex: none;
 }
-.add-start__chev {
+.add-more__chev {
   transition: transform 150ms ease;
 }
-[aria-expanded="true"] > .add-start__chev {
+[aria-expanded="true"] > .add-more__chev {
   transform: rotate(180deg);
 }
 .add-start__done {
@@ -317,62 +317,6 @@ textarea.add-in__control {
 .add-start__done:empty {
   display: none;
 }
-.add-import {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px;
-  border-radius: var(--r-md);
-  background: var(--surface);
-}
-.add-sources {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.add-source {
-  flex: 1 1 180px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--surface2);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.add-source:hover {
-  background: var(--surface3);
-}
-.add-source[aria-pressed="true"],
-.add-source[aria-busy="true"] {
-  box-shadow: inset 0 0 0 2px var(--ink);
-}
-.add-source__icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--bg);
-  color: var(--ink);
-}
-.add-source__label {
-  display: block;
-  font-size: var(--fs-row);
-  font-weight: 700;
-}
-.add-source__sub {
-  display: block;
-  font-size: var(--fs-meta);
-  color: var(--muted);
-}
-
 /* The browser draws the date button and the checkbox itself, for the theme. */
 .add-page input {
   color-scheme: dark;
@@ -1493,6 +1437,9 @@ textarea.add-in__control {
 }
 
 /* ── One step at a time ── */
+.add-page[hidden] {
+  display: none;
+}
 .add-page[data-step="1"] .add-step--2,
 .add-page[data-step="2"] .add-step--1,
 .add-page[data-step="2"] .add-start {

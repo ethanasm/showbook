@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { assertSavedOnce, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
-import { faultLog, outsideCalls, setFault } from './stack.mjs';
+import { deliverEmail, faultLog, modelAnswers, outsideCalls, setFault } from './stack.mjs';
 
 /**
  * R0, web and server. A save is only believed once the database shows it.
@@ -56,7 +56,10 @@ async function fillShow(page: Page, show: Typed) {
 const save = (page: Page) => page.getByTestId('add-save').click();
 const savedPage = (page: Page) => page.waitForURL(/\/shows\/[0-9a-f-]{36}/, { timeout: 20_000 });
 
-test.afterEach(() => setFault('none', ''));
+test.afterEach(async () => {
+  modelAnswers(null);
+  await setFault('none', '');
+});
 
 test('00A a manual show survives the browser it was typed in', async ({ browser, baseURL }) => {
   if (process.env.JOURNEY_FAULT === 'discard-save') await setFault('discard', 'shows.create');
@@ -91,7 +94,7 @@ test('02A returning from Ticket emails keeps an unsaved manual show', async ({ b
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
 
-  // Unlike the inline import panel, this entry point navigates away from Add.
+  // This entry point navigates away from Add.
   await page.getByRole('link', { name: /Ticket emails/ }).first().click();
   await page.waitForURL('**/preferences#email-forwarding');
   await expect(page.locator('#email-forwarding')).toBeVisible();
@@ -185,18 +188,88 @@ for (const back of ['while it is being saved', 'after it was saved']) {
   });
 }
 
-test('02A a typed show is still there after opening Import and leaving it', async ({ browser, baseURL }) => {
+test('02A a typed show is still there after every way through Import', async ({ browser, baseURL }) => {
+  // It waits up to 20 seconds for the page to notice the email.
+  test.setTimeout(75_000);
   const show = comedyNight();
   const page = await signIn(browser, baseURL!);
   await typeShow(page, show);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
 
-  await page.getByTestId('add-import-toggle').click();
-  const sources = page.getByRole('region', { name: 'Import from' });
-  await sources.getByRole('button', { name: /Ticketmaster URL/ }).click();
+  const open = (source: string) => page.getByRole('region', { name: 'Import from' }).getByRole('button', { name: source }).click();
+  const list = page.getByRole('heading', { name: 'Import tickets' });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const artist = page.locator('#add-headliner');
+  const openList = async () => {
+    await page.getByTestId('add-import-open').click();
+    await expect(list).toBeFocused();
+    await expect(artist).toBeHidden();
+  };
+
+  const shots = process.env.IMPORT_SHOTS;
+  const shoot = async (name: string) => {
+    if (!shots) return;
+    for (const [size, width, height] of [['desktop', 1440, 960], ['phone', 390, 844], ['ipad', 820, 1180], ['small', 320, 674]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: `${shots}/${size}-${name}.png` });
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  // A link half typed, then by hand.
+  await openList();
+  await shoot('import-list');
+  await open('Ticketmaster link');
+  await page.getByRole('textbox', { name: 'Ticketmaster link' }).fill('https://www.ticketmaster.com/');
   await page.keyboard.press('Escape');
-  await page.getByTestId('add-import-toggle').click();
-  await expect(sources).toHaveCount(0);
+  await button('Enter details by hand').click();
+  await expect(artist).toHaveValue(show.headliner);
+
+  // Into a page of its own and straight back to the form, each way.
+  for (const [source, title] of [['Scan a flyer', 'Scan a flyer'], ['Apple Wallet', 'Import from Wallet']] as const) {
+    await openList();
+    await open(source);
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    if (source === 'Apple Wallet') await shoot('import-wallet');
+    await button('Enter details by hand').click();
+    await expect(artist).toHaveValue(show.headliner);
+  }
+  // Back goes one page at a time, and so does the browser's.
+  await openList();
+  await open('Forward an email');
+  await expect(page.getByRole('heading', { name: 'Forward an email' })).toBeVisible();
+  await button('Back').click();
+  await expect(list).toBeVisible();
+  await page.goBack();
+  await expect(artist).toHaveValue(show.headliner);
+
+  // Forwarding has its own yes, and the address is there right after it.
+  await openList();
+  await open('Forward an email');
+  await expect(page.getByTestId('forwarding-address')).toHaveCount(0);
+  await shoot('import-forward');
+  await button('Turn on forwarding').click();
+  await expect(page.getByTestId('forwarding-address')).toContainText('@');
+  await shoot('import-address');
+
+  // A ticket that arrives now: its review leads back here, and Close to the form.
+  const musical = `Musical ${randomUUID().slice(0, 8)}`;
+  modelAnswers({
+    headliner: musical, production_name: musical, venue_name: 'Berkeley Playhouse', venue_city: 'Berkeley', venue_state: 'CA',
+    date: '2027-09-18', time: '19:00', seat: 'Row C, Seat 4', price: '$48.00', ticket_count: 2, kind_hint: 'theatre', confidence: 'high',
+  });
+  const address = (await page.getByTestId('forwarding-address').textContent())!;
+  await deliverEmail(address, { subject: 'Your order confirmation', body: 'Your order is confirmed. You have 2 tickets.\nSection A, Row C, Seat 4. Total $48.00' });
+  const ticket = page.getByRole('button', { name: musical });
+  await ticket.click({ timeout: 30_000 });
+  await expect(page.getByTestId('ticket-review')).toBeVisible();
+  await button('Back').click();
+  await ticket.click();
+  await button('Close').click();
+  await expect(artist).toHaveValue(show.headliner);
+  await openList();
+  await open('Forward an email');
+  await button('Enter manually').click();
 
   await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
   await expect(page.locator('#add-venue')).toHaveValue(show.venue);

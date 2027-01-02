@@ -53,21 +53,25 @@ async function fillAndOpenTickets(page: Page) {
   await openMore(page);
 }
 
-test('Gmail receipts opens the inbox import, but never drops a filled-in form', async ({ page }, testInfo) => {
+test('Search Gmail opens the inbox import, but never drops a filled-in form', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-dark', 'one width is enough');
   await loginAndSeedAsWorker(page);
   await page.goto('/add');
-  await page.getByTestId('add-import-toggle').click();
-  const gmail = page.locator('main').getByRole('button', { name: /Gmail receipts/ });
+  await page.getByTestId('add-import-open').click();
+  const gmail = page.locator('main').getByRole('button', { name: /Search Gmail/ });
 
   // With something in the form it stays here, and what was typed is kept.
   const venue = page.locator('#add-venue');
+  await page.getByTestId('import-by-hand').click();
   await venue.fill('Row C Hall');
+  await page.getByTestId('add-import-open').click();
   await gmail.click();
   await expect(page.getByTestId('add-gmail-results')).toContainText('Add the artist or title first');
+  await page.getByTestId('import-by-hand').click();
   await expect(venue).toHaveValue('Row C Hall');
 
   await venue.fill('');
+  await page.getByTestId('add-import-open').click();
   await gmail.click();
   const dialog = page.getByRole('dialog', { name: 'Import from Gmail' });
   await expect(dialog.getByTestId('gmail-consent-continue')).toBeVisible();
@@ -88,15 +92,17 @@ for (const size of WIDTHS) {
       await expect(page.locator('main h1')).toHaveText('Add a show');
       const main = page.locator('main');
 
-      await reachable(page, page.getByTestId('add-import-toggle'), 'import');
-      await page.getByTestId('add-import-toggle').click();
-      for (const label of [/Ticketmaster URL/, /PDF ticket/, /Gmail receipts/]) {
+      await reachable(page, page.getByTestId('add-import-open'), 'import');
+      await page.getByTestId('add-import-open').click();
+      // This server receives no mail, so the list leaves that row out.
+      await expect(main.getByRole('button', { name: /Forward an email/ })).toHaveCount(0);
+      for (const label of [/Apple Wallet/, /Scan a flyer/, /PDF ticket/, /Ticketmaster link/, /Search Gmail/]) {
         await reachable(page, main.getByRole('button', { name: label }), String(label));
       }
-      await main.getByRole('button', { name: /Ticketmaster URL/ }).click();
-      await reachable(page, main.getByLabel('Ticketmaster URL'), 'URL field');
-      await reachable(page, page.locator('#add-import').getByRole('button', { name: 'Import', exact: true }), 'Import');
-      await page.getByTestId('add-import-toggle').click();
+      await main.getByRole('button', { name: /Ticketmaster link/ }).click();
+      await reachable(page, main.getByRole('textbox', { name: 'Ticketmaster link' }), 'link field');
+      await reachable(page, main.getByRole('button', { name: 'Fill in', exact: true }), 'Fill in');
+      await page.getByTestId('import-by-hand').click();
 
       for (const kind of ['Concert', 'Theatre', 'Comedy', 'Festival']) {
         await reachable(page, main.locator('.add-kinds').getByRole('button', { name: kind, exact: true }), kind);
@@ -213,7 +219,7 @@ for (const size of WIDTHS) {
       await reachable(page, page.locator('main').getByRole('button', { name: 'Save changes' }), 'save changes');
       await reachable(page, page.locator('main').getByRole('button', { name: 'Cancel' }), 'cancel');
       await expect(page.locator('main').getByPlaceholder(/Describe your show/i)).toHaveCount(0);
-      await expect(page.locator('main').getByRole('button', { name: /Ticketmaster URL/ })).toHaveCount(0);
+      await expect(page.locator('main').getByTestId('add-import-open')).toHaveCount(0);
     });
   });
 }

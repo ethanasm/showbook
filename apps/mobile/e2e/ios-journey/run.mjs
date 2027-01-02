@@ -88,6 +88,35 @@ async function call(persona, procedure, json) {
   assert.equal(answer.status, 200, `${procedure}: ${await answer.text()}`);
 }
 
+/**
+ * A ticketed show whose doors open in 45 minutes, somewhere the day has hours
+ * left whenever this runs. The simulator's clock can't be moved.
+ */
+async function showTonight() {
+  const places = { 'America/Los_Angeles': [34.05, -118.24], 'Europe/London': [51.5, -0.12], 'Asia/Tokyo': [35.68, 139.69] };
+  const at = (timeZone, minutes) =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'short' }).format(new Date(Date.now() + minutes * 60_000)).split(' ');
+  const hour = (timeZone) => Number(at(timeZone, 0)[1].slice(0, 2));
+  const timeZone = Object.keys(places).find((name) => hour(name) >= 9 && hour(name) < 20);
+  const [lat, lng] = places[timeZone];
+  const [date] = at(timeZone, 0);
+  const id = randomUUID();
+  await call(a, 'shows.create', {
+    id, kind: 'concert', headliner: { name: 'Golden Hour' }, venue: { name: 'Greek Theatre', city: 'Berkeley', country: 'US', lat, lng },
+    date, hasTickets: true, seat: 'Sec C · Row 9 · 14-15', ticketUrl: 'https://tickets.example/1',
+  });
+  // The app says what the plan was, or the server refuses a second one.
+  let was = {};
+  const plan = async (...minutes) => {
+    const [start, doors, ends] = minutes.map((later) => at(timeZone, later)[1]);
+    const next = { start, doors, ends, entrance: null, entryNotes: null };
+    await call(a, 'shows.setPlan', { showId: id, forDate: date, ...next, was });
+    was = next;
+  };
+  await plan(75, 45, 220);
+  return { id, ended: () => plan(-120, -150, -5) };
+}
+
 /** Opens the show on the website as its owner and changes the notes there. */
 async function editOnTheWebsite(showId) {
   const { createRequire } = await import('node:module');
@@ -160,7 +189,13 @@ try {
     await editOnTheWebsite(show.id);
     await maestro('2-reopen.yaml');
   });
-  await step('00G the widget and Live Activity start, update and end', () => maestro('7-widget.yaml'));
+  await step('00G the widget updates', () => maestro('7-widget.yaml'));
+  await step('03C the Live Activity starts with the show, hides its details and ends', async () => {
+    const tonight = await showTonight();
+    await maestro('8-live.yaml', { SHOW_ID: tonight.id });
+    await tonight.ended();
+    await maestro('9-live-ended.yaml', { SHOW_ID: tonight.id });
+  });
   await step('00G a notification opens its show from a cold start', async () => {
     const phones = await registeredPhones(a);
     assert.equal(phones.length, 1, 'the app did not register the phone');
@@ -168,7 +203,7 @@ try {
     if (!phones[0].token) {
       await call(a, 'push.register', { installationId: phones[0].installation_id, token: 'ab'.repeat(32), sandbox: true });
     }
-    // The home screen names the act too, but only the show's page has the seat.
+    // The home screen names the act too. It shows only the next show's seat, and the evening above comes before this one.
     const opening = maestro('3-notification.yaml', { LANDS_ON: `.*${seat}.*`, SHOT: '5-opened' });
     await new Promise((resolve) => setTimeout(resolve, 25_000));
     const id = await queuePushFor(a, show.id);

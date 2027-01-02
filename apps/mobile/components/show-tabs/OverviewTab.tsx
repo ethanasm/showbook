@@ -15,6 +15,7 @@ import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { dollars, initialsFor } from '@/lib/show-detail-layout';
 import { ShowPassCard } from '../ShowPassCard';
+import { LiveActivityRow } from '../live-activity';
 import { SaleCard } from '../alerts/SaleCard';
 import { UndatedCard } from '../alerts/UndatedCard';
 import { DeliveryReminder, PrivateCalendarRow, ScheduleChange, useShowSchedule } from '../schedule';
@@ -185,6 +186,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
           ) : null}
         </View>
         {noteCard}
+        <LiveActivityRow showId={show.id} />
         <ShowPassCard showId={show.id} date={show.date} over={false} />
       </>,
     );

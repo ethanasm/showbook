@@ -106,6 +106,7 @@ export { default as Star } from 'lucide-react-native/icons/star';
 export { default as Sun } from 'lucide-react-native/icons/sun';
 export { default as Tag } from 'lucide-react-native/icons/tag';
 export { default as Tent } from 'lucide-react-native/icons/tent';
+export { default as Smartphone } from 'lucide-react-native/icons/smartphone';
 export { default as Ticket } from 'lucide-react-native/icons/ticket';
 export { default as TicketCheck } from 'lucide-react-native/icons/ticket-check';
 export { default as Trash2 } from 'lucide-react-native/icons/trash';

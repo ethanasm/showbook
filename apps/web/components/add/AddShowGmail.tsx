@@ -167,7 +167,7 @@ export function AddShowGmail({ gmail, showName, onSelect }: AddShowGmailProps) {
         <DailyLimitNotice
           compact
           limit={gmail.dailyLimit}
-          hint="You can still fill in the fields below by hand."
+          hint="You can still enter the details by hand."
         />
       )}
       {!gmail.scanning && gmail.problem && (
@@ -177,7 +177,7 @@ export function AddShowGmail({ gmail, showName, onSelect }: AddShowGmailProps) {
         <div className="add-gmail__status">
           No ticket emails matched &ldquo;{showName}&rdquo; in that inbox.
           If the receipt lives in another account, scan again and pick it —
-          or just fill in the fields below.
+          or enter the details by hand.
         </div>
       )}
       {gmail.results.map((result, i) => (
