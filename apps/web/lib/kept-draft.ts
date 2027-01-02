@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * What was typed into a form, kept when the person leaves the page for another
@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 export interface KeptDraft {
   /** Marks the form's places in the browser history. */
   id: string;
-  /** True when this form was filled in before the person left it. */
+  /** True once the person came back to it. */
   restored: boolean;
   values: Map<string, unknown>;
   /** What was kept under this name, or `initial` in a new form. */
@@ -22,6 +22,8 @@ export interface KeptDraft {
   ref<T>(key: string, initial: T): T;
   /** The form was sent for good, so coming back starts a new one. */
   done: boolean;
+  /** Settles when the save that is running has, whichever way it went. */
+  saving: Promise<void> | null;
 }
 
 let left: KeptDraft | null = null;
@@ -30,36 +32,49 @@ let count = 0;
 /** The id of the draft this place in the history belongs to. */
 const placeOf = () => (window.history.state as { keptDraft?: string } | null)?.keptDraft;
 
-/**
- * One form's draft. `off` keeps nothing. A page that adds its own history
- * entries puts `{ keptDraft: draft.id }` in their state.
- */
+/** One form's draft. `off` keeps nothing. */
 export function useKeptDraft(off = false): KeptDraft {
   const [draft] = useState<KeptDraft>(() => {
     // The history has already moved when Back draws the page. A link only
     // moves it afterwards, so this still reads the page it was pressed on.
-    const kept = !off && left && typeof window !== "undefined" && placeOf() === left.id ? left : null;
-    const values = kept?.values ?? new Map<string, unknown>();
+    if (!off && left && !left.done && typeof window !== "undefined" && placeOf() === left.id) {
+      left.restored = true;
+      return left;
+    }
+    const values = new Map<string, unknown>();
     const get = <T,>(key: string, initial: T) => (values.has(key) ? (values.get(key) as T) : initial);
     return {
-      id: kept?.id ?? `${Date.now()}-${++count}`,
-      restored: kept !== null,
+      id: `${Date.now()}-${++count}`,
+      restored: false,
       done: false,
+      saving: null,
       values,
       get,
       ref: <T,>(key: string, initial: T) => get(key, { current: initial }).current,
     };
   });
+  const url = useRef("");
   useEffect(() => {
     left = null;
+    url.current = window.location.pathname;
     if (off) return;
-    if (placeOf() !== draft.id) {
-      window.history.replaceState({ ...window.history.state, keptDraft: draft.id }, "");
-    }
     return () => {
       if (!draft.done) left = draft;
     };
   }, [draft, off]);
+  // Marked again on every click and draw: the page's own steps have places
+  // too, an older form may have marked one of them, and the router drops the
+  // mark when a link leads to the page it is on. Going back to another page
+  // moves the history before this page is gone, so that one is left alone.
+  const mark = useCallback(() => {
+    if (off || placeOf() === draft.id || window.location.pathname !== url.current) return;
+    window.history.replaceState({ ...window.history.state, keptDraft: draft.id }, "");
+  }, [draft, off]);
+  useEffect(mark);
+  useEffect(() => {
+    document.addEventListener("click", mark, { capture: true });
+    return () => document.removeEventListener("click", mark, { capture: true });
+  }, [mark]);
   return draft;
 }
 

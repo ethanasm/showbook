@@ -201,13 +201,19 @@ export default function AddPage() {
   // The second step has its own place in the history, so the browser's Back
   // returns to the first one instead of leaving with what was typed.
   const openTicketStep = () => {
-    if (!onTicketStep()) window.history.pushState({ addStep: 2, keptDraft: draft.id }, "");
+    if (!onTicketStep()) window.history.pushState({ addStep: 2 }, "");
     showStep(2);
   };
   const backToShow = () => {
     if (onTicketStep()) window.history.back();
     else showStep(1);
   };
+  useEffect(() => {
+    // A new form starts on the first step, whatever was here before it.
+    if (!draft.restored && onTicketStep()) {
+      window.history.replaceState({ ...window.history.state, addStep: undefined }, "");
+    }
+  }, [draft]);
   useEffect(() => {
     const onPopState = () => showStep(onTicketStep() ? 2 : 1);
     window.addEventListener("popstate", onPopState);

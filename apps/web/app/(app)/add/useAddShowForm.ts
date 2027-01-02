@@ -114,7 +114,7 @@ export function useAddShowForm() {
   // (or the chat filled in), "" once a venue is picked. Kept apart from
   // `venueQuery` because imports and prefills set the visible text
   // without wanting a search.
-  const [venueSearchText, setVenueSearchText] = useState("");
+  const [venueSearchText, setVenueSearchText] = useState(() => draft.get("venueSearchText", ""));
   // True once the venue came from a pick (a Showbook venue or a Places
   // suggestion) rather than typed text.
   const [venuePicked, setVenuePicked] = useState(() => draft.get("venuePicked", false));
@@ -130,11 +130,11 @@ export function useAddShowForm() {
   const [dateLater, setDateLater] = useState(() => draft.get("dateLater", false));
   const [tmEnriched, setTmEnriched] = useState(() => draft.get("tmEnriched", false));
   const [selectedTmEvent, setSelectedTmEvent] = useState<TMResult | null>(() => draft.get("selectedTmEvent", null));
-  const [importOpen, setImportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(() => draft.get("importOpen", false));
   // Where the form's contents came from, once an import has filled it in.
   const [importedFrom, setImportedFrom] = useState<ImportedFrom | null>(() => draft.get("importedFrom", null));
-  const [importUrlOpen, setImportUrlOpen] = useState(false);
-  const [importUrlValue, setImportUrlValue] = useState("");
+  const [importUrlOpen, setImportUrlOpen] = useState(() => draft.get("importUrlOpen", false));
+  const [importUrlValue, setImportUrlValue] = useState(() => draft.get("importUrlValue", ""));
   const [pdfImporting, setPdfImporting] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfLimit, setPdfLimit] = useState<DailyLimitInfo | null>(null);
@@ -158,8 +158,8 @@ export function useAddShowForm() {
   const [ticketCount, setTicketCount] = useState(() => draft.get("ticketCount", "1"));
 
   // Performer search
-  const [performerSearchInput, setPerformerSearchInput] = useState("");
-  const [debouncedPerformerQuery, setDebouncedPerformerQuery] = useState("");
+  const [performerSearchInput, setPerformerSearchInput] = useState(() => draft.get("performerSearchInput", ""));
+  const [debouncedPerformerQuery, setDebouncedPerformerQuery] = useState(performerSearchInput);
   const performerSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const utils = trpc.useUtils();
@@ -301,8 +301,28 @@ export function useAddShowForm() {
   // them, so a later Save has to land whatever was typed since.
   const sentRef = useRef<string[]>(draft.ref("sentRef", []));
   // From the press of Save, which looks the venue up before it sends anything.
-  const submittingRef = useRef(false);
-  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(draft.saving !== null);
+  const [submitting, setSubmitting] = useState(draft.saving !== null);
+  useEffect(() => {
+    // Come back to while it is being saved: wait for that, don't send it twice.
+    void draft.saving?.then(() => {
+      submittingRef.current = false;
+      setSubmitting(false);
+    });
+  }, [draft]);
+  // Lookups still running when the page is left: their answers go nowhere, so
+  // each is made again after coming back.
+  const unansweredRef = useRef(new Set<() => void>());
+  const leftRef = useRef(false);
+  useEffect(() => {
+    const unanswered = unansweredRef.current;
+    leftRef.current = false;
+    return () => {
+      leftRef.current = true;
+      for (const askAgain of unanswered) askAgain();
+      unanswered.clear();
+    };
+  }, []);
 
   const createShow = trpc.shows.create.useMutation({
     meta: { inlineError: true },
@@ -561,6 +581,10 @@ export function useAddShowForm() {
   useEffect(() => {
     if (!tmEventId || isEditMode || tmPrefillRef.current) return;
     tmPrefillRef.current = true;
+    const askAgain = () => {
+      tmPrefillRef.current = false;
+    };
+    unansweredRef.current.add(askAgain);
     fetchTMEvent
       .mutateAsync({ url: tmEventId })
       .then((result) => handleSelectTmResult(result))
@@ -568,7 +592,8 @@ export function useAddShowForm() {
         // A daily-limit refusal already has its own toast (lib/trpc.tsx).
         if (getDailyLimit(err)) return;
         toast.error("Couldn't load that event from Ticketmaster");
-      });
+      })
+      .finally(() => unansweredRef.current.delete(askAgain));
   }, [tmEventId, isEditMode, fetchTMEvent, handleSelectTmResult]);
 
   /** An import landed in the form: close the sources and say what filled it. */
@@ -814,7 +839,10 @@ export function useAddShowForm() {
       if (p.role !== "support" || !p.name) continue;
       const key = `${p.name} ${date}`;
       if (supportSetlistAttemptedRef.current.has(key)) continue;
-      supportSetlistAttemptedRef.current.add(key);
+      const attempted = supportSetlistAttemptedRef.current;
+      attempted.add(key);
+      const askAgain = () => attempted.delete(key);
+      unansweredRef.current.add(askAgain);
       const performerName = p.name;
       setFetchingSetlistFor((prev) => ({ ...prev, [performerName]: true }));
       utils.enrichment.fetchSetlist
@@ -839,6 +867,7 @@ export function useAddShowForm() {
           }
         })
         .finally(() => {
+          unansweredRef.current.delete(askAgain);
           setFetchingSetlistFor((prev) => ({ ...prev, [performerName]: false }));
         });
     }
@@ -914,6 +943,8 @@ export function useAddShowForm() {
     if (submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
+    let settle = () => {};
+    draft.saving = new Promise<void>((resolve) => (settle = resolve));
     try {
       let venueToSave = { ...venue };
 
@@ -1015,6 +1046,9 @@ export function useAddShowForm() {
         confirmAdded(created);
         if (merged?.keptNewer.length) toast.info(keptNewerMessage(merged.keptNewer));
       }
+      // It exists now. Whatever happens to its photos, Back must not bring it
+      // back as one still to add.
+      draft.done = true;
 
       const uploadResult = await media.runUploads({
         targetShowId,
@@ -1031,12 +1065,14 @@ export function useAddShowForm() {
       // Fully saved — drop the id so a later add on this mount starts fresh.
       pendingShowIdRef.current = null;
       sentRef.current = [];
-      draft.done = true;
       router.push(`/shows/${targetShowId}`);
     } catch {
       // Error is surfaced via mutation isError in the UI
       media.setMediaUploadStatus(null);
+      if (leftRef.current) toast.error("Your show wasn't saved. Go back to Add to try again.");
     } finally {
+      draft.saving = null;
+      settle();
       submittingRef.current = false;
       setSubmitting(false);
     }
@@ -1072,6 +1108,7 @@ export function useAddShowForm() {
     completeUpload,
     router,
     media,
+    draft,
   ]);
 
   const handleVenueInput = useCallback((value: string) => {
@@ -1356,7 +1393,8 @@ export function useAddShowForm() {
     endDate, localTime, dateLater, tmEnriched, selectedTmEvent, importedFrom, setlistsByPerformer,
     tourName, performers, castMembers, openerName, productionName, notes, seat, pricePaid,
     ticketCount, pendingShowIdRef, sentRef, tmPrefillRef, autoSetlistsRef, autoTourNameRef,
-    supportSetlistAttemptedRef,
+    supportSetlistAttemptedRef, importOpen, importUrlOpen, importUrlValue, venueSearchText,
+    performerSearchInput,
     stagedMedia: media.stagedMedia,
   });
 

@@ -38,6 +38,10 @@ type Typed = Omit<ReturnType<typeof comedyNight>, 'date'> & { date: string | nul
 async function typeShow(page: Page, show: Typed) {
   await page.goto('/add');
   await page.waitForLoadState('networkidle');
+  await fillShow(page, show);
+}
+
+async function fillShow(page: Page, show: Typed) {
   await page.locator('.add-kind', { hasText: 'Comedy' }).first().click();
   await page.getByRole('textbox', { name: 'Artist or show', exact: true }).fill(show.headliner);
   if (show.date) await page.locator('#add-date').fill(show.date);
@@ -110,8 +114,54 @@ test('02A returning from Ticket emails keeps an unsaved manual show', async ({ b
   await assertSavedOnce(free, show);
   await page.goBack();
   await page.waitForURL('**/add');
-  await expect(page.locator('#add-notes, #add-headliner').first()).toHaveValue('');
+  await expect(page.locator('#add-headliner')).toBeVisible();
+  await expect(page.locator('#add-headliner')).toHaveValue('');
+
+  // The next one is kept the same way, though this place was the saved show's.
+  const next = comedyNight();
+  await fillShow(page, next);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Add a show' }).first().click();
+  await page.getByRole('link', { name: /Ticket emails/ }).first().click();
+  await page.waitForURL('**/preferences#email-forwarding');
+  await page.goBack();
+  await expect(page.locator('#add-headliner')).toHaveValue(next.headliner);
 });
+
+for (const back of ['while it is being saved', 'after it was saved']) {
+  test(`02A leaving during a save and coming back ${back} adds one show`, async ({ browser, baseURL }) => {
+    const show = comedyNight();
+    const page = await signIn(browser, baseURL!);
+    await typeShow(page, show);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/trpc/**shows.create**', async (route) => {
+      await held;
+      await route.continue();
+    });
+    const sent = page.waitForRequest('**/api/trpc/**shows.create**');
+    await save(page);
+    await sent;
+    await page.locator('a.topbar__link[href="/shows"]').click();
+    await page.waitForURL('**/shows**');
+    if (back === 'after it was saved') {
+      release();
+      await savedPage(page);
+      await page.goBack();
+      await page.waitForURL(/\/shows(\?|$)/);
+      await page.goBack();
+      await expect(page.locator('#add-headliner')).toBeVisible();
+      await expect(page.locator('#add-headliner')).toHaveValue('');
+    } else {
+      await page.goBack();
+      await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+      await expect(page.getByTestId('add-save')).toBeDisabled();
+      release();
+      await savedPage(page);
+    }
+    await assertSavedOnce(free, show);
+  });
+}
 
 test('02A a typed show is still there after opening Import and leaving it', async ({ browser, baseURL }) => {
   const show = comedyNight();

@@ -61,11 +61,13 @@ export function AddShowMediaStaging({
   const stagedRef = useRef(staged);
   stagedRef.current = staged;
 
-  // The files outlive this list: it goes away on the form's other step, and
-  // when the page is left and come back to. Their previews are made again.
+  // The files outlive this list, which goes away when its section is closed or
+  // the page is left and come back to. Their previews are made again.
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const goneRef = useRef(false);
   useEffect(() => {
+    goneRef.current = false;
     const kept = stagedRef.current;
     if (kept.length > 0) {
       onChangeRef.current(
@@ -74,6 +76,7 @@ export function AddShowMediaStaging({
       previewHeics(kept.filter(isHeicPhoto));
     }
     return () => {
+      goneRef.current = true;
       for (const item of stagedRef.current) URL.revokeObjectURL(item.previewUrl);
     };
   }, []);
@@ -84,7 +87,7 @@ export function AddShowMediaStaging({
       heicPreviewUrl(file)
         .then((url) => {
           const current = stagedRef.current;
-          if (!current.some((s) => s.id === id)) {
+          if (goneRef.current || !current.some((s) => s.id === id)) {
             URL.revokeObjectURL(url);
             return;
           }

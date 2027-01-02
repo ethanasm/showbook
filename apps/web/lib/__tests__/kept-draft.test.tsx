@@ -60,6 +60,29 @@ describe('a kept draft', () => {
     assert.deepEqual(read(open(place)), ['', 'false null']);
   });
 
+  it('marks its place again when something else took the mark', () => {
+    const form = open();
+    type(form, 'Golden Hour');
+    window.history.replaceState(null, '', '/add');
+    fireEvent.click(document.body);
+    const place = window.history.state;
+    form.unmount();
+    assert.deepEqual(read(open(place)), ['Golden Hour', 'true null']);
+  });
+
+  it('is dropped when the save finishes after the person left', () => {
+    const form = open();
+    const place = window.history.state;
+    type(form, 'Golden Hour');
+    const saved = form.getByText('Saved');
+    const finish = (saved as HTMLButtonElement & Record<string, { onClick: () => void }>)[
+      Object.keys(saved).find((key) => key.startsWith('__reactProps'))!
+    ]!.onClick;
+    form.unmount();
+    finish();
+    assert.deepEqual(read(open(place)), ['', 'false null']);
+  });
+
   it('is dropped once saved, and never kept while off', () => {
     const form = open();
     const place = window.history.state;
