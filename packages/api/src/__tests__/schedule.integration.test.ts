@@ -504,7 +504,7 @@ describe('a change somebody forwarded', () => {
     const evening = await api.detail({ showId: t.showId });
     assert.deepEqual([evening.date, evening.clock?.start, evening.clock?.zone, evening.schedule], ['2031-03-20', '20:30', 'PT', null]);
     const plan = { showId: t.showId, doors: null, ends: null, entrance: null, entryNotes: null };
-    assert.equal((await api.setPlan({ ...plan, forDate: '2031-03-20', start: '21:00' })).clock?.start, '21:00');
+    assert.equal((await api.setPlan({ ...plan, forDate: '2031-03-20', start: '21:00', was: { start: '20:30' } })).clock?.start, '21:00');
     await applyEmailChange(db, t.userId, await forward(t.userId, t.showId, 'b', change({ date: '2031-03-20', change: 'postponed' })));
     assert.equal((await api.detail({ showId: t.showId })).schedule, 'postponed');
     process.env.SCHEDULE_CHANGES = 'off';

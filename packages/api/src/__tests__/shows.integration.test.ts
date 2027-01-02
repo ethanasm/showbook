@@ -18,6 +18,7 @@ import {
   shows,
   showPerformers,
   showSchedules,
+  showPlans,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -1315,7 +1316,7 @@ describe('shows router', () => {
     assert.equal(listed?.clock?.start, '20:00');
 
     // Leaving the start out keeps it; an empty field clears the rest.
-    await caller.shows.setPlan({ showId, ...empty, entryNotes: 'Clear bags only' });
+    await caller.shows.setPlan({ showId, ...empty, entryNotes: 'Clear bags only', was: { doors: '19:00', entrance: 'North gate', entryNotes: null } });
     const replaced = await caller.shows.detail({ showId });
     assert.equal(replaced.showTime, '20:00');
     assert.equal(replaced.clock?.doors ?? null, null);
@@ -1323,7 +1324,7 @@ describe('shows router', () => {
     assert.equal(replaced.plan?.entryNotes, 'Clear bags only');
 
     await assert.rejects(
-      () => caller.shows.setPlan({ showId, ...empty, start: '18:00', doors: '19:00' }),
+      () => caller.shows.setPlan({ showId, ...empty, start: '18:00', doors: '19:00', was: {} }),
       (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
     );
     await assert.rejects(
@@ -1343,14 +1344,16 @@ describe('shows router', () => {
     assert.equal(moved.clock?.doors ?? null, null);
     assert.equal(moved.plan?.entrance, 'North gate');
 
-    // A phone that was offline sends times it took down for the old date.
-    await caller.shows.setPlan({ showId, forDate: '2099-07-02', start: '18:00', doors: '17:00', ends: null, entrance: 'South gate', entryNotes: null });
+    // A phone that was offline sends a gate it took down for the old date.
+    const old = { start: '20:00', doors: '19:00', ends: null, entrance: 'North gate', entryNotes: null };
+    await caller.shows.setPlan({ showId, forDate: '2099-07-02', ...old, entrance: 'South gate', was: old });
     const late = await caller.shows.detail({ showId });
     assert.deepEqual([late.showTime, late.clock?.doors ?? null, late.plan?.entrance], ['20:00', null, 'South gate']);
 
     // Nor does it clear times already saved for the new one.
-    await caller.shows.setPlan({ showId, start: '20:00', doors: '18:30', ends: null, entrance: null, entryNotes: null });
-    await caller.shows.setPlan({ showId, forDate: '2099-07-02', start: '18:00', doors: '17:00', ends: null, entrance: 'South gate', entryNotes: null });
+    const forNew = { ...old, doors: null, entrance: 'South gate' };
+    await caller.shows.setPlan({ showId, ...forNew, doors: '18:30', was: forNew });
+    await caller.shows.setPlan({ showId, forDate: '2099-07-02', ...old, entrance: 'South gate', was: old });
     const kept = await caller.shows.detail({ showId });
     assert.deepEqual([kept.showTime, kept.clock?.doors, kept.plan?.entrance], ['20:00', '18:30', 'South gate']);
   });
@@ -1366,8 +1369,15 @@ describe('shows router', () => {
       return { start: clock?.start, doors: plan?.doors, ends: plan?.ends, entrance: plan?.entrance, entryNotes: plan?.entryNotes };
     };
     const conflict = (err: unknown) => err instanceof TRPCError && err.code === 'CONFLICT';
+    // An older app doesn't say what was edited. It can fill in a plan, and
+    // send it twice, but not replace one.
     await caller.shows.setPlan({ showId, ...was });
-    await caller.shows.setPlan({ showId, ...newer });
+    await caller.shows.setPlan({ showId, ...was });
+    await caller.shows.setPlan({ showId, ...newer, was });
+    for (const late of [{ ...was, entryNotes: 'Bring photo ID' }, { ...newer, entrance: null }]) {
+      await assert.rejects(() => caller.shows.setPlan({ showId, forDate: '2099-07-05', ...late }), conflict);
+      assert.deepEqual(await stored(), newer);
+    }
 
     // The whole old form with one field edited, and one cleared on purpose.
     const note = { showId, forDate: '2099-07-05', ...was, entryNotes: 'Bring photo ID', ends: null, was };
@@ -1408,11 +1418,18 @@ describe('shows router', () => {
     const empty = { doors: null, ends: null, entrance: null, entryNotes: null };
     await caller.shows.setPlan({ showId, ...empty, start: '20:00' });
     assert.equal((await refs())?.startTimeTyped, true);
-    await caller.shows.setPlan({ showId, ...empty, start: null });
+    await caller.shows.setPlan({ showId, ...empty, start: null, was: { start: '20:00' } });
     assert.deepEqual(await refs(), {});
 
     await db.update(shows).set({ sourceRefs: { startTime: '19:30' } }).where(eq(shows.id, showId));
-    await caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:30' });
+    // No plan yet, but an older app's old start still doesn't replace this one.
+    await db.delete(showPlans).where(eq(showPlans.showId, showId));
+    await assert.rejects(
+      () => caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:00' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'CONFLICT',
+    );
+    assert.deepEqual(await refs(), { startTime: '19:30' });
+    await caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:30', was: { start: '19:30', doors: null } });
     assert.deepEqual(await refs(), { startTime: '19:30' });
   });
 
