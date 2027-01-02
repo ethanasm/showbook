@@ -144,15 +144,16 @@ test.describe('photos added from the phone app', () => {
     await uploadFromPhone(page, showId, heic, 'image/heic');
 
     await page.reload();
-    const photos = page.getByTestId('media-gallery').locator('.media-card__frame img');
-    await expect(photos).toHaveCount(2, { timeout: 60000 });
-    for (const photo of await photos.all()) {
-      await photo.scrollIntoViewIfNeeded();
-      await expectDrawn(photo);
-    }
+    // By card: the HEIC's <img> goes away while it is converted, and loads late.
+    const frames = page.getByTestId('media-gallery').locator('.media-card__frame');
+    await expect(frames).toHaveCount(2, { timeout: 60000 });
+    for (const frame of await frames.all()) await frame.scrollIntoViewIfNeeded();
     // The PNG came straight from storage; only the HEIC was converted.
-    const srcs = await photos.evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src')!));
-    expect(srcs.filter((src) => src.startsWith('blob:'))).toHaveLength(1);
+    const converted = frames.locator('img[src^="blob:"]');
+    await expect(converted).toHaveCount(1, { timeout: 60000 });
+    await expect(frames.locator('img')).toHaveCount(2);
+    for (const photo of await frames.locator('img').all()) await expectDrawn(photo);
+    await expect(converted).toHaveCount(1);
     await page.screenshot({ path: testInfo.outputPath('phone-photos.png'), fullPage: true });
   });
 });
