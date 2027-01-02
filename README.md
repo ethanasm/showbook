@@ -60,7 +60,7 @@ The iPhone app does nearly everything the website does, and your shows are still
 
 Search for the show and pick it, or type something like "Hozier at Madison Square Garden on 9/26" in the chat and let Showbook fill in the rest. If you already have the ticket, Showbook can read it from your email, a PDF or, on iPhone, Apple Wallet, and you check it before it's saved. If you use setlist.fm, you can bring over the shows you've marked there.
 
-No ticket yet? Press Watch to keep an eye on a show until you decide.
+No ticket yet? Press Watch to keep an eye on a show until you decide. Its page tells you when tickets go on sale, if the seller has said.
 
 ## The code
 
