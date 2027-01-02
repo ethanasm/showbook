@@ -127,3 +127,13 @@ test("slugifyForFilename: returns 'event' for empty input", () => {
   assert.equal(slugifyForFilename(""), "event");
   assert.equal(slugifyForFilename("---"), "event");
 });
+
+test("buildIcs: an entry that is read again says which version it is", () => {
+  const at = new Date("2027-01-02T03:04:05Z");
+  const out = buildIcs([event({ revision: { sequence: 3, changedAt: at, status: "cancelled" } })], { name: "Showbook", refreshHours: 1 });
+  assert.match(out, /\r\nSEQUENCE:3\r\n/);
+  assert.match(out, /\r\nSTATUS:CANCELLED\r\n/);
+  assert.match(out, /\r\nLAST-MODIFIED:20270102T030405Z\r\n/);
+  assert.match(out, /\r\nX-WR-CALNAME:Showbook\r\n/);
+  assert.doesNotMatch(buildIcs([event()]), /SEQUENCE|X-WR-CALNAME/);
+});

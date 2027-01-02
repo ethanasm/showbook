@@ -2,9 +2,9 @@
 
 **State:** the server side is complete and switched off. It starts when
 `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` are set
-([self-hosting](../self-hosting.md)). [Sale reminders](#sale-reminders) are the
-only thing that queues a notification, no screen offers them yet, and no store
-build can receive one.
+([self-hosting](../self-hosting.md)). [Sale reminders](#sale-reminders)
+and [schedule changes](#schedule-changes) queue notifications, neither is
+switched on, and no store build can receive one.
 
 ## From news to phone
 
@@ -54,6 +54,17 @@ on its last day is announced at the old time. They need another look on that
 day. An event that Ticketmaster stops listing altogether keeps its last known
 sales and would still be announced; that second look has to catch it. There are
 also no quiet hours.
+
+## Schedule changes
+
+Only with `SCHEDULE_CHANGES=on` ([what is stored](schema.md#schedule-changes)):
+
+- `show_changed` when a seller moves, postpones or cancels a saved show. One
+  that its owner confirmed from an email isn't announced to them.
+- `refund_soon` 24 hours before a refund deadline that has a time, or at noon
+  the day before one that is only a date.
+- `delivery_check` at 9 AM at the venue on the day somebody picked. It stops
+  when the show is postponed or cancelled.
 
 ## Phones
 

@@ -306,6 +306,16 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 
 `sale_reminders` has a row for each sale somebody wants to hear about: the show and the sale. It goes when either does. It has no `revision` on purpose: it follows the sale to a new time, and to a later presale of the same name. See [push notifications](push-notifications.md#sale-reminders).
 
+### Schedule changes
+
+Written only with `SCHEDULE_CHANGES=on` (`packages/api/src/schedule/`).
+
+- `show_changes`: each time a saved show's date, time, venue or status was changed by its seller's listing, or by an email its owner forwarded and confirmed: what it was, what it became, when the source was asked and whether the free pass came back. The page shows the newest one until its owner presses "Got it" (`seen_at`). Editing a show by hand writes nothing here.
+- `show_schedules`: one row per show for what the show itself has no column for: the start time and status a change gave it (`for_date` says for which date, so a date set by hand leaves them behind), the refund deadline, the two reminders, and the calendar entry's sequence.
+- `calendar_feeds`: one private address per account. Revoking deletes the row, and the next address is another. `showbook_query` can't read it.
+
+A show is followed when it is the only performance of that listing on its day, or when its start time says which one it is. Festivals aren't followed, since a day pass and the festival are separate listings. `recordPerformance` changes the saved shows in the transaction that stores the performance, and an older answer than the one stored changes nothing. A cancelled show gets `shows.ticket_status = 'cancelled'`, keeps its ticket details, and gives a free pass back once; a cancellation known only from an email doesn't, because nobody checked it. In the feed an entry keeps its UID, and its SEQUENCE goes up when it says something else.
+
 ## User
 
 | Field | Type | Nullable | Notes |
