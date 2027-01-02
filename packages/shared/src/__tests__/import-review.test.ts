@@ -90,6 +90,16 @@ describe('import review words', () => {
     assert.equal(separate.notice?.text, 'Your 7 PM PT and Sat, Feb 20, 2027 show stays as it is.');
   });
 
+  it('speaks of the pass when the ticket came from Wallet', () => {
+    for (const step of ['date', 'time', 'which', 'watch', 'differs', 'same'] as const) {
+      const shown = review(step, { shows: [SHOW] });
+      const email = reviewCopy(shown);
+      const pass = reviewCopy(shown, 'wallet');
+      assert.doesNotMatch(`${pass.title} ${pass.intro} ${pass.notice?.text}`, /email|total/);
+      assert.deepEqual([pass.title, pass.save, pass.notice], [email.title, email.save, email.notice]);
+    }
+  });
+
   it('lists the details, the gaps named', () => {
     assert.deepEqual(reviewDetails(review('new').result).map(([, v]) => v), ['F 12', '1', '$48.00']);
     assert.deepEqual(reviewDetails({ seat: null, price: null, ticketCount: 1 }).map(([, v]) => v), ['Not given', '1', 'Unknown']);

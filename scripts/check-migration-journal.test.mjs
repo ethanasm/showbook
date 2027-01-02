@@ -1,7 +1,7 @@
 // Run with: node --test scripts/check-migration-journal.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { journalProblems } from './check-migration-journal.mjs';
+import { journalProblems, roleProblems } from './check-migration-journal.mjs';
 
 const entry = (idx, when, tag) => ({ idx, when, tag });
 const none = new Set();
@@ -50,4 +50,14 @@ test('the real journal passes', async () => {
   const journal = JSON.parse(readFileSync(new URL('meta/_journal.json', dir), 'utf8'));
   const tags = readdirSync(dir).filter((f) => f.endsWith('.sql')).map((f) => f.slice(0, -4));
   assert.deepEqual(journalProblems(journal.entries, tags), []);
+});
+
+test('a role that may be missing has to be checked for', () => {
+  const revoke = 'REVOKE ALL ON "feeds" FROM showbook_query;';
+  const guarded = `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'showbook_query') THEN ${revoke} END IF; END $$;`;
+  assert.equal(roleProblems([{ tag: '0100_a', sql: `SELECT 1;--> statement-breakpoint\n${revoke}` }]).length, 1);
+  // A check in another statement doesn't cover this one.
+  assert.equal(roleProblems([{ tag: '0100_a', sql: `${guarded}--> statement-breakpoint\n${revoke}` }]).length, 1);
+  assert.deepEqual(roleProblems([{ tag: '0100_a', sql: `-- showbook_query\n${guarded}` }]), []);
+  assert.deepEqual(roleProblems([{ tag: '0027_admin_query_role', sql: revoke }]), []);
 });
