@@ -20,8 +20,6 @@ export interface PersisterOptions {
   storage: CacheStorage;
   /** Optional sink for storage errors; defaults to silent. */
   onError?: (err: unknown, ctx: { op: 'read' | 'write' | 'delete'; key?: string }) => void;
-  /** Override the time source; tests use this for deterministic timestamps. */
-  now?: () => number;
 }
 
 export async function hydrateQueryClient(
@@ -58,7 +56,7 @@ export function attachQueryPersister(
   queryClient: QueryClient,
   options: PersisterOptions,
 ): () => void {
-  const { storage, onError, now = Date.now } = options;
+  const { storage, onError } = options;
   const cache = queryClient.getQueryCache();
   return cache.subscribe((event: QueryCacheNotifyEvent) => {
     if (event.type === 'removed') {
@@ -79,7 +77,8 @@ export function attachQueryPersister(
       return;
     }
     void storage
-      .set(key, { value, updatedAt: now() })
+      // When it was read, not now: a change made here (`savedCopy`) keeps its age.
+      .set(key, { value, updatedAt: event.query.state.dataUpdatedAt })
       .catch((err) => onError?.(err, { op: 'write', key }));
   });
 }

@@ -57,7 +57,7 @@ import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { useDeleteShow } from '@/lib/useDeleteShow';
 import { useMarkWent } from '@/lib/useMarkWent';
-import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists, savedCopy } from '@/lib/cache';
 
 export interface ShowActionSheetProps {
   open: boolean;
@@ -191,6 +191,7 @@ export function ShowActionSheet({
     // replaces the other value since it's a single column).
     const next = ticketStatus === target ? null : target;
     const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
+    const saved = savedCopy(queryClient, detailKey);
     try {
       const outcome = await saveOrQueue({
         mutation: 'shows.setTicketStatus',
@@ -198,14 +199,14 @@ export function ShowActionSheet({
         outbox: getCacheOutbox(),
         call: (input) => utils.client.shows.setTicketStatus.mutate(input),
         optimistic: {
-          snapshot: () => queryClient.getQueryData(detailKey),
+          snapshot: saved.snapshot,
           apply: () => {
-            queryClient.setQueryData(detailKey, (prev: unknown) => {
+            saved.change((prev) => {
               if (!prev || typeof prev !== 'object') return prev;
               return { ...prev, ticketStatus: next };
             });
           },
-          rollback: (snap) => queryClient.setQueryData(detailKey, snap),
+          rollback: saved.rollback,
         },
         reconcile: () => {
           invalidateAllShowsLists(queryClient, utils);
