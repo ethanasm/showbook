@@ -40,6 +40,9 @@ export interface ApplePurchase {
   /** Back to the plans, when a parent said no. */
   stopWaiting: () => void;
   reload: () => void;
+  /** How the last try ended, for the screen that says so. Only with `screens`. */
+  outcome: 'cancelled' | 'interrupted' | 'not_found' | 'open' | null;
+  clearOutcome: () => void;
 }
 
 const OTHER_ACCOUNT =
@@ -93,7 +96,8 @@ function report(stage: string, err: unknown, elapsedMs?: number): void {
   });
 }
 
-export function useApplePurchase(apiKey: string | null): ApplePurchase {
+/** `screens`: the plans say how it ended on a screen of its own, not in a toast. */
+export function useApplePurchase(apiKey: string | null, { screens = false } = {}): ApplePurchase {
   const { user } = useAuth();
   const { showToast } = useFeedback();
   const refreshStatus = useRefreshSubscription();
@@ -102,6 +106,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
   const [problem, setProblem] = React.useState<ApplePurchase['problem']>(null);
   const [busy, setBusy] = React.useState(false);
   const [tries, setTries] = React.useState(0);
+  const [outcome, setOutcome] = React.useState<ApplePurchase['outcome']>(null);
   const running = React.useRef(false);
   const userId = user?.id;
   const [waiting, showWaiting] = React.useState<ApplePurchase['waiting']>(null);
@@ -147,6 +152,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
   const opened = async () => {
     await refreshStatus();
     setWaiting(null);
+    setOutcome('open');
   };
   const refresh = () => mutateAsync();
 
@@ -155,11 +161,22 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
     if (running.current) return;
     running.current = true;
     setBusy(true);
+    setOutcome(null);
     void work()
-      .catch((err: unknown) => {
+      .catch(async (err: unknown) => {
         if (isOtherAccounts(err)) return say(OTHER_ACCOUNT);
         report(stage, err);
-        say(failed);
+        if (!screens || stage !== 'buy') return say(failed);
+        // It can have gone through all the same, and "still off" would invite a second one.
+        let answered = false;
+        const open = await waitUntilOpen(async () => {
+          const now = await refresh();
+          answered = true;
+          return now;
+        });
+        if (open) return opened();
+        if (answered) setOutcome('interrupted');
+        else say(failed);
       })
       .finally(() => {
         running.current = false;
@@ -193,6 +210,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
         // Apple can say so of a purchase that then goes through, so look before saying more.
         const now = await refresh().catch(() => null);
         if (now?.open) return opened();
+        if (screens && now) return setOutcome('cancelled');
         // Mostly someone who closed Apple's sheet, so not shown as an error.
         showToast({
           kind: 'info',
@@ -210,15 +228,26 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       setWaiting('confirmation');
     });
 
+  // What they have may have changed all the same, like a renewal that failed.
+  const notFound = async () => {
+    await refreshStatus();
+    setOutcome('not_found');
+  };
+
   const restore = () =>
     run('restore', "Couldn't restore your purchases. Try again.", async () => {
       const store = loadAppStore();
+      if (screens && (!store || !apiKey)) {
+        // Nothing to ask on this phone. It may have been bought on the website.
+        return (await refresh()).open ? opened() : notFound();
+      }
       if (!store || !apiKey || !userId) return;
       await signInToStore(store, apiKey, userId);
       const found = await restoreFrom(store);
       // Apple has one, so give RevenueCat time to list it.
       if (found ? await waitUntilOpen(refresh) : (await refresh()).open) return opened();
       if (found) return setWaiting('confirmation');
+      if (screens) return notFound();
       say('This Apple account has no running Showbook subscription.');
     });
 
@@ -239,5 +268,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
     checkAgain,
     stopWaiting: () => setWaiting(null),
     reload: () => setTries((n) => n + 1),
+    outcome,
+    clearOutcome: () => setOutcome(null),
   };
 }

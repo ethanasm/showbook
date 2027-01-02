@@ -430,3 +430,102 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+
+/* ── The subscription ── */
+.pro-answer {
+  gap: 14px;
+}
+.pro-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+button.pro-row {
+  cursor: pointer;
+}
+button.pro-row:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pro-row + .pro-row {
+  border-top: 1px solid var(--rule-strong);
+}
+:is(a, button).pro-row:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pro-row > svg {
+  flex: none;
+}
+.pro-row__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+}
+.pro-row__words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+}
+.pro-row__words strong {
+  color: var(--ink);
+  font-size: var(--fs-row);
+}
+.pro-links {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 4px;
+}
+
+/* ── Active follows ── */
+.pro-count {
+  color: var(--muted);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.pro-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--muted);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.pro-toggle[aria-pressed="true"] {
+  background: var(--accent-faded);
+  box-shadow: inset 0 0 0 2px var(--pro-gold);
+  color: var(--pro-gold);
+}
+.pro-toggle svg {
+  flex: none;
+}

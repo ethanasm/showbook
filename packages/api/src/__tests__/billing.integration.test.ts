@@ -378,7 +378,7 @@ describe('subscribing on the website', () => {
       'branding_settings[icon][type]': 'url',
       'branding_settings[icon][url]': 'https://showbook.test/apple-icon.png',
       success_url: 'https://showbook.test/subscribe?session_id={CHECKOUT_SESSION_ID}',
-      cancel_url: 'https://showbook.test/subscribe',
+      cancel_url: 'https://showbook.test/subscribe?checkout=cancelled',
     });
     assert.equal(await completeCheckout(db, 'cs_test_0', id), 'not_paid');
     assert.equal(await stateOf(id), 'none');
@@ -440,6 +440,8 @@ describe('subscribing on the website', () => {
     const sub: FakeSub = subs.at(-1)!;
     sub.status = 'incomplete';
     assert.equal(await reportedByStripe(session, 'changed'), 'not_paid');
+    // The page it returned to says that nothing was bought.
+    assert.equal(await completeCheckout(db, session, id), 'not_paid');
     assert.equal(await stateOf(id), 'none');
     sub.status = 'active';
     await reportedByStripe(session);

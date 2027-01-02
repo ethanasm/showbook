@@ -10,7 +10,9 @@ import {
   trialEnd,
   type SubscriptionOffer,
   type SubscriptionPeriod,
+  type SubscriptionState,
   type SubscriptionStatus,
+  type SubscriptionStore,
 } from './subscription';
 
 /** A show the free pass could go on, or is on. */
@@ -63,6 +65,18 @@ export interface PlanStatus {
   /** Whether tickets can be forwarded by email on this server. */
   emailImport: boolean;
   subscription: SubscriptionStatus;
+  /** What each store says, in the order to show them. Only what runs or is being tried again. */
+  stores: StorePlan[];
+  /** Whether a purchase on the website was paid back in full. */
+  webRefunded: boolean;
+  /** How many more they follow than Free Logbook keeps active. 0 with Pro. */
+  followsOver: number;
+}
+
+export interface StorePlan {
+  store: SubscriptionStore;
+  state: SubscriptionState;
+  endsAt: string;
 }
 
 /** How many forwarded emails are read for one pass. */
@@ -70,7 +84,7 @@ export const PASS_EMAILS = 5;
 
 export const PLAN_WORDS = {
   title: 'Make plans with Pro',
-  free: 'Unlimited manual entries, notes, photos and history.',
+  free: 'Unlimited manual entries, notes, photos and history. Follow 3 artists and 1 venue.',
   passTitle: 'Free Pro Show Pass',
   passRules: 'One show per account · No card or renewal',
   passAny: 'Try Pro on one show you saved.',
@@ -110,6 +124,30 @@ export const PLAN_WORDS = {
   endedTitle: 'Pass ended',
   endedLead: 'Your logbook is still free',
   ended: 'No subscription started. Your saved shows, notes and photos are here.',
+
+  cancelledTitle: 'Checkout cancelled',
+  cancelledLead: 'Your access is unchanged',
+  cancelled: 'No purchase was made. Your saved shows are here.',
+  interruptedTitle: 'Payment interrupted',
+  interruptedLead: 'Pro is still off',
+  interrupted: 'Your logbook is safe. Check your billing details or try again.',
+  confirmingTitle: 'Confirming purchase',
+  confirmingLead: 'Waiting for your store',
+  confirming: 'Your current access stays in place. Check again without buying twice.',
+  restoreTitle: 'Restore purchases',
+  restoreLead: 'Use the original store account',
+  restore: "We'll check for an active purchase and reconnect it to this account. You won't be charged.",
+  // The website can only look, not move a purchase from another account.
+  restoreWeb:
+    "We'll check this account for an active purchase. You won't be charged. Paid through Apple? Restore it in the iPhone app.",
+  notFoundTitle: 'No purchase found',
+  notFoundLead: 'Check your account',
+  notFound: 'Use the store account you paid with or sign in to the account linked to your web subscription.',
+
+  followsTitle: 'Choose active follows',
+  followsIntro: 'Free Logbook keeps 3 artists and 1 venue active. The rest stay saved.',
+  followsKeep: 'Keep my selection',
+  followsNote: 'History, photos and manual logging stay available.',
 } as const;
 
 /**
@@ -242,4 +280,147 @@ export function planNotice({ state, endsAt }: Pick<SubscriptionStatus, 'state' |
 export function planSummary({ tier, pass }: Pick<PlanStatus, 'tier' | 'pass'>): string {
   if (tier === 'pass' && pass) return `Free pass on ${pass.title}`;
   return tier === 'pro' ? 'Showbook Pro' : 'Free Logbook';
+}
+
+const STORE_NAMES: Record<SubscriptionStore, string> = { app_store: 'Apple', stripe: 'web' };
+
+/** The card on the subscription page while plans apply. */
+export interface PlanCard {
+  title: string;
+  text: string | null;
+  /** A payment that needs something done: the box in gold. */
+  warning: { title: string; detail: string } | null;
+  /** A row for each store that has a subscription. */
+  manage: { store: SubscriptionStore; title: string; detail: string }[];
+}
+
+/** For an account with Pro, or whose renewal failed. Everybody else sees the offer. */
+export function planCard({
+  subscription,
+  stores,
+  webRefunded,
+}: Pick<PlanStatus, 'subscription' | 'stores' | 'webRefunded'>): PlanCard {
+  const { state } = subscription;
+  const failed = stores.filter((each) => each.state === 'unpaid');
+  const running = stores.filter((each) => each.state !== 'unpaid');
+  const manage = stores.map(({ store }) => ({
+    store,
+    title: stores.length > 1 ? `Manage ${STORE_NAMES[store]} subscription` : 'Manage billing',
+    detail: 'Review renewal or cancellation with the provider',
+  }));
+  const card = (title: string, text: string | null, warning: PlanCard['warning'] = null): PlanCard => ({
+    title,
+    text,
+    warning,
+    manage,
+  });
+  if (state === 'included') return card('Lifetime access', 'Your access continues without renewal.');
+  if (state === 'unpaid') {
+    return card('Free Logbook', null, {
+      title: 'Renewal unsuccessful',
+      detail: 'Paid features stopped. Your shows, photos and notes are safe.',
+    });
+  }
+  const [first] = running;
+  const lasts = ({ store, state: its, endsAt }: StorePlan) =>
+    `Your ${STORE_NAMES[store]} subscription ${its === 'cancelled' ? `ends ${subscriptionDay(endsAt)}` : 'is still active'}.`;
+  if (first && stores.length > 1) {
+    // A payment to fix comes before anything else the two could say.
+    const troubled = running.filter((each) => each.state === 'payment_problem');
+    const fine = running.filter((each) => each.state !== 'payment_problem').map(lasts);
+    if (failed[0]) fine.unshift(`Your ${STORE_NAMES[failed[0].store]} renewal was unsuccessful.`);
+    if (troubled[0]) {
+      return card('Showbook Pro', fine.join(' ') || null, {
+        title: "Payment didn't go through",
+        detail: `Update your payment method to keep ${troubled
+          .map((each) => `your ${STORE_NAMES[each.store]} subscription after ${subscriptionDay(each.endsAt)}`)
+          .join(' and ')}.`,
+      });
+    }
+    if (failed[0]) return card('Showbook Pro', fine.join(' '));
+  }
+  if (running.length > 1) {
+    return card(
+      'Showbook Pro',
+      running.every((each) => each.state !== 'cancelled')
+        ? 'Apple and web subscriptions are active. Manage each separately to avoid overlapping renewals.'
+        : `Apple and web subscriptions are active. ${running
+            .map(
+              (each) =>
+                `${each.store === 'app_store' ? 'Apple' : 'Web'} ${each.state === 'cancelled' ? 'ends' : 'renews'} ${subscriptionDay(each.endsAt)}.`,
+            )
+            .join(' ')}`,
+    );
+  }
+  if (webRefunded && first?.store === 'app_store' && state !== 'payment_problem') {
+    return card('Showbook Pro', `Your web purchase was refunded. ${lasts(first)}`);
+  }
+  if (state === 'payment_problem') {
+    return card('Showbook Pro', null, { title: "Payment didn't go through", detail: planNotice(subscription) ?? '' });
+  }
+  const day = subscription.endsAt ? subscriptionDay(subscription.endsAt) : '';
+  return card(
+    'Showbook Pro',
+    state === 'trial'
+      ? `Free trial. The first charge is on ${day}, unless you cancel first.`
+      : state === 'active'
+        ? // Not a price: theirs can be older than the one on sale.
+          `Renews ${day}. Review your rate with your original store.`
+        : planNotice(subscription),
+  );
+}
+
+/** Why a choice of active follows can't be kept, or null when it can. */
+export function followsProblem(
+  chosen: { artists: number; venues: number },
+  limits: { artists: number; venues: number },
+): string | null {
+  const over = (['artists', 'venues'] as const).filter((kind) => chosen[kind] > limits[kind]);
+  if (over.length === 0) return null;
+  return `Choose up to ${over.map((kind) => `${limits[kind]} ${limits[kind] === 1 ? kind.slice(0, -1) : kind}`).join(' and ')}.`;
+}
+
+/** The card on a show's own page. */
+export interface ShowPassCard {
+  title: string;
+  text: string;
+  link: string;
+  /** Where the link goes: this show's coverage, or the plans. */
+  to: 'pass' | 'plans';
+  active: boolean;
+}
+
+/** What the free pass means for this show. Null where it has nothing to say: with Pro, and for a show that is over or off. */
+export function showPassCard(
+  plan: Pick<PlanStatus, 'tier' | 'pass' | 'passAvailable'> | null,
+  show: { id: string; date: string | null; over: boolean },
+): ShowPassCard | null {
+  if (!plan || plan.tier === 'pro' || show.over) return null;
+  if (plan.pass?.id === show.id) {
+    const { until } = plan.pass;
+    return {
+      title: 'Show Pass',
+      text: until ? `Active through ${until}.` : 'Active. Waiting for a new date.',
+      link: 'View coverage',
+      to: 'pass',
+      active: true,
+    };
+  }
+  if (!show.date) return null;
+  if (plan.passAvailable) {
+    return {
+      title: PLAN_WORDS.passTitle,
+      text: 'Try Pro on this show. No card required.',
+      link: 'Preview coverage',
+      to: 'pass',
+      active: false,
+    };
+  }
+  return {
+    title: 'Free Logbook',
+    text: plan.pass ? `Your pass covers ${plan.pass.title}.` : 'Your free pass has ended.',
+    link: 'Compare plans',
+    to: 'plans',
+    active: false,
+  };
 }

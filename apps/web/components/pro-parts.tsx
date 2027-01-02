@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import "@/components/preferences/settings.css";
 import "./pro-paywall.css";
 
 /** The pages around Showbook Pro. Phone twin: `apps/mobile/components/ProParts.tsx`. */
 
 export const PRO = "/preferences/subscription";
-export const passHref = (params: { show?: string; check?: string } = {}) => {
+export const RESTORE = `${PRO}/restore`;
+export const FOLLOWS = `${PRO}/follows`;
+export const passHref = (params: { show?: string; check?: string; from?: "show" } = {}) => {
   const query = new URLSearchParams(params).toString();
   return `${PRO}/pass${query ? `?${query}` : ""}`;
 };
@@ -92,4 +94,58 @@ export function ProLine({ label, children }: { label: string; children: ReactNod
       <dd>{children}</dd>
     </div>
   );
+}
+
+/** A step that says one thing and what to do about it. */
+export function ProAnswer({ lead, children, actions }: { lead: string; children: ReactNode; actions: ReactNode }) {
+  return (
+    <section className="pro-card pro-answer">
+      <h2 className="pro-card__title">{lead}</h2>
+      <p className="pro-card__lead">{children}</p>
+      {actions}
+    </section>
+  );
+}
+
+/** A row that leads out of the page. Without `href` or `onClick` it only says something. */
+export function ProRow({
+  icon: Icon,
+  title,
+  detail,
+  href,
+  onClick,
+  disabled,
+}: {
+  icon: LucideIcon;
+  title: string;
+  detail: string;
+  href?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  const inside = (
+    <>
+      <span className="pro-row__icon">
+        <Icon size={20} aria-hidden />
+      </span>
+      <span className="pro-row__words">
+        <strong>{title}</strong>
+        <span>{detail}</span>
+      </span>
+      {(href || onClick) && <ChevronRight size={18} aria-hidden />}
+    </>
+  );
+  if (href)
+    return (
+      <a href={href} className="pro-row">
+        {inside}
+      </a>
+    );
+  if (onClick)
+    return (
+      <button type="button" className="pro-row" onClick={onClick} disabled={disabled}>
+        {inside}
+      </button>
+    );
+  return <div className="pro-row">{inside}</div>;
 }
