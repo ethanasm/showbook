@@ -42,6 +42,7 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
   const addMemory = trpc.shows.addMemory.useMutation({ meta: { errorToast: false } });
   const createIntent = trpc.media.createUploadIntent.useMutation({ meta: { errorToast: false } });
   const completeUpload = trpc.media.completeUpload.useMutation({ meta: { errorToast: false } });
+  const deleteMedia = trpc.media.delete.useMutation({ meta: { errorToast: false } });
   const saving = status !== null;
 
   const previews = useRef(new Set<string>());
@@ -73,11 +74,20 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
     setStatus("Saving…");
     try {
       if (words) {
-        if (memory.current?.text !== words) memory.current = { id: crypto.randomUUID(), text: words };
-        const { notes, memoryIds } = await addMemory.mutateAsync({ showId: show.id, ...memory.current });
+        const before = memory.current;
+        if (before && before.text !== words && (await landed(before.id))) {
+          memory.current = null;
+          setFailed("What you wrote first was saved after all. Save again to add this below it.");
+          setStatus(null);
+          return;
+        }
+        if (before?.text !== words) memory.current = { id: crypto.randomUUID(), text: words };
+        await addMemory.mutateAsync({ showId: show.id, ...memory.current! }).then(keep, async (err: unknown) => {
+          // No answer isn't a refusal: it may have been saved.
+          if ((err as { data?: unknown } | null)?.data || !(await landed(memory.current!.id))) throw err;
+        });
         memory.current = null;
         setText("");
-        utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes, memoryIds } : prev));
       }
     } catch (err) {
       const reason = addMemoryProblem(err);
@@ -111,6 +121,24 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
     if (here.current) onDone();
   }
 
+  function keep({ notes, memoryIds }: { notes: string | null; memoryIds: string[] }) {
+    utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes, memoryIds } : prev));
+  }
+
+  /** Whether the show has this memory by now. False when it can't be asked either. */
+  async function landed(id: string): Promise<boolean> {
+    const now = await utils.client.shows.detail.query({ showId: show.id }).catch(() => null);
+    if (!now?.memoryIds.includes(id)) return false;
+    keep(now);
+    return true;
+  }
+
+  function remove(photo: Chosen) {
+    setPhotos((was) => was.filter((p) => p.id !== photo.id));
+    // It may be on the show already, when only the confirmation got lost.
+    if (photo.assetId) deleteMedia.mutate({ assetId: photo.assetId }, { onSettled: refresh });
+  }
+
   function refresh() {
     void utils.shows.invalidate();
     void utils.media.invalidate();
@@ -142,7 +170,7 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
                 type="button"
                 aria-label={`Remove photo ${i + 1}`}
                 disabled={saving}
-                onClick={() => setPhotos((was) => was.filter((p) => p.id !== photo.id))}
+                onClick={() => remove(photo)}
               >
                 <X size={18} aria-hidden="true" />
               </button>

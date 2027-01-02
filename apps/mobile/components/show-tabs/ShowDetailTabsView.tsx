@@ -249,7 +249,8 @@ export function ShowDetailTabsView({
   // in, the cards and the "I Heard playlist" row are left out. Track
   // previews and open-in-Spotify links do not depend on it.
   const access = useAccountAccess();
-  const hypePlaylistEnabled = access.spotify || access.appleMusic;
+  // Nothing was heard at a show they weren't at.
+  const hypePlaylistEnabled = (access.spotify || access.appleMusic) && (!isPast || countsAsSeen(show));
 
   const badgeQuery = trpc.shows.songBadges.useQuery(
     { showId: show.id },
@@ -430,8 +431,7 @@ export function ShowDetailTabsView({
       predictionsLoading={festivalPredictionsQuery.isLoading}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
-      // What they heard, which is nothing at a show they weren't at.
-      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
+      hypePlaylistEnabled={hypePlaylistEnabled}
     />
   ) : (
     <SetlistTab
@@ -444,8 +444,7 @@ export function ShowDetailTabsView({
       actualSongs={actualSongs}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
-      // What they heard, which is nothing at a show they weren't at.
-      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
+      hypePlaylistEnabled={hypePlaylistEnabled}
     />
   );
 
@@ -465,8 +464,7 @@ export function ShowDetailTabsView({
       showId={show.id}
       venueId={show.venue.id}
       setlistSongCount={actualSongCount}
-      // What they heard, which is nothing at a show they weren't at.
-      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
+      hypePlaylistEnabled={hypePlaylistEnabled}
       onSwitchToSetlistTab={() => setActive('setlist')}
     />
   );

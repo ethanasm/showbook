@@ -56,12 +56,14 @@ test('a memory survives a refusal and a lost reply, and is added once', async ({
   await expect(text).toHaveValue('She knew every word.');
   expect((await stored(id))?.notes).toBe('Meet Maya by the fountain.');
 
-  // Kept by the server, but the answer got lost. Saving again adds nothing.
+  // Kept by the server, but the answer got lost, and the show can't be read either.
+  const added = 'Meet Maya by the fountain.\n\nShe knew every word.';
+  await page.route('**/api/trpc/*shows.detail*', (route) => route.abort());
   await setFault('drop-ack', 'shows.addMemory');
   await page.getByTestId('memory-save').click();
   await expect(page.getByTestId('memory-form').getByRole('alert')).toContainText('still here');
-  const added = 'Meet Maya by the fountain.\n\nShe knew every word.';
   expect((await stored(id))?.notes).toBe(added);
+  await page.unroute('**/api/trpc/*shows.detail*');
   // Something else goes below it before the second try.
   const other = await page.request.post('/api/trpc/shows.addMemory', { data: { json: { showId: id, id: randomUUID(), text: 'Rained after.' } } });
   expect(other.status()).toBe(200);
@@ -72,6 +74,34 @@ test('a memory survives a refusal and a lost reply, and is added once', async ({
   const later = await signIn(browser, baseURL!);
   await later.goto(`/shows/${id}`);
   await expect(later.getByTestId('after-card')).toContainText('She knew every word.');
+
+  // With the show readable, a lost reply is settled without a second try.
+  await later.getByTestId('add-memory').click();
+  await later.getByTestId('memory-text').fill('Home by one.');
+  await setFault('drop-ack', 'shows.addMemory');
+  await later.getByTestId('memory-save').click();
+  await later.waitForURL(`**/shows/${id}`);
+  expect((await stored(id))?.notes).toBe(`${added}\n\nRained after.\n\nHome by one.`);
+});
+
+test('words changed after a lost reply do not quietly leave both versions', async ({ browser, baseURL }) => {
+  const page = await signIn(browser, baseURL!);
+  const id = await pastShow(page);
+  await page.goto(`/shows/${id}/memory`);
+  await page.getByTestId('memory-text').fill('She new every word.');
+  await page.route('**/api/trpc/*shows.detail*', (route) => route.abort());
+  await setFault('drop-ack', 'shows.addMemory');
+  await page.getByTestId('memory-save').click();
+  const alert = page.getByTestId('memory-form').getByRole('alert');
+  await expect(alert).toContainText('still here');
+  await page.unroute('**/api/trpc/*shows.detail*');
+
+  await page.getByTestId('memory-text').fill('She knew every word.');
+  await page.getByTestId('memory-save').click();
+  await expect(alert).toContainText('saved after all');
+  await expect(page.getByTestId('memory-original')).toContainText('She new every word.');
+  await expect(page.getByTestId('memory-text')).toHaveValue('She knew every word.');
+  expect((await stored(id))?.notes).toBe('Meet Maya by the fountain.\n\nShe new every word.');
 });
 
 test('a photo that did not upload stays in the form, and the note is not added again', async ({ browser, baseURL }) => {

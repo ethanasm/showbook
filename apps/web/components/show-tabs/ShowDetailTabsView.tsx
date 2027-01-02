@@ -120,7 +120,6 @@ export function ShowDetailTabsView(props: ShowDetailTabsViewProps) {
 function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetailTabsViewProps) {
   // The playlist cards and library stats need a music service.
   const access = useAccountAccess();
-  const musicEnabled = access.spotify || access.appleMusic;
   const router = useRouter();
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
@@ -129,6 +128,8 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
   // A ticketed show reads as past once its night is over, without waiting for
   // the nightly job. Uploads open earlier: all day from the first day.
   const isPast = night.phase === "past";
+  // Nothing was heard at a show they weren't at.
+  const musicEnabled = (access.spotify || access.appleMusic) && (!isPast || countsAsSeen(show));
   const dayArrived = showDayArrived(show, now);
   const canUploadMedia = isPast || dayArrived;
   const [open, setOpen] = useState<"menu" | "plan" | "ticket" | "attendance" | null>(null);
@@ -408,9 +409,8 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
       entries={festivalLineupSetlists}
       predictionsLoading={festivalPredictionsQuery.isLoading || preferencesQuery.isLoading}
       spoilerPreference={spoilerPreference}
-      // What they heard, which is nothing at a show they weren't at.
-      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
-      musicEnabled={musicEnabled && (!isPast || countsAsSeen(show))}
+      hypePlaylistEnabled={hypePlaylistEnabled}
+      musicEnabled={musicEnabled}
       musicPending={!access.loaded}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
@@ -429,9 +429,8 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
       predictionLoading={predictionQuery.isLoading || preferencesQuery.isLoading}
       spoilerPreference={spoilerPreference}
       actualSongs={actualSongs}
-      // What they heard, which is nothing at a show they weren't at.
-      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
-      musicEnabled={musicEnabled && (!isPast || countsAsSeen(show))}
+      hypePlaylistEnabled={hypePlaylistEnabled}
+      musicEnabled={musicEnabled}
       musicPending={!access.loaded}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
