@@ -13,6 +13,7 @@
 //   - `idx` does not strictly increase
 //   - `when` does not strictly increase
 //   - an entry's tag has no .sql file, or a .sql file has no entry
+//   - a migration uses the `showbook_query` role without checking it exists
 //
 // Usage: node scripts/check-migration-journal.mjs [drizzle-dir]
 
@@ -69,13 +70,37 @@ export function journalProblems(entries, sqlTags, grandfathered = GRANDFATHERED)
   return problems;
 }
 
+/**
+ * Roles belong to the server, not the database, so a database restored from a
+ * dump on a new one has no `showbook_query`, whatever migration 0027 did. Naming
+ * it there is an error that undoes every pending migration and stops the deploy.
+ *
+ * @param {{ tag: string, sql: string }[]} files
+ * @returns {string[]}
+ */
+export function roleProblems(files) {
+  return files.flatMap(({ tag, sql }) => {
+    if (tag === '0027_admin_query_role') return []; // Makes the role.
+    const unguarded = sql
+      .split('--> statement-breakpoint')
+      .map((statement) => statement.replace(/^\s*--.*$/gm, ''))
+      .some((statement) => statement.includes('showbook_query') && !statement.includes('pg_roles'));
+    return unguarded
+      ? [`${tag} uses the role showbook_query without checking pg_roles first. A restored server may not have it.`]
+      : [];
+  });
+}
+
 function main() {
   const dir = resolve(process.argv[2] ?? join(repoRoot, 'packages/db/drizzle'));
   const journal = JSON.parse(readFileSync(join(dir, 'meta/_journal.json'), 'utf8'));
   const sqlTags = readdirSync(dir)
     .filter((f) => f.endsWith('.sql'))
     .map((f) => f.slice(0, -'.sql'.length));
-  const problems = journalProblems(journal.entries, sqlTags);
+  const problems = [
+    ...journalProblems(journal.entries, sqlTags),
+    ...roleProblems(sqlTags.map((tag) => ({ tag, sql: readFileSync(join(dir, `${tag}.sql`), 'utf8') }))),
+  ];
   if (problems.length > 0) {
     process.stderr.write(`Migration journal problems in ${dir}:\n`);
     for (const p of problems) process.stderr.write(`  - ${p}\n`);
