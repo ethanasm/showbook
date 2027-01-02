@@ -1,5 +1,6 @@
-import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNull, or } from 'drizzle-orm';
 import { db, listedPerformances, listedProductions, listingReads } from '@showbook/db';
+import { todayInTimeZone } from '@showbook/shared';
 import type { ListedPerformance } from './parse';
 import type { SourceRead } from './read';
 import type { ListingSource } from './sources';
@@ -28,7 +29,7 @@ const same = (a: Date | null, b: Date | null) => a?.getTime() === b?.getTime();
  * whether the page or our reading of it broke.
  */
 export async function storeRead(
-  { id: source, timeZone }: ListingSource,
+  { id: source, timeZone, site }: ListingSource,
   read: SourceRead,
   readAt: Date,
 ): Promise<StoredRead> {
@@ -49,14 +50,30 @@ export async function storeRead(
         ),
       );
 
+    // Runs without their performances: each counts as one.
+    const runsBefore = await tx
+      .select({ id: listedProductions.id, url: listedProductions.url, missingSince: listedProductions.missingSince })
+      .from(listedProductions)
+      .where(and(eq(listedProductions.source, source), gte(listedProductions.runEnd, todayInTimeZone(timeZone, readAt))));
+
     const seen = new Set<string>();
     for (const production of read.productions) {
+      const facts = {
+        title: production.title,
+        runStart: production.run?.start ?? null,
+        runEnd: production.run?.end ?? null,
+        room: production.room ?? null,
+        roomAddress: production.roomAddress ?? null,
+        support: production.support?.length ? production.support : null,
+        saleState: production.saleState ?? null,
+        missingSince: null,
+      };
       const [row] = await tx
         .insert(listedProductions)
-        .values({ source, url: production.url, title: production.title, firstSeenAt: readAt, lastSeenAt: readAt })
+        .values({ source, url: production.url, ...facts, firstSeenAt: readAt, lastSeenAt: readAt })
         .onConflictDoUpdate({
           target: [listedProductions.source, listedProductions.url],
-          set: { title: production.title, lastSeenAt: readAt },
+          set: { ...facts, lastSeenAt: readAt },
         })
         .returning();
       if (same(row!.firstSeenAt, readAt)) stored.newProductions++;
@@ -108,20 +125,28 @@ export async function storeRead(
     if (gone.length > 0) {
       await tx.update(listedPerformances).set({ missingSince: readAt }).where(inArray(listedPerformances.id, gone));
     }
-    stored.expected = checked.length;
-    stored.missing = gone.length;
+    const listed = new Set(read.productions.map((p) => p.url));
+    const runsChecked = runsBefore.filter((b) => !b.missingSince && !notRead.has(b.url));
+    const runsGone = runsChecked.filter((b) => !listed.has(b.url)).map((b) => b.id);
+    if (runsGone.length > 0) {
+      await tx.update(listedProductions).set({ missingSince: readAt }).where(inArray(listedProductions.id, runsGone));
+    }
+    stored.expected = checked.length + runsChecked.length;
+    stored.missing = gone.length + runsGone.length;
     // Said every night while nothing at all is left of what was ahead, and
     // once when most of it goes, which may be true.
-    const nothingLeft = before.length > 0 && notRead.size === 0 && read.productions.every((p) => p.performances.length === 0);
-    stored.dropped = nothingLeft || gone.length * 2 > checked.length;
+    const nothingLeft =
+      before.length + runsBefore.length > 0 && notRead.size === 0 && read.productions.every((p) => p.performances.length === 0 && !p.run);
+    stored.dropped = nothingLeft || stored.missing * 2 > stored.expected;
 
     // A page that fails every night keeps this from moving, and the morning
     // check says so.
     if (read.failed.length === 0) {
+      const level = site === 'runs' ? ('productions' as const) : ('performances' as const);
       await tx
         .insert(listingReads)
-        .values({ source, lastReadAt: readAt })
-        .onConflictDoUpdate({ target: listingReads.source, set: { lastReadAt: readAt } });
+        .values({ source, lastReadAt: readAt, level })
+        .onConflictDoUpdate({ target: listingReads.source, set: { lastReadAt: readAt, level } });
     }
     return stored;
   });

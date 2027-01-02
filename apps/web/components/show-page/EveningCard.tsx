@@ -10,7 +10,7 @@ import type { ShowEvening } from "./types";
 export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: number; onEdit: () => void }) {
   const { venue, clock, plan } = show;
   const source = eveningSource(show, now);
-  const room = show.listing?.room;
+  const room = show.listing?.room ?? show.place?.name;
   const lines = [
     ["Room", room === venue.name ? null : room],
     ["Doors", venueTime(clock?.doors, clock?.zone)],
@@ -25,7 +25,7 @@ export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: num
       title="Venue & evening"
       testId="evening-card"
       action={
-        <CardLink href={directionsUrl(placeOf(venue, show.listing?.room))} external icon={<Navigation aria-hidden="true" />} testId="directions">
+        <CardLink href={directionsUrl(placeOf(venue, show.place))} external icon={<Navigation aria-hidden="true" />} testId="directions">
           Directions
         </CardLink>
       }

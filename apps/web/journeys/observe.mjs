@@ -80,6 +80,13 @@ export async function listProduction(title, starts) {
   return id;
 }
 
+/** What a night's read of San Francisco Playhouse's website leaves behind: a run, its stage, and no performances. */
+export async function listRun(title, { start, end, room, address }) {
+  await sql`
+    INSERT INTO listed_productions (source, url, title, run_start, run_end, room, room_address, sale_state, first_seen_at, last_seen_at)
+    VALUES ('sf-playhouse', ${`https://sfplayhouse.org/2026-2027-season/${crypto.randomUUID()}/`}, ${title}, ${start}, ${end}, ${room}, ${address}, 'on_sale', now(), now())`;
+}
+
 export async function venueIdOf(name) {
   const [row] = await sql`SELECT id FROM venues WHERE name = ${name}`;
   return row.id;
@@ -225,12 +232,12 @@ export async function forgetDate(persona, showId) {
 }
 
 /** A venue's website last answered this long ago. It can't be asked from here. */
-export async function siteAnswered(source, venueId, hoursAgo = 0) {
+export async function siteAnswered(source, venueId, hoursAgo = 0, { url = 'https://berkeleyplayhouse.org/shows/', level = 'performances' } = {}) {
   const at = new Date(Date.now() - hoursAgo * 3_600_000);
   await sql`
-    INSERT INTO listing_reads (source, last_read_at, venue_id, official_url)
-    VALUES (${source}, ${at}, ${venueId}, 'https://berkeleyplayhouse.org/shows/')
-    ON CONFLICT (source) DO UPDATE SET last_read_at = ${at}, venue_id = ${venueId}, official_url = excluded.official_url`;
+    INSERT INTO listing_reads (source, last_read_at, venue_id, official_url, level)
+    VALUES (${source}, ${at}, ${venueId}, ${url}, ${level})
+    ON CONFLICT (source) DO UPDATE SET last_read_at = ${at}, venue_id = ${venueId}, official_url = excluded.official_url, level = excluded.level`;
 }
 
 export async function suggestionsBy(persona) {

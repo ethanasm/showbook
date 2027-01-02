@@ -158,6 +158,7 @@ export async function startStack() {
       // Off on the live site until it is switched on there.
       VENUE_SHOWS: 'on',
       SCHEDULE_CHANGES: 'on',
+      VENUE_PILOT: 'sf-playhouse',
       SHOW_ALERTS: 'on',
       NODE_OPTIONS: `--require ${path.join(here, 'preload.cjs')}`,
       JOURNEY_LEDGER: ledgerPath,

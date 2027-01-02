@@ -36,6 +36,7 @@ export function UndatedCard({ showId, children = null }: { showId: string; child
     <section className="al-card" aria-labelledby="undated-title" data-testid="undated-card">
       <h2 id="undated-title">{W.title}</h2>
       <p className="al-line">{runRange(data.runStart, data.runEnd) ?? W.later}</p>
+      {data.place && <p className="al-line">{`${data.place.name} · ${data.place.address}`}</p>}
       <Button
         variant="accent"
         className="al-main"

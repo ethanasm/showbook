@@ -79,6 +79,11 @@ export function announcementDayKey(item: DayKeyInput, today: string): string {
   return show;
 }
 
+/** The date a ticket is added with. Empty for a run that names none of its nights: nobody knows which one it is. */
+export function addFormDate(item: DayKeyInput & { performanceDates?: string[] | null }, today: string): string {
+  return isRunItem(item) && !item.performanceDates?.length ? '' : announcementDayKey(item, today);
+}
+
 export interface DaySection<T> {
   /** YYYY-MM-DD, or '' for rows without a readable date. */
   key: string;

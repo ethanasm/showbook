@@ -1016,7 +1016,9 @@ export default function MapScreen(): React.JSX.Element {
             setPickDateOpen(true);
             return;
           }
-          navigateToAddForm(announcementTarget, toDateHint(announcementTarget.date));
+          // A run that names none of its nights: nobody knows which one it is.
+          const unnamed = targetIsDatePickingRun && targetPerformanceDates.length === 0;
+          navigateToAddForm(announcementTarget, unnamed ? '' : toDateHint(announcementTarget.date));
         }}
       />
       {performanceWatch.sheet}

@@ -1,6 +1,6 @@
 import { child } from '@showbook/observability';
 import { isSiteProblem, readSource } from './read';
-import { LISTING_SOURCES, type ListingSource } from './sources';
+import { isSourceOn, LISTING_SOURCES, type ListingSource } from './sources';
 import { storeRead } from './store';
 
 const ownLog = child({ component: 'scrapers.listings' });
@@ -21,7 +21,7 @@ export interface ListingsSummary {
  */
 export async function runListings(
   now: Date = new Date(),
-  sources: readonly ListingSource[] = LISTING_SOURCES,
+  sources: readonly ListingSource[] = LISTING_SOURCES.filter((source) => isSourceOn(source)),
   log: Pick<typeof ownLog, 'info' | 'warn' | 'error'> = ownLog,
 ): Promise<ListingsSummary> {
   const errors: unknown[] = [];

@@ -30,6 +30,7 @@ export { addDays, instantInZone, isShowOver, isTimeZone, showOverAt, type ShowSp
 export {
   directionsUrl,
   placeOf,
+  type StagePlace,
   eveningSource,
   formatWait,
   planProblem,

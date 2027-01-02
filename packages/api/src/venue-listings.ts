@@ -1,5 +1,5 @@
-import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
-import { listedPerformances, performances, type Database } from '@showbook/db';
+import { and, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { listedPerformances, listedProductions, performances, type Database } from '@showbook/db';
 import { addDays, todayInTimeZone } from '@showbook/shared';
 
 /** What `announcements.source_event_id` starts with for a production read from a venue's own website. */
@@ -62,12 +62,16 @@ export async function listedChoices(db: Reader, announcementId: string, now = ne
   }));
 }
 
-/** Adds `listing` to the rows whose performances we know, and leaves the others as they are. */
-export async function withListings<T extends { id: string }>(
+/**
+ * Adds `listing` to the rows with performances to choose from, and `room` to a
+ * run whose site names only that. Leaves the others as they are: a concert is
+ * one night, so there is nothing to choose.
+ */
+export async function withListings<T extends { id: string; performanceDates: string[] | null; runStartDate: string | null; runEndDate: string | null }>(
   db: Reader,
   items: T[],
   now = new Date(),
-): Promise<Array<T & { listing?: ListingSummary }>> {
+): Promise<Array<T & { listing?: ListingSummary; room?: string | null }>> {
   if (items.length === 0) return items;
   const found = new Map<string, ListingSummary>();
   for (const { announcementId, room } of await upcoming(db, now, items.map((item) => item.id))) {
@@ -79,9 +83,18 @@ export async function withListings<T extends { id: string }>(
       if (sum.room !== room) sum.room = null;
     }
   }
-  if (found.size === 0) return items;
+  const runs = items.filter((item) => !item.performanceDates && item.runStartDate !== item.runEndDate).map((item) => item.id);
+  const rooms = new Map(
+    runs.length === 0 ? [] : (
+      await db
+        .select({ id: listedProductions.id, room: listedProductions.room })
+        .from(listedProductions)
+        .where(and(inArray(listedProductions.id, runs), isNotNull(listedProductions.room)))
+    ).map(({ id, room }) => [id, room]),
+  );
   return items.map((item) => {
     const listing = found.get(item.id);
-    return listing ? { ...item, listing } : item;
+    if (listing && (listing.performances > 1 || item.performanceDates?.length !== 1)) return { ...item, listing };
+    return rooms.has(item.id) ? { ...item, room: rooms.get(item.id) } : item;
   });
 }

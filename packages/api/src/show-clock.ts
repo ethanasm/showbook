@@ -1,6 +1,6 @@
-import { inArray, sql } from 'drizzle-orm';
-import { listedPerformances, performances, showPlans, showSchedules, type Database } from '@showbook/db';
-import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock } from '@showbook/shared';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { announcements, listedPerformances, listedProductions, performances, showAnnouncementLinks, showPlans, shows as savedShows, showSchedules, type Database } from '@showbook/db';
+import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock, type StagePlace } from '@showbook/shared';
 import { nightOf, scheduleChangesOn } from './schedule/night';
 import { showAlertsOn } from './show-alerts';
 import { timeZoneAt } from './venue-time-zone';
@@ -97,6 +97,23 @@ export interface ShowEvening {
   schedule: 'postponed' | 'cancelled' | null;
   /** Where the listed start came from, when it was last seen there, and the room it names. */
   listing: { source: string; checkedAt: string; room: string | null } | null;
+  /** The stage it plays on, when that has an address of its own. */
+  place: StagePlace | null;
+}
+
+/** The stages away from the venue that shows were saved for, by show. */
+export async function placesOf(db: Pick<Database, 'select'>, showIds: string[]): Promise<Map<string, StagePlace>> {
+  if (!showAlertsOn() || showIds.length === 0) return new Map();
+  const rows = await db
+    .select({ showId: showAnnouncementLinks.showId, name: listedProductions.room, address: listedProductions.roomAddress })
+    .from(showAnnouncementLinks)
+    // A production has the same id in Discover.
+    .innerJoin(listedProductions, eq(listedProductions.id, showAnnouncementLinks.announcementId))
+    // One that moved to another venue isn't on that stage.
+    .innerJoin(announcements, eq(announcements.id, listedProductions.id))
+    .innerJoin(savedShows, and(eq(savedShows.id, showAnnouncementLinks.showId), eq(savedShows.venueId, announcements.venueId)))
+    .where(and(inArray(showAnnouncementLinks.showId, showIds), isNotNull(listedProductions.room), isNotNull(listedProductions.roomAddress)));
+  return new Map(rows.map(({ showId, name, address }) => [showId, { name: name!, address: address! }]));
 }
 
 /** The evening of each show, by its id. */
@@ -104,7 +121,7 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
   if (shows.length === 0) return new Map();
   const performanceIds = [...new Set(shows.flatMap((s) => s.performanceId ?? []))];
   const showIds = shows.map((s) => s.id);
-  const [listed, plans, changes] = await Promise.all([
+  const [listed, plans, changes, places] = await Promise.all([
     performanceIds.length
       ? db
           .select({
@@ -125,6 +142,7 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
       : [],
     db.select().from(showPlans).where(inArray(showPlans.showId, showIds)),
     scheduleChangesOn() ? db.select().from(showSchedules).where(inArray(showSchedules.showId, showIds)) : [],
+    placesOf(db, showIds),
   ]);
   const byPerformance = new Map(listed.map((p) => [p.id, p]));
   const byShow = new Map(plans.map((p) => [p.showId, p]));
@@ -158,6 +176,7 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
                   room: showAlertsOn() && performance.venueId === show.venueId ? performance.room : null,
                 }
               : null,
+          place: places.get(show.id) ?? null,
         },
       ];
     }),

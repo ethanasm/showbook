@@ -76,6 +76,8 @@ In production a nightly job reads the venue websites listed in `packages/scraper
 
 `VENUE_SHOWS=on` puts those shows in Discover, where saving one asks which performance. Off unless set. The setting takes effect at the nightly run (06:35 ET), not at once. To undo it, take `VENUE_SHOWS` away and let one nightly run remove the shows from Discover before you set `VENUE_LISTINGS=off`, because the same job does both. Shows people already saved stay theirs
 
+`VENUE_PILOT` names the pilot websites to read as well, separated by commas: `sf-playhouse`, `the-independent`. Unset, neither is asked anything. Taking one out removes its shows from Discover at the next nightly run
+
 ### Ticket sale times (optional)
 
 The Ticketmaster ingest also stores when tickets go on sale, presales included. `TICKET_SALES=off` stops it. Nothing it collects is shown yet

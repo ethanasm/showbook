@@ -7,7 +7,9 @@
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq, gte, isNull, max, sql } from 'drizzle-orm';
 import {
+  announcements,
   listedPerformances,
+  listedProductions,
   listingReads,
   performances,
   userVenueFollows,
@@ -17,7 +19,7 @@ import {
   type Database,
 } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { addDays, officialPage, SUGGESTIONS_PER_PERSON, todayInTimeZone } from '@showbook/shared';
+import { addDays, officialPage, SUGGESTIONS_PER_PERSON, todayInTimeZone, type StagePlace } from '@showbook/shared';
 import { activeFollowIds, followLimits } from './active-follows';
 import { parseScrapeConfig } from './scrape-config';
 
@@ -40,6 +42,8 @@ export interface VenueCoverage {
   officialUrl: string | null;
   /** Where everything that is on plays, when it is all in one room. */
   room: string | null;
+  /** That room, when it has an address of its own. */
+  place: StagePlace | null;
   /** False for one they follow that is set aside, so its shows don't come up in Discover. */
   counts: boolean;
   /** How many of their active venues are taken. Null when there is no limit. */
@@ -93,9 +97,9 @@ async function whoSays(db: Database, venue: typeof venues.$inferSelect, today: s
 }
 
 /** The one room everything still to come is in. Null when there are several, or none is named. */
-async function commonRoom(db: Database, venueId: string, today: string): Promise<string | null> {
+async function commonRoom(db: Database, venueId: string, today: string): Promise<{ room: string | null; address: string | null } | null> {
   const rooms = await db
-    .selectDistinct({ room: listedPerformances.room })
+    .selectDistinct({ room: listedPerformances.room, address: sql<string | null>`null` })
     .from(performances)
     .innerJoin(listedPerformances, sql`${listedPerformances.id}::text = ${performances.sourceId}`)
     .where(
@@ -107,14 +111,21 @@ async function commonRoom(db: Database, venueId: string, today: string): Promise
       ),
     )
     .limit(2);
-  return rooms.length === 1 ? rooms[0]!.room : null;
+  // Runs without their performances.
+  const runs = await db
+    .selectDistinct({ room: listedProductions.room, address: listedProductions.roomAddress })
+    .from(announcements)
+    .innerJoin(listedProductions, eq(listedProductions.id, announcements.id))
+    .where(and(eq(announcements.venueId, venueId), isNull(listedProductions.missingSince), gte(listedProductions.runEnd, today)))
+    .limit(2);
+  return rooms.length + runs.length === 1 ? [...rooms, ...runs][0]! : null;
 }
 
 export async function venueCoverage(db: Database, userId: string, venueId: string, now: Date = new Date()): Promise<VenueCoverage> {
   const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
   if (!venue) throw new TRPCError({ code: 'NOT_FOUND', message: 'Venue not found' });
   const today = venue.timeZone ? todayInTimeZone(venue.timeZone, now) : addDays(now.toISOString().slice(0, 10), -1);
-  const [found, room, limits, active, [suggestion], [follower], [mine]] = await Promise.all([
+  const [found, stage, limits, active, [suggestion], [follower], [mine]] = await Promise.all([
     whoSays(db, venue, today),
     commonRoom(db, venueId, today),
     followLimits(db, userId, now),
@@ -139,7 +150,8 @@ export async function venueCoverage(db: Database, userId: string, venueId: strin
     waiting,
     timeZone: venue.timeZone,
     officialUrl: found?.officialUrl ?? null,
-    room,
+    room: stage?.room ?? null,
+    place: stage?.room && stage.address ? { name: stage.room, address: stage.address } : null,
     counts: !mine || active.includes(venueId),
     places: limits && { active: active.length, max: limits.venues },
     suggestion: suggestion?.url ?? null,

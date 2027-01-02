@@ -18,6 +18,19 @@ export const listedProductions = pgTable(
     title: text('title').notNull(),
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+    /** Its first and last day, from a site that doesn't name each performance. */
+    runStart: date('run_start'),
+    runEnd: date('run_end'),
+    /** The stage that site names for the whole run. */
+    room: text('room'),
+    /** The stage's own street, when it isn't at the company's address. Only then is it somewhere to send people. */
+    roomAddress: text('room_address'),
+    /** Who else plays. */
+    support: text('support').array(),
+    /** What the site says about tickets for the whole of it. `moved`: it goes on at another venue. */
+    saleState: text('sale_state', { enum: ['on_sale', 'sold_out', 'moved'] }),
+    /** The first read that no longer listed it. Null while it is listed. */
+    missingSince: timestamp('missing_since', { withTimezone: true }),
   },
   (table) => [uniqueIndex('listed_productions_url_uq').on(table.source, table.url)],
 );

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { placeOf } from '../utils/show-night';
+import { directionsUrl, placeOf } from '../utils/show-night';
 import {
   coverageCard, dateProblem, DATE_WORDS, followLimitOf, followLimitWords, officialPage, runRange, type CoverageFacts,
 } from '../venue-words';
@@ -75,9 +75,12 @@ it('refuses a typed date that is missing or outside the run', () => {
   assert.equal(dateProblem({ date: '2029-01-01', time: '19:30' }, { runStart: null, runEnd: null }), null);
 });
 
-it('sends people to the room, not to the company’s own address', () => {
+it('sends people to a stage with its own address, and to the venue otherwise', () => {
   const venue = { name: 'San Francisco Playhouse', city: 'San Francisco', googlePlaceId: 'x' };
-  assert.deepEqual(placeOf(venue, 'Creativity Theater'), { name: 'Creativity Theater', city: 'San Francisco' });
+  const there = placeOf(venue, { name: 'Creativity Theater', address: '221 4th Street' });
+  assert.equal(
+    directionsUrl(there),
+    'https://www.google.com/maps/dir/?api=1&destination=Creativity+Theater%2C+221+4th+Street%2C+San+Francisco',
+  );
   assert.equal(placeOf(venue, null), venue);
-  assert.equal(placeOf(venue, 'San Francisco Playhouse'), venue);
 });

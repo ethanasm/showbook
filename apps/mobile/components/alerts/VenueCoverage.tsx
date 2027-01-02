@@ -142,8 +142,8 @@ export function VenueCoverageRows({
 }): React.JSX.Element {
   const { showToast } = useFeedback();
   const [suggesting, setSuggesting] = React.useState(false);
-  const { room, suggestion } = coverage;
-  const place = placeOf(venue, room);
+  const { suggestion } = coverage;
+  const place = placeOf(venue, coverage.place);
   return (
     <View>
       <ShowRowLink

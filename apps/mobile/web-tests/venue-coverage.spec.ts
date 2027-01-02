@@ -67,11 +67,12 @@ for (const [size, width, height] of SIZES) {
   test(`a date for a show saved without one on a ${size}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const server = await alertServer(page);
-    server.undated = RUN;
+    server.undated = { ...RUN, place: { name: 'Creativity Theater', address: '221 4th Street' } };
     await page.goto(`/show/${SHOW_ID}`);
     const card = page.getByTestId('undated-card');
     await expect(card).toContainText('No performance selected');
     await expect(card).toContainText('Feb 11 – Apr 6, 2027');
+    await expect(card).toContainText('Creativity Theater · 221 4th Street');
     await expect(page.getByText(/days to go/)).toHaveCount(0);
     await shoot(page, `${size}-undated`);
     await page.getByTestId('pick-performance').click();
@@ -126,15 +127,15 @@ test('a venue that was set aside says so, and is made active again', async ({ pa
 
 test('a silent source says how old it is, and a venue without one is tracked by hand', async ({ page }) => {
   const server = await alertServer(page);
-  server.coverage = { ...COVERAGE, checkedAt: '2027-02-26T17:00:00Z', delayed: true, room: 'Creativity Theater' };
+  server.coverage = { ...COVERAGE, checkedAt: '2027-02-26T17:00:00Z', delayed: true, room: 'Creativity Theater', place: { name: 'Creativity Theater', address: '221 4th Street' } };
   await page.goto(`/venues/${VENUE_ID}`);
   const card = page.getByTestId('venue-coverage');
   await expect(card).toContainText('UPDATES DELAYED');
   await expect(card).toContainText('Last good check · Feb 26, 9 AM PT');
   await expect(card).toContainText('Creativity Theater · San Francisco');
-  await expect(page.getByTestId('venue-directions')).toContainText('Creativity Theater');
+  await expect(page.getByTestId('venue-directions')).toContainText('Creativity Theater, 221 4th Street');
   await shoot(page, 'phone-venue-delayed');
-  server.coverage = { ...COVERAGE, level: 'manual', source: null, checkedAt: null, officialUrl: null, room: null };
+  server.coverage = { ...COVERAGE, level: 'manual', source: null, checkedAt: null, officialUrl: null, room: null, place: null };
   await page.reload();
   await expect(card).toContainText('MANUAL TRACKING');
   await expect(page.getByTestId('coverage-official')).toHaveCount(0);

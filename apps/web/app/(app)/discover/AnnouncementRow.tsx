@@ -155,7 +155,8 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   const sale = onSaleParts(a, today);
   const statusTone = isOnSale ? "positive" : isSoldOut || isCancelled ? "danger" : "neutral";
   // The company's row names the room it plays in, when that has its own name.
-  const room = a.listing?.room === a.venue.name ? null : a.listing?.room;
+  const named = a.listing?.room ?? a.room;
+  const room = named === a.venue.name ? null : named;
   const place = [room, a.venue.city].filter(Boolean).join(", ");
   const count = dateCount(a);
   const range = runRange(a);
@@ -167,7 +168,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
 
   const menuItems: RowMenuItem[] = [];
   // Opening night is not the night they chose.
-  if (!(a.listing && runMode)) {
+  if (!(runMode && (a.listing || !a.performanceDates))) {
     menuItems.push({ label: "Add to calendar", onSelect: () => downloadCalendar(a.id) });
   }
   if (a.ticketUrl) {
@@ -247,10 +248,11 @@ export const AnnouncementRow = memo(function AnnouncementRow({
               : sale.status}
           </span>
           <span className="discover-row__meta-dot">{" · "}</span>
-          {[KIND_LABELS[a.kind], count].filter(Boolean).join(" · ")}
-          {((range && !showDate) || support) && (
+          {/* A run that doesn't say how many dates it has would look like one night. */}
+          {[KIND_LABELS[a.kind], count ?? (showDate ? null : range)].filter(Boolean).join(" · ")}
+          {((range && count && !showDate) || support) && (
             <span className="discover-row__meta-more">
-              {[showDate ? null : range, support].filter(Boolean).map((part) => ` · ${part}`)}
+              {[showDate || !count ? null : range, support].filter(Boolean).map((part) => ` · ${part}`)}
             </span>
           )}
         </div>

@@ -81,7 +81,7 @@ describe('how well a venue is covered', () => {
     const card = await api.venues.coverage({ venueId: ID('hall') });
     assert.deepEqual(card, {
       level: 'manual', source: null, checkedAt: null, delayed: false, waiting: false, counts: true, timeZone: 'America/Los_Angeles',
-      officialUrl: null, room: null, places: null, suggestion: null,
+      officialUrl: null, room: null, place: null, places: null, suggestion: null,
     });
     await assert.rejects(api.venues.coverage({ venueId: ID('nowhere') }), { code: 'NOT_FOUND' });
   });
@@ -202,7 +202,7 @@ describe('a show saved without a date', () => {
   it('knows only the run, and takes a date and time from a ticket', async () => {
     await run();
     const facts = (await api.sales.undated({ showId: SHOW }))!;
-    assert.deepEqual(facts, { runStart: day(-20), runEnd: day(40), zone: 'PT', officialUrl: 'https://hall.example/rent', choices: [] });
+    assert.deepEqual(facts, { runStart: day(-20), runEnd: day(40), zone: 'PT', officialUrl: 'https://hall.example/rent', place: null, choices: [] });
     for (const [date, message] of [[day(41), /inside this run/], [day(-2), /passed/]] as const) {
       await assert.rejects(api.sales.setDate({ showId: SHOW, choice: { date, time: '19:00' } }), message);
     }

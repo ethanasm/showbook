@@ -285,12 +285,19 @@ export function directionsUrl(venue: {
   return `https://www.google.com/maps/dir/?${query}`;
 }
 
+/** A stage with an address of its own. */
+export interface StagePlace {
+  name: string;
+  address: string;
+}
+
 /**
- * Where a show really is. A company that plays in somebody else's room has an
- * address of its own, which is the wrong place to send anyone.
+ * Where a show really is. A company that plays on somebody else's stage has an
+ * address of its own, which is the wrong place to send anyone. A room inside
+ * the company's building has no address and isn't a place to look up.
  */
-export function placeOf<V extends { city?: string | null; name: string }>(venue: V, room: string | null | undefined): V | { name: string; city: string | null } {
-  return room && room !== venue.name ? { name: room, city: venue.city ?? null } : venue;
+export function placeOf<V extends { city?: string | null; name: string }>(venue: V, stage: StagePlace | null | undefined): V | { name: string; city: string | null } {
+  return stage ? { name: `${stage.name}, ${stage.address}`, city: venue.city ?? null } : venue;
 }
 
 const SOURCE_NAMES: Record<string, string> = { ticketmaster: 'Ticketmaster' };

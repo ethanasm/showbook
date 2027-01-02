@@ -393,7 +393,7 @@ phone): [push-notifications.md](push-notifications.md). Empty while push is off.
 
 ## Listed production and performance
 
-`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. With `VENUE_SHOWS=on` the same job copies them into `announcements` (with the production's id) and `performances` (`source_id` is the listed performance's id), which is what Discover reads. They point at no venue, artist or person. `listing_reads` holds when each website was last read with no page failing, which the morning check and a venue's coverage card look at; its `venue_id` (empty while `VENUE_SHOWS` is off), `official_url` and `level` are for that card. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
+`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. With `VENUE_SHOWS=on` the same job copies them into `announcements` (with the production's id) and `performances` (`source_id` is the listed performance's id), which is what Discover reads. They point at no venue, artist or person. A site that says only when a production runs fills `run_start`, `run_end`, `room` and `room_address` of the production and no performances; `missing_since` is then the production's own (migration 0099). `listing_reads` holds when each website was last read with no page failing, which the morning check and a venue's coverage card look at; its `venue_id` (empty while `VENUE_SHOWS` is off), `official_url` and `level` are for that card. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
 
 ---
 

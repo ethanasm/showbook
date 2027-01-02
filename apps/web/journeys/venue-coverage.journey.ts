@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { todayInTimeZone } from '../../../packages/shared/src/utils/add-show-timing';
 import { addDays } from '../../../packages/shared/src/utils/venue-time';
-import { forgetDate, listProduction, savedPerformances, siteAnswered, storedShows, suggestionsBy, venueIdOf } from './observe.mjs';
+import { forgetDate, listProduction, listRun, savedPerformances, siteAnswered, storedShows, suggestionsBy, venueIdOf } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
 import { baseUrl, openPage, runJob, setFault } from './stack.mjs';
 
@@ -57,7 +57,7 @@ test('01D a venue says where its shows come from, and a suggestion stays private
   await expect(card).toContainText(/Official listing · Checked today at/);
   await expect(card).toContainText('Julia Morgan Theater');
   await expect(card.getByRole('link', { name: 'Official listings' })).toHaveAttribute('href', 'https://berkeleyplayhouse.org/shows/');
-  await expect(page.getByTestId('venue-directions'), 'to the room, not the company').toHaveAttribute('href', /Julia%20Morgan|Julia\+Morgan/);
+  await expect(page.getByTestId('venue-directions'), 'a room without an address is in the venue').toHaveAttribute('href', /destination=37\.86/);
   await card.getByTestId('coverage-follow').click();
   await expect(card.getByTestId('coverage-follow')).toHaveText('Following · Manage');
   await shoot(page, 'venue');
@@ -139,6 +139,57 @@ test('01B a run without a date gets the performance that is picked, and no other
   await openPage(fresh, `/shows/${id}`);
   await expect(fresh.getByTestId('show-hero')).toContainText('1 PM');
   await expect(fresh.getByTestId('undated-card')).toHaveCount(0);
+});
+
+test('01D 01B a run on another stage has no date until one is typed, and keeps its stage', async ({ browser, request }) => {
+  const title = `Perfect Daughter ${randomUUID().slice(0, 6)}`;
+  const [start, end] = [addDays(today, 40), addDays(today, 80)];
+  await listRun(title, { start, end, room: 'Creativity Theater', address: '221 4th Street' });
+  expect((await runJob('venues/read-listings')).state).toBe('completed');
+  const venueId = await venueIdOf('San Francisco Playhouse');
+  await siteAnswered('sf-playhouse', venueId, 0, { url: 'https://sfplayhouse.org/', level: 'productions' });
+  await call(request, 'venues.follow', { venueId });
+
+  const page = await signIn(browser);
+  await openPage(page, `/venues/${venueId}`);
+  const card = page.getByTestId('venue-coverage');
+  await expect(card).toContainText('Production listings');
+  await expect(card).toContainText('Creativity Theater · San Francisco');
+  await expect(page.getByTestId('venue-directions')).toHaveAttribute('href', /destination=Creativity\+Theater%2C\+221\+4th\+Street%2C\+San\+Francisco$/);
+  await shoot(page, 'venue-runs');
+
+  await openPage(page, '/discover');
+  const row = page.locator('.discover-row:visible', { hasText: title });
+  await expect(row).toContainText('Creativity Theater');
+  await expect(row).not.toContainText(/performance|dates/);
+  await shoot(page, 'discover-run');
+  await row.getByRole('button', { name: /watch/i }).click();
+  await expect.poll(() => savedPerformances(user, title)).toMatchObject([{ state: 'watching', date: null, day: null }]);
+  const [{ id }] = await savedPerformances(user, title);
+
+  await openPage(page, `/shows/${id}`);
+  const undated = page.getByTestId('undated-card');
+  await expect(undated).toContainText('No performance selected');
+  await expect(undated).toContainText('Creativity Theater · 221 4th Street');
+  await expect(page.getByText(/days to go/)).toHaveCount(0);
+  await shoot(page, 'undated-run');
+  await undated.getByTestId('pick-performance').click();
+  const form = page.getByTestId('undated-form');
+  await expect(form).toContainText('Only run dates are available.');
+  await form.getByLabel('Date').fill(addDays(end, 1));
+  await form.getByLabel(/^Start/).fill('19:30');
+  await form.getByRole('button', { name: 'Confirm date' }).click();
+  await expect(form.getByRole('alert')).toContainText('Choose a date inside this run.');
+  await form.getByLabel('Date').fill(night);
+  await form.getByRole('button', { name: 'Confirm date' }).click();
+  await expect(undated).toHaveCount(0);
+  expect(await savedPerformances(user, title)).toMatchObject([{ id, state: 'watching', date: night, day: null }]);
+
+  // The next morning's read changes nothing about it.
+  expect((await runJob('venues/read-listings')).state).toBe('completed');
+  const fresh = await signIn(browser);
+  await openPage(fresh, `/shows/${id}`);
+  await expect(fresh.getByTestId('show-hero')).toContainText('7:30 PM');
 });
 
 test('01B a date typed from a ticket is kept', async ({ browser, request }) => {

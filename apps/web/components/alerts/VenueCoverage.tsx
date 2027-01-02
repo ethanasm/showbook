@@ -116,7 +116,7 @@ export function VenueCoverageCard({
 /** Suggesting a listing, and the way there. */
 export function VenueCoverageRows({ venue, coverage }: { venue: CoveredVenue; coverage: Coverage }) {
   const [suggesting, setSuggesting] = useState(false);
-  const place = placeOf(venue, coverage.room);
+  const place = placeOf(venue, coverage.place);
   return (
     <div className="al-links">
       <ShowRowLink

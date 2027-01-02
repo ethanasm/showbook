@@ -59,6 +59,7 @@ export function UndatedCard({ showId, children = null }: { showId: string; child
     <AlertCard testID="undated-card">
       <AlertHeading>{W.title}</AlertHeading>
       <Text style={[styles.line, { color: colors.muted }]}>{runRange(data.runStart, data.runEnd) ?? W.later}</Text>
+      {data.place ? <Text style={[styles.line, { color: colors.muted }]}>{`${data.place.name} · ${data.place.address}`}</Text> : null}
       <Button
         label={W.pick}
         size="lg"

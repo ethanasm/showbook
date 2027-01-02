@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, isNotNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, lt, ne, notExists, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import {
   announcements, announcementSupports, db, listedPerformances, listedProductions, performances, showNotices,
   showPerformers, shows, userPerformerFollows, userPreferences, userRegions, userVenueFollows, venues,
@@ -86,6 +86,11 @@ export async function findNotices(
   return result;
 }
 
+/** That a venue's website had it when it was read for the first time. All of that had been there all along. */
+const fromFirstRead = (id: SQL | AnyColumn) => sql<boolean>`EXISTS (
+  SELECT 1 FROM listed_productions p
+  WHERE p.id = ${id} AND p.first_seen_at < (SELECT min(f.first_seen_at) FROM listed_productions f WHERE f.source = p.source) + interval '1 hour')`;
+
 /** Notes who is new on each bill. The first time everyone counts as known. */
 async function recordSupports(now: Date, since: Date, venueIds?: string[]): Promise<Map<string, Map<string, Date>>> {
   const [started] = await db
@@ -97,6 +102,7 @@ async function recordSupports(now: Date, since: Date, venueIds?: string[]): Prom
   // One who was on the bill when it was listed has been there since then, and not since this run.
   const seenAt = sql`CASE
     WHEN ${!started} THEN NULL
+    WHEN ${fromFirstRead(sql`a.id`)} AND NOT EXISTS (SELECT 1 FROM announcement_supports known WHERE known.announcement_id = a.id) THEN NULL
     WHEN a.discovered_at > ${since.toISOString()}::timestamptz
       AND NOT EXISTS (SELECT 1 FROM announcement_supports known WHERE known.announcement_id = a.id) THEN a.discovered_at
     ELSE ${now.toISOString()}::timestamptz END`;
@@ -215,7 +221,7 @@ async function readListings(venueIds: string[], ids: string[], today: string, no
     ne(announcements.onSaleStatus, 'cancelled'),
   );
   const rows = await db
-    .select({ announcement: announcements, timeZone: venues.timeZone })
+    .select({ announcement: announcements, timeZone: venues.timeZone, old: fromFirstRead(announcements.id) })
     .from(announcements)
     .innerJoin(venues, eq(venues.id, announcements.venueId))
     .where(wanted);
@@ -245,9 +251,9 @@ async function readListings(venueIds: string[], ids: string[], today: string, no
     // A listing whose nights were all called off has none left, and its dates don't stand in for them.
     nights.set(night.announcementId, p.status === 'scheduled' ? [...others, night] : others);
   }
-  return rows.map(({ announcement: a, timeZone }) => {
+  return rows.map(({ announcement: a, timeZone, old }) => {
     const dates = a.performanceDates?.length ? a.performanceDates : [a.showDate];
-    const own = nights.get(a.id) ?? dates.map((date) => ({ date, time: null, performanceId: null, announcementId: a.id, supportIds: [], seenAt: a.discoveredAt }));
+    const own = nights.get(a.id) ?? dates.map((date) => ({ date, time: null, performanceId: null, announcementId: a.id, supportIds: [], seenAt: old ? new Date(0) : a.discoveredAt }));
     return {
       id: a.id, venueId: a.venueId, kind: a.kind, headliner: a.headliner, productionName: a.productionName,
       performerId: a.headlinerPerformerId, supportIds: a.supportPerformerIds ?? [], dates, discoveredAt: a.discoveredAt,

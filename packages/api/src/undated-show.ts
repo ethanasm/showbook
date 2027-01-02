@@ -16,9 +16,9 @@ import {
   type Database,
 } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { addDays, DATE_WORDS, instantInZone, isTimeZone, todayInTimeZone } from '@showbook/shared';
+import { addDays, DATE_WORDS, instantInZone, isTimeZone, todayInTimeZone, type StagePlace } from '@showbook/shared';
 import { leavePerformance } from './schedule/leave';
-import { zoneLabel } from './show-clock';
+import { placesOf, zoneLabel } from './show-clock';
 import { timeZoneAt } from './venue-time-zone';
 import type { ListedChoice } from './venue-listings';
 
@@ -31,6 +31,8 @@ export interface UndatedShow {
   /** "PT", for the time they type. */
   zone: string | null;
   officialUrl: string | null;
+  /** The stage it plays on, when that isn't at the venue's address. */
+  place: StagePlace | null;
   /** Every performance still to come that the listing names, in order. */
   choices: ListedChoice[];
 }
@@ -109,6 +111,7 @@ export async function undatedShow(db: Database, userId: string, showId: string, 
     runEnd: show.lastDay,
     zone: show.timeZone && zoneLabel(show.timeZone, show.firstDay ? instantInZone(show.firstDay, '12:00', show.timeZone) : now),
     officialUrl: show.listingUrl ?? show.ticketUrl,
+    place: (await placesOf(db, [showId])).get(showId) ?? null,
     choices: await choicesFor(db, showId, now),
   };
 }

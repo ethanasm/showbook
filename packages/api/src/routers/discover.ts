@@ -998,6 +998,11 @@ export const discoverRouter = router({
         announcement.runStartDate !== null &&
         announcement.runEndDate !== null &&
         announcement.runStartDate !== announcement.runEndDate;
+      // One night that we know the performance of: there is nothing to ask.
+      if (input.performanceId === undefined && !isRun && announcement.sourceEventId?.startsWith(LISTING_PREFIX)) {
+        const choices = await listedChoices(db, input.announcementId);
+        if (choices.length === 1) chosen = choices[0]!;
+      }
       const isDatePickingRun = isRun && announcement.kind !== 'festival';
 
       const showDate: string | null = chosen
