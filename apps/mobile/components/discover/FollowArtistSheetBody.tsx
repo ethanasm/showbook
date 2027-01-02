@@ -29,6 +29,8 @@ import { trpc } from '@/lib/trpc';
 import { invalidateDiscoverFeeds } from '@/lib/cache';
 import { useNetwork } from '@/lib/network';
 import { useFeedback } from '@/lib/feedback';
+import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
+import { askFollowLimit } from '@/lib/follow-limit';
 import { useDebouncedValue } from '@showbook/shared/hooks';
 import { entityLimitReachedHint } from '@showbook/shared';
 
@@ -70,7 +72,12 @@ export function FollowArtistSheetBody({
       showToast({ kind: 'success', text: `Following ${vars.name}` });
       onFollowed(data.performerId);
     },
-    onError: (err) => {
+    onError: async (err, vars) => {
+      const asked = await askFollowLimit(err, async (replacing) => {
+        const { performerId } = await utils.client.performers.followAttraction.mutate({ ...vars, replacing });
+        onFollowed(performerId);
+      });
+      if (asked !== null) return;
       showToast({
         kind: 'error',
         text: err instanceof Error ? err.message : 'Could not follow artist',
@@ -95,6 +102,7 @@ export function FollowArtistSheetBody({
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.ink }]}>Follow an artist</Text>
       </View>
+      <FollowLimitSheet />
 
       {atCap ? (
         <Text

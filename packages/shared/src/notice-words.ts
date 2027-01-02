@@ -25,6 +25,8 @@ export interface NoticeFacts {
   dates: readonly string[];
   /** The whole run, for one that goes on longer. */
   runStart: string | null;
+  /** Its last day, when the venue says only from when to when it runs. */
+  runEnd?: string | null;
   /** The start, when there is one new night and its time is known. */
   startsAt: Date | null;
   timeZone: string | null;
@@ -84,7 +86,9 @@ export function noticeWords(f: NoticeFacts): NoticeWords {
   const clock = f.startsAt && one ? saleClock(f.startsAt, f.timeZone) : null;
   const age = f.madeOn === f.today ? 'Just now' : f.madeOn === addDays(f.today, -1) ? 'Yesterday' : short(f.madeOn);
   const newIn = f.city ? `New in ${f.city}` : 'New for you';
-  const range = one
+  const range = one && f.runEnd
+    ? `${short(first)} – ${short(f.runEnd)}, ${year(f.runEnd)}`
+    : one
     ? `${day(first, { weekday: 'short', month: 'short', day: 'numeric' })}, ${year(first)}`
     : `${short(f.runStart ?? first)} – ${short(last)}, ${year(last)}`;
   const place = [range, clock, f.room ?? f.venue, f.city].filter(Boolean).join(' · ');
@@ -140,7 +144,7 @@ export function noticeWords(f: NoticeFacts): NoticeWords {
           title: `${f.act} at ${f.venue}`,
           text: null,
           where: place,
-          action: one ? 'See the show' : 'See the dates',
+          action: one && !f.runEnd ? 'See the show' : 'See the dates',
           headline: `A new show${city}`,
         };
     }
@@ -172,8 +176,8 @@ export function noticeWords(f: NoticeFacts): NoticeWords {
       ].filter(Boolean).join(' '),
       lines: [
         {
-          label: one ? `${weekday(first)}, ${short(first)}` : f.kind === 'extension' ? 'Now playing' : 'Dates',
-          value: clock ?? (one ? year(first) : `${short(f.runStart ?? first)} – ${short(last)}`),
+          label: one && f.runEnd ? 'Dates' : one ? `${weekday(first)}, ${short(first)}` : f.kind === 'extension' ? 'Now playing' : 'Dates',
+          value: clock ?? (one && f.runEnd ? `${short(first)} – ${short(f.runEnd)}` : one ? year(first) : `${short(f.runStart ?? first)} – ${short(last)}`),
         },
         ...(f.sale && saleAt ? [{ label: saleName(f.sale), value: saleMoment(saleAt, f.timeZone) }] : []),
       ],
@@ -193,4 +197,7 @@ export const NOTICE_PAGE = {
   discover: 'Open Discover',
   /** Over the listing in Discover that an alert led to. */
   fromAlert: 'From your alert',
+  finding: 'Loading the show…',
+  findFailed: 'Couldn’t load the show from your alert.',
+  retry: 'Try again',
 } as const;

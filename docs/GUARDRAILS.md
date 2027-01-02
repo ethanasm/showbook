@@ -850,7 +850,7 @@ both. What costs money or draws on a shared key is checked where it is spent:
 1 venue count (`active-follows.ts`): those are in Discover's followed feeds. Until
 somebody chooses, the newest count, and Pro brings all of them back. One more asks
 which gives way (`data.followLimit`, then `replacing`), and the one set aside stays
-followed.
+followed. Both apps ask that wherever a follow is refused.
 `/preferences/subscription/follows` (web) and `/active-follows` (phone) let
 somebody choose which count after losing Pro.
 

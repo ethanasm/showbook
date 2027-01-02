@@ -23,6 +23,7 @@ import { showShowAddedToast } from "@/components/add/ShowAddedToast";
 import { useKeepInDraft, useKeptDraft } from "@/lib/kept-draft";
 import { atAddPlace } from "@/lib/add-steps";
 import { keptNewerMessage } from "@/lib/kept-newer";
+import { followOrChoose } from "@/lib/follow-limit";
 import { trpc } from "@/lib/trpc";
 import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
 import { usePlaceSearch } from "@/lib/usePlaceSearch";
@@ -361,12 +362,14 @@ export function useAddShowForm() {
           }
         },
         onFollowPerformer: async (performerId) => {
-          await utils.client.performers.follow.mutate({ performerId });
+          const followed = await followOrChoose((replacing) => utils.client.performers.follow.mutate({ performerId, replacing }));
           void utils.performers.followed.invalidate();
+          return followed;
         },
         onFollowVenue: async (venueId) => {
-          await utils.client.venues.follow.mutate({ venueId });
+          const followed = await followOrChoose((replacing) => utils.client.venues.follow.mutate({ venueId, replacing }));
           void utils.venues.followed.invalidate();
+          return followed;
         },
       },
     });

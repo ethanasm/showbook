@@ -2,9 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import { Check } from "lucide-react";
-import { formatClockTime, formatPerformanceDay, groupByMonth } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
 import { Modal } from "@/components/design-system/Modal";
+import { PerformanceTiles } from "@/components/PerformanceTiles";
 import { trpc } from "@/lib/trpc";
 
 /**
@@ -38,8 +38,6 @@ export function PerformanceChooser({
   const choices = query.data?.performances ?? [];
   const chosenId = isWatching ? query.data?.chosenId : undefined;
   const undecided = chosenId === null && query.data?.savedDate === null;
-  const thisYear = String(new Date().getFullYear());
-  const rooms = new Set(choices.map((c) => c.room)).size > 1;
 
   // The dialog takes focus before the list is there, and a new list can be
   // without the row that had it.
@@ -74,39 +72,12 @@ export function PerformanceChooser({
           </p>
         ) : null}
         <div ref={listRef} className="discover-performances">
-          {groupByMonth(choices, thisYear).map((month) => (
-            <section key={month.key}>
-              <h3 className="discover-performances__month">{month.label}</h3>
-              <ul className="discover-performances__grid" aria-label={month.label}>
-                {month.performances.map((c) => {
-                  const time = formatClockTime(c.localTime) || "No time yet";
-                  const room = rooms ? c.room : null;
-                  return (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        // With the month: a run can have a Sat 20 in February and in March.
-                        aria-label={[formatPerformanceDay(c.localDate, thisYear), time, room].filter(Boolean).join(", ")}
-                        className="discover-performances__tile"
-                        aria-pressed={c.id === chosenId}
-                        // Not `disabled`, which would drop the focus out of the dialog.
-                        aria-disabled={isPending}
-                        data-testid={`performance-${c.localDate}-${c.localTime ?? "day"}`}
-                        onClick={() => !isPending && (c.id === chosenId ? onClose() : onChoose(c.id))}
-                      >
-                        <span className="discover-performances__day">
-                          {c.day}
-                          {c.id === chosenId && <Check size={16} aria-hidden="true" />}
-                        </span>{" "}
-                        <span>{time}</span>
-                        {room && <span className="discover-performances__room"> {room}</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
+          <PerformanceTiles
+            choices={choices}
+            chosenId={chosenId}
+            isPending={isPending}
+            onPick={(id) => (id === chosenId ? onClose() : onChoose(id))}
+          />
           <div className="discover-performances__foot">
             <Button
               variant={undecided ? "accent" : "soft"}

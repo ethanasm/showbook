@@ -42,6 +42,7 @@ import {
   userVenueFollows,
   userVenueNames,
   users,
+  venueListingSuggestions,
   venues,
 } from "@showbook/db";
 import { hasSpotifyData, withoutSpotifyFields } from "./account-export";
@@ -395,6 +396,17 @@ export async function buildAccountExport(userId: string) {
     .where(eq(showNotices.userId, userId))
     .orderBy(showNotices.createdAt);
 
+  const suggestedListings = await db
+    .select({
+      venueId: venueListingSuggestions.venueId,
+      venue: venueListingSuggestions.venueName,
+      url: venueListingSuggestions.url,
+      suggestedAt: venueListingSuggestions.createdAt,
+    })
+    .from(venueListingSuggestions)
+    .where(eq(venueListingSuggestions.userId, userId))
+    .orderBy(venueListingSuggestions.createdAt);
+
   const showPlanRows = await db
     .select({
       showId: showPlans.showId,
@@ -419,6 +431,7 @@ export async function buildAccountExport(userId: string) {
     showAnnouncements,
     scheduleChanges.flatMap((c) => [{ venueId: c.fromVenueId }, { venueId: c.toVenueId }]),
     showAlerts,
+    suggestedListings,
   ].flatMap((rows) => rows.map((r) => r.venueId)));
   // How the operator has the venue's website read, and who took its photo, are
   // not about the user.
@@ -483,6 +496,7 @@ export async function buildAccountExport(userId: string) {
     ...(showDetails.length > 0 ? { showDetails } : {}),
     ...(privateCalendar ? { privateCalendar } : {}),
     ...(showAlerts.length > 0 ? { showAlerts } : {}),
+    ...(suggestedListings.length > 0 ? { suggestedListings } : {}),
     emailForwarding: forwarding
       ? {
           address: inbound ? forwardingAddress(forwarding.token, inbound) : null,

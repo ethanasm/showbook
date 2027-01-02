@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { showClock, zoneLabel, type ClockedShow } from '../show-clock';
 
 const show: ClockedShow = {
-  id: 's', date: '2027-02-20', endDate: null, performanceId: 'p', sourceRefs: null, ticketStatus: null,
+  id: 's', date: '2027-02-20', endDate: null, performanceId: 'p', venueId: 'v', sourceRefs: null, ticketStatus: null,
   venue: { timeZone: 'America/Los_Angeles' },
 };
 const listed = {

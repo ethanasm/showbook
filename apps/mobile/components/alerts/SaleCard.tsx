@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { remindableSales, saleCard, saleCardStaysFor, WATCH_TITLE } from '@showbook/shared';
 
 import { Button } from '../design-system';
@@ -32,6 +33,7 @@ export function SaleCard({
 }): React.ReactNode {
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
+  const router = useRouter();
   const [editing, setEditing] = React.useState(false);
   const [all, setAll] = React.useState(false);
   const { data, refetch } = trpc.sales.forShow.useQuery(
@@ -90,6 +92,16 @@ export function SaleCard({
           }
           onPress={remind ? () => setEditing(true) : openOfficial}
           testID={remind ? 'sale-remind' : 'sale-official'}
+        />
+      ) : null}
+      {card.resale ? (
+        <Button
+          label="Check resale"
+          variant="secondary"
+          size="lg"
+          fullWidth
+          onPress={() => router.push(`/show/${showId}/resale`)}
+          testID="sale-resale"
         />
       ) : null}
       {card.windows.length > 0 ? (

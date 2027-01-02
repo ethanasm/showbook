@@ -33,6 +33,8 @@ import { assertUnderFollowCap } from '../follow-caps';
 import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { loadVenueNameOverrides } from '../venue-names';
 import { withListings } from '../venue-listings';
+import { showAlertsOn } from '../show-alerts';
+import { suggestListing, venueCoverage } from '../venue-coverage';
 import { child } from '@showbook/observability';
 import { showsCounted, wasThere } from '../was-there';
 
@@ -530,6 +532,20 @@ export const venuesRouter = router({
         hasShows: saved > 0,
         upcomingCount: dedupedUpcoming.length,
       };
+    }),
+
+  /** Who says what is on here, and when they were last asked. Null while the new screens are off. */
+  coverage: protectedProcedure
+    .input(z.object({ venueId: z.string().uuid() }))
+    .query(({ ctx, input }) => (showAlertsOn() ? venueCoverage(ctx.db, ctx.session.user.id, input.venueId) : null)),
+
+  /** Keeps a page this person says lists the venue's shows. Private, and never opened. */
+  suggestListing: protectedProcedure
+    .input(z.object({ venueId: z.string().uuid(), url: z.string().max(2000) }))
+    .mutation(({ ctx, input }) => {
+      if (!showAlertsOn()) throw new TRPCError({ code: 'NOT_FOUND', message: 'Not available' });
+      enforceRateLimit(`venues.suggestListing:${ctx.session.user.id}`, FOLLOW_RATE_LIMIT);
+      return suggestListing(ctx.db, ctx.session.user.id, input);
     }),
 
   /**

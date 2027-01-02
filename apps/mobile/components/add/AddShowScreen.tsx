@@ -63,6 +63,7 @@ import { AddStarters } from './AddStarters';
 import { ImportList } from '../import/ImportList';
 import { takeByHand } from '@/lib/import-by-hand';
 import { SavedShowCard } from './SavedShowCard';
+import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
 import { CheckRow } from '../CheckRow';
 import { TimeField } from '../TimeField';
@@ -577,6 +578,7 @@ export function AddShowScreen({
       onLayout={onRootLayout}
       testID="add-screen"
     >
+      <FollowLimitSheet />
       {importOpen ? (
         <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
           <ImportList
