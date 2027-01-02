@@ -4,7 +4,7 @@ import { addDays } from '../../../packages/shared/src/utils/venue-time';
 import { todayInTimeZone } from '../../../packages/shared/src/utils/add-show-timing';
 import { forgetDate, listPerformance, savedPerformances, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
-import { modelAnswers, setFault } from './stack.mjs';
+import { modelAnswers, openPage, setFault } from './stack.mjs';
 
 /**
  * 02B, R3: a flyer for two cities and a run that is watched with no date.
@@ -58,7 +58,7 @@ test('R3 a flyer asks for what it leaves out, and a listing goes on the saved ru
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const scan = () => page.getByTestId('flyer-file').setInputFiles(poster);
 
-  await page.goto('/add/flyer');
+  await openPage(page, '/add/flyer');
   await shoot('scan');
   // A file that is no picture is refused here, before anything is asked or sent.
   await page.getByTestId('flyer-file').setInputFiles({ name: 'poster.heic', mimeType: 'image/heic', buffer: Buffer.from('no picture') });
@@ -113,12 +113,12 @@ test('R3 a flyer asks for what it leaves out, and a listing goes on the saved ru
   await expect(page.getByText('We couldn’t tell whether that saved.', { exact: false }).or(page.getByRole('heading', { name: 'You have this show' })).first()).toBeVisible();
   const linked = [{ id: runId, state: 'watching', date: day, day, time: '19:30' }];
   expect(await mine()).toEqual(linked);
-  await page.goto(`/shows/${runId}`);
+  await openPage(page, `/shows/${runId}`);
   await page.getByRole('tab', { name: /Notes/ }).click();
   await expect(page.getByText('Ask Jules about the run.').first()).toBeVisible();
 
   // The same flyer again changes nothing.
-  await page.goto('/add/flyer');
+  await openPage(page, '/add/flyer');
   await scan();
   await place.selectOption({ index: 1 });
   await page.getByLabel('Year').fill(year);
@@ -129,7 +129,7 @@ test('R3 a flyer asks for what it leaves out, and a listing goes on the saved ru
   await page.waitForURL(`**/shows/${runId}`);
 
   // The other city is a show of its own, saved once even when its first answer is lost.
-  await page.goto('/add/flyer');
+  await openPage(page, '/add/flyer');
   await scan();
   await place.selectOption({ index: 2 });
   await page.getByLabel('Year').fill(year);
@@ -177,7 +177,7 @@ test('R3 with two saved runs, the person says which one the listing is for', asy
   const context = await browser.newContext({ baseURL });
   await context.addCookies([{ name: SESSION_COOKIE, value: await mintSession(fan), url: baseURL!, httpOnly: true, sameSite: 'Lax' }]);
   const page = await context.newPage();
-  await page.goto('/add/flyer');
+  await openPage(page, '/add/flyer');
   await page.getByTestId('flyer-file').setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: await page.screenshot() });
   const check = page.getByRole('heading', { name: 'Check the flyer' });
   const yes = page.getByRole('button', { name: 'Yes, use AI' });
