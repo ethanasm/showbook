@@ -440,9 +440,13 @@ describe('saving a performance', () => {
 
     await as(USER).pickDate({ showId: show.id, performanceDate: '2027-02-20' });
     assert.equal((await detail(show.id)).showTime, '19:00');
-    await as(USER).pickDate({ showId: show.id, performanceDate: '2027-02-26' });
-    assert.partialDeepStrictEqual(await showsOf(USER), [{ date: '2027-02-26', performanceId: null }]);
+    // Two that day, and nobody said which.
+    await as(USER).pickDate({ showId: show.id, performanceDate: '2027-03-13' });
+    assert.partialDeepStrictEqual(await showsOf(USER), [{ date: '2027-03-13', performanceId: null }]);
     assert.equal((await detail(show.id)).showTime, null);
+    // The only one of its day is the one.
+    await as(USER).pickDate({ showId: show.id, performanceDate: '2027-02-28' });
+    assert.equal((await detail(show.id)).showTime, '14:00');
   });
 
   it('follows a performance the venue moved only when it is chosen again', async () => {
