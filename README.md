@@ -34,7 +34,7 @@ There's a map of everywhere you've been, too.
 
 Follow the artists and venues you care about. When they announce something, it shows up in Discover with the on-sale date, and in a morning email if you want one.
 
-![Discover: newly announced shows by date, each marked sold out, on sale or presale, with a Save button](docs/screenshots/web-discover-light.webp)
+![Discover: newly announced shows by date, each marked sold out, on sale or presale, with a Watch button](docs/screenshots/web-discover-light.webp)
 
 ## On your phone
 

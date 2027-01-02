@@ -36,7 +36,7 @@ const RUN = {
 };
 const OUT_DIR = join(__dirname, '.screenshots');
 
-test('saving a listed run asks which performance and sends that one', async ({ page }) => {
+test('watching a listed run asks which performance and sends that one', async ({ page }) => {
   mkdirSync(OUT_DIR, { recursive: true });
   await page.addInitScript((user) => {
     window.localStorage.setItem('secureStore::showbook.auth.token', 'performances-token');
@@ -97,11 +97,11 @@ test('saving a listed run asks which performance and sends that one', async ({ p
 
   await page.goto('/discover');
   const row = page.getByTestId('discover-row-run-a-come-from-away').first();
-  await expect(row).toContainText('4 performances to');
+  await expect(row).toContainText('Theatre · 4 performances');
   await expect(row).toContainText('Berkeley Playhouse · Julia Morgan Theater');
   await page.screenshot({ path: join(OUT_DIR, 'discover-performances-row.png'), animations: 'disabled' });
 
-  await page.getByRole('button', { name: 'Save Come From Away' }).click();
+  await page.getByRole('button', { name: 'Watch Come From Away' }).click();
   const sheet = page.getByTestId('performance-sheet-body');
   await expect(sheet.getByTestId(`performance-${TWO_SHOWS}-13:00`)).toContainText('1 PM');
   const evening = sheet.getByTestId(`performance-${TWO_SHOWS}-19:00`);
@@ -116,7 +116,7 @@ test('saving a listed run asks which performance and sends that one', async ({ p
   await expect.poll(() => saved).toEqual([{ announcementId: RUN.id, performanceId: PERFORMANCES[2]!.id }]);
 
   // Opened again, it marks the evening show and can leave the date open.
-  await page.getByRole('button', { name: 'Change saved performance of Come From Away' }).click();
+  await page.getByRole('button', { name: 'Change performance of Come From Away' }).click();
   await expect(evening).toHaveAttribute('aria-checked', 'true');
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(OUT_DIR, 'discover-performances-saved.png'), animations: 'disabled' });
@@ -125,7 +125,7 @@ test('saving a listed run asks which performance and sends that one', async ({ p
   await expect.poll(() => saved).toHaveLength(2);
   expect(saved[1]).toEqual(saved[0]);
 
-  const change = page.getByRole('button', { name: 'Change saved performance of Come From Away' });
+  const change = page.getByRole('button', { name: 'Change performance of Come From Away' });
   await change.click();
   await sheet.getByTestId('performance-undecided').click();
   await expect.poll(() => saved.at(-1)).toEqual({ announcementId: RUN.id, performanceId: null });

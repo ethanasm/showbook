@@ -89,7 +89,7 @@ describe('rowStatus', () => {
       detail: 'in 44 days',
     });
     assert.deepEqual(rowStatus('watching', null, TODAY), {
-      label: 'Saved',
+      label: 'Watching',
       tone: 'muted',
       detail: '',
     });
@@ -154,7 +154,7 @@ describe('showsSummary', () => {
         ],
         'upcoming',
       ),
-      '3 upcoming: 1 with tickets, 2 saved',
+      '3 upcoming: 1 with tickets, 2 watching',
     );
     assert.equal(showsSummary([{ state: 'past', date: '2020-01-01' }], 'upcoming'), 'Nothing upcoming');
   });

@@ -301,6 +301,11 @@ export function isEmptySelection(selection: DiscoverSelection): boolean {
   return !selection.newOnly && FACET_KEYS.every((key) => selection[key] === null);
 }
 
+/** How many filters are in use: New, and each menu with a pick in it. */
+export function activeFilterCount(selection: DiscoverSelection): number {
+  return (selection.newOnly ? 1 : 0) + FACET_KEYS.filter((key) => selection[key] !== null).length;
+}
+
 /** Tick or untick one entry. Unticking the last one turns the menu off. */
 export function toggleFacetId(facet: Facet, id: string): Facet {
   if (!Array.isArray(facet)) return [id];

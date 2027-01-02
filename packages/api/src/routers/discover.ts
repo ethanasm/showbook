@@ -10,6 +10,7 @@ import {
   announcements,
   showAnnouncementLinks,
   shows,
+  mediaAssets,
   showPerformers,
   userVenueFollows,
   userPerformerFollows,
@@ -1162,6 +1163,8 @@ export const discoverRouter = router({
    * it stays and the answer says so (`success: false` with its state). It
    * is an answer rather than an error because an installed phone app would
    * queue an error for retry; it refetches its watched list after this.
+   * `restorable` says whether Undo may be offered: false when the show held
+   * a note, a date or anything else watching it again wouldn't bring back.
    */
   unwatchlist: protectedProcedure
     .input(z.object({ announcementId: z.string().uuid() }))
@@ -1172,9 +1175,25 @@ export const discoverRouter = router({
         .select({
           showId: showAnnouncementLinks.showId,
           state: shows.state,
+          // Something of theirs that watching it again wouldn't bring back.
+          // A chosen performance isn't: the client sends it with the watch.
+          edited: sql<boolean>`(
+            coalesce(${shows.notes}, '') <> ''
+            or coalesce(${shows.seat}, '') <> ''
+            or ${shows.pricePaid} is not null
+            or ${shows.ticketStatus} is not null
+            or ${shows.tourName} is not null
+            or (${shows.performanceId} is null and ${shows.date} is not null and (
+              ${shows.date} <> coalesce(${announcements.runStartDate}, ${announcements.showDate})
+              or (${announcements.kind} <> 'festival' and ${announcements.runEndDate} <> ${announcements.runStartDate})
+            ))
+            or (select count(*) from ${showPerformers} where ${showPerformers.showId} = ${shows.id}) > 1
+            or exists (select 1 from ${mediaAssets} where ${mediaAssets.showId} = ${shows.id})
+          )`,
         })
         .from(showAnnouncementLinks)
         .innerJoin(shows, eq(showAnnouncementLinks.showId, shows.id))
+        .innerJoin(announcements, eq(showAnnouncementLinks.announcementId, announcements.id))
         .where(
           and(
             eq(showAnnouncementLinks.announcementId, input.announcementId),
@@ -1201,9 +1220,11 @@ export const discoverRouter = router({
           ),
         )
         .returning({ id: shows.id });
-      if (deleted.length > 0) return { success: true };
+      if (deleted.length > 0) {
+        return { success: true, restorable: !links.some((l) => l.state === 'watching' && l.edited) };
+      }
 
       const kept = links.find((l) => l.state !== 'watching');
-      return { success: false, state: kept?.state ?? 'ticketed' };
+      return { success: false, restorable: false, state: kept?.state ?? 'ticketed' };
     }),
 });

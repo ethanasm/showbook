@@ -93,9 +93,9 @@ export default function SupportPage() {
         <strong>Delete show</strong>.
       </p>
 
-      <h2>Why did a show I saved disappear?</h2>
+      <h2>Why did a show I was watching disappear?</h2>
       <p>
-        A show you saved without tickets is removed once its last date has
+        A show you watch without tickets is removed once its last date has
         passed. Choose <strong>I have tickets</strong> before then and it
         stays in your history.
       </p>

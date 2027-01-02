@@ -163,6 +163,7 @@ test.describe('mobile web — discover region filter', () => {
     await page.waitForLoadState('networkidle');
     await expect(page.getByText('Jay Som').first()).toBeVisible();
 
+    await page.getByTestId('discover-filters').click();
     await page.getByTestId('discover-filter-regions').click();
     await expect(page.getByLabel('Any region I follow, 4 shows')).toBeVisible();
     await expect(page.getByLabel('San Francisco, 1 show')).toBeVisible();
@@ -175,13 +176,12 @@ test.describe('mobile web — discover region filter', () => {
     });
     await page.getByTestId('discover-menu-done').click();
 
-    await expect(page.getByTestId('discover-filter-regions')).toHaveText('New York');
-    // Picking widens the last chip; the row scrolls so its clear button shows.
-    await expect(page.getByTestId('discover-filter-regions-clear')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters1');
     await expect(page.getByText('John Mulaney').first()).toBeVisible();
     await expect(page.getByText('Jay Som')).toHaveCount(0);
 
     // None of these venues is followed; the search still narrows to one.
+    await page.getByTestId('discover-search-button').click();
     await page.getByTestId('discover-search-input').fill('Bowery');
     await expect(page.getByText('Phoebe Bridgers').first()).toBeVisible();
     await expect(page.getByText('Black Country, New Road').first()).toBeVisible();
@@ -195,6 +195,6 @@ test.describe('mobile web — discover region filter', () => {
     await page.getByTestId('discover-search-input').fill('zzz');
     await expect(page.getByText('Nothing near New York matches “zzz”.')).toBeVisible();
     await page.getByTestId('discover-clear-filters').click();
-    await expect(page.getByTestId('discover-filter-regions')).toHaveText('Region');
+    await expect(page.getByTestId('discover-filters')).toHaveText('Filters');
   });
 });

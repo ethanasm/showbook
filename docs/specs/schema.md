@@ -108,7 +108,7 @@ Three states. Watching shows auto-delete on expiry.
 
 | From | To | Trigger | Side effects |
 |------|----|---------|-------------|
-| *(new)* | `watching` | User taps "Save" on Discover announcement | Creates Show with minimal data (headliner, venue, date, kind). Links to announcement via `show_announcement_link` |
+| *(new)* | `watching` | User taps "Watch" on Discover announcement | Creates Show with minimal data (headliner, venue, date, kind). Links to announcement via `show_announcement_link` |
 | *(new)* | `ticketed` | User adds future show via Add flow with seat/price | Full enrichment pipeline runs |
 | *(new)* | `past` | User adds show via Add flow with past date | Full enrichment pipeline runs. Setlist.fm queried immediately |
 | `watching` | `ticketed` | User taps "I have tickets", enters seat/price | Enrichment pipeline runs for any missing data |

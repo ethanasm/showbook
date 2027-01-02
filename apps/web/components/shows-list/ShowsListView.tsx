@@ -248,7 +248,7 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
   const summary = isUpcoming
     ? upcomingTotal === 0
       ? "Nothing upcoming."
-      : `${upcomingTotal} upcoming: ${ticketedCount} with tickets, ${watchingCount} saved.`
+      : `${upcomingTotal} upcoming: ${ticketedCount} with tickets, ${watchingCount} watching.`
     : pastTotal === 0
       ? "No past shows yet."
       : `${plural(pastTotal, "show")}${pastYears.length > 0 ? ` since ${pastYears[pastYears.length - 1]}` : ""}.`;
@@ -564,7 +564,7 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
                 </Link>
               ))}
             </div>
-            <p className="sl-tbd__note">Saved shows with no date yet wait here.</p>
+            <p className="sl-tbd__note">Shows you’re watching with no date yet wait here.</p>
           </section>
         )}
 

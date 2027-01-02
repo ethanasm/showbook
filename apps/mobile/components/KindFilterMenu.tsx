@@ -29,7 +29,7 @@ import { KIND_ICON } from './KindBadge';
 
 export type KindFilterValue = 'all' | Kind;
 
-const OPTIONS: readonly { value: KindFilterValue; label: string }[] = [
+export const KIND_FILTER_OPTIONS: readonly { value: KindFilterValue; label: string }[] = [
   { value: 'all', label: 'All shows' },
   { value: 'concert', label: 'Concert' },
   { value: 'theatre', label: 'Theatre' },
@@ -106,7 +106,7 @@ export function KindFilterMenu({
           ]}
           testID={`${testIDPrefix}-kind-menu`}
         >
-          {OPTIONS.map(({ value: v, label }) => {
+          {KIND_FILTER_OPTIONS.map(({ value: v, label }) => {
             const active = v === value;
             const Icon = v === 'all' ? null : KIND_ICON[v];
             return (

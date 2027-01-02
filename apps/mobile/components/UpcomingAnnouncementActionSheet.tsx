@@ -1,7 +1,7 @@
 /**
  * Action sheet for an upcoming-announcement row, on Discover, Map and the
- * venue and artist pages. On Discover it opens from the row's More button, a
- * long-press, or a tap on the row; Watch is the only action that also sits
+ * venue and artist pages. On Discover it opens from a tap or a long-press on
+ * the row, and holds the artist and venue links the row leaves out; Watch is the only action that also sits
  * inline on the row.
  *
  * Datebook: a header (date tile, title, "Concert at <venue>",
@@ -19,7 +19,7 @@
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isTicketmasterUrl, SHOW_STATE_ACTIONS } from '@showbook/shared';
-import { BookmarkCheck, BookmarkPlus, ExternalLink, Ticket, X } from '@/lib/icons';
+import { Check, ExternalLink, Eye, MapPin, MicVocal, Ticket, X } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { TicketmasterMark } from './BrandIcons';
@@ -51,7 +51,7 @@ export interface UpcomingAnnouncementActionSheetProps {
    */
   canWatch: boolean;
   isWatching: boolean;
-  /** Save asks which performance first. */
+  /** Watch asks which performance first. */
   listed?: boolean;
   /**
    * Set once the user has tickets for this show (or has been): the sheet
@@ -60,6 +60,9 @@ export interface UpcomingAnnouncementActionSheetProps {
   onOpenSavedShow?: () => void;
   /** Ticket URL — when null, the "Buy tickets" row is omitted. */
   ticketUrl: string | null | undefined;
+  /** Discover: the artist's and the venue's own pages. */
+  onOpenArtist?: () => void;
+  onOpenVenue?: () => void;
   /** Toggle the announcement's watch state. Caller wraps the hook. */
   onToggleWatch: () => void;
   /** Open the Add Show form pre-filled with this announcement. */
@@ -88,6 +91,8 @@ export function UpcomingAnnouncementActionSheet({
   ticketUrl,
   onToggleWatch,
   onMarkTicketed,
+  onOpenArtist,
+  onOpenVenue,
   header,
 }: UpcomingAnnouncementActionSheetProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -112,6 +117,12 @@ export function UpcomingAnnouncementActionSheet({
     onOpenSavedShow?.();
   };
 
+  const leaveTo = (go: () => void) => (): void => {
+    void hapticSelection();
+    onClose();
+    go();
+  };
+
   const onTicketmaster = isTicketmasterUrl(ticketUrl);
   const handleOpenTickets = (): void => {
     if (!ticketUrl) return;
@@ -123,7 +134,7 @@ export function UpcomingAnnouncementActionSheet({
   };
 
   // First-frame estimate only; the sheet measures the body after that.
-  const rowCount = (canWatch && !onOpenSavedShow ? 1 : 0) + 1 + (ticketUrl ? 1 : 0);
+  const rowCount = (canWatch && !onOpenSavedShow ? 1 : 0) + 1 + [ticketUrl, onOpenArtist, onOpenVenue].filter(Boolean).length;
   const estimatedBodyHeight =
     BODY_PADDING_TOP +
     (header ? HEADER_HEIGHT : 0) +
@@ -145,15 +156,14 @@ export function UpcomingAnnouncementActionSheet({
           <View style={styles.headerText}>
             <Text
               style={[styles.headerTitle, { color: colors.ink }]}
-              numberOfLines={1}
               testID="announcement-action-title"
             >
               {header.title}
             </Text>
-            <Text style={[styles.headerSub, { color: colors.muted }]} numberOfLines={1}>
+            <Text style={[styles.headerSub, { color: colors.muted }]}>
               {header.subtitle}
             </Text>
-            <Text style={[styles.headerDetail, { color: colors.muted }]} numberOfLines={1}>
+            <Text style={[styles.headerDetail, { color: colors.muted }]}>
               {header.detail}
             </Text>
           </View>
@@ -175,9 +185,9 @@ export function UpcomingAnnouncementActionSheet({
         <ActionRow
           icon={
             isWatching ? (
-              <BookmarkCheck size={20} color={colors.accentText} strokeWidth={2} />
+              <Check size={20} color={colors.accentText} strokeWidth={2} />
             ) : (
-              <BookmarkPlus size={20} color={colors.bg} strokeWidth={2} />
+              <Eye size={20} color={colors.bg} strokeWidth={2} />
             )
           }
           iconBackground={isWatching ? colors.accent : colors.ink}
@@ -213,6 +223,22 @@ export function UpcomingAnnouncementActionSheet({
           label={onTicketmaster ? 'Buy tickets on Ticketmaster' : 'Buy tickets'}
           onPress={handleOpenTickets}
           testID="announcement-action-buy-tickets"
+        />
+      ) : null}
+      {onOpenArtist ? (
+        <ActionRow
+          icon={<MicVocal size={20} color={colors.ink} strokeWidth={2} />}
+          label="Go to artist"
+          onPress={leaveTo(onOpenArtist)}
+          testID="announcement-action-artist"
+        />
+      ) : null}
+      {onOpenVenue ? (
+        <ActionRow
+          icon={<MapPin size={20} color={colors.ink} strokeWidth={2} />}
+          label="Go to venue"
+          onPress={leaveTo(onOpenVenue)}
+          testID="announcement-action-venue"
         />
       ) : null}
     </Sheet>
@@ -262,7 +288,7 @@ const styles = StyleSheet.create({
     gap: ROW_GAP,
   },
   header: {
-    height: HEADER_HEIGHT,
+    minHeight: HEADER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -283,8 +309,8 @@ const styles = StyleSheet.create({
   },
   headerDetail: {
     fontFamily: TYPE_RAMP.bodySmall.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 19,
   },
   close: {
     width: 44,

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, workerShowId } from './helpers/auth';
-import { discoverAction } from './helpers/discover';
+import { discoverAction, openFilters } from './helpers/discover';
 
 async function loginAsTestUser(page: Page) {
   await loginAndSeedAsWorker(page);
@@ -11,14 +11,12 @@ test.describe('Discover overhaul', () => {
     await loginAsTestUser(page);
   });
 
-  test('Discover page has filter chips, a Following button and a Refresh button', async ({ page }) => {
+  test('Discover page has a Filters button, a Following button and a Refresh button', async ({ page }) => {
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
 
-    // One feed with filter chips, not tabs
-    for (const chip of ['all', 'new', 'venues', 'artists', 'regions']) {
-      await expect(page.getByTestId(`discover-filter-${chip}`)).toBeVisible();
-    }
+    // One feed with filters, not tabs
+    await expect(page.getByTestId('discover-filters')).toBeVisible();
     await expect(await discoverAction(page, /^Following/)).toBeVisible();
 
     // Refresh button
@@ -79,7 +77,9 @@ test.describe('Discover overhaul', () => {
   test('the Spotify importer redirect (?tab=artists) lands on the Artist filter', async ({ page }) => {
     await page.goto('/discover?tab=artists');
     await page.waitForLoadState('networkidle');
-    await expect(page.getByTestId('discover-filter-artists')).toHaveText('My artists');
+    await openFilters(page);
+    await expect(page.getByTestId('discover-filter-artists')).toContainText('My artists');
+    await page.keyboard.press('Escape');
     // No artists are followed in the seed, so the follow-an-artist empty
     // state appears, with both follow routes.
     await expect(
@@ -121,8 +121,7 @@ test.describe('Venue scrape config UI', () => {
 });
 
 test.describe('Date TBD UX on show detail page', () => {
-  // The Hamilton "Watch" button is icon-only on the <900px row layout.
-  // Skip on mobile — the same flow is verified on desktop.
+  // The same flow on both, so desktop only.
   test.skip(({ viewport }) => (viewport?.width ?? 1440) < 768);
 
   test.beforeEach(async ({ page }) => {
@@ -136,11 +135,11 @@ test.describe('Date TBD UX on show detail page', () => {
     // Find the Hamilton run row and click Watch.
     const hamiltonRow = page.locator('[class*="discover-row"]', { hasText: 'Hamilton' }).first();
     await expect(hamiltonRow).toBeVisible();
-    const watchBtn = hamiltonRow.getByRole('button', { name: /Save/i });
+    const watchBtn = hamiltonRow.getByRole('button', { name: 'Watch' });
     await watchBtn.click();
 
     // After the mutation lands the row should switch to a Watching state.
-    await expect(hamiltonRow.getByRole('button', { name: /Saved/i })).toBeVisible({
+    await expect(hamiltonRow.getByRole('button', { name: 'Watching' })).toBeVisible({
       timeout: 5000,
     });
 

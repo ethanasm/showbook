@@ -8,6 +8,7 @@ import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_SELECTION,
+  activeFilterCount,
   applySelection,
   buildDiscoverFeed,
   cutoffNote,
@@ -250,6 +251,11 @@ test('no filters keep every show', () => {
   assert.equal(isEmptySelection(sel({ newOnly: true })), false);
   assert.equal(isEmptySelection(sel({ venues: 'any' })), false);
   assert.equal(pick(EMPTY_SELECTION).length, ENTRIES.length);
+});
+
+test('the Filters button counts filters, not picks', () => {
+  assert.equal(activeFilterCount(EMPTY_SELECTION), 0);
+  assert.equal(activeFilterCount(sel({ venues: ['punch', 'fillmore'], regions: 'any', newOnly: true })), 3);
 });
 
 test('picks in one menu add up; menus and New narrow each other', () => {

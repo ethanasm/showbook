@@ -99,7 +99,7 @@ export function LivePreview({
       ? "went"
       : timing === "upcoming"
         ? hasTickets === false
-          ? "saved"
+          ? "watching"
           : count > 1
             ? `have ${count} tickets`
             : "have tickets"

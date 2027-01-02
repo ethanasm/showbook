@@ -20,7 +20,7 @@ export function DemoBanner(): null {
     if (!inDemo) return;
     const id = showBanner({
       kind: 'info',
-      text: "You're in the demo. Changes aren't saved.",
+      text: "Demo · Changes won't be saved.",
       action: { label: 'Sign in', onPress: () => void signOutAndRedirect(signOut, router) },
     });
     return () => dismissBanner(id);

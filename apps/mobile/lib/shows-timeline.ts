@@ -158,7 +158,7 @@ export function showsSummary(
     const watching = rows.filter((r) => r.state === 'watching').length;
     const total = ticketed + watching;
     if (total === 0) return 'Nothing upcoming';
-    return `${total} upcoming: ${ticketed} with tickets, ${watching} saved`;
+    return `${total} upcoming: ${ticketed} with tickets, ${watching} watching`;
   }
   const past = rows.filter((r) => r.state === 'past');
   if (past.length === 0) return 'No past shows yet';

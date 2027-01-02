@@ -10,6 +10,7 @@
   --faint: #6B7180; /* placeholders and disabled text only */
   --rule: #2B2E37;
   --rule-strong: #343741;
+  --control-line: #747989; /* outlined buttons, 3:1 on every surface */
   --rule-faint: #262830;
   --float: #262830;
   --positive: #7DDBA3;
@@ -114,6 +115,7 @@
   --faint: #9299A6; /* placeholders and disabled text only */
   --rule: #E6E8EC;
   --rule-strong: #DDE0E6;
+  --control-line: #858A96;
   --rule-faint: #EEF0F3;
   --float: #FFFFFF;
   --positive: #17694A;
@@ -411,4 +413,20 @@ a {
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.035em;
+}
+
+/* Toasts sit above the tab bar, not over it. */
+@media (max-width: 899px) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(84px + env(safe-area-inset-bottom)) !important;
+  }
+}
+[data-sonner-toast] [data-button] {
+  min-height: 36px;
+  padding-inline: 14px;
+}
+@media (pointer: coarse) {
+  [data-sonner-toast] [data-button] {
+    min-height: 44px;
+  }
 }

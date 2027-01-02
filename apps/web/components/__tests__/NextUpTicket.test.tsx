@@ -96,7 +96,7 @@ describe('NextUpTicket', () => {
       />,
     );
     assert.equal(getByText('Jeff Arcuri').tagName, 'H2');
-    assert.ok(getByText('Saved'));
+    assert.ok(getByText('Watching'));
     assert.equal(container.querySelector('.hm-next__photo'), null);
   });
 
