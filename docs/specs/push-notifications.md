@@ -3,9 +3,12 @@
 **State:** the server side is complete and switched off. It starts when
 `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` are set
 ([self-hosting](../self-hosting.md)). [Sale reminders](#sale-reminders) and
-[schedule changes](#schedule-changes) queue notifications. Neither is switched on
-(`SHOW_ALERTS=on` lets the API answer for the sale screens being built), and no
-store build can receive one.
+[schedule changes](#schedule-changes) queue notifications. Neither is switched
+on: the sale card on a watched show and the Show alerts settings
+(`/preferences/alerts`, `/alerts` in the app) show only with `SHOW_ALERTS=on`,
+changes are followed only with `SCHEDULE_CHANGES=on`, and no store build can
+receive a notification yet. The words and rules of alerts are shared:
+`packages/shared/src/{sale,alert}-words.ts`.
 
 ## From news to phone
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import {
+  Bell,
   CalendarDays,
   CircleHelp,
   Download,
@@ -17,7 +18,7 @@ import {
   Sun,
   Trash2,
 } from "lucide-react";
-import { AI_SETTING, canSubscribe, planSummary, subscriptionSummary } from "@showbook/shared";
+import { AI_SETTING, ALERT_WORDS, canSubscribe, planSummary, subscriptionSummary } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useSubscription } from "@/lib/useSubscription";
 import { useTheme } from "@/components/design-system/ThemeProvider";
@@ -66,6 +67,9 @@ export default function PreferencesView() {
     onSuccess: () => prefsQuery.refetch(),
   });
 
+  // Null while the alert screens are off; the daily email keeps its own row then.
+  const alertsOn = Boolean(trpc.alerts.get.useQuery(undefined, { staleTime: 60_000 }).data);
+
   const ai = useConsent("ai");
 
   if (prefsQuery.isLoading) return <PreferencesSkeleton />;
@@ -111,14 +115,18 @@ export default function PreferencesView() {
       </SettingsGroup>
 
       <SettingsGroup title="Preferences">
-        <SettingsLine icon={Mail} label="Daily email" detail="Sent at 8 AM ET">
-          <Toggle
-            ariaLabel="Daily email"
-            checked={prefs?.emailNotifications ?? false}
-            onChange={(value) => updatePrefs.mutate({ emailNotifications: value })}
-            disabled={updatePrefs.isPending}
-          />
-        </SettingsLine>
+        {alertsOn ? (
+          <SettingsLinkLine href="/preferences/alerts" icon={Bell} label={ALERT_WORDS.title} detail={ALERT_WORDS.rowDetail} />
+        ) : (
+          <SettingsLine icon={Mail} label="Daily email" detail="Sent at 8 AM ET">
+            <Toggle
+              ariaLabel="Daily email"
+              checked={prefs?.emailNotifications ?? false}
+              onChange={(value) => updatePrefs.mutate({ emailNotifications: value })}
+              disabled={updatePrefs.isPending}
+            />
+          </SettingsLine>
+        )}
         {/* Turning it on asks the same question the Add page does. */}
         <SettingsLine icon={Sparkles} label={AI_SETTING.label} detail={AI_SETTING.detail}>
           <Toggle

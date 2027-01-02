@@ -7,6 +7,7 @@ import { SHOW_STATE_ACTIONS } from "@showbook/shared";
 import { Button, Modal } from "@/components/design-system";
 import { DeliveryReminder, PrivateCalendarRow, ScheduleChange } from "@/components/schedule";
 import { useWidthClass } from "@/lib/useWidthClass";
+import { SaleCard } from "@/components/alerts/SaleCard";
 import { SectionFrame } from "./SectionFrame";
 import { StatRow, type StatCell } from "./StatRow";
 import "./show-tabs.css";
@@ -186,6 +187,7 @@ export function OverviewTab({
       <div className="sd-cols">
         <div className="sd-stack">
           <ScheduleChange showId={showId} />
+          {state === "watching" && !isPast && <SaleCard showId={showId} />}
           {musicLayerPlaceholder && (
             <SectionFrame title={isPast ? "Show shape" : "Music layer"}>
               {musicLayerPlaceholder}

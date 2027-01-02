@@ -34,13 +34,13 @@ export async function readSeller(...events: object[]) {
   expect((await runJob('discover/ingest')).state).toBe('completed');
 }
 
-export async function call(request: APIRequestContext, persona: Persona, procedure: string, json: object = {}) {
+export async function call(request: APIRequestContext, persona: Persona, procedure: string, json: object = {}, status = 200) {
   const answer = await request.post(`/api/trpc/${procedure}`, {
     headers: { authorization: `Bearer ${await mintSession(persona)}`, cookie: `${SESSION_COOKIE}=` },
     data: { json },
   });
-  expect(answer.status(), await answer.text()).toBe(200);
-  return (await answer.json()).result.data.json;
+  expect(answer.status(), await answer.text()).toBe(status);
+  return (await answer.json()).result?.data.json;
 }
 
 export async function signIn(browser: Browser, baseURL: string, persona: Persona, options: object = {}): Promise<Page> {

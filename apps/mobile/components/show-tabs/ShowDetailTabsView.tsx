@@ -65,6 +65,7 @@ import {
 import { MediaTab } from './MediaTab';
 import { NotesTab } from './NotesTab';
 import { VenueMapCard } from './VenueMapCard';
+import { SaleCard } from '../alerts/SaleCard';
 import { MediaGrid, type MediaGridItem } from '../MediaGrid';
 import { Button } from '../design-system';
 import { ShowActionBar, ShowCollapsedHeader, ShowTicketHeader } from './ShowDetailHeader';
@@ -495,6 +496,7 @@ export function ShowDetailTabsView({
       lineupLabel={show.kind === 'theatre' ? 'Cast' : 'Lineup'}
       isPast={isPast}
       onOpenPerformer={(id) => router.push(`/artists/${id}`)}
+      saleSlot={show.state === 'watching' && !isPast ? <SaleCard showId={show.id} /> : null}
       // FanLoyaltyRing (Phase 7) plugs in here once it ports to mobile.
       // Until then the slot stays empty rather than teasing the feature
       // with a placeholder card.

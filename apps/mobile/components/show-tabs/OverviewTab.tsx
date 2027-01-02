@@ -54,6 +54,8 @@ export interface OverviewTabProps {
   lineupLabel?: string;
   /** Extra action pills; the screen's own actions are in its action bar. */
   actions?: OverviewAction[];
+  /** When tickets go on sale (SaleCard), for a watched show. */
+  saleSlot?: React.ReactNode;
   musicLayerSlot?: React.ReactNode;
   /** Inline venue mini-map (VenueMapCard), on iPad widths. */
   venueMapSlot?: React.ReactNode;
@@ -78,6 +80,7 @@ export function OverviewTab({
   lineup,
   lineupLabel = 'Lineup',
   actions,
+  saleSlot,
   musicLayerSlot,
   venueMapSlot,
   footerSlot,
@@ -91,6 +94,7 @@ export function OverviewTab({
   const cellBasis: DimensionValue = columns === 4 ? '23%' : '46%';
   return (
     <View testID="show-tab-overview">
+      {saleSlot}
       <View style={styles.cellGrid}>
         {cells.map((cell) => {
           const content = (

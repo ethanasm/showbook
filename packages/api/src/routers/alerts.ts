@@ -17,8 +17,10 @@ const alertsProcedure = protectedProcedure.use(({ next }) => {
 });
 
 export const alertsRouter = router({
-  get: protectedProcedure.query(({ ctx }) =>
-    showAlertsOn() ? getAlertSettings(ctx.db, ctx.session.user.id) : null),
+  get: protectedProcedure
+    .input(z.object({ showId: z.string().uuid() }).optional())
+    .query(({ ctx, input }) =>
+      showAlertsOn() ? getAlertSettings(ctx.db, ctx.session.user.id, input?.showId, ctx.timeZone) : null),
 
   save: alertsProcedure
     .input(
@@ -32,10 +34,8 @@ export const alertsRouter = router({
         quietEnd: clock,
       }).partial(),
     )
-    .mutation(async ({ ctx, input }) => {
-      await saveAlertSettings(ctx.db, ctx.session.user.id, { ...input, timeZone: ctx.timeZone ?? undefined });
-      return getAlertSettings(ctx.db, ctx.session.user.id);
-    }),
+    .mutation(({ ctx, input }) =>
+      saveAlertSettings(ctx.db, ctx.session.user.id, { ...input, timeZone: ctx.timeZone ?? undefined })),
 
   muteShow: alertsProcedure
     .input(z.object({ showId: z.string().uuid(), muted: z.boolean() }))

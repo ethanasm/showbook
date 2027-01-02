@@ -20,8 +20,9 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
-import { AI_SETTING, canSubscribe, isDemoUserId, planSummary, subscriptionSummary } from '@showbook/shared';
+import { AI_SETTING, ALERT_WORDS, canSubscribe, isDemoUserId, planSummary, subscriptionSummary } from '@showbook/shared';
 import {
+  Bell,
   CalendarDays,
   Download,
   EyeOff,
@@ -108,6 +109,8 @@ export default function MeScreen(): React.JSX.Element {
   const forwardedPendingQuery = trpc.emailForwarding.pendingCount.useQuery(undefined, live);
   // Null while the subscription is off, which hides the row.
   const { status: subscription, plan } = useSubscription(live);
+  // Null while the alert screens are off; the daily email keeps its own row then.
+  const alertsOn = Boolean(trpc.alerts.get.useQuery(undefined, live).data);
   const withoutPro = plan !== null && plan.tier !== 'pro';
   // Null while it is switched off, which hides the row.
   const calendarQuery = trpc.schedule.calendar.useQuery({}, live);
@@ -249,20 +252,31 @@ export default function MeScreen(): React.JSX.Element {
       </SettingsSection>
 
       <SettingsSection title="Preferences">
-        <SettingsRow
-          icon={Mail}
-          label="Daily email"
-          detail="Sent at 8 AM ET"
-          accessory={
-            <SettingsSwitch
-              on={preferences.values.emailNotifications}
-              onChange={(next) => void preferences.update({ emailNotifications: next })}
-              disabled={!preferences.ready}
-              label="Daily email"
-              testID="me-daily-email"
-            />
-          }
-        />
+        {alertsOn ? (
+          <SettingsRow
+            icon={Bell}
+            label={ALERT_WORDS.title}
+            detail={ALERT_WORDS.rowDetail}
+            accessory="chevron"
+            onPress={() => router.push('/alerts')}
+            testID="me-alerts-row"
+          />
+        ) : (
+          <SettingsRow
+            icon={Mail}
+            label="Daily email"
+            detail="Sent at 8 AM ET"
+            accessory={
+              <SettingsSwitch
+                on={preferences.values.emailNotifications}
+                onChange={(next) => void preferences.update({ emailNotifications: next })}
+                disabled={!preferences.ready}
+                label="Daily email"
+                testID="me-daily-email"
+              />
+            }
+          />
+        )}
         <SettingsRow
           icon={WandSparkles}
           label={AI_SETTING.label}
