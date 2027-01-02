@@ -1,29 +1,39 @@
-/* Showbook Pro (ProPaywall.tsx). On top of settings.css. */
+/* Showbook Pro: the offer, the review before paying and the free pass
+   (ProPaywall, SubscriptionReview, ShowPass). On top of settings.css. */
+.pro {
+  /* Gold words, dark enough to read on the gold boxes. */
+  --pro-gold: color-mix(in srgb, var(--accent-strong) 80%, var(--ink));
+  gap: 16px;
+}
+[data-theme="dark"] .pro {
+  --pro-gold: var(--accent-strong);
+}
+/* On the way to paying the app's own header would be a second one. */
+.app-shell:has(.pro--bare) > .topbar,
+.app-shell:has(.pro--bare) > .app-shell__bottom-bar,
+.app-shell:has(.pro--bare) .site-footer {
+  display: none;
+}
+
+/* ── Header ── */
 .pro-bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--rule);
 }
 .pro-bar__name {
-  font-size: var(--fs-section);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
-.pro-pill {
-  padding: 4px 12px;
+.pro-tag {
+  padding: 4px 9px;
   border-radius: var(--r-pill);
-  background: #14151a;
-  color: #ffffff;
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-[data-theme="dark"] .pro-pill {
-  box-shadow: inset 0 0 0 1px var(--rule-strong);
-}
-.pro-bar .pro-pill {
-  color: #ffd166;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: var(--fs-meta);
+  font-weight: 800;
+  letter-spacing: 0.06em;
 }
 .pro-close {
   display: grid;
@@ -31,101 +41,204 @@
   width: 44px;
   height: 44px;
   margin-left: auto;
-  border: 0;
   border-radius: 50%;
   background: var(--surface2);
   color: var(--ink);
-  cursor: pointer;
 }
 .pro-close:hover {
   background: var(--surface3);
 }
-.pro-pass,
+.pro-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pro-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding-right: 12px;
+  color: var(--muted);
+  font-size: var(--fs-row);
+  font-weight: 600;
+  text-decoration: none;
+}
+.pro-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.pro-title:focus {
+  outline: none;
+}
+.pro-intro {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-row);
+  line-height: 1.5;
+}
+
+/* ── Cards ── */
 .pro-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--rule-strong);
   border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--muted);
   font-size: var(--fs-body);
-  line-height: 1.45;
+  line-height: 1.5;
 }
-.pro-pass {
+.pro-card--gold {
+  border-color: color-mix(in srgb, var(--pro-gold) 55%, transparent);
   background: var(--accent-faded);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
 }
-.pro-pass p,
-.pro-card p {
+.pro-card p,
+.pro-sell p,
+.pro-note p {
   margin: 0;
 }
-.pro-pass__head {
+.pro-card__title {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-}
-.pro-pass__title,
-.pro-card__title {
+  gap: 12px;
   margin: 0;
-  font-size: var(--fs-row);
-  font-weight: 700;
+  color: var(--ink);
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.pro-pass__title:focus {
-  outline: none;
+.pro-card--gold .pro-card__title {
+  color: var(--pro-gold);
 }
-.pro-pass__label {
-  font-weight: 600;
+.pro-card__title svg {
+  flex: none;
+  color: var(--ink);
 }
-.pro-pass .dbk-in {
-  width: 100%;
-  min-width: 0;
-  border-right: 14px solid transparent;
-  text-overflow: ellipsis;
+.pro-card__lead {
+  font-size: var(--fs-row);
 }
-.pro-pass__open {
+.pro-link {
+  display: inline-flex;
+  align-items: center;
   align-self: flex-start;
+  gap: 8px;
   min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink);
+  color: var(--pro-gold);
   font: inherit;
+  font-size: var(--fs-row);
   font-weight: 700;
   text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
   cursor: pointer;
 }
-.pro-card {
-  background: var(--surface);
+.pro-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.pro-card .set-note {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--rule);
+.pro-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
-.pro-list {
+.pro-note {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.5;
 }
-.pro-list li {
-  display: flex;
-  gap: 10px;
+.pro-note--gold {
+  background: var(--accent-faded);
+  color: var(--pro-gold);
 }
-.pro-list svg {
+.pro-note svg {
   flex: none;
-  color: var(--positive);
+  margin-top: 1px;
 }
-.pro-buy,
-.pro-plans {
+.pro-note > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pro-lines {
+  margin: 0;
+}
+.pro-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 12px 0;
+  font-size: var(--fs-row);
+}
+.pro-line + .pro-line {
+  border-top: 1px solid var(--rule-strong);
+}
+.pro-line dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pro-wide {
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--r-sm);
+  white-space: normal;
+}
+.pro-outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+/* ── The offer ── */
+.pro-offer {
+  max-width: 1120px;
+}
+.pro-offer__columns {
+  display: grid;
+  gap: 16px;
+}
+.pro-offer__side,
+.pro-sell {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+}
+.pro-sell {
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+.pro-sell__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.pro-plans {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -133,47 +246,187 @@
 }
 .pro-plan {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  min-height: 60px;
+  gap: 14px;
   box-sizing: border-box;
-  padding: 14px 18px;
+  min-height: 60px;
+  padding: 10px 16px;
   border-radius: var(--r-md);
-  background: var(--surface);
-  font-size: var(--fs-row);
-  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--muted);
   cursor: pointer;
 }
 .pro-plan:has(:checked) {
   background: var(--accent-faded);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--pro-gold);
 }
 .pro-plan:focus-within {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .pro-plan input {
-  width: 20px;
-  height: 20px;
+  flex: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
   margin: 0;
-  accent-color: var(--ink);
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  outline: none;
 }
-.pro-plan__price {
-  margin-left: auto;
-  font-weight: 700;
+.pro-plan input:checked {
+  border: 7px solid var(--pro-gold);
 }
-.pro-wide {
-  width: 100%;
-  height: auto;
-  min-height: 48px;
-  white-space: normal;
+.pro-plan span {
+  display: flex;
+  flex-direction: column;
 }
-.pro-stay {
-  align-self: center;
-}
-.pro .set-note a {
+.pro-plan strong {
   color: var(--ink);
+  font-size: var(--fs-row);
+}
+.pro-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.pro-foot .pro-link {
+  font-size: var(--fs-body);
+}
+@media (max-width: 899px) {
+  .pro-offer {
+    max-width: 688px;
+    gap: 10px;
+  }
+  .pro-offer__columns {
+    gap: 12px;
+  }
+  .pro-offer__side,
+  .pro-sell {
+    gap: 10px;
+  }
+}
+/* Both prices and the button have to fit a phone without scrolling. */
+@media (max-width: 599px) {
+  .pro {
+    padding-top: 12px;
+  }
+  .pro-offer .pro-title {
+    font-size: 28px;
+  }
+  .pro-offer .pro-card {
+    gap: 4px;
+    padding: 12px 16px;
+  }
+  .pro-offer .pro-card--gold {
+    padding-bottom: 4px;
+  }
+  .pro-offer .pro-card,
+  .pro-offer .pro-sell {
+    line-height: 1.4;
+  }
+}
+@media (min-width: 900px) {
+  .pro-offer__columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 48px;
+  }
+}
+
+/* ── The pass ── */
+.pro-pick {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pro-pick li + li {
+  border-top: 1px solid var(--rule-strong);
+}
+.pro-pick a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  text-decoration: none;
+}
+.pro-pick a > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pro-pick a:hover strong {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.pro-pick__lead {
+  color: var(--pro-gold);
+  font-size: var(--fs-row);
+  font-weight: 700;
+}
+.pro-pick strong {
+  color: var(--ink);
+  font-size: var(--fs-row);
+  line-height: 1.35;
+}
+.pro-pick svg {
+  flex: none;
+  color: var(--ink);
+}
+.pro-covers {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pro-covers li {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+.pro-covers svg {
+  flex: none;
+  color: var(--pro-gold);
+}
+.pro-covers strong {
+  display: block;
+  color: var(--ink);
+  font-size: var(--fs-row);
+}
+.pro-small {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+.pro-small a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+.pro-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+.pro-field .dbk-in {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+}
+.pro-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }

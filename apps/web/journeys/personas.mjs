@@ -19,6 +19,7 @@ export const PERSONAS = {
   lifetime_user: persona('lifetime_user', 'Lifetime User'),
   expired_user: persona('expired_user', 'Expired User'),
   refunded_user: persona('refunded_user', 'Refunded User'),
+  race_user: persona('race_user', 'Race User'),
 };
 
 export const SESSION_COOKIE = 'authjs.session-token';
