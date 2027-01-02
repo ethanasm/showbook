@@ -206,6 +206,17 @@ Every event carries its public sale and its presales under `sales`, in the same 
 - Sales have no id. The same name and start is the same sale; after those, the same name is that sale at another time.
 - Each VIP package or ticket tier is an event of its own, so one night can have several performances with the same announcement, date and time. Group by those three before telling anyone about a sale.
 
+### Just announced
+
+One question returns at most 1,000 events, and a big city has more in a year, so
+a new show can stay out of the answer for months. The nightly run first asks each
+area for events whose general sale opened in the last 7 days or is still ahead
+(`onsaleStartDateTime`, up to 24 months out), then asks the usual question. A show
+more than 12 months out stops being looked at a week after its sale opens, until it
+is 12 months away, so a cancellation in between is missed until then. An
+act's `upcomingEvents._total` is kept as `performers.upcoming_events`, which the
+daily email uses as its size.
+
 ### Kind inference from TM classification
 
 TM returns `classifications[].segment.name` and `classifications[].genre.name`:

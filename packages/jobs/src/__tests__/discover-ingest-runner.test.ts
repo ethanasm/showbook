@@ -24,11 +24,19 @@ const SCRIPT: Script = {
   executeCount: 0,
 };
 const SEARCHED_LATLONGS: string[] = [];
+const STORED: string[] = [];
+const SEARCHES: { latlong?: string; onsaleStartDateTime?: string }[] = [];
+let freshAnswer: () => void = () => {};
+let answer: (params: { latlong?: string; onsaleStartDateTime?: string }) => object[] = () => [];
 function reset(opts: Partial<Script> = {}) {
   SCRIPT.selectResults = opts.selectResults ?? [];
   SCRIPT.deleteResults = opts.deleteResults ?? [];
   SCRIPT.insertCount = 0;
   SEARCHED_LATLONGS.length = 0;
+  SEARCHES.length = 0;
+  STORED.length = 0;
+  freshAnswer = () => {};
+  answer = () => [];
   SCRIPT.updateCount = 0;
   SCRIPT.executeCount = 0;
 }
@@ -78,12 +86,16 @@ mock.module('@showbook/db', {
 mock.module('@showbook/api', {
   namedExports: {
     readTmListing: () => null,
+    eventTimeZone: () => 'America/Los_Angeles',
     recordPerformance: async () => ({}),
     recordSales: async () => ({}),
     isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
-    searchEvents: async (params: { latlong?: string }) => {
+    searchEvents: async (params: { latlong?: string; onsaleStartDateTime?: string }) => {
+      SEARCHES.push(params);
+      if (params.onsaleStartDateTime) freshAnswer();
       if (params.latlong) SEARCHED_LATLONGS.push(params.latlong);
-      return { events: [], totalElements: 0, page: 0, size: 200 };
+      const events = answer(params);
+      return { events, totalElements: events.length, page: 0, size: 200 };
     },
     inferKind: () => 'concert',
     selectBestImage: () => null,
@@ -92,7 +104,7 @@ mock.module('@showbook/api', {
       venue: { id: 'v1', name: 'V', city: 'C' },
       created: false,
     }),
-    matchOrCreatePerformer: async (input: { name: string }) => ({
+    matchOrCreatePerformer: async (input: { name: string }) => (STORED.push(input.name), {
       performer: { id: `perf-${input.name}`, name: input.name },
       created: false,
     }),
@@ -175,6 +187,46 @@ describe('regions that still hold an exact position', () => {
     reset({ selectResults: [[], [], [exact], []], deleteResults: [[]] });
     await mod.runDiscoverIngest();
     assert.deepEqual([...new Set(SEARCHED_LATLONGS)], ['37.77,-122.42']);
+  });
+});
+
+describe('shows that were just announced', () => {
+  const region = { latitude: 37.77, longitude: -122.42, radiusMiles: 25 };
+  const nightly = () => {
+    reset({ selectResults: [[], [], [region], []], deleteResults: [[]] });
+  };
+  const week = 7 * 86_400_000;
+
+  it('are asked for by themselves, before everything else in the region', async () => {
+    nightly();
+    await mod.runDiscoverIngest();
+    const [fresh, all] = SEARCHES;
+    assert.match(fresh!.onsaleStartDateTime!, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    assert.ok(Math.abs(Date.parse(fresh!.onsaleStartDateTime!) - (Date.now() - week)) < 60_000);
+    assert.equal(all!.onsaleStartDateTime, undefined);
+  });
+
+  it("don't take the rest of the region down when that question fails", async () => {
+    nightly();
+    freshAnswer = () => { throw new Error('400 from Ticketmaster'); };
+    await mod.runDiscoverIngest();
+    assert.equal(SEARCHES.length, 2);
+  });
+
+  const show = (id: string, venueId: string) => ({
+    id, name: id, dates: { start: { localDate: '2031-06-05' }, status: { code: 'onsale' } }, classifications: [],
+    _embedded: { venues: [{ id: venueId, name: 'Hall', city: { name: 'Oakland' } }], attractions: [{ id: `k-${id}`, name: id }] },
+  });
+
+  it('are kept when the usual question fails, and at a venue somebody follows', async () => {
+    reset({ selectResults: [[], [{ venueId: 'v1', tmVenueId: 'followed' }], [region], []], deleteResults: [[]] });
+    answer = (params) => {
+      if (params.onsaleStartDateTime) return [show('Early', 'followed')];
+      if (params.latlong) throw new Error('503 from Ticketmaster');
+      return [];
+    };
+    await mod.runDiscoverIngest();
+    assert.deepEqual(STORED, ['Early']);
   });
 });
 

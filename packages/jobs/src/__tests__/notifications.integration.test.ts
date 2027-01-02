@@ -286,8 +286,9 @@ async function seed(): Promise<void> {
         runStartDate: null,
         runEndDate: null,
         performanceDates: null,
-        onSaleDate: null,
-        onSaleStatus: 'on_sale',
+        // Just announced, so worth an email by itself.
+        onSaleDate: onSale,
+        onSaleStatus: 'announced',
         source: 'ticketmaster',
         sourceEventId: `${PREFIX}-ann-region`,
       },
@@ -627,6 +628,21 @@ describe('runDailyDigest', () => {
       .from(userDigestEntries)
       .where(eq(userDigestEntries.userId, USER_WITH_ANNOUNCEMENT));
     assert.equal(after.length, 0, 'snapshot cleared when nothing is new');
+  });
+
+  it('says the same with the alerts off', async () => {
+    const sent: { to: string; subject: string; html: string }[] = [];
+    await runDailyDigest({
+      alerts: false,
+      userIds: [USER_WITH_ANNOUNCEMENT, USER_REGION_ONLY],
+      resend: { emails: { send: async (mail) => (sent.push(mail), { data: { id: '1' }, error: null }) } },
+    });
+    const subjects = sent.map((mail) => mail.subject).sort();
+    assert.equal(subjects.length, 2);
+    assert.match(subjects[1]!, /^Just announced: Fresh Region Announcement at /);
+    assert.match(subjects[0]!, /^Fresh (Artist|Venue) Announcement at /);
+    const followed = sent.find((mail) => !mail.subject.startsWith('Just'))!.html;
+    assert.ok(followed.includes('Fresh Artist Announcement') && followed.includes('Fresh Venue Announcement'));
   });
 
   it('retry after snapshot persisted (but email unsent) still ships a non-empty digest', async () => {

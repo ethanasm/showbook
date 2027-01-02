@@ -11,7 +11,6 @@ export const AI_CONSENT = {
     'Shows you describe in chat, with a few you added recently',
     'Posters, playbills and PDF tickets you upload',
     'Shows you save, to write a short confirmation',
-    'Your name, seats, upcoming shows and new shows for you, to write the start of your daily email',
   ],
   langfuse:
     'Langfuse, a service that records AI requests, also keeps the text so we can fix mistakes. It’s deleted within 30 days, and from Langfuse’s backups within 30 more. It doesn’t get your photos or PDF tickets.',

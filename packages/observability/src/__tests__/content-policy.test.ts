@@ -60,7 +60,6 @@ describe('isContentMasked', () => {
       'groq.parseShowInput',
       'groq.extractCast',
       'groq.extractFestivalLineup',
-      'groq.generateDigestPreamble',
       'groq.generateHealthSummaryPreamble',
       'groq.summarizeShowSaved',
       'trpc.enrichment.parseChat',

@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
 import { createHash } from 'node:crypto';
-import { db, showSchedules } from '@showbook/db';
+import { db, performances, performanceSales, showSchedules } from '@showbook/db';
 import {
   users,
   userPreferences,
@@ -14,23 +14,26 @@ import {
   venues,
   userDigestEntries,
 } from '@showbook/db';
-import { and, eq, gte, lte, inArray, asc, sql, type SQL } from 'drizzle-orm';
-import { renderDailyDigest } from '@showbook/emails';
+import { and, eq, gt, gte, lte, inArray, isNotNull, asc, sql, type SQL } from 'drizzle-orm';
+import { leadStory, renderDailyDigest, type DailyDigestProps } from '@showbook/emails';
 import {
-  generateDigestPreamble,
   predictedSetlistCached,
   signUnsubscribeToken,
   loadVenueNameOverrides,
   loadPerformerNameOverrides,
   recordEmailsSent,
   canUseApp,
+  isListed,
+  isOfShow,
+  isOnePerformance,
   noticesSince,
   paidWork,
   placesOf,
   planIncludesShow,
   showAlertsOn,
+  wasThere,
 } from '@showbook/api';
-import { child, withTrace } from '@showbook/observability';
+import { child } from '@showbook/observability';
 import {
   addDays,
   isPointInAnyRegion,
@@ -38,6 +41,17 @@ import {
   todayInTimeZone,
   type RegionBbox,
 } from '@showbook/shared';
+import {
+  MAX_FOLLOWED,
+  followedStories,
+  nearStories,
+  newByArea,
+  openingStory,
+  type Listing,
+  type NearReader,
+  type Opening,
+  type Sale,
+} from './digest-content';
 
 const log = child({ component: 'notifications' });
 
@@ -306,9 +320,9 @@ export interface BucketCounts {
  *   if neither follow set matches. This is what lets region-only
  *   opt-ins receive a digest — without it the empty-follows branch
  *   above would skip them entirely.
- * - Sort: by (reason priority, show date asc). Priority keeps venue /
- *   artist rows above region rows, so when the caller applies a cap the
- *   most specific matches survive.
+ * - Sort: by (reason priority, just announced or not, show date asc), so
+ *   when the caller applies a cap the most specific matches survive, and of
+ *   those the shows whose tickets are new.
  * - Dedupe: by (headliner, venue, whenLabel) after the priority sort,
  *   so an announcement that hit multiple buckets keeps its strongest
  *   reason.
@@ -322,7 +336,7 @@ export function bucketAnnouncementsForUser(
   activeRegions: ReadonlyArray<RegionBbox> = [],
   counts?: BucketCounts,
 ): BucketedAnnouncement[] {
-  const matched: Array<BucketedAnnouncement & { showDateMs: number; priority: number }> = [];
+  const matched: Array<BucketedAnnouncement & { showDateMs: number; priority: number; fresh: number }> = [];
   const filterByRegion = activeRegions.length > 0;
 
   function venueInAnyRegion(a: AnnouncementInput): boolean {
@@ -369,19 +383,20 @@ export function bucketAnnouncementsForUser(
       showDateMs,
       onSaleSoon,
       priority,
+      fresh: a.onSaleDate !== null && a.onSaleDate >= new Date(`${addDays(todayStr, -7)}T00:00:00Z`) ? 0 : 1,
     });
   }
 
   const seen = new Set<string>();
   return matched
-    .sort((a, b) => a.priority - b.priority || a.showDateMs - b.showDateMs)
+    .sort((a, b) => a.priority - b.priority || a.fresh - b.fresh || a.showDateMs - b.showDateMs)
     .filter((a) => {
       const key = `${a.headliner}::${a.venueName}::${a.whenLabel}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     })
-    .map(({ showDateMs: _, priority: __, ...rest }) => rest);
+    .map(({ showDateMs: _, priority: __, fresh: ___, ...rest }) => rest);
 }
 
 // ── Main runner ────────────────────────────────────────────────────────
@@ -424,9 +439,15 @@ export async function runDailyDigest(
   const allRecentAnnouncements = await db
     .select({
       id: announcements.id,
+      kind: announcements.kind,
       headliner: announcements.headliner,
       venueId: announcements.venueId,
       venueName: venues.name,
+      city: venues.city,
+      timeZone: venues.timeZone,
+      onSaleStatus: announcements.onSaleStatus,
+      imageUrl: performers.imageUrl,
+      upcomingEvents: performers.upcomingEvents,
       venueLat: venues.latitude,
       venueLng: venues.longitude,
       headlinerPerformerId: announcements.headlinerPerformerId,
@@ -439,7 +460,10 @@ export async function runDailyDigest(
     })
     .from(announcements)
     .innerJoin(venues, eq(announcements.venueId, venues.id))
+    .leftJoin(performers, eq(performers.id, announcements.headlinerPerformerId))
     .orderBy(asc(announcements.showDate));
+
+  const sales = allRecentAnnouncements.length > 0 ? await salesAhead(now) : new Map<string, SaleAhead>();
 
   // All users with a preferences row — NOT just email-notification opt-ins.
   // The per-user "New for you" snapshot is built for everyone (the
@@ -450,7 +474,6 @@ export async function runDailyDigest(
     .select({
       userId: userPreferences.userId,
       email: users.email,
-      displayName: users.name,
       emailNotifications: userPreferences.emailNotifications,
       lastDigestSentAt: userPreferences.lastDigestSentAt,
       lastDigestDay: userPreferences.lastDigestDay,
@@ -458,7 +481,6 @@ export async function runDailyDigest(
       // Phase 11 §15o — spoiler-blur preference applied to the
       // PredictedSetlistTile in the "Tonight" section.
       setlistSpoilers: userPreferences.setlistSpoilers,
-      acceptedAiAt: userPreferences.acceptedAiAt,
       timeZone: userPreferences.timeZone,
       followAlerts: userPreferences.followAlerts,
     })
@@ -519,6 +541,8 @@ export async function runDailyDigest(
       // regions keep getting today's global digest.
       const activeRegionRows = await db
         .select({
+          id: userRegions.id,
+          cityName: userRegions.cityName,
           latitude: userRegions.latitude,
           longitude: userRegions.longitude,
           radiusMiles: userRegions.radiusMiles,
@@ -536,24 +560,15 @@ export async function runDailyDigest(
         performerRows.map((r) => r.performerId),
       );
 
-      const newSinceCutoffRaw = allRecentAnnouncements.filter(
-        (a) => a.discoveredAt !== null && a.discoveredAt >= cutoff,
-      );
-      // `allRecentAnnouncements` is shared across all users, so resolve the
-      // per-user venue-name overrides into a fresh array here — never mutate
-      // the shared rows.
-      const announcementVenueOverrides = await loadVenueNameOverrides(
-        db,
-        user.userId,
-        newSinceCutoffRaw.map((a) => a.venueId),
-      );
-      const newSinceCutoff =
-        announcementVenueOverrides.size === 0
-          ? newSinceCutoffRaw
-          : newSinceCutoffRaw.map((a) => {
-              const custom = announcementVenueOverrides.get(a.venueId);
-              return custom ? { ...a, venueName: custom } : a;
-            });
+      // Last night's shows are kept until the morning, and aren't news.
+      const isNew = (a: { discoveredAt: Date | null }) => a.discoveredAt !== null && a.discoveredAt >= cutoff;
+      const news = await withOwnNames(user.userId, allRecentAnnouncements.filter(
+        (a) =>
+          (a.runEndDate ?? a.showDate) >= todayStr &&
+          // Or we knew it, and only now when its tickets open.
+          (isNew(a) || (sales.get(a.id)?.knownAt ?? cutoff) > cutoff),
+      ));
+      const newSinceCutoff = news.filter(isNew);
 
       const filterCounts: BucketCounts = {
         droppedArtistMatches: 0,
@@ -770,60 +785,76 @@ export async function runDailyDigest(
         return {
           headliner: upcomingHeadliners.get(row.id) ?? 'Unknown Artist',
           venueName: upcomingPlaces.get(row.id)?.name ?? upcomingVenueOverrides.get(row.venueId) ?? row.venueName,
-          dateLabel: formatDate(row.date!),
+          date: row.date!,
           daysUntil,
         };
       });
 
-      const { notices, more: moreNotices } = alerts
-        ? await noticesSince(db, user.userId, cutoff, now)
-        : { notices: undefined, more: false };
+      // All of it is read, because the one to lead with can be months away.
+      const { notices, more: unreadNotices } = alerts
+        ? await noticesSince(db, user.userId, cutoff, now, 20)
+        : { notices: [], more: false };
       // A notice can be about several listings of the same act.
       const inNotices = new Set(
         allRecentAnnouncements
-          .filter((a) => notices?.some((notice) =>
+          .filter((a) => notices.some((notice) =>
             notice.announcementId === a.id ||
             (notice.venueId === a.venueId && notice.title === a.headliner &&
               (a.performanceDates?.length ? a.performanceDates : [a.showDate]).every((date) => notice.dates.includes(date)))))
           .map((a) => a.id),
       );
+      const reasonOf = new Map(newAnnouncements.map((a) => [a.announcementId, a.reason]));
+      // What Discover lists as new: these, and what the notices are about.
+      const inDiscover = allRecentAnnouncements.filter((a) => reasonOf.has(a.id) || inNotices.has(a.id));
+      const saved = news.length > 0 ? await savedListings(user.userId) : new Set<string>();
+      const unsaved = news.filter((a) => a.onSaleStatus !== 'cancelled' && !inNotices.has(a.id) && !saved.has(a.id));
       // Said once, and not at all to somebody who turned it off.
-      const emailAnnouncements = newAnnouncements.filter((a) =>
-        !inNotices.has(a.announcementId) && (!alerts || user.followAlerts || a.reason === 'region'),
-      );
+      const listed = unsaved.flatMap((a) => {
+        const reason = reasonOf.get(a.id);
+        return reason && reason !== 'region' && (!alerts || user.followAlerts) ? [{ ...a, reason }] : [];
+      });
+      // Every one, not only those that fit in Discover's list of what is new.
+      const nearby = unsaved.filter((a) =>
+        !followedVenueIds.has(a.venueId) && !(a.headlinerPerformerId && followedPerformerIds.has(a.headlinerPerformerId)) &&
+        a.venueLat !== null && a.venueLng !== null && isPointInAnyRegion(a.venueLat, a.venueLng, activeRegionRows));
 
-      // Email needs at least one section to be worth sending. The snapshot
-      // (above) is already persisted, so this only gates the email.
-      if (
-        todayShows.length === 0 &&
-        upcomingShows.length === 0 &&
-        !notices?.length &&
-        emailAnnouncements.length === 0
-      ) {
+      const openings = alerts ? await openingsFor(user.userId, now, allRecentAnnouncements) : [];
+      const reader: NearReader = {
+        today: todayStr,
+        now,
+        nextSale: sales,
+        regions: activeRegionRows,
+        ...(await tasteOf(user.userId, activeRegionRows)),
+      };
+      const noticed = new Set(notices.map((notice) => notice.announcementId));
+      const noticeListings = await withOwnNames(user.userId, allRecentAnnouncements.filter((a) => noticed.has(a.id)));
+      const listingOf = (id: string | null) => noticeListings.find((a) => a.id === id) ?? null;
+      const allFollowed = followedStories(
+        notices.map(({ announcementId, words, ...notice }) => ({ ...notice, words: words!, listing: listingOf(announcementId) })),
+        listed,
+        reader,
+      );
+      const content = {
+        opening: openings.map((opening) => openingStory(opening, reader)),
+        followed: allFollowed.slice(0, MAX_FOLLOWED),
+        moreFollowed: unreadNotices || allFollowed.length > MAX_FOLLOWED,
+        near: nearStories(nearby, reader),
+        areas: newByArea(inDiscover, reader),
+      } satisfies Partial<DailyDigestProps>;
+      const counts = {
+        todayShows: todayShows.length,
+        upcomingShows: upcomingShows.length,
+        opening: content.opening.length,
+        followed: content.followed.length,
+        near: content.near.length,
+        newAnnouncements: newAnnouncements.length,
+      };
+
+      // What is only new to Discover isn't worth an email of its own.
+      const lead = leadStory(content);
+      if (todayShows.length === 0 && upcomingShows.length === 0 && !lead) {
         skipped++;
         continue;
-      }
-
-      const displayName = user.displayName ?? 'there';
-      let preamble: string | null = null;
-      try {
-        // The opening lines are written by the AI service from the user's name
-        // and shows, so only for someone who agreed to that. Everyone else
-        // gets the plain greeting.
-        // News that leads the email has its own words.
-        if (user.acceptedAiAt != null && !(notices?.length && todayShows.length === 0)) {
-          // Its own trace, so the AI record can be found by the person it's about.
-          preamble = await withTrace(
-            'notifications.digest.preamble',
-            () => generateDigestPreamble({ displayName, todayShows, upcomingShows, newAnnouncements: emailAnnouncements }),
-            { userId: user.userId, tags: ['llm'] },
-          );
-        }
-      } catch (err) {
-        log.warn(
-          { err, event: 'notifications.digest.preamble_failed', userId: user.userId },
-          'Preamble generation failed; falling back to static greeting',
-        );
       }
 
       // Pre-mint the signed token so both the in-body unsubscribe
@@ -834,14 +865,10 @@ export async function runDailyDigest(
       const physicalAddress = getPhysicalAddress();
 
       const html = await renderDailyDigest({
-        displayName,
+        ...content,
         todayShows,
         upcomingShows,
-        newAnnouncements: emailAnnouncements,
-        notices: notices?.map(({ id, words }) => ({ id, title: words!.title, where: words!.where, action: words!.action, ...words!.email })),
-        moreNotices,
         today: todayStr,
-        preamble,
         appUrl,
         noRegionNudge: activeRegionRows.length === 0,
         unsubscribeUrl,
@@ -851,11 +878,9 @@ export async function runDailyDigest(
       const subject =
         todayShows.length > 0
           ? `Show day! ${todayShows.map((s) => s.headliner).join(', ')}`
-          : notices?.length
-          ? notices[0]!.words!.title
-          : emailAnnouncements.length > 0
-            ? `${emailAnnouncements.length} new show${emailAnnouncements.length === 1 ? '' : 's'} you might want`
-            : 'Your Showbook digest';
+          : lead
+            ? `${lead === content.near[0] ? 'Just announced: ' : ''}${lead.title}`
+            : `${upcomingShows.length} ${upcomingShows.length === 1 ? 'show' : 'shows'} this week`;
 
       const idempotencyKey = createHash('sha256')
         .update(`${user.userId}:${todayStr}`)
@@ -867,10 +892,7 @@ export async function runDailyDigest(
           {
             event: 'notifications.digest.dry_run',
             userId: user.userId,
-            todayShows: todayShows.length,
-            upcomingShows: upcomingShows.length,
-            newAnnouncements: emailAnnouncements.length,
-            notices: notices?.length,
+            ...counts,
           },
           'Would send digest (no Resend key)',
         );
@@ -933,10 +955,7 @@ export async function runDailyDigest(
         {
           event: 'notifications.digest.sent',
           userId: user.userId,
-          todayShows: todayShows.length,
-          upcomingShows: upcomingShows.length,
-          newAnnouncements: emailAnnouncements.length,
-          notices: notices?.length,
+          ...counts,
           resendId: sendResult.data?.id ?? null,
         },
         'Digest sent',
@@ -951,6 +970,114 @@ export async function runDailyDigest(
   }
 
   return { sent, skipped };
+}
+
+// ── What the content rules need to know ────────────────────────────────
+
+interface SaleAhead extends Sale {
+  /** When we first knew a time for any of its sales. */
+  knownAt: Date;
+}
+
+/** The next sale to open for each listing that has one ahead. */
+async function salesAhead(now: Date): Promise<Map<string, SaleAhead>> {
+  const rows = await db
+    .select({ announcementId: performances.announcementId, kind: performanceSales.kind, name: performanceSales.name, startsAt: performanceSales.startsAt })
+    .from(performanceSales)
+    .innerJoin(performances, eq(performances.id, performanceSales.performanceId))
+    .where(and(isListed(), isNotNull(performances.announcementId), gt(performanceSales.startsAt, now)))
+    .orderBy(asc(performanceSales.startsAt));
+  const ids = [...new Set(rows.flatMap((row) => row.announcementId ?? []))];
+  const known = ids.length === 0 ? [] : await db
+    .select({
+      announcementId: performances.announcementId,
+      // A sale that got its time later has moved from nothing.
+      at: sql<Date>`min(CASE WHEN ${performanceSales.movedAt} IS NOT NULL AND ${performanceSales.movedFrom} IS NULL
+        THEN ${performanceSales.movedAt} ELSE ${performanceSales.firstSeenAt} END)`.mapWith(performanceSales.firstSeenAt),
+    })
+    .from(performanceSales)
+    .innerJoin(performances, eq(performances.id, performanceSales.performanceId))
+    .where(and(inArray(performances.announcementId, ids), isNotNull(performanceSales.startsAt)))
+    .groupBy(performances.announcementId);
+  const knownAt = new Map(known.map((row) => [row.announcementId, row.at]));
+  const next = new Map<string, SaleAhead>();
+  for (const { announcementId, startsAt, ...sale } of rows) {
+    if (announcementId && startsAt && !next.has(announcementId)) {
+      next.set(announcementId, { ...sale, startsAt, knownAt: knownAt.get(announcementId) ?? now });
+    }
+  }
+  return next;
+}
+
+/** The listings with their own names for the venues and artists. The rows are shared by everyone, so these are copies. */
+async function withOwnNames<L extends Listing>(userId: string, listings: readonly L[]): Promise<L[]> {
+  if (listings.length === 0) return [];
+  const venueNames = await loadVenueNameOverrides(db, userId, listings.map((a) => a.venueId));
+  const artistNames = await loadPerformerNameOverrides(db, userId, [...new Set(listings.flatMap((a) => a.headlinerPerformerId ?? []))]);
+  return listings.map((a) => ({
+    ...a,
+    venueName: venueNames.get(a.venueId) ?? a.venueName,
+    headliner: (a.kind === 'concert' && a.headlinerPerformerId && artistNames.get(a.headlinerPerformerId)) || a.headliner,
+  }));
+}
+
+/** What they watch or have tickets for already. */
+async function savedListings(userId: string): Promise<Set<string>> {
+  const rows = await db
+    .selectDistinct({ id: performances.announcementId })
+    .from(shows)
+    .innerJoin(performances, isOfShow())
+    .where(and(eq(shows.userId, userId), inArray(shows.state, ['watching', 'ticketed'])));
+  return new Set(rows.flatMap((row) => row.id ?? []));
+}
+
+/** Shows they watch whose tickets open before tomorrow's email. */
+async function openingsFor(userId: string, now: Date, listings: ReadonlyArray<Listing>): Promise<Opening[]> {
+  const rows = await db
+    .select({
+      showId: shows.id, date: performances.localDate, announcementId: performances.announcementId,
+      kind: performanceSales.kind, name: performanceSales.name, startsAt: performanceSales.startsAt,
+    })
+    .from(shows)
+    .innerJoin(performances, isOnePerformance())
+    .innerJoin(performanceSales, eq(performanceSales.performanceId, performances.id))
+    .where(
+      and(
+        eq(shows.userId, userId), eq(shows.state, 'watching'), eq(shows.alertsMuted, false), isListed(),
+        gt(performanceSales.startsAt, now), lte(performanceSales.startsAt, new Date(now.getTime() + DAY_MS)),
+      ),
+    )
+    .orderBy(asc(performanceSales.startsAt));
+  const waiting = new Set(rows.map((row) => row.announcementId));
+  const named = await withOwnNames(userId, listings.filter((a) => waiting.has(a.id)));
+  const first = new Map<string, Opening>();
+  for (const { showId, date, announcementId, kind, name, startsAt } of rows) {
+    const listing = named.find((a) => a.id === announcementId);
+    if (listing && startsAt && !first.has(showId)) first.set(showId, { showId, date, listing, sale: { kind, name, startsAt } });
+  }
+  return [...first.values()];
+}
+
+/** Who they have seen, and the area most of their own shows are in. */
+async function tasteOf(
+  userId: string,
+  regions: ReadonlyArray<RegionBbox & { id: string }>,
+): Promise<Pick<NearReader, 'homeRegionId' | 'seenPerformerIds'>> {
+  if (regions.length === 0) return { homeRegionId: null, seenPerformerIds: new Set() };
+  const places = await db
+    .select({ latitude: venues.latitude, longitude: venues.longitude })
+    .from(shows)
+    .innerJoin(venues, eq(venues.id, shows.venueId))
+    .where(and(eq(shows.userId, userId), inArray(shows.state, ['past', 'ticketed'])));
+  const seen = await db
+    .selectDistinct({ performerId: showPerformers.performerId })
+    .from(showPerformers)
+    .innerJoin(shows, eq(shows.id, showPerformers.showId))
+    .where(and(eq(shows.userId, userId), eq(shows.state, 'past'), wasThere()));
+  const inRegion = (region: RegionBbox) =>
+    places.filter((p) => p.latitude !== null && p.longitude !== null && isPointInAnyRegion(p.latitude, p.longitude, [region])).length;
+  const [home] = regions.map((region) => ({ id: region.id, count: inRegion(region) })).sort((a, b) => b.count - a.count);
+  return { homeRegionId: home && home.count > 0 ? home.id : null, seenPerformerIds: new Set(seen.map((row) => row.performerId)) };
 }
 
 // ── Phase 11 §15o — PredictedSetlistTile prefetch + spoiler-aware shape ──

@@ -8,7 +8,7 @@ import { and, asc, eq, gt, gte, inArray, isNotNull, or } from 'drizzle-orm';
 import {
   announcements, listedPerformances, listedProductions, performances, performanceSales, performers, showNotices, showPerformers, shows, venues, type Database,
 } from '@showbook/db';
-import { noticeWords, todayInTimeZone, type NoticeWords } from '@showbook/shared';
+import { noticeWords, todayInTimeZone, type NoticeKind, type NoticeReason, type NoticeWords } from '@showbook/shared';
 import { loadPerformerNameOverrides } from './performer-names';
 import { isListed } from './show-sales';
 import { loadVenueNameOverrides } from './venue-names';
@@ -17,6 +17,8 @@ export interface Notice {
   id: string;
   /** Null when it is no longer listed, or was called off. */
   words: NoticeWords | null;
+  kind: NoticeKind;
+  reasons: NoticeReason[];
   title: string;
   venueId: string;
   announcementId: string | null;
@@ -83,7 +85,7 @@ async function readNotices(db: Database, userId: string, rows: Row[], now: Date)
     const today = todayInTimeZone(timeZone ?? 'America/Los_Angeles', now);
     const saved = listing ? await savedNights(db, userId, row, listing, today) : [];
     const mine = saved.find((show) => show.date !== null && row.dates.includes(show.date));
-    const base = { id: row.id, title: row.title, venueId: row.venueId, announcementId: announcementId ?? null, dates: row.dates, showId: mine?.id ?? null };
+    const base = { id: row.id, kind: row.kind, reasons: row.reasons, title: row.title, venueId: row.venueId, announcementId: announcementId ?? null, dates: row.dates, showId: mine?.id ?? null };
     const off = !venue || !listing || row.lastDate < today || listing.onSaleStatus === 'cancelled' ||
       (row.dates.length === 1 && performance !== undefined && performance.status !== 'scheduled');
     if (off) {

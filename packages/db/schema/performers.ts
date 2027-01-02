@@ -60,6 +60,8 @@ export const performers = pgTable(
     // performer; 21h window prevents same-day repeats and respects the
     // setlist.fm rate limit.
     lastWatchRefreshAt: timestamp('last_watch_refresh_at'),
+    /** Shows Ticketmaster had for them anywhere when one was last found: how big an act is. */
+    upcomingEvents: integer('upcoming_events'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [

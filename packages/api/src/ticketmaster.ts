@@ -325,6 +325,8 @@ export async function searchEvents(params: {
   unit?: string;
   startDateTime?: string;
   endDateTime?: string;
+  /** Only shows whose public sale opens after this. */
+  onsaleStartDateTime?: string;
   classificationName?: string;
   size?: number;
   page?: number;
@@ -339,6 +341,7 @@ export async function searchEvents(params: {
     unit: params.unit,
     startDateTime: params.startDateTime,
     endDateTime: params.endDateTime,
+    onsaleStartDateTime: params.onsaleStartDateTime,
     classificationName: params.classificationName,
     size: params.size?.toString(),
     page: params.page?.toString(),

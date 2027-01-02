@@ -153,6 +153,7 @@ Unified entity for anyone who appears in a show — headliner, support act, thea
 | `name` | string | no | user input or enrichment | Canonical display name |
 | `setlistfm_mbid` | string | yes | setlist.fm / MusicBrainz | For concert performers. Used to fetch setlists |
 | `ticketmaster_attraction_id` | string | yes | Ticketmaster | For event matching + image fetching |
+| `upcoming_events` | integer | yes | Ticketmaster `upcomingEvents._total` | How many shows it has coming up anywhere: how big an act it is |
 | `image_url` | string | yes | TM `/attractions/{id}` | Artist image. Quality varies. Null until fetched |
 | `created_at` | timestamp | no | system | |
 

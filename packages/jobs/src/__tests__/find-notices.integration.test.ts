@@ -158,10 +158,10 @@ describe('a night that is added', () => {
     assert.equal(sent.length, 1, 'once a day');
     assert.equal(sent[0]!.subject, `${P} North Coast added Saturday`);
     const html = sent[0]!.html.replace(/<!-- -->/g, '');
-    for (const text of ['Sunday · March 2, 2031', 'A new night in San Francisco', 'You follow both the artist and the venue.', 'Saturday, Apr 12', '8 PM PT', 'Member presale', 'See Saturday', 'Manage email preferences']) {
+    for (const text of ['Sun, Mar 2', 'You follow the artist and the venue', 'San Francisco', 'Saturday, Apr 12', '8 PM PT', 'Member presale', 'See Saturday', 'Email settings']) {
       assert.ok(html.includes(text), text);
     }
-    assert.doesNotMatch(html, /By artists you follow|At venues you follow/, 'not listed again');
+    assert.doesNotMatch(html, /from who you follow/i, 'not listed again');
     await run('2031-03-03T16:00:00Z');
     assert.equal(sent.length, 1, 'nothing new the next day');
   });
@@ -394,5 +394,78 @@ describe('other news', () => {
     const sent: unknown[] = [];
     await deliverDuePushes(db, async (message) => (sent.push(message), { kind: 'accepted' as const }), () => new Date('2031-03-02T18:00:00Z'), { userIds: [USER] });
     assert.match(JSON.stringify(sent), /discover\?tab=new/);
+  });
+});
+
+describe('the morning email without news from who they follow', () => {
+  const sunday = new Date('2031-03-02T16:00:00Z'); // 8 AM in San Francisco
+  async function morning() {
+    const sent: { subject: string; html: string }[] = [];
+    await runDailyDigest({
+      resend: { emails: { send: async (mail) => (sent.push(mail), { data: { id: '1' }, error: null }) } }, alerts: true, now: sunday, userIds: [USER],
+    });
+    return sent.map(({ subject, html }) => ({ subject, html: html.replace(/<!-- -->/g, '') }));
+  }
+  beforeEach(async () => {
+    await db.insert(userRegions).values([
+      { userId: USER, cityName: 'Denver', latitude: 39.7, longitude: -105, radiusMiles: 25 },
+      { userId: USER, cityName: 'San Francisco', latitude: 37.77, longitude: -122.43, radiusMiles: 25 },
+    ]);
+  });
+
+  it('leads with a show just announced near them, not the one that is soonest', async () => {
+    await db.update(performers).set({ upcomingEvents: 5 }).where(eq(performers.id, artist));
+    await db.update(performers).set({ upcomingEvents: 9 }).where(eq(performers.id, star));
+    await list({ nights: [{ date: '2031-03-08' }], headliner: 'Old Sale', headlinerPerformerId: null, onSaleDate: LONG_AGO, onSaleStatus: 'on_sale' });
+    const fresh = await list({ nights: [{ date: '2031-09-10' }], onSaleDate: new Date('2031-03-07T18:00:00Z') });
+    await db.insert(performanceSales).values({ performanceId: fresh.nights[0]!.id, kind: 'presale', name: 'Artist presale', startsAt: new Date('2031-03-03T18:00:00Z'), lastSeenAt: NOW, firstSeenAt: NOW });
+    await list({ venueId: far, nights: [{ date: '2031-09-12' }], headliner: `${P} Golden Hour`, headlinerPerformerId: star, onSaleDate: new Date('2031-03-07T18:00:00Z') });
+    // Most of their own shows are in San Francisco, so the smaller act there wins.
+    await db.insert(shows).values({ userId: USER, venueId: venue, kind: 'concert', state: 'past', date: '2030-05-01' });
+
+    const [email, ...more] = await morning();
+    assert.equal(more.length, 0);
+    assert.equal(email!.subject, `Just announced: ${P} North Coast at ${P} The Independent`);
+    for (const text of ['Just announced near you', 'Artist presale', 'Tomorrow, 10 AM PT', `${P} Golden Hour`, 'All new in Discover', '2 shows', '1 show']) assert.ok(email!.html.includes(text), text);
+    assert.ok(!email!.html.includes('Old Sale'));
+  });
+
+  it('names a show we had already, the first time its tickets have a date, and only then', async () => {
+    const old = await list({ at: LONG_AGO, nights: [{ date: '2031-09-10' }] });
+    assert.deepEqual(await morning(), [], 'nothing to say yet');
+    const sale = { performanceId: old.nights[0]!.id, kind: 'presale' as const, name: 'Artist presale', startsAt: new Date('2031-03-05T18:00:00Z'), lastSeenAt: NOW };
+    const [row] = await db.insert(performanceSales).values({ ...sale, firstSeenAt: LONG_AGO }).returning();
+    assert.deepEqual(await morning(), [], 'known for weeks');
+    // It was listed without a time, which came last night.
+    await db.update(performanceSales).set({ movedAt: FRESH }).where(eq(performanceSales.id, row!.id));
+    const [email] = await morning();
+    assert.equal(email!.subject, `Just announced: ${P} North Coast at ${P} The Independent`);
+  });
+
+  it('leaves out what is called off, over, or saved already', async () => {
+    const onSaleDate = new Date('2031-03-07T18:00:00Z');
+    await followVenue();
+    await list({ nights: [{ date: '2031-04-01' }], headliner: 'Called off', headlinerPerformerId: null, onSaleDate: LONG_AGO, onSaleStatus: 'cancelled' });
+    await list({ nights: [{ date: '2031-03-01' }], headliner: 'Last night', headlinerPerformerId: null, onSaleDate });
+    const mine = await list({ nights: [{ date: '2031-04-11' }], onSaleDate });
+    await db.insert(shows).values({ userId: USER, venueId: venue, kind: 'concert', state: 'watching', date: '2031-04-11', performanceId: mine.nights[0]!.id });
+    assert.deepEqual(await morning(), []);
+  });
+
+  it("isn't sent for shows that are only new to Discover", async () => {
+    await list({ nights: [{ date: '2031-03-08' }], onSaleDate: LONG_AGO, onSaleStatus: 'on_sale' });
+    assert.deepEqual(await morning(), []);
+  });
+
+  it('puts first a show they watch whose tickets open today, unless they muted it', async () => {
+    const { id, nights } = await list({ at: LONG_AGO, nights: [{ date: '2031-04-11' }], onSaleDate: new Date('2031-03-02T18:00:00Z') });
+    await db.insert(performanceSales).values({ performanceId: nights[0]!.id, kind: 'public', startsAt: new Date('2031-03-02T18:00:00Z'), lastSeenAt: NOW, firstSeenAt: NOW });
+    const [show] = await db.insert(shows).values({ userId: USER, venueId: venue, kind: 'concert', state: 'watching', date: '2031-04-11', performanceId: nights[0]!.id, alertsMuted: true }).returning();
+    assert.ok(id);
+    assert.deepEqual(await morning(), []);
+    await db.update(shows).set({ alertsMuted: false }).where(eq(shows.id, show!.id));
+    const [email] = await morning();
+    assert.equal(email!.subject, `${P} North Coast tickets open at 10 AM PT`);
+    assert.ok(email!.html.includes(`/shows/${show!.id}`) && email!.html.includes('General sale'));
   });
 });
