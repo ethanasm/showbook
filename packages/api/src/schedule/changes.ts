@@ -91,7 +91,7 @@ export async function changeSchedule(
     return 'same';
   }
 
-  const { startTime: _old, ...refs } = (show.sourceRefs ?? {}) as Record<string, unknown>;
+  const { startTime: _old, startTimeTyped: _typed, ...refs } = (show.sourceRefs ?? {}) as Record<string, unknown>;
   const moved = on && !sameTime;
   const kind = on ? (sameNight ? ('venue' as const) : ('moved' as const)) : (to.status as 'postponed' | 'cancelled');
   // Before the show leaves its old venue: one with nothing left there is deleted.

@@ -68,12 +68,15 @@ test.describe('mobile web — edit show route', () => {
       setlists: null,
     };
 
+    const sent: string[] = [];
     await page.route('**/api/trpc/**', async (route) => {
       const url = new URL(route.request().url());
       const procedurePath = url.pathname.split('/api/trpc/')[1] ?? '';
       const baseProcedure = procedurePath.split('?')[0] ?? '';
       const isBatch = url.searchParams.get('batch') === '1';
       const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
+
+      if (baseProcedure.includes('shows.update')) sent.push(route.request().postData() ?? '');
 
       const results = procedures.map((proc) => {
         if (proc === 'shows.detail') {
@@ -127,6 +130,11 @@ test.describe('mobile web — edit show route', () => {
       mutationCount,
       `DOM mutations in 3s after settle (suggests render loop if > 500): ${mutationCount}`,
     ).toBeLessThan(500);
+
+    // The server keeps a date the seller changed while this form was open.
+    await page.locator('input[value="A1"]').fill('A2');
+    await page.getByText(/^Save/).first().click();
+    await expect.poll(() => sent.join()).toContain('"opened":{"date":"2025-01-15","venueId":"venue-1"}');
 
     expect(pageErrors, `pageerror events: ${pageErrors.join('\n')}`).toEqual([]);
   });

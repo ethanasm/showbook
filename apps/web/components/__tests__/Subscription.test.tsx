@@ -1,7 +1,7 @@
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import type { PassShow, PlanStatus, SubscriptionStatus } from '@showbook/shared';
+import type { PassShow, PassTicket, PlanStatus, SubscriptionStatus } from '@showbook/shared';
 
 const fresh: SubscriptionStatus = {
   state: 'none',
@@ -27,18 +27,22 @@ const active: SubscriptionStatus = {
   endsAt: '2027-01-30T12:00:00.000Z',
 };
 
-const plan: PlanStatus = { tier: 'free', passAvailable: true, pass: null, emailImport: true, subscription: fresh };
+const plan: PlanStatus = { tier: 'free', passAvailable: true, pass: null, passEmails: 0, emailImport: true, subscription: fresh };
 const wilco: PassShow = {
   id: 'wilco',
   title: 'Wilco',
-  day: 'Sat, Feb 20',
-  detail: '7 PM',
-  venue: 'Fox Theater',
+  day: 'Sat, Feb 20, 2027',
+  start: '7 PM PT',
+  seat: null,
+  place: 'Fox Theater · Oakland',
   setlist: true,
-  until: '7 PM PST on Sat, Feb 20',
-  untilWithTicket: 'noon PST on Sun, Feb 21',
+  lookalike: false,
+  typed: false,
+  note: null,
+  until: 'Sat, Feb 20, 2027 · 7 PM PT',
+  ticketed: false,
 };
-const play: PassShow = { ...wilco, id: 'play', title: 'The Play', setlist: false, untilWithTicket: null };
+const play: PassShow = { ...wilco, id: 'play', title: 'The Play', setlist: false };
 
 const state: {
   status: SubscriptionStatus | null;
@@ -48,6 +52,8 @@ const state: {
   shows: PassShow[];
   calls: unknown[];
   went: string[];
+  showsFailed?: boolean;
+  ticket?: PassTicket | null;
   claimError?: { message: string; data?: { code: string } };
   error?: { message: string; data?: { code: string } };
   withdrawal: { until: string; refund: { amount: number; currency: string } | null } | null;
@@ -64,6 +70,8 @@ const state: {
 const mutation = (name: string) => ({
   useMutation: (opts: { onSuccess?: (data: { url: string }) => void; onSettled?: () => void }) => ({
     isPending: false,
+    isSuccess: false,
+    variables: (state.calls as [string, unknown][]).filter(([called]) => called === name).at(-1)?.[1],
     error: (name === 'checkout' ? state.error : name === 'claim' ? state.claimError : null) ?? null,
     mutate: (input: unknown) => {
       state.calls.push([name, input]);
@@ -77,7 +85,8 @@ mock.module('@/lib/trpc', {
     trpc: {
       useUtils: () => ({
         subscription: { status: { invalidate: async () => {} } },
-        pass: { status: { invalidate: async () => {} } },
+        pass: { status: { invalidate: async () => {} }, shows: { invalidate: async () => {} }, invalidate: async () => {} },
+        shows: { invalidate: async () => {} },
       }),
       pass: {
         status: {
@@ -88,12 +97,13 @@ mock.module('@/lib/trpc', {
         },
         shows: {
           useQuery: (_: undefined, { enabled }: { enabled: boolean }) => ({
-            data: enabled ? state.shows : undefined,
-            isLoading: false,
-            error: null,
-            refetch: async () => {},
+            data: enabled && !state.showsFailed ? state.shows : undefined,
+            error: state.showsFailed ? { message: 'down' } : null,
+            refetch: async () => state.calls.push(['again']),
           }),
         },
+        ticket: { useQuery: () => ({ data: state.ticket, error: null }) },
+        confirmStart: mutation('confirm'),
         claim: mutation('claim'),
       },
       subscription: {
@@ -126,6 +136,7 @@ mock.module('next/navigation', {
   namedExports: {
     useRouter: () => ({
       replace: (to: string) => state.went.push(to),
+      push: (to: string) => state.went.push(to),
       refresh: () => state.went.push('refresh'),
     }),
   },
@@ -138,10 +149,14 @@ mock.module('@/components/preferences/DeleteModals', {
 });
 
 let SubscriptionView: typeof import('../SubscriptionView').SubscriptionView;
+let SubscriptionReview: typeof import('../SubscriptionReview').SubscriptionReview;
+let ShowPass: typeof import('../ShowPass').ShowPass;
 let ThanksForSubscribing: typeof import('../ThanksForSubscribing').ThanksForSubscribing;
 before(async () => {
   ({ ThanksForSubscribing } = await import('../ThanksForSubscribing'));
   ({ SubscriptionView } = await import('../SubscriptionView'));
+  ({ SubscriptionReview } = await import('../SubscriptionReview'));
+  ({ ShowPass } = await import('../ShowPass'));
 });
 beforeEach(() => {
   cleanup();
@@ -149,6 +164,8 @@ beforeEach(() => {
   state.status = fresh;
   state.plan = null;
   state.claimError = undefined;
+  state.showsFailed = false;
+  state.ticket = undefined;
   state.planAsked = 0;
   state.shows = [wilco, play];
   state.calls = [];
@@ -429,77 +446,180 @@ describe('the Pro screen', () => {
     assert.equal(state.planAsked, 0);
   });
 
-  it('sells the yearly or the monthly price, and can be left', () => {
-    withPlan();
+  it('leads to the review of the price picked, and can be left', () => {
+    withPlan({ subscription: { ...fresh, offer: { ...fresh.offer, trialDays: 0 } } });
     const page = render(<SubscriptionView />);
-    const terms = () => page.getByTestId('subscription-terms').textContent!;
-    assert.match(terms(), /\$24\.99 a year/);
-    fireEvent.click(page.getByLabelText(/Monthly/));
-    assert.match(terms(), /\$2\.99 a month/);
-    fireEvent.click(page.getByText('Start free trial, then $2.99 a month'));
-    assert.deepEqual(state.calls, [['subscribe', { period: 'monthly', store: 'stripe' }]]);
+    assert.equal(page.getByText('Review $24.99 yearly').getAttribute('href'), '/preferences/subscription/review?plan=yearly');
+    fireEvent.click(page.getByLabelText(/\$2\.99 \/ month/));
+    assert.equal(page.getByText('Review $2.99 monthly').getAttribute('href'), '/preferences/subscription/review?plan=monthly');
+    assert.ok(page.getByText('Billed annually · USD'));
     assert.equal(page.getByLabelText('Close').getAttribute('href'), '/preferences');
     assert.equal(page.getByText('Continue with Free Logbook').getAttribute('href'), '/preferences');
+    assert.deepEqual(state.calls, []);
   });
 
-  it('says what the pass does and when it ends before it is used', () => {
+  it('previews the show it was opened from', () => {
     withPlan();
+    const page = render(<SubscriptionView showId="wilco" />);
+    assert.ok(page.getByText('For Wilco · Sat, Feb 20, 2027 · 7 PM PT'));
+    assert.equal(page.getByText('Preview my free pass').getAttribute('href'), '/preferences/subscription/pass?show=wilco');
+    assert.equal(page.getByLabelText('Close').getAttribute('href'), '/shows/wilco');
+  });
+
+  it('shows a running pass, and no offer of one once it is used', () => {
+    withPlan({ tier: 'pass', passAvailable: false, pass: wilco });
     const page = render(<SubscriptionView />);
-    fireEvent.click(page.getByText('Preview free pass'));
-    assert.match(
-      page.getByTestId('pro-pass-cutoff').textContent!,
-      /until 7 PM PST on Sat, Feb 20\. Add your ticket before then and it lasts until noon PST on Sun, Feb 21/,
-    );
-    assert.ok(page.getByText('Tickets read from up to 5 emails you forward about it'));
+    assert.match(page.getByTestId('pro-pass-running').textContent!, /Wilco/);
+    assert.equal(page.queryByText('Preview my free pass'), null);
+  });
+
+  it('says what is charged and when before the payment page, and sells it once', () => {
+    withPlan();
+    const page = render(<SubscriptionReview period="yearly" />);
+    assert.match(page.getByTestId('pro-review').textContent!, /Due todayNothingDue .*\$24\.99 plus taxRenewsEvery year/);
+    assert.match(page.getByTestId('subscription-terms').textContent!, /\$24\.99 a year/);
+    assert.equal(page.getByText('Cancel checkout').getAttribute('href'), '/preferences/subscription');
+    fireEvent.click(page.getByText('Start free trial, then $24.99 a year'));
+    assert.deepEqual(state.calls, [['subscribe', { period: 'yearly', store: 'stripe' }]]);
+    page.unmount();
+    // Bought on the phone meanwhile, or not for sale here.
+    for (const over of [{ tier: 'pro' as const, subscription: active }, { subscription: { ...fresh, soldOnWeb: false } }]) {
+      state.went = [];
+      withPlan(over);
+      const done = render(<SubscriptionReview period="yearly" />);
+      assert.deepEqual(state.went, ['/preferences/subscription']);
+      assert.equal(done.queryByTestId('pro-review'), null);
+      done.unmount();
+    }
+  });
+
+  it('says why the payment page did not open', () => {
+    withPlan({ subscription: { ...fresh, webCheckout: true } });
+    state.error = { message: 'down' };
+    const page = render(<SubscriptionReview period="monthly" />);
+    assert.ok(page.getByRole('alert'));
+    fireEvent.click(page.getByText('Start free trial, then $2.99 a month'));
+    assert.deepEqual(state.calls, [['checkout', { period: 'monthly' }]]);
+  });
+
+  it('tells a matinee from the evening show, and says what the pass does before it is used', () => {
+    withPlan();
+    state.shows = [{ ...play, id: 'matinee', start: '1 PM PT' }, play];
+    const picker = render(<ShowPass />);
+    const rows = picker.getAllByRole('listitem').map((row) => row.textContent);
+    assert.deepEqual(rows, ['1 PM PT', '7 PM PT'].map((time) => `${time} · Sat, Feb 20, 2027The PlayFox Theater · Oakland`));
+    assert.equal(picker.getAllByRole('link', { name: /The Play/ })[1]!.getAttribute('href'), '/preferences/subscription/pass?show=play');
+    picker.unmount();
+
+    const page = render(<ShowPass show="play" />);
+    const text = page.getByTestId('pass-preview').textContent!;
+    assert.match(text, /Would cover through Sat, Feb 20, 2027 · 7 PM PTConfirm a ticket before then/);
+    assert.match(text, /up to 5 emails/);
+    assert.doesNotMatch(text, /Predicted setlist/);
     assert.deepEqual(state.calls, []);
-    fireEvent.change(page.getByLabelText('Show'), { target: { value: 'play' } });
-    assert.equal(page.queryByText(/A predicted setlist/), null);
-    fireEvent.click(page.getByText('Use my free pass on this show'));
+    fireEvent.click(page.getByText('Activate for this show'));
     assert.deepEqual(state.calls, [['claim', { showId: 'play' }]]);
   });
 
-  it('tells a matinee from the evening show, before and after', () => {
+  it('opens two tickets that look the same instead of using the pass on either', () => {
     withPlan();
-    const matinee = { ...play, detail: '1 PM' };
-    state.shows = [matinee, { ...play, id: 'evening' }];
-    const page = render(<SubscriptionView />);
-    fireEvent.click(page.getByText('Preview free pass'));
-    const names = page.getAllByRole('option').map((option) => option.textContent);
-    assert.deepEqual(names, ['1 PM', '7 PM'].map((time) => `Sat, Feb 20, ${time}: The Play, Fox Theater`));
-    fireEvent.change(page.getByLabelText('Show'), { target: { value: 'evening' } });
-    assert.ok(page.getByText('The Play, Sat, Feb 20, 7 PM, Fox Theater'));
-    fireEvent.click(page.getByText('Use my free pass on this show'));
-    assert.deepEqual(state.calls, [['claim', { showId: 'evening' }]]);
-    page.unmount();
-    withPlan({ tier: 'pass', passAvailable: false, pass: matinee });
-    assert.match(render(<SubscriptionView />).getByTestId('pro-pass-running').textContent!, /Sat, Feb 20, 1 PM/);
-  });
+    const twin = { ...play, start: null, seat: 'GA', lookalike: true };
+    state.shows = [twin, { ...twin, id: 'again' }];
+    const picker = render(<ShowPass show="play" />);
+    assert.ok(picker.getByText('Your pass is safe'));
+    assert.equal(picker.getByRole('link', { name: /Check saved ticket 2/ }).getAttribute('href'), '/preferences/subscription/pass?check=again');
+    assert.equal(picker.queryByText('Activate for this show'), null);
+    picker.unmount();
 
-  it('warns when two saved shows read the same', () => {
-    withPlan();
-    state.shows = [play, { ...play, id: 'again' }];
-    const page = render(<SubscriptionView />);
-    fireEvent.click(page.getByText('Preview free pass'));
-    assert.ok(page.getByText(/another show that looks the same/));
+    state.ticket = { show: { ...twin, note: 'Evening with Alex' }, zone: 'Pacific Time', time: null, other: 'again' };
+    const page = render(<ShowPass check="play" />);
+    assert.ok(page.getByText('Evening with Alex'));
+    fireEvent.click(page.getByText('Save time'));
+    assert.ok(page.getByText('Check the start on your ticket.'));
+    assert.deepEqual(state.calls, []);
+    fireEvent.change(page.getByLabelText('Start on your ticket · Pacific Time'), { target: { value: '19:00' } });
+    fireEvent.click(page.getByText('Save time'));
+    assert.deepEqual(state.calls, [['confirm', { showId: 'play', time: '19:00' }]]);
+    assert.equal(page.getByText('Check the other ticket').getAttribute('href'), '/preferences/subscription/pass?check=again');
+    page.unmount();
+
+    // One typed before comes back to be corrected, from the preview with its note.
+    const typed = { ...play, typed: true, note: 'Evening with Alex' };
+    state.shows = [typed];
+    const preview = render(<ShowPass show="play" />);
+    assert.ok(preview.getByText('Evening with Alex'));
+    assert.equal(preview.getByText('Change start time').getAttribute('href'), '/preferences/subscription/pass?check=play');
+    preview.unmount();
+    state.ticket = { show: typed, zone: 'Pacific Time', time: '19:00', other: null };
+    const again = render(<ShowPass check="play" />);
+    assert.equal((again.getByLabelText(/Start on your ticket/) as HTMLInputElement).value, '19:00');
+    assert.equal(again.queryByText('Check the other ticket'), null);
+    again.unmount();
+
+    // It was told apart meanwhile.
+    state.ticket = null;
+    state.went = [];
+    render(<ShowPass check="play" />);
+    assert.deepEqual(state.went, ['/preferences/subscription/pass']);
   });
 
   it('keeps a pass from being used where it does nothing, or on no show', () => {
     withPlan({ emailImport: false });
     state.shows = [play];
-    const page = render(<SubscriptionView />);
-    fireEvent.click(page.getByText('Preview free pass'));
+    const page = render(<ShowPass show="play" />);
     assert.ok(page.getByText(/Keep your pass for another one/));
-    assert.equal(page.queryByText('Use my free pass on this show'), null);
+    assert.equal(page.queryByText('Activate for this show'), null);
     state.shows = [];
-    page.rerender(<SubscriptionView />);
-    assert.ok(page.getByText(/Save a show with a date first/));
+    page.rerender(<ShowPass show="play" />);
+    assert.ok(page.getByText('No dated shows yet'));
+    assert.equal(page.getByText('Find a show').getAttribute('href'), '/discover');
   });
 
-  it('shows a running pass, and no offer once it is used', () => {
-    withPlan({ tier: 'pass', passAvailable: false, pass: wilco });
-    const page = render(<SubscriptionView />);
-    assert.match(page.getByTestId('pro-pass-running').textContent!, /on Wilco.*until 7 PM PST/);
-    assert.equal(page.queryByText('Preview free pass'), null);
+  it('can load the shows again', () => {
+    withPlan();
+    state.showsFailed = true;
+    fireEvent.click(render(<ShowPass />).getByText(/Try again/));
+    assert.deepEqual(state.calls, [['again']]);
+  });
+
+  it('says what a running pass covers, when another phone used it, and when it is over', () => {
+    withPlan({ tier: 'pass', passAvailable: false, pass: wilco, passEmails: 2 });
+    const running = render(<ShowPass show="wilco" />);
+    assert.match(running.getByTestId('pass-active').textContent!, /Active through .*2 of 5 emails used/);
+    running.unmount();
+
+    const other = render(<ShowPass show="play" />);
+    assert.match(other.getByTestId('pass-taken').textContent!, /Wilco.*Your original choice stays covered/);
+    assert.equal(other.queryByText('Activated on another device'), null);
+    other.unmount();
+    state.claimError = { message: 'Your pass is already used on another show.', data: { code: 'CONFLICT' } };
+    const raced = render(<ShowPass show="play" />);
+    assert.ok(raced.getByText('Activated on another device'));
+    assert.equal(raced.getByText('View covered show').getAttribute('href'), '/shows/wilco');
+    raced.unmount();
+
+    withPlan({ passAvailable: false });
+    const ended = render(<ShowPass show="wilco" />);
+    assert.match(ended.getByTestId('pass-ended').textContent!, /No subscription started/);
+    ended.unmount();
+
+    withPlan({ tier: 'pro', passAvailable: false, subscription: active });
+    render(<ShowPass show="wilco" />);
+    assert.deepEqual(state.went, ['/preferences/subscription']);
+  });
+
+  it('says why the pass was refused, and that a lost reply can be tried again', () => {
+    withPlan();
+    for (const [error, words] of [
+      [{ message: 'This show is over.', data: { code: 'BAD_REQUEST' } }, 'This show is over.'],
+      [{ message: 'fetch failed' }, /Try again in a minute/],
+    ] as const) {
+      state.calls = [['claim', { showId: 'play' }]];
+      state.claimError = error;
+      const page = render(<ShowPass show="play" />);
+      assert.ok(page.getByText(words));
+      page.unmount();
+    }
   });
 
   it('sells nothing where the website does not, and nothing to Pro', () => {
@@ -510,12 +630,6 @@ describe('the Pro screen', () => {
     page.unmount();
     withPlan({ tier: 'pro', subscription: active });
     assert.equal(render(<SubscriptionView />).queryByTestId('pro-paywall'), null);
-  });
-
-  it('still says so when the pass turns out to be used on another phone', () => {
-    withPlan({ tier: 'pass', passAvailable: false, pass: wilco });
-    state.claimError = { message: 'Your pass is already used on another show.', data: { code: 'CONFLICT' } };
-    assert.ok(render(<SubscriptionView />).getByText('Your pass is already used on another show.'));
   });
 
   it('waits until a payment is sorted out, or a withdrawal has been read', () => {

@@ -18,7 +18,7 @@ import { holdHolder } from '../schedule/changes';
 import { applyEmailChange } from '../schedule/email';
 import { scheduleOfShow } from '../schedule/read';
 import { queueDueScheduleReminders } from '../schedule/reminders';
-import { claimPass } from '../show-pass';
+import { claimPass, passShows } from '../show-pass';
 import { getAccess } from '../access-policy';
 import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
 
@@ -358,6 +358,8 @@ describe('a change somebody forwarded', () => {
     const old = await forward(t.userId, t.showId, 'c', change({ new_date: '2031-02-27' }));
     assert.equal(await applyEmailChange(db, t.userId, old), 'older');
     assert.equal((await t.show()).date, '2031-03-20');
+    const [pick] = await passShows(db, t.userId, { now: SEEN });
+    assert.match(pick!.start!, /^8 PM/, 'the pass picker knows the new start');
     assert.equal((await t.changes()).length, 1);
     assert.match((await t.page()).change!.checked, /^From an email you forwarded/);
     // The seller says the same a day later.

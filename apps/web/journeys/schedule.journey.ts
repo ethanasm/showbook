@@ -93,6 +93,7 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
 
   // Correcting the seat in the form from before doesn't put the old date back.
   mine.seat = 'Balcony D 102';
+  await editing.getByRole('button', { name: /^More details/ }).click();
   await editing.getByLabel('Seat').fill(mine.seat);
   await editing.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(stored).toMatchObject([{ ...mine, date: second }]);

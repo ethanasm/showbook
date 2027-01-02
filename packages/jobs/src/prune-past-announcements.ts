@@ -1,5 +1,5 @@
-import { announcements, db, sql } from '@showbook/db';
-import type { SQLWrapper } from 'drizzle-orm';
+import { announcements, db } from '@showbook/db';
+import { sql, type SQLWrapper } from 'drizzle-orm';
 import { addDays, isShowOver } from '@showbook/shared';
 
 export type PrunePastAnnouncementsResult = {

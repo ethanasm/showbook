@@ -36,7 +36,7 @@ export function passSchedule({
   };
 }
 
-const zoneOf = ({ performance, venueZone }: Pick<PassClock, 'performance' | 'venueZone'>) =>
+export const zoneOf = ({ performance, venueZone }: Pick<PassClock, 'performance' | 'venueZone'>) =>
   [performance?.timeZone, venueZone].find((z) => isTimeZone(z));
 
 /**
@@ -61,8 +61,15 @@ export function passEndsAt({ ticketedAt, lastDay: claimedDay, state, venueZone, 
   return performance?.startsAt ?? instantInZone(addDays(lastDay, 1), '00:00', zone);
 }
 
-/** That moment in words, by the venue's clock: "7 PM PST on Sat, Feb 20". */
-export function passEndLabel(clock: PassClock, now: Date): string | null {
+/** What people call the venue's clock: "PT", or "Pacific Time". Null for a zone that isn't known. */
+export function zoneName(zone: string | undefined, at: Date, style: 'shortGeneric' | 'longGeneric'): string | null {
+  if (!zone) return null;
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: style }).formatToParts(at);
+  return parts.find(({ type }) => type === 'timeZoneName')?.value ?? null;
+}
+
+/** That moment in words, by the venue's clock: "Sat, Feb 20, 2027 · 7 PM PT". */
+export function passEndLabel(clock: PassClock): string | null {
   const endsAt = passEndsAt(clock);
   if (!endsAt) return null;
   const known = zoneOf(clock);
@@ -75,15 +82,14 @@ export function passEndLabel(clock: PassClock, now: Date): string | null {
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
-      timeZoneName: 'short',
     })
       .formatToParts(endsAt)
       .map(({ type, value }) => [type, value]),
   );
   const day = `${parts.year}-${parts.month}-${parts.day}`;
   const time = `${parts.hour}:${parts.minute}`;
-  const thisYear = now.toISOString().slice(0, 4);
-  if (time === '00:00') return `the end of ${formatPerformanceDay(addDays(day, -1), thisYear)}`;
-  const zone = known ? ` ${parts.timeZoneName}` : '';
-  return `${time === '12:00' ? 'noon' : formatClockTime(time)}${zone} on ${formatPerformanceDay(day, thisYear)}`;
+  const midnight = time === '00:00';
+  const words = midnight ? 'end of day' : time === '12:00' ? 'noon' : formatClockTime(time);
+  const zone = zoneName(known, endsAt, 'shortGeneric');
+  return `${formatPerformanceDay(midnight ? addDays(day, -1) : day, '')} · ${[words, zone].filter(Boolean).join(' ')}`;
 }
