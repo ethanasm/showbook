@@ -127,7 +127,7 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
             updatedAt: plan.updatedAt.toISOString(),
           },
           listing:
-            performance?.localDate === show.date && performance.localTime
+            performance && performance.localDate === show.date && performance.localTime
               ? { source: performance.source, checkedAt: performance.lastSeenAt.toISOString() }
               : null,
         },

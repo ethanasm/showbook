@@ -82,7 +82,6 @@ export { default as SlidersHorizontal } from 'lucide-react-native/icons/sliders-
 export { default as Smile } from 'lucide-react-native/icons/face-slightly-smiling';
 export { default as Sparkles } from 'lucide-react-native/icons/sparkles';
 export { default as Star } from 'lucide-react-native/icons/star';
-export { default as StickyNote } from 'lucide-react-native/icons/sticky-note';
 export { default as Sun } from 'lucide-react-native/icons/sun';
 export { default as Tag } from 'lucide-react-native/icons/tag';
 export { default as Tent } from 'lucide-react-native/icons/tent';
