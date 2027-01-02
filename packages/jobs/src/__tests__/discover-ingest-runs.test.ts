@@ -113,6 +113,7 @@ mock.module('@showbook/api', {
     determineOnSaleStatus: () => 'on_sale',
     parseOnSaleDate: () => null,
     isPrimaryEventUrl: () => true,
+    eventTimeZone: () => 'America/Los_Angeles',
     matchOrCreateVenue: async () => ({
       venue: { id: 'v1', name: 'Richard Rodgers', city: 'NYC' },
       created: false,

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { announcements, asc, db, eq, inArray, performanceSales, performances, performers, userVenueFollows, users, venues } from '@showbook/db';
 import { like, sql } from 'drizzle-orm';
 import type { TMEvent } from '@showbook/api';
+import { instantInZone } from '@showbook/shared';
 import { TicketSales } from '../collect-ticket-sales';
 import { ingestVenue } from '../discover-ingest';
 
@@ -190,6 +191,85 @@ describe('ticket sale times from Ticketmaster', () => {
       events = [...nights(never), tmEvent('run93', { act: 'Sale Test Play', segment: 'Arts & Theatre', genre: 'Theatre', date: day(93), sales: never })];
       await ingestVenue(VENUE);
       assert.deepEqual(await onSale(), [['announced', null]]);
+    });
+  });
+
+  describe("a sale after the venue's midnight", () => {
+    const LA = 'America/Los_Angeles';
+    const midnight = instantInZone(day(91), '00:00', LA);
+    const [before, tooLate] = [-1, 1].map((minutes) => new Date(midnight.getTime() + minutes * 60_000)) as [Date, Date];
+    const listing = async () => (await db.select().from(announcements).where(eq(announcements.venueId, VENUE)))[0]!;
+    const opens = async () => [(await listing()).onSaleDate, ...(await salesOf('late')).map((s) => s.startsAt)];
+    const late = (time: Date, zone: string = LA) => {
+      const startDateTime = time.toISOString();
+      const event = tmEvent('late', { sales: { public: { startDateTime }, presales: [{ name: 'Fans', startDateTime }] } });
+      event.dates.timezone = zone;
+      return event;
+    };
+    const migrate = async () => {
+      const migration = readFileSync(new URL('../../../db/drizzle/0102_sale_dates_by_venue_clock.sql', import.meta.url), 'utf8');
+      for (const statement of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
+    };
+    const store = async (time: Date) => {
+      await db.update(announcements).set({ onSaleDate: time }).where(eq(announcements.venueId, VENUE));
+      await db.update(performanceSales).set({ startsAt: time }).where(inArray(performanceSales.id, (await salesOf('late')).map((s) => s.id)));
+    };
+    const ingest = async (event: TMEvent) => {
+      events = [event];
+      await ingestVenue(VENUE);
+    };
+    afterEach(() => db.update(venues).set({ timeZone: null }).where(eq(venues.id, VENUE)));
+
+    it('is stored as not known, first and on a refresh, and a real time comes back', async () => {
+      await ingest(late(tooLate));
+      assert.deepEqual(await opens(), [null, null, null]);
+      await ingest(late(before));
+      assert.deepEqual(await opens(), [before, before, before]);
+      await ingest(late(tooLate));
+      assert.deepEqual(await opens(), [null, null, null]);
+    });
+
+    it('goes by the zone we know the venue by when the answer has none', async () => {
+      await ingest(late(tooLate, 'none'));
+      assert.deepEqual(await opens(), [tooLate, tooLate, tooLate], 'its day may not be over');
+      await db.update(venues).set({ timeZone: LA }).where(eq(venues.id, VENUE));
+      const otherRoom = late(tooLate, 'none');
+      otherRoom._embedded!.venues![0]!.id = `${P}-room`;
+      await ingest(otherRoom);
+      assert.deepEqual(await opens(), [null, null, null]);
+    });
+
+    it('is cleared by the migration, which leaves what it should', async () => {
+      await ingest(late(before));
+      await migrate();
+      assert.deepEqual(await opens(), [before, before, before]);
+      await store(tooLate);
+      await migrate();
+      assert.deepEqual(await opens(), [null, null, null]);
+      assert.equal((await listing()).showDate, day(90));
+
+      const [performance] = await readAll();
+      const set = (value: Partial<typeof performances.$inferInsert>) => db.update(performances).set(value).where(eq(performances.id, performance!.id));
+      await store(tooLate);
+      await set({ status: 'postponed' });
+      await migrate();
+      assert.deepEqual(await opens(), [tooLate, tooLate, tooLate], 'postponed');
+      // A zone Postgres doesn't know is as good as none.
+      for (const timeZone of [null, 'Nowhere/Here']) {
+        await set({ status: 'scheduled', timeZone });
+        await migrate();
+        assert.deepEqual(await opens(), [tooLate, tooLate, tooLate], String(timeZone));
+      }
+      // A run is judged by its last day.
+      await set({ timeZone: LA });
+      await db.update(announcements).set({ runEndDate: day(95) }).where(eq(announcements.venueId, VENUE));
+      await migrate();
+      assert.deepEqual(await opens(), [tooLate, null, null]);
+      await db.update(announcements).set({ runEndDate: null }).where(eq(announcements.venueId, VENUE));
+      await set({ timeZone: null });
+      await db.update(venues).set({ timeZone: LA }).where(eq(venues.id, VENUE));
+      await migrate();
+      assert.deepEqual(await opens(), [null, null, null], "the venue's zone");
     });
   });
 

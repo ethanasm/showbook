@@ -35,6 +35,7 @@ export {
   normalizeFestivalText,
   extractFestivalName,
   determineOnSaleStatus,
+  eventTimeZone,
   parseOnSaleDate,
   readTmListing,
   type TmListing,

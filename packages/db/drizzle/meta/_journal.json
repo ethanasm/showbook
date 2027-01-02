@@ -715,6 +715,13 @@
       "when": 1798923600000,
       "tag": "0101_impossible_sale_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798927200000,
+      "tag": "0102_sale_dates_by_venue_clock",
+      "breakpoints": true
     }
   ]
 }
