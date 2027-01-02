@@ -25,7 +25,8 @@ import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
 import { cleanPriceInput } from '@/lib/price';
-import { InputMaxLength, TICKET_COUNT_MAX } from '@showbook/shared';
+import { InputMaxLength } from '@showbook/shared';
+import { TICKET_COUNT_INPUT_MAX } from '@/lib/showForm';
 import type {
   PerformerRow,
   ShowFormKind,
@@ -37,6 +38,7 @@ export interface ShowFormErrors {
   venue?: string;
   date?: string;
   endDate?: string;
+  ticketCount?: string;
   pricePaid?: string;
 }
 
@@ -341,7 +343,7 @@ export function ShowFormFields({
       <Collapsible
         label="More details"
         testID="more-details"
-        revealWhen={Boolean(highlightedFields?.has('seat') || errors?.pricePaid)}
+        revealWhen={Boolean(highlightedFields?.has('seat') || errors?.ticketCount || errors?.pricePaid)}
       >
         <FormRow>
           {!isFestival ? (
@@ -359,10 +361,13 @@ export function ShowFormFields({
             label="Tickets"
             flex={1}
             value={values.ticketCount}
-            onChangeText={(v) =>
-              set('ticketCount', v.replace(/[^0-9]/g, ''))
-            }
-            maxLength={String(TICKET_COUNT_MAX).length}
+            onChangeText={(v) => {
+              set('ticketCount', v);
+              clearError?.('ticketCount');
+            }}
+            error={errors?.ticketCount}
+            maxLength={TICKET_COUNT_INPUT_MAX}
+            testID="ticket-count-input"
             placeholder="1"
             keyboardType="numeric"
           />

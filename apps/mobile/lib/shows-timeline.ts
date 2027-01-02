@@ -7,7 +7,7 @@
  * things the same way.
  */
 
-import { SHOW_STATE_LABELS, isShowUnderWay, lastShowDay } from '@showbook/shared';
+import { pastShowLabel, SHOW_STATE_LABELS, isShowUnderWay, lastShowDay } from '@showbook/shared';
 
 export type ShowsBucket = 'upcoming' | 'past';
 export type TimelineState = 'past' | 'ticketed' | 'watching';
@@ -82,7 +82,7 @@ export function runDays(
 }
 
 export interface RowStatus {
-  /** "Have tickets", "Saved" or "Went". */
+  /** "Have tickets", "Watching", or "Attended", "Missed", "Sold" and "Cancelled". */
   label: string;
   /** `positive` for Have tickets; everything else reads `muted`. */
   tone: 'positive' | 'muted';
@@ -96,11 +96,12 @@ export function rowStatus(
   date: string | null | undefined,
   today: Date = new Date(),
   endDate?: string | null,
+  past: Parameters<typeof pastShowLabel>[0] = {},
 ): RowStatus {
   const detail = relativeWhen(date, today, endDate) ?? '';
   if (state === 'ticketed') return { label: SHOW_STATE_LABELS.ticketed, tone: 'positive', detail };
   if (state === 'watching') return { label: SHOW_STATE_LABELS.watching, tone: 'muted', detail };
-  return { label: SHOW_STATE_LABELS.past, tone: 'muted', detail };
+  return { label: pastShowLabel(past), tone: 'muted', detail };
 }
 
 export interface TimelineSection<T> {

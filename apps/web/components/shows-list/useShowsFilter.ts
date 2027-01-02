@@ -196,13 +196,13 @@ export function useShowsFilter({ mode, pageSize, serverToday }: UseShowsFilterAr
     return result;
   }, [shows, selectedKind, sort, selectedYear, isUpcoming, isLogbook, upcomingFilter, searchQuery]);
 
-  // Date-TBD watching shows (no date set yet) deserve their own rail at
+  // Shows with no date (not set yet, or put off) deserve their own rail at
   // the top of /upcoming so users can pick a night. The main filteredShows
   // list below already includes them, but a dedicated rail signals they
   // need attention.
   const dateTbdShows = useMemo(() => {
     if (!isUpcoming) return [];
-    return shows.filter((s) => s.state === "watching" && s.date === null);
+    return shows.filter((s) => s.state !== "past" && s.date === null);
   }, [shows, isUpcoming]);
 
   const totalPages = Math.ceil(filteredShows.length / pageSize);

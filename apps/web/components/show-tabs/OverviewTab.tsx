@@ -3,11 +3,12 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, ListMusic, MapPin, Pencil, Plus, Ticket } from "lucide-react";
-import { isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
+import { type Attendance, countsAsSeen, isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
 import { Button } from "@/components/design-system";
 import { DeliveryReminder, PrivateCalendarRow, ScheduleChange, useShowSchedule } from "@/components/schedule";
 import { SaleCard } from "@/components/alerts/SaleCard";
 import { ShowPassCard } from "@/components/ShowPassCard";
+import { MediaPhoto } from "@/components/media/MediaPhoto";
 import { CardLine, CardLink, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from "@/components/show-page";
 import "./show-tabs.css";
 
@@ -24,6 +25,7 @@ interface OverviewTabProps {
     kind: string;
     state: "past" | "ticketed" | "watching";
     ticketStatus?: "sold_out" | "cancelled" | null;
+    attendance?: Attendance | null;
     ticketUrl: string | null;
     seat: string | null;
     pricePaid: string | null;
@@ -39,6 +41,9 @@ interface OverviewTabProps {
   songs: string[];
   /** Fan loyalty, for past concerts with a music service on. */
   music?: ReactNode;
+  /** The first photo of the night, once there is one. */
+  photo?: { id: string; urls: Record<string, string> } | null;
+  onEditAttendance: () => void;
   onEditTicket: () => void;
   onEditPlan: () => void;
 }
@@ -84,7 +89,7 @@ function LineupCard({ kind, lineup }: { kind: string; lineup: OverviewLineupEntr
  * else. One column, two from 900 up. What else there is to do sits in the
  * page's "Show options".
  */
-export function OverviewTab({ show, night, now, note, lineup, songs, music, onEditTicket, onEditPlan }: OverviewTabProps) {
+export function OverviewTab({ show, night, now, note, lineup, songs, music, photo, onEditAttendance, onEditTicket, onEditPlan }: OverviewTabProps) {
   // What changed takes the main column, and the ticket goes beside it.
   const changed = Boolean(useShowSchedule(show.id)?.change);
   const notesHref = `/shows/${show.id}?tab=notes`;
@@ -121,15 +126,25 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
             title={night.phase === "wrap" ? "After the show" : (night.tag ?? SHOW_STATE_LABELS.past)}
             testId="after-card"
             action={
-              <CardLink href={notesHref} icon={note ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}>
-                {note ? "Edit note" : "Add a note"}
-              </CardLink>
+              night.phase === "past" && (show.attendance || show.ticketStatus !== "cancelled") && (
+                <CardLink onClick={onEditAttendance} testId="attendance-change">
+                  Change<span className="sr-only"> attendance</span>
+                </CardLink>
+              )
             }
           >
+            {photo && (
+              <Link href={`/shows/${show.id}?tab=media`} className="sp-memory-photo" aria-label="Photos and videos">
+                <MediaPhoto assetId={photo.id} urls={photo.urls} />
+              </Link>
+            )}
             {note && <p className="sp-note">{note}</p>}
-            <CardLink href={`/shows/${show.id}?tab=media`} icon={<Plus aria-hidden="true" />}>
-              Photos and videos
-            </CardLink>
+            {countsAsSeen(show) && (
+              <Button variant="accent" href={`/shows/${show.id}/memory`} data-testid="add-memory">
+                <Plus size={20} aria-hidden="true" />
+                Add a memory
+              </Button>
+            )}
           </ShowCard>
           {songs.length > 0 && (
             <ShowCard title="Actual setlist" testId="setlist-preview">
@@ -140,7 +155,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
             </ShowCard>
           )}
           {lineupCard}
-          {music && <ShowCard title="Show shape">{music}</ShowCard>}
+          {music && countsAsSeen(show) && <ShowCard title="Show shape">{music}</ShowCard>}
         </div>
         <div className="sp-pile">
           <ShowCard title="Your visit" testId="visit-card">

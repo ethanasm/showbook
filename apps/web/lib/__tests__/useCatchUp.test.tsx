@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { useCatchUp } from '@showbook/shared/hooks';
+import { useCatchUp, useReadTogether } from '@showbook/shared/hooks';
 
 let works = false;
 const refetch = mock.fn(async (_: { cancelRefetch: boolean }) => ({ isSuccess: works, dataUpdatedAt: Date.now() }));
@@ -105,6 +105,39 @@ describe('useCatchUp', () => {
     assert.equal(answers.length, 2);
     await act(async () => answers[1]!({ gate: 'South' }));
     assert.deepEqual(hook.result.current, ['current', 'South']);
+  });
+
+  it('two reads count as one: the older copy, and either failure', async () => {
+    const answer = { first: true, second: false };
+    const asks: string[] = [];
+    const read = (name: 'first' | 'second') => async () => {
+      asks.push(name);
+      return { isSuccess: answer[name], dataUpdatedAt: Date.now() };
+    };
+    const first = { dataUpdatedAt: 3_000, error: null as unknown, refetch: read('first') };
+    const second = { dataUpdatedAt: 1_000, error: null as unknown, refetch: read('second') };
+    const hook = renderHook(
+      (p: { online: boolean; first: typeof first; second: typeof second }) => {
+        const both = useReadTogether(p.first, p.second);
+        return { copy: useCatchUp({ id: 'a', online: p.online, ...both }), savedAt: both.savedAt };
+      },
+      { initialProps: { online: false, first, second } },
+    );
+    assert.equal(hook.result.current.savedAt, 1_000);
+    hook.rerender({ online: true, first, second });
+    await wait(1_000);
+    hook.rerender({ online: true, first: { ...first, dataUpdatedAt: 5_000 }, second: { ...second, error: http(500) } });
+    assert.deepEqual(hook.result.current, { copy: 'checking', savedAt: 1_000 }, 'half of it is not enough');
+    answer.second = true;
+    await wait(15_000);
+    assert.deepEqual(asks, ['first', 'second', 'first', 'second']);
+    hook.rerender({ online: true, first: { ...first, dataUpdatedAt: 21_000 }, second: { ...second, dataUpdatedAt: 21_000 } });
+    assert.deepEqual(hook.result.current, { copy: 'current', savedAt: 21_000 });
+    // The second one not here yet: nothing is wrong until it fails.
+    hook.rerender({ online: true, first: { ...first, dataUpdatedAt: 21_000 }, second: { ...second, dataUpdatedAt: 0 } });
+    assert.deepEqual(hook.result.current, { copy: 'current', savedAt: 21_000 });
+    hook.rerender({ online: true, first: { ...first, dataUpdatedAt: 21_000 }, second: { ...second, dataUpdatedAt: 0, error: http(500) } });
+    assert.equal(hook.result.current.copy, 'checking');
   });
 
   it('keeps trying after a failure that can pass, and stops at a refusal', async () => {

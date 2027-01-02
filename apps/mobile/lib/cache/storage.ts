@@ -17,7 +17,7 @@
 export interface CacheEntry {
   /** JSON-serialised query result. */
   value: string;
-  /** Epoch milliseconds when the entry was written. */
+  /** When the server's answer was read (`dataUpdatedAt`), whatever was changed here since. */
   updatedAt: number;
 }
 

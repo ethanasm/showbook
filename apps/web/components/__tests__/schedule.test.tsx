@@ -64,7 +64,7 @@ before(async () => {
 
 const CHANGE = {
   id: 'c1', kind: 'moved', title: 'Schedule changed', detail: 'Your tickets stay.', previously: 'Sat, Feb 6, 2027', now: 'Sat, Feb 27, 2027',
-  directionsUrl: null, checked: 'Official seller', passRestored: false, canAcknowledge: true,
+  directionsUrl: null, checked: 'Official seller', passRestored: false, passUsedSince: false, canAcknowledge: true,
 };
 const REFUND = { deadline: null, detail: 'No deadline.', url: 'https://tickets.example/refund', reminder: false, canRemind: false };
 
@@ -108,6 +108,11 @@ describe('a changed schedule', () => {
     cleanup();
     schedule = { ...schedule, change: { ...cancelled, passRestored: true } };
     render(<ScheduleChange showId="s1" />).getByText('Free pass restored');
+    cleanup();
+    schedule = { ...schedule, change: { ...cancelled, passUsedSince: true } };
+    const used = render(<ScheduleChange showId="s1" />);
+    used.getByText(/^Your free pass came back, and you have used it for another performance\. Sale and/);
+    assert.equal(used.queryByText(/You can use it/), null);
   });
 
   it('the refund reminder turns on and off, and says where it goes', () => {

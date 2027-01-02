@@ -307,7 +307,7 @@ export function VenueDetailView({
               </CatalogSection>
             ),
           };
-          const canRename = venue.isFollowed || venue.userShowCount > 0 || amIAdmin;
+          const canRename = venue.isFollowed || (venue.hasShows ?? venue.userShowCount > 0) || amIAdmin;
           return (
             <>
               <ScrollView
@@ -409,7 +409,7 @@ function Hero({
   // the server still enforces this on submit. Admins can always open the
   // sheet to edit the canonical name.
   const amIAdmin = useAmIAdmin();
-  const canRename = venue.isFollowed || venue.userShowCount > 0 || amIAdmin;
+  const canRename = venue.isFollowed || (venue.hasShows ?? venue.userShowCount > 0) || amIAdmin;
   const openRename = React.useCallback(() => {
     if (!canRename) return;
     void hapticImpactMedium();

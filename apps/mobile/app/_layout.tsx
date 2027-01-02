@@ -230,6 +230,10 @@ function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.E
           return c.shows.setNotes.mutate(payload);
         case 'shows.setPlan':
           return c.shows.setPlan.mutate(payload);
+        case 'shows.setAttendance':
+          return c.shows.setAttendance.mutate(payload);
+        case 'shows.addMemory':
+          return c.shows.addMemory.mutate(payload);
         case 'shows.setTicketStatus':
           return c.shows.setTicketStatus.mutate(payload);
         case 'venues.follow':

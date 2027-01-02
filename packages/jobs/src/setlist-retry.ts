@@ -131,11 +131,17 @@ export async function runSetlistRetry(): Promise<{
       }
 
       // 2c-f. Resolve MBID (persisting on first hit) and look up the setlist.
+      const lastLook = item.attempts + 1 >= (item.covered ? item.maxAttempts : LOOKS_AFTER_PASS);
       const result = await fetchSetlistForPerformer({
         performerId: performerRow.id,
         performerName: performerRow.name,
         performerMbid: performerRow.musicbrainzId,
         date: show.date,
+      }).catch((error: unknown) => {
+        // A failed final lookup spends the same pass allowance as a miss.
+        // Keep errors saving a successful result on the normal retry path.
+        if (item.covered || !lastLook) throw error;
+        return null;
       });
 
       if (result) {
@@ -183,10 +189,8 @@ export async function runSetlistRetry(): Promise<{
         }
         counts.enriched++;
       } else {
-        // 2h. Not found — increment attempts
-        const newAttempts = item.attempts + 1;
-
-        if (newAttempts >= (item.covered ? item.maxAttempts : LOOKS_AFTER_PASS)) {
+        // 2h. Not found
+        if (lastLook) {
           // Give up
           await giveUp(item.id, item.showId, item.performerId);
           counts.givenUp++;
