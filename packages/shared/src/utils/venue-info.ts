@@ -24,9 +24,11 @@ export interface VenueInfo {
 const MINORS = /\b(minors?|under|ages?d?|child(ren)?|kids|teens?|youth|juvenile)\b/i;
 const TIME = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?\s?m\b|\b(midnight)\b/gi;
 
+const sentencesOf = (line: string) => line.split(/\n|;|(?<=[.!?])\s+(?=[A-Z])/);
+
 /** The one curfew a message names. Two different ones, or one for minors, is no answer. */
 export function curfewIn(lines: readonly string[]): string | null {
-  const sentences = lines.flatMap((line) => line.split(/\n|;|(?<=[.!?])\s+(?=[A-Z])/)).filter((s) => /\bcurfew\b/i.test(s) && !MINORS.test(s));
+  const sentences = lines.flatMap(sentencesOf).filter((s) => /\bcurfew\b/i.test(s) && !MINORS.test(s));
   const times = sentences.flatMap((s) =>
     [...s.matchAll(TIME)].map(([, hour, minute = '00', half, midnight]) =>
       midnight ? '00:00' : `${String((Number(hour) % 12) + (/p/i.test(half!) ? 12 : 0)).padStart(2, '0')}:${minute}`,
@@ -61,7 +63,7 @@ export function venueInfo(
   const guide = venue.entryGuide?.trim();
   // The curfew has its own line on the card, so its sentence goes and the rest of what was said with it stays.
   const rule = lines
-    .map((l) => (curfewIn([l]) === null ? l : l.split(/(?<=[.!?])\s+(?=[A-Z])/).filter((s) => curfewIn([s]) === null).join(' ')).replace(/[.\s]+$/, ''))
+    .map((l) => (curfewIn([l]) === null ? l : sentencesOf(l).map((s) => s.trim()).filter((s) => s && curfewIn([s]) === null).join(' ')).replace(/[.\s]+$/, ''))
     .filter(Boolean);
   return {
     address: venue.address?.trim() || null,

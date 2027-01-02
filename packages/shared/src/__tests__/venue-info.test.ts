@@ -38,6 +38,7 @@ test('the email about this show wins over the guide, and the curfew has a line o
 test('only the curfew’s own sentence leaves the rules', () => {
   const info = venueInfo(guide, [email('No re-entry. Curfew is 11 PM. Bring a photo ID.')]);
   assert.deepEqual([info.curfew, info.rules?.text, info.rules?.from], ['23:00', 'No re-entry. Bring a photo ID', 'email']);
+  assert.equal(venueInfo(guide, [email('No re-entry; curfew is 11 PM.')]).rules?.text, 'No re-entry');
 });
 
 test('an email saved for another night says nothing about this one', () => {

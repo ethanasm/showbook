@@ -107,6 +107,7 @@ describe('weather for an outdoor show', () => {
     }
   });
 
+  // Counted in memory: unit tests run without a database.
   it('asks no more once the day’s requests are used up', async () => {
     for (let n = 0; n < 2_010; n += 100) {
       await Promise.all(Array.from({ length: 100 }, (_, i) => showForecast(db, { ...greek, longitude: -100 + (n + i) / 100 }, clock, now)));
