@@ -70,7 +70,8 @@ export function venueInfo(
   const guide = venue.entryGuide?.trim();
   // The curfew has its own line on the card, so its sentence goes and the rest of what was said with it stays.
   const rule = lines
-    .map((l) => unstopped(curfewIn([l]) === null ? l : sentencesOf(l).map((s) => s.trim()).filter((s) => s && curfewIn([s]) === null).join(' ')))
+    .flatMap((l) => (curfewIn([l]) === null ? [l] : sentencesOf(l).filter((s) => curfewIn([s]) === null)))
+    .map((l) => unstopped(l.trim()))
     .filter(Boolean);
   return {
     address: venue.address?.trim() || null,
