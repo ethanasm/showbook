@@ -62,6 +62,7 @@ export { getNotice, noticesSince, type Notice } from './show-notices';
 export { runForTarget } from './cost-actor';
 export { accessPolicyOn } from './billing/mode';
 export { lastShowDaySql } from './last-show-day';
+export { wasThere } from './was-there';
 export { fillVenueTimeZones } from './venue-time-zone';
 export { recordPerformance, type PerformanceInput } from './performances';
 export { LISTING_PREFIX, type ListedChoice, type ListingSummary } from './venue-listings';

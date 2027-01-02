@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SHOW_STATE_LABELS, isShowUnderWay, showDayWord } from '@showbook/shared';
+import { pastShowLabel, SHOW_STATE_LABELS, type Attendance, isShowUnderWay, showDayWord } from '@showbook/shared';
 import { useLiveCountdown } from '@showbook/shared/hooks';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -26,6 +26,8 @@ export interface NextUpTicketShow {
   id: string;
   kind: Kind;
   state: ShowState;
+  attendance?: Attendance | null;
+  ticketStatus?: string | null;
   headliner: string;
   venue: string;
   city: string | null;
@@ -100,7 +102,7 @@ export function NextUpTicket({
           </Text>
         </View>
         <SoftTag ink={ink} label={KIND_LABEL[show.kind] ?? show.kind} />
-        <SoftTag ink={ink} label={SHOW_STATE_LABELS[show.state]} />
+        <SoftTag ink={ink} label={show.state === 'past' ? pastShowLabel(show) : SHOW_STATE_LABELS[show.state]} />
       </View>
       <View style={styles.main}>
         <View style={styles.text}>

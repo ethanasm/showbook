@@ -66,7 +66,7 @@ export const SERVER_INSTRUCTIONS = [
   'Call profile first when a question depends on today\'s date or the user\'s home regions.',
   'Use show_stats for "how many" and "most" questions, list_shows to find specific shows ' +
     '(its text filter also searches the user\'s notes), and get_show for setlists and full notes.',
-  'Shows in state "past" are attended; "ticketed" and "watching" are upcoming.',
+  'Shows in state "past" are attended unless "attendance" says Missed, Sold or Cancelled; "ticketed" and "watching" are upcoming.',
   'Before add_show, check list_shows for a duplicate and confirm the details with the user.',
 ].join('\n');
 

@@ -25,7 +25,7 @@ import { trpc } from "@/lib/trpc";
 import { useIsDemo } from "@/lib/demo-context";
 import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { useWidthClass } from "@/lib/useWidthClass";
-import { effectiveShowState } from "@showbook/shared";
+import { type Attendance, countsAsSeen, effectiveShowState } from "@showbook/shared";
 import {
   Button,
   Chip,
@@ -104,6 +104,8 @@ interface MapShowRow {
   id: string;
   kind: string;
   state: string;
+  attendance?: Attendance | null;
+  ticketStatus?: string | null;
   date: string | null;
   seat: string | null;
   pricePaid: string | null;
@@ -872,7 +874,7 @@ export default function MapView() {
     }));
     if (mode === "all") return logged;
     return mode === "past"
-      ? logged.filter((s) => s.state === "past")
+      ? logged.filter((s) => s.state === "past" && countsAsSeen(s))
       : logged.filter((s) => s.state !== "past");
   }, [mode, loggedShows, discoverableShows]);
 

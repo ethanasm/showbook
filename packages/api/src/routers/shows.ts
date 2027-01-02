@@ -38,15 +38,18 @@ import { backfillVenuePlace } from '../venue-places';
 import { addToSavedShow, hasPass, passOf, savedShows, showWithPass, type LineupAct } from '../saved-show-tickets';
 import { assertUnderShowCap } from '../show-cap';
 import { awaitsDate, scheduleChangesOn } from '../schedule/night';
+import { withoutOldDates } from '../schedule/put-off';
 import { deriveShowState } from '../show-state';
 import { planRetry, startTimeOf, withoutKept, type RetryPlan, type SentShow } from '../retried-save';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { matchTicket } from '../ticket-match';
 import { clockTime, loadEvenings } from '../show-clock';
+import { wasThere } from '../was-there';
 import { child } from '@showbook/observability';
 import {
   addDays,
+  ATTENDANCE_CHOICES,
   type PerformerSetlist,
   type PerformerSetlistsMap,
   eventSearchWindow,
@@ -68,6 +71,7 @@ import {
   SHOW_DATE_MIN_YEAR,
   TICKET_COUNT_MAX,
   TICKET_COUNT_MIN,
+  withMemory,
 } from '@showbook/shared';
 
 const clientTodaySchema = z
@@ -460,7 +464,8 @@ export const showsRouter = router({
       const recent = addDays(new Date().toISOString().slice(0, 10), -3);
       const evenings = await loadEvenings(ctx.db, rows.filter((s) => s.date !== null && (s.endDate ?? s.date) >= recent));
       const named = await applyNestedVenueNameOverrides(ctx.db, userId, rows, (s) => s.venue);
-      return named.map((s) => ({ ...s, clock: evenings.get(s.id)?.clock ?? null }));
+      const listed = await withoutOldDates(ctx.db, userId, named);
+      return listed.map((s) => ({ ...s, clock: s.date === null ? null : (evenings.get(s.id)?.clock ?? null) }));
     }),
 
   /**
@@ -477,6 +482,8 @@ export const showsRouter = router({
         date: shows.date,
         kind: shows.kind,
         state: shows.state,
+        attendance: shows.attendance,
+        ticketStatus: shows.ticketStatus,
       })
       .from(shows)
       .where(eq(shows.userId, userId))
@@ -500,7 +507,7 @@ export const showsRouter = router({
       else idsByShow.set(row.showId, [row.performerId]);
     }
 
-    return baseRows.map((row) => ({
+    return (await withoutOldDates(ctx.db, userId, baseRows)).map((row) => ({
       ...row,
       performerIds: idsByShow.get(row.id) ?? [],
     }));
@@ -514,11 +521,13 @@ export const showsRouter = router({
    */
   listForMap: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const rows = await ctx.db
+    const stored = await ctx.db
       .select({
         id: shows.id,
         kind: shows.kind,
         state: shows.state,
+        attendance: shows.attendance,
+        ticketStatus: shows.ticketStatus,
         date: shows.date,
         seat: shows.seat,
         pricePaid: shows.pricePaid,
@@ -539,6 +548,7 @@ export const showsRouter = router({
       .innerJoin(venues, eq(shows.venueId, venues.id))
       .where(eq(shows.userId, userId))
       .orderBy(desc(shows.date));
+    const rows = await withoutOldDates(ctx.db, userId, stored);
 
     if (rows.length === 0) return [];
 
@@ -1295,6 +1305,48 @@ export const showsRouter = router({
       return (await loadEvenings(ctx.db, [show])).get(show.id)!;
     }),
 
+  /** Whether its owner was there, once a show they had tickets for has begun. */
+  setAttendance: protectedProcedure
+    .input(z.object({ showId: z.string().uuid(), attendance: z.enum(ATTENDANCE_CHOICES) }))
+    .mutation(async ({ ctx, input }) => {
+      const mine = and(eq(shows.id, input.showId), eq(shows.userId, ctx.session.user.id));
+      const [show] = await ctx.db.select({ state: shows.state, date: shows.date }).from(shows).where(mine).limit(1);
+      if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+      if (show.state === 'watching' || (show.state === 'ticketed' && (!hasShowDayArrivedAnywhere(show.date) || (await awaitsDate(ctx.db, input.showId))))) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: "This show hasn't happened yet." });
+      }
+      const attendance = input.attendance === 'attended' ? null : input.attendance;
+      const [updated] = await ctx.db
+        .update(shows)
+        .set({ state: 'past', attendance, updatedAt: new Date() })
+        .where(mine)
+        .returning({ id: shows.id, state: shows.state, attendance: shows.attendance });
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+      return updated;
+    }),
+
+  /**
+   * Adds to the end of a show's note and never replaces it, so one written on
+   * another device meanwhile is safe. `id` is the device's own: sent again after
+   * a lost reply, the same memory is not added twice.
+   */
+  addMemory: protectedProcedure
+    .input(z.object({ showId: z.string().uuid(), id: z.string().uuid(), text: z.string().trim().min(1).max(InputMaxLength.notes) }))
+    .mutation(({ ctx, input }) =>
+      ctx.db.transaction(async (tx) => {
+        const mine = and(eq(shows.id, input.showId), eq(shows.userId, ctx.session.user.id));
+        const [show] = await tx.select({ notes: shows.notes, memoryIds: shows.memoryIds }).from(shows).where(mine).for('update');
+        if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+        const next = withMemory(show, input);
+        if (next.memoryIds === show.memoryIds) return { id: input.showId, ...next };
+        if (next.notes!.length > InputMaxLength.notes) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is more than this note can hold. Shorten it, or edit the note.' });
+        }
+        await tx.update(shows).set({ ...next, updatedAt: new Date() }).where(mine);
+        return { id: input.showId, ...next };
+      }),
+    ),
+
   setTicketUrl: protectedProcedure
     .input(
       z.object({
@@ -1378,7 +1430,7 @@ export const showsRouter = router({
       if (
         input.newState === 'past' &&
         existing.state !== 'past' &&
-        !hasShowDayArrivedAnywhere(existing.date)
+        (!hasShowDayArrivedAnywhere(existing.date) || (await awaitsDate(ctx.db, input.showId)))
       ) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -1390,6 +1442,7 @@ export const showsRouter = router({
         state: input.newState,
         updatedAt: new Date(),
       };
+      if (input.newState !== 'past') updates.attendance = null;
       if (input.seat || input.seat === null) updates.seat = input.seat;
       if (input.pricePaid || input.pricePaid === null) updates.pricePaid = input.pricePaid;
       if (input.ticketCount) updates.ticketCount = input.ticketCount;
@@ -1723,6 +1776,8 @@ export const showsRouter = router({
           .update(shows)
           .set({
             ...values,
+            // Nobody was at, or missed, a show that is still to come.
+            ...(values.state && values.state !== 'past' && { attendance: null }),
             updatedAt: new Date(),
           })
           .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)));
@@ -2054,6 +2109,7 @@ export const showsRouter = router({
         .where(
           and(
             eq(shows.userId, userId),
+            wasThere(),
             inArray(setlistSongAppearances.songId, songIds),
           ),
         )

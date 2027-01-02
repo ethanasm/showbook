@@ -42,9 +42,13 @@ import {
   formatVenueLocation,
   isVenuePlaceholder,
   InputMaxLength,
+  countsAsSeen,
+  type Attendance,
 } from "@showbook/shared";
 
 type ShowData = ShowLike & {
+  attendance?: Attendance | null;
+  ticketStatus?: string | null;
   id: string;
   kind: ShowKind;
   state: ShowState;
@@ -182,6 +186,7 @@ export default function VenueDetailPage() {
 
   const stats = useMemo(() => {
     const dates = userShows
+      .filter((show) => show.state !== "past" || countsAsSeen(show))
       .map((show) => show.date)
       .filter((d): d is string => !!d)
       .sort((a, b) => a.localeCompare(b));
@@ -243,7 +248,7 @@ export default function VenueDetailPage() {
           country: venue.country,
         });
         const canScrape =
-          (venue.isFollowed || venue.userShowCount > 0) &&
+          (venue.isFollowed || venue.hasShows) &&
           (amIAdmin || !venue.ticketmasterVenueId);
         return (
           <div className="cat-page cat-page--detail">

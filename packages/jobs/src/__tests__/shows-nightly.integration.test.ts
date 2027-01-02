@@ -7,7 +7,7 @@
  */
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, enrichmentQueue, performances, performers, showPerformers, users, shows, venues, sql } from '@showbook/db';
+import { db, enrichmentQueue, performances, performers, showPerformers, showSchedules, users, shows, venues, sql } from '@showbook/db';
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { recordPerformance } from '@showbook/api';
 import { instantInZone } from '@showbook/shared';
@@ -204,6 +204,23 @@ describe('runShowsNightly', () => {
       await db.delete(performances).where(eq(performances.id, first.id));
       const [left] = await db.select().from(shows).where(eq(shows.userId, USER));
       assert.equal(left.performanceId, null);
+    });
+
+    it('ends a show cancelled only in its listing as cancelled, unless its owner took that back', async () => {
+      await seed({ timeZone: LA }, ['late', 'kept', 'on']);
+      const listed = { source: 'test', venueId: VENUE, localDate: NIGHT, timeZone: LA };
+      const off = await recordPerformance(db, { ...listed, sourceId: `${PREFIX}-off`, status: 'cancelled' });
+      const rows = await db.select().from(shows).where(and(eq(shows.userId, USER), eq(shows.state, 'ticketed')));
+      const named = (slug: string) => rows.find((s) => s.productionName === `ticketed ${slug}`)!.id;
+      await db.update(shows).set({ performanceId: off.id }).where(inArray(shows.id, [named('late'), named('kept')]));
+      await db.insert(showSchedules).values({ showId: named('kept'), forDate: NIGHT, status: 'cancelled' });
+      await runShowsNightly(la('2001-06-10', '12:00'));
+      const after = await db.select().from(shows).where(inArray(shows.id, rows.map((s) => s.id)));
+      assert.deepEqual(Object.fromEntries(after.map((s) => [s.id, [s.state, s.ticketStatus]])), {
+        [named('late')]: ['past', 'cancelled'],
+        [named('kept')]: ['past', null],
+        [named('on')]: ['past', null],
+      });
     });
 
     it('keeps a matinee and that evening apart', async () => {

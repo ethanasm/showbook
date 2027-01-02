@@ -14,10 +14,10 @@
  *
  * Rows passed in should already have their effective state applied
  * (`applyEffectiveShowState`). Tonight's show stays Next up until 4 AM,
- * even once it is marked Went, then moves to Recently.
+ * even once it is marked Attended, then moves to Recently.
  */
 
-import { lastShowDay, pickShowOnToday, showDaysAway } from '@showbook/shared';
+import { type Attendance, countsAsSeen, lastShowDay, pickShowOnToday, showDaysAway } from '@showbook/shared';
 import type { Breakpoint } from './responsive';
 
 export interface HomeRow {
@@ -29,6 +29,8 @@ export interface HomeRow {
   /** A festival's last day; the show is on until then. */
   endDate?: string | null;
   createdAt: string | Date;
+  attendance?: Attendance | null;
+  ticketStatus?: string | null;
 }
 
 export type HomeKindFilter = 'all' | string;
@@ -111,7 +113,7 @@ export function countOnDeck(rows: readonly HomeRow[], todayYmd: string): number 
 
 /** Past shows dated in `year` ("N shows this year"). */
 export function countThisYear(rows: readonly HomeRow[], year: number): number {
-  return rows.filter((r) => r.state === 'past' && r.date !== null && Number(r.date.slice(0, 4)) === year)
+  return rows.filter((r) => r.state === 'past' && countsAsSeen(r) && r.date !== null && Number(r.date.slice(0, 4)) === year)
     .length;
 }
 

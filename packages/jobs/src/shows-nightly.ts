@@ -48,7 +48,7 @@ async function lineupPerformersForShows(
  * here and not in SQL, so that the server's clock, zone and Postgres's list of
  * zones have no say in it. A watch without a date is never over.
  */
-async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Promise<SQL> {
+async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Promise<{ over: SQL; calledOff: string[] }> {
   const rows = await db
     .select({
       id: shows.id,
@@ -63,24 +63,29 @@ async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Prom
     .leftJoin(performances, eq(performances.id, shows.performanceId))
     .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .where(and(eq(shows.state, state), mayBeOver(now)));
-  const over = rows
-    .filter(({ lastDay, timeZone, performance, date, schedule }) => {
-      // Put off with no new date, or moved to a later one: still to come.
-      const putOff = schedule?.forDate === date && schedule?.status;
-      if ((putOff || performance?.status) === 'postponed') return false;
-      const moved = performance && performance.localDate > lastDay;
-      return isShowOver(
-        {
-          lastDay: moved ? performance.localDate : lastDay,
-          timeZone: performance?.timeZone ?? timeZone,
-          endsAt: performance?.endsAt,
-        },
-        now,
-      );
-    })
-    .map((row) => sql`(${row.id}::uuid, ${row.lastDay}::date)`);
+  const ended = rows.filter(({ lastDay, timeZone, performance, date, schedule }) => {
+    // Put off with no new date, or moved to a later one: still to come.
+    const putOff = schedule?.forDate === date && schedule?.status;
+    if ((putOff || performance?.status) === 'postponed') return false;
+    const moved = performance && performance.localDate > lastDay;
+    return isShowOver(
+      {
+        lastDay: moved ? performance.localDate : lastDay,
+        timeZone: performance?.timeZone ?? timeZone,
+        endsAt: performance?.endsAt,
+      },
+      now,
+    );
+  });
+  const over = ended.map((row) => sql`(${row.id}::uuid, ${row.lastDay}::date)`);
   // With the day it was judged by, so a show moved in between is left alone.
-  return over.length === 0 ? sql`false` : sql`(${shows.id}, ${lastShowDaySql()}) IN (${sql.join(over, sql`, `)})`;
+  return {
+    over: over.length === 0 ? sql`false` : sql`(${shows.id}, ${lastShowDaySql()}) IN (${sql.join(over, sql`, `)})`,
+    // Cancelled in its listing only, and its owner never said otherwise.
+    calledOff: ended
+      .filter(({ date, schedule, performance }) => schedule?.forDate !== date && performance?.status === 'cancelled' && performance.localDate === date)
+      .map((row) => row.id),
+  };
 }
 
 /** A day no zone is still on the near side of, to read less. */
@@ -97,12 +102,20 @@ export async function runShowsNightly(now: Date = new Date()): Promise<{
   const zonesSet = await fillVenueTimeZones();
 
   // 1. Transition ticketed → past once the night is over at the venue
+  const { over, calledOff } = await showsThatAreOver('ticketed', now);
   const transitioned = await db
     .update(shows)
-    .set({ state: 'past', updatedAt: now })
+    .set({
+      state: 'past',
+      updatedAt: now,
+      // Nobody was at a show its seller cancelled, so its history says so too.
+      ...(calledOff.length > 0 && {
+        ticketStatus: sql`case when ${inArray(shows.id, calledOff)} then 'cancelled'::ticket_status else ${shows.ticketStatus} end`,
+      }),
+    })
     .where(
       and(
-        await showsThatAreOver('ticketed', now),
+        over,
         eq(shows.state, 'ticketed'),
       ),
     )
@@ -217,7 +230,7 @@ export async function runShowsNightly(now: Date = new Date()): Promise<{
     .delete(shows)
     .where(
       and(
-        await showsThatAreOver('watching', now),
+        (await showsThatAreOver('watching', now)).over,
         eq(shows.state, 'watching'),
       ),
     )

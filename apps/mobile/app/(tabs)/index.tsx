@@ -256,6 +256,8 @@ export default function HomeScreen(): React.JSX.Element {
         id: hero.id,
         kind: displayKind(hero),
         state: hero.state as ShowState,
+        attendance: hero.attendance,
+        ticketStatus: hero.ticketStatus,
         headliner: homeHeadliner(hero),
         venue: hero.venue.name,
         city: hero.venue.city ?? null,
