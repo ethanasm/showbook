@@ -333,7 +333,12 @@ export default function FlyerScreen(): React.JSX.Element {
         ) : null}
         {input('title', 'Show', { maxLength: 200 })}
         <FormField label="Kind" error={problems.kind}>
-          <SegmentedControl<FlyerKind | ''> options={KINDS} value={form.kind} onChange={set('kind')} testID="flyer-kind" />
+          {/* Four don't fit side by side on the smallest phones. */}
+          <View style={styles.kinds} testID="flyer-kind">
+            {(width < 360 ? [KINDS.slice(0, 2), KINDS.slice(2)] : [KINDS]).map((row) => (
+              <SegmentedControl<FlyerKind | ''> key={row[0]!.value} options={row} value={form.kind} onChange={set('kind')} />
+            ))}
+          </View>
           {problems.kind ? <Text style={[styles.small, { color: colors.danger }]}>{problems.kind}</Text> : null}
         </FormField>
         <View style={styles.pair}>
@@ -555,6 +560,7 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.6 },
   empty: { height: 150, alignItems: 'center', justifyContent: 'center' },
   choices: { gap: 12 },
+  kinds: { gap: 8 },
   pair: { flexDirection: 'row', gap: 12 },
   strong: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 21 },
   small: { fontFamily: 'Figtree 400', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 20 },
