@@ -33,7 +33,13 @@ export function ShowPassCard({
         <ProLink
           label={card.link}
           icon={card.active ? ShieldCheck : Eye}
-          onPress={() => router.push({ pathname: card.to === 'pass' ? '/pass' : '/subscribe', params: { show: showId } })}
+          onPress={() =>
+            router.push(
+              card.to === 'pass'
+                ? { pathname: '/pass', params: { show: showId, from: 'show' } }
+                : { pathname: '/subscribe', params: { show: showId } },
+            )
+          }
           testID="show-pass-link"
         />
       </ProCard>
