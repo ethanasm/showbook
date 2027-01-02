@@ -38,7 +38,8 @@ export function TimeField({
       }}
       onBlur={() => {
         setDraft(null);
-        onChange(parseTime(value) ?? value);
+        const time = parseTime(value);
+        if (time && time !== value) onChange(time);
       }}
       placeholder="7:30 PM"
       autoCorrect={false}

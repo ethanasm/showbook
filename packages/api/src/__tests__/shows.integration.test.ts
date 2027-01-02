@@ -16,6 +16,9 @@ import { markSaved } from '../saved-show-tickets';
 import {
   db,
   shows,
+  showPerformers,
+  showSchedules,
+  showPlans,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -287,6 +290,22 @@ describe('shows router', () => {
     assert.equal(created!.kind, 'concert');
     assert.equal(created!.state, 'past');
     assert.ok(created!.showPerformers.length >= 1);
+  });
+
+  it('create watches a show before its date is known', async () => {
+    const base = {
+      kind: 'theatre' as const,
+      productionName: `${PREFIX} Undated Play`,
+      headliner: { name: `${PREFIX} Undated Play` },
+      venue: { name: `${PREFIX} Undated Hall`, city: 'NYC' },
+    };
+    const created = await callerFor(USER).shows.create({ ...base, date: null });
+    assert.equal(created?.date, null);
+    assert.equal(created?.state, 'watching');
+    // A ticket is for one night, so there is no undated ticket.
+    await assert.rejects(callerFor(USER).shows.create({ ...base, date: null, hasTickets: true }));
+    await assert.rejects(callerFor(USER).shows.create({ ...base, date: null, seat: 'A1' }));
+    await db.delete(shows).where(inArray(shows.id, [created!.id]));
   });
 
   it('create with a client-made id adds one show however often it is sent', async () => {
@@ -704,6 +723,176 @@ describe('shows router', () => {
     await db.delete(shows).where(eq(shows.id, showId));
   });
 
+  it('a save repeated after a lost answer writes only what was changed here', async () => {
+    const caller = callerFor(USER);
+    const first = {
+      kind: 'comedy' as const,
+      headliner: { name: `${PREFIX} Retry Comic` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-09-17',
+      seat: 'GA',
+      pricePaid: '40',
+      ticketCount: 1,
+      hasTickets: true,
+      notes: 'Meet at the lobby',
+      sourceRefs: { startTime: '19:30' },
+    };
+    const { id: showId } = (await caller.shows.create(first))!;
+    const read = async () => (await caller.shows.detail({ showId }))!;
+    // The other device: a newer note, and another act.
+    await caller.shows.update({ showId, ...first, sourceRefs: undefined, notes: 'Meet at the side door', performers: [
+      { name: `${PREFIX} Opener`, role: 'support', sortOrder: 1 },
+    ] });
+    const elsewhere = await read();
+
+    // Only the seat was changed here.
+    const seat = await caller.shows.update({ showId, ...first, seat: 'FLOOR', sent: [first] });
+    assert.deepEqual(seat!.keptNewer, []);
+    let stored = await read();
+    assert.equal(stored.seat, 'FLOOR');
+    assert.equal(stored.notes, 'Meet at the side door');
+    assert.equal(stored.showPerformers.length, 2);
+    assert.equal(stored.state, 'ticketed');
+    assert.deepEqual(stored.sourceRefs, elsewhere.sourceRefs);
+
+    // Both changed the note and the lineup: the other device's stay, and we say so.
+    const clash = await caller.shows.update({
+      showId, ...first, seat: 'FLOOR', notes: 'Meet outside', headliner: { name: `${PREFIX} Someone Else` },
+      pricePaid: undefined, sent: [first, { ...first, seat: 'FLOOR' }],
+    });
+    assert.deepEqual(clash!.keptNewer, ['lineup', 'notes']);
+    stored = await read();
+    assert.equal(stored.notes, 'Meet at the side door');
+    assert.equal(stored.showPerformers.length, 2);
+    assert.equal(stored.pricePaid, null, 'a field cleared here is cleared');
+
+    // Moving the night keeps the newer note, and its own start goes with it.
+    await caller.shows.update({
+      showId, ...first, seat: 'FLOOR', pricePaid: undefined, date: '2099-09-18', sourceRefs: { startTime: '21:00' },
+      venue: { name: `${PREFIX} Other Room`, city: 'NYC' }, sent: [first, { ...first, seat: 'FLOOR', pricePaid: undefined }],
+    });
+    stored = await read();
+    assert.equal(stored.date, '2099-09-18');
+    assert.deepEqual(stored.sourceRefs, { startTime: '21:00' });
+    assert.equal(stored.venue.name, `${PREFIX} Other Room`);
+    assert.equal(stored.notes, 'Meet at the side door');
+
+    // No night and no tickets here, but a newer seat there: a show without a
+    // date can't have one, so the date stays too.
+    const moved = {
+      ...first, seat: 'FLOOR', pricePaid: undefined, date: '2099-09-18', sourceRefs: { startTime: '21:00' },
+      venue: { name: `${PREFIX} Other Room`, city: 'NYC' },
+    };
+    await caller.shows.update({ showId, ...moved, sourceRefs: undefined, seat: 'BOX 2' });
+    const undated = await caller.shows.update({
+      showId, ...moved, date: null, seat: undefined, hasTickets: false, sourceRefs: {}, sent: [moved],
+    });
+    assert.deepEqual(undated!.keptNewer, ['seat', 'date']);
+    stored = await read();
+    assert.deepEqual([stored.date, stored.seat, stored.state], ['2099-09-18', 'BOX 2', 'ticketed']);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
+  it('a repeated save fixes a mistyped past date without inventing tickets', async () => {
+    const caller = callerFor(USER);
+    for (const date of ['2099-09-17', null]) {
+      const first = {
+        kind: 'comedy' as const,
+        headliner: { name: `${PREFIX} Wrong Year` },
+        venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+        date: '2020-09-17',
+        ticketCount: 1,
+      };
+      const { id: showId, state } = (await caller.shows.create(first))!;
+      assert.equal(state, 'past');
+      const now = { ...first, date, hasTickets: false };
+      const saved = await caller.shows.update({ showId, ...now, sent: [first, now] });
+      assert.deepEqual([saved!.date, saved!.state, saved!.keptNewer], [date, 'watching', []]);
+      await db.delete(shows).where(eq(shows.id, showId));
+    }
+  });
+
+  it('a repeated save keeps Missed, said on another device, unless the night changes', async () => {
+    const caller = callerFor(USER);
+    const today = '2099-09-17';
+    const first = {
+      kind: 'comedy' as const,
+      headliner: { name: `${PREFIX} Tonight` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: today,
+      hasTickets: true,
+      ticketCount: 1,
+      clientToday: today,
+    };
+    const { id: showId, state } = (await caller.shows.create(first))!;
+    assert.equal(state, 'ticketed');
+    await db.update(shows).set({ state: 'past', attendance: 'missed', updatedAt: new Date() }).where(eq(shows.id, showId));
+    const now = { ...first, seat: 'Row B' };
+    await caller.shows.update({ showId, ...now, sent: [first, now] });
+    const stored = () => db.query.shows.findFirst({ where: eq(shows.id, showId) });
+    let show = (await stored())!;
+    assert.deepEqual([show.state, show.attendance, show.seat], ['past', 'missed', 'Row B']);
+    const moved = { ...now, date: '2099-09-20' };
+    await caller.shows.update({ showId, ...moved, sent: [now, moved] });
+    show = (await stored())!;
+    assert.deepEqual([show.date, show.state, show.attendance], ['2099-09-20', 'ticketed', null]);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
+  it('a repeated save blames nobody when the first one never arrived', async () => {
+    const caller = callerFor(USER);
+    const first = {
+      kind: 'comedy' as const,
+      headliner: { name: `${PREFIX} Offline Comic` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-09-17',
+      ticketCount: 1,
+      notes: 'typed offline',
+    };
+    const now = { ...first, notes: 'then changed', headliner: { name: `${PREFIX} Offline Comic Jr` } };
+    const { id: showId } = (await caller.shows.create(now))!;
+    const saved = await caller.shows.update({ showId, ...now, sent: [first, now] });
+    assert.deepEqual([saved!.notes, saved!.keptNewer], ['then changed', []]);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
+  it('a repeated save with another act keeps a setlist and a cast edited since', async () => {
+    const caller = callerFor(USER);
+    const list = (title: string) => ({ sections: [{ kind: 'set' as const, songs: [{ title }] }] });
+    const first = {
+      kind: 'concert' as const,
+      headliner: { name: `${PREFIX} Setlist Band`, setlist: list('As typed') },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2020-09-17',
+      ticketCount: 1,
+      tourName: 'First tour',
+    };
+    const created = (await caller.shows.create(first))!;
+    const showId = created.id;
+    const bandId = created.showPerformers![0]!.performer.id;
+    await caller.shows.setSetlist({ showId, performerId: bandId, setlist: list('Corrected') });
+    const opener = { name: `${PREFIX} Setlist Opener`, role: 'support' as const, sortOrder: 1, setlist: list('Opener song') };
+    const now = { ...first, performers: [opener] };
+    const saved = await caller.shows.update({ showId, ...now, sent: [first, now] });
+    assert.deepEqual(saved!.keptNewer, []);
+    assert.equal(saved!.showPerformers.length, 2);
+    const songs = Object.values(saved!.setlists ?? {}).map((l) => l.sections[0]!.songs[0]!.title).sort();
+    assert.deepEqual(songs, ['Corrected', 'Opener song']);
+
+    // The same act's setlist changed in both places.
+    const clash = { ...now, headliner: { ...first.headliner, setlist: list('Typed again') } };
+    const kept = await caller.shows.update({ showId, ...clash, sent: [now, clash] });
+    assert.deepEqual(kept!.keptNewer, ['setlists']);
+    assert.equal(kept!.setlists![bandId]!.sections[0]!.songs[0]!.title, 'Corrected');
+
+    // Another device gave the opener another place in the order.
+    await caller.shows.update({ showId, ...now, performers: [{ ...opener, sortOrder: 4 }] });
+    const renamed = { ...now, performers: [{ ...opener, name: `${PREFIX} Other Opener` }] };
+    const order = await caller.shows.update({ showId, ...renamed, sent: [now, renamed] });
+    assert.deepEqual(order!.keptNewer, ['lineup']);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
   it('files a ticket from an older app’s Gmail import as ticketed', async () => {
     const created = await callerFor(USER).shows.create({
       kind: 'concert',
@@ -866,9 +1055,9 @@ describe('shows router', () => {
     // Its last day shows that a festival filed as past after one day is still on.
     // It never goes back to watching, where it would be deleted after its last day.
     for (const hasTickets of [true, false]) {
-      await db.update(shows).set({ state: 'past', endDate: null }).where(eq(shows.id, festival.id));
+      await db.update(shows).set({ state: 'past', endDate: null, attendance: 'missed' }).where(eq(shows.id, festival.id));
       const stillOn = (await caller.shows.create({ ...fest, endDate: '2099-04-12', sourceRefs: passFor('fest'), hasTickets }))!;
-      assert.deepEqual([stillOn.id, stillOn.state], [festival.id, 'ticketed']);
+      assert.deepEqual([stillOn.id, stillOn.state, stillOn.attendance], [festival.id, 'ticketed', null]);
     }
 
     // The form opens as a concert; a play's people are its cast.
@@ -919,6 +1108,43 @@ describe('shows router', () => {
     assert.deepEqual(await refs(), sourceRefs);
     await caller.shows.update({ ...edit, date: '2020-05-02' });
     assert.deepEqual(await refs(), { gmail: true, gmailMessageId: 'm6' });
+    await db.delete(shows).where(eq(shows.id, id));
+  });
+
+  it('an edit can leave a show undated, and a repeated save replaces the whole show', async () => {
+    const caller = callerFor(USER);
+    const show = {
+      kind: 'theatre' as const,
+      productionName: `${PREFIX} Open Run`,
+      headliner: { name: `${PREFIX} Open Run` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+    };
+    const { id } = (await caller.shows.create({ ...show, date: null }))!;
+    const renamed = { ...show, showId: id, productionName: `${PREFIX} Open Run II` };
+    const undated = await caller.shows.update({ ...renamed, date: null });
+    assert.deepEqual([undated?.date, undated?.state, undated?.productionName], [null, 'watching', renamed.productionName]);
+    for (const ticket of [{ seat: 'A 1' }, { pricePaid: '10' }, { hasTickets: true }, { endDate: '2099-01-02' }]) {
+      await assert.rejects(caller.shows.update({ ...renamed, date: null, ...ticket }), /Pick a date/);
+    }
+
+    // The start sent with a new day is for that day.
+    const night = { ...renamed, date: '2099-05-01', hasTickets: true, seat: 'A 1', sourceRefs: { startTime: '19:30' } };
+    const ticketed = await caller.shows.update(night);
+    assert.deepEqual([ticketed?.state, ticketed?.sourceRefs], ['ticketed', { startTime: '19:30' }]);
+    // Nor does a form that was opened before the night came. It had no seat to send.
+    for (const date of [null, night.date]) {
+      const late = await caller.shows.update({
+        ...renamed, notes: `Saved with ${date}`, date, opened: { date: null, venueId: ticketed!.venueId },
+      });
+      assert.deepEqual([late?.date, late?.state, late?.seat, late?.notes], [night.date, 'ticketed', 'A 1', `Saved with ${date}`]);
+    }
+    // An ordinary edit never takes the date or the tickets away.
+    await assert.rejects(caller.shows.update({ ...renamed, date: null }), /Pick a date/);
+    assert.equal((await caller.shows.update({ ...renamed, date: night.date }))?.state, 'ticketed');
+    // The Add form's own answer does.
+    assert.equal((await caller.shows.update({ ...renamed, date: night.date, hasTickets: false }))?.state, 'watching');
+    const again = await caller.shows.update({ ...renamed, date: null, hasTickets: false, sourceRefs: {} });
+    assert.deepEqual([again?.date, again?.state, again?.sourceRefs], [null, 'watching', {}]);
     await db.delete(shows).where(eq(shows.id, id));
   });
 
@@ -1313,7 +1539,7 @@ describe('shows router', () => {
     assert.equal(listed?.clock?.start, '20:00');
 
     // Leaving the start out keeps it; an empty field clears the rest.
-    await caller.shows.setPlan({ showId, ...empty, entryNotes: 'Clear bags only' });
+    await caller.shows.setPlan({ showId, ...empty, entryNotes: 'Clear bags only', was: { doors: '19:00', entrance: 'North gate', entryNotes: null } });
     const replaced = await caller.shows.detail({ showId });
     assert.equal(replaced.showTime, '20:00');
     assert.equal(replaced.clock?.doors ?? null, null);
@@ -1321,7 +1547,7 @@ describe('shows router', () => {
     assert.equal(replaced.plan?.entryNotes, 'Clear bags only');
 
     await assert.rejects(
-      () => caller.shows.setPlan({ showId, ...empty, start: '18:00', doors: '19:00' }),
+      () => caller.shows.setPlan({ showId, ...empty, start: '18:00', doors: '19:00', was: {} }),
       (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
     );
     await assert.rejects(
@@ -1341,16 +1567,70 @@ describe('shows router', () => {
     assert.equal(moved.clock?.doors ?? null, null);
     assert.equal(moved.plan?.entrance, 'North gate');
 
-    // A phone that was offline sends times it took down for the old date.
-    await caller.shows.setPlan({ showId, forDate: '2099-07-02', start: '18:00', doors: '17:00', ends: null, entrance: 'South gate', entryNotes: null });
+    // A phone that was offline sends a gate it took down for the old date.
+    const old = { start: '20:00', doors: '19:00', ends: null, entrance: 'North gate', entryNotes: null };
+    await caller.shows.setPlan({ showId, forDate: '2099-07-02', ...old, entrance: 'South gate', was: old });
     const late = await caller.shows.detail({ showId });
     assert.deepEqual([late.showTime, late.clock?.doors ?? null, late.plan?.entrance], ['20:00', null, 'South gate']);
 
     // Nor does it clear times already saved for the new one.
-    await caller.shows.setPlan({ showId, start: '20:00', doors: '18:30', ends: null, entrance: null, entryNotes: null });
-    await caller.shows.setPlan({ showId, forDate: '2099-07-02', start: '18:00', doors: '17:00', ends: null, entrance: 'South gate', entryNotes: null });
+    const forNew = { ...old, doors: null, entrance: 'South gate' };
+    await caller.shows.setPlan({ showId, ...forNew, doors: '18:30', was: forNew });
+    await caller.shows.setPlan({ showId, forDate: '2099-07-02', ...old, entrance: 'South gate', was: old });
     const kept = await caller.shows.detail({ showId });
     assert.deepEqual([kept.showTime, kept.clock?.doors, kept.plan?.entrance], ['20:00', '18:30', 'South gate']);
+  });
+
+  it('saving a plan changes only what was edited, and refuses to undo a newer change', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'planmerge');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2099-07-05' });
+    const was = { start: '20:00', doors: '19:00', ends: '22:30', entrance: 'North gate', entryNotes: 'Clear bags only' };
+    const newer = { ...was, doors: '18:30', entrance: 'South gate' };
+    const stored = async () => {
+      const { clock, plan } = await caller.shows.detail({ showId });
+      return { start: clock?.start, doors: plan?.doors, ends: plan?.ends, entrance: plan?.entrance, entryNotes: plan?.entryNotes };
+    };
+    const conflict = (err: unknown) => err instanceof TRPCError && err.code === 'CONFLICT';
+    // An older app doesn't say what was edited. It can fill in a plan, and
+    // send it twice, but not replace one.
+    await caller.shows.setPlan({ showId, ...was });
+    await caller.shows.setPlan({ showId, ...was });
+    await caller.shows.setPlan({ showId, ...newer, was });
+    for (const late of [{ ...was, entryNotes: 'Bring photo ID' }, { ...newer, entrance: null }]) {
+      await assert.rejects(() => caller.shows.setPlan({ showId, forDate: '2099-07-05', ...late }), conflict);
+      assert.deepEqual(await stored(), newer);
+    }
+
+    // The whole old form with one field edited, and one cleared on purpose.
+    const note = { showId, forDate: '2099-07-05', ...was, entryNotes: 'Bring photo ID', ends: null, was };
+    await caller.shows.setPlan(note);
+    const merged = { ...newer, entryNotes: 'Bring photo ID', ends: null };
+    assert.deepEqual(await stored(), merged);
+    // Sent again because its answer got lost.
+    await caller.shows.setPlan(note);
+    assert.deepEqual(await stored(), merged);
+
+    // The same field on both sides: nothing of it is stored, the note included.
+    await assert.rejects(() => caller.shows.setPlan({ showId, ...was, entrance: 'East gate', entryNotes: 'x', was }), conflict);
+    assert.deepEqual(await stored(), merged);
+    await caller.shows.setPlan({ showId, ...merged, entrance: 'East gate', was: merged });
+    assert.equal((await stored()).entrance, 'East gate');
+
+    // Fine on its own, but not with the start somebody else saved.
+    await caller.shows.setPlan({ showId, ...merged, start: '19:00', was: merged });
+    await assert.rejects(
+      () => caller.shows.setPlan({ showId, ...merged, doors: '19:30', was: merged }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+    );
+
+    // Moved: the old times count as none, and a late note for the old date changes only that.
+    await db.update(shows).set({ date: '2099-08-05' }).where(eq(shows.id, showId));
+    await caller.shows.setPlan({ showId, forDate: '2099-08-05', start: '19:00', doors: '18:00', ends: null, entrance: 'East gate', entryNotes: null, was: { start: '19:00', doors: null, ends: null, entrance: 'East gate', entryNotes: 'Bring photo ID' } });
+    await caller.shows.setPlan({ showId, forDate: '2099-07-05', ...was, entryNotes: 'Late', was: { ...was, entryNotes: null } });
+    // Times typed for the day it has left are turned down, not dropped.
+    await assert.rejects(() => caller.shows.setPlan({ showId, forDate: '2099-07-05', ...was, doors: '17:00', was }), conflict);
+    assert.deepEqual(await stored(), { start: '19:00', doors: '18:00', ends: null, entrance: 'East gate', entryNotes: 'Late' });
   });
 
   it('a start typed in a plan counts as typed, and saving it unchanged leaves a ticket\'s own alone', async () => {
@@ -1361,12 +1641,127 @@ describe('shows router', () => {
     const empty = { doors: null, ends: null, entrance: null, entryNotes: null };
     await caller.shows.setPlan({ showId, ...empty, start: '20:00' });
     assert.equal((await refs())?.startTimeTyped, true);
-    await caller.shows.setPlan({ showId, ...empty, start: null });
+    await caller.shows.setPlan({ showId, ...empty, start: null, was: { start: '20:00' } });
     assert.deepEqual(await refs(), {});
 
     await db.update(shows).set({ sourceRefs: { startTime: '19:30' } }).where(eq(shows.id, showId));
-    await caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:30' });
+    // No plan yet, but an older app's old start still doesn't replace this one.
+    await db.delete(showPlans).where(eq(showPlans.showId, showId));
+    await assert.rejects(
+      () => caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:00' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'CONFLICT',
+    );
     assert.deepEqual(await refs(), { startTime: '19:30' });
+    await caller.shows.setPlan({ showId, ...empty, doors: '18:30', start: '19:30', was: { start: '19:30', doors: null } });
+    assert.deepEqual(await refs(), { startTime: '19:30' });
+  });
+
+  it('setAttendance: a missed or sold show is kept and left out of what was seen', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'attend');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'past', kind: 'concert', date: '2024-05-02' });
+    const seenHere = async () => (await caller.venues.list()).find((v) => v.id === VENUE)!.pastShowsCount;
+    const before = await seenHere();
+    const savedHere = (await caller.venues.detail({ venueId: VENUE })).userShowCount;
+    const missed = await caller.shows.setAttendance({ showId, attendance: 'missed' });
+    assert.deepEqual([missed.state, missed.attendance], ['past', 'missed']);
+    assert.equal(await seenHere(), before - 1);
+    const venue = await caller.venues.detail({ venueId: VENUE });
+    assert.deepEqual([venue.userShowCount, venue.hasShows], [savedHere - 1, true]);
+    assert.equal((await caller.shows.listSlim()).find((s) => s.id === showId)?.attendance, 'missed');
+
+    await assert.rejects(
+      () => callerFor(OTHER_USER).shows.setAttendance({ showId, attendance: 'sold' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
+    );
+    await caller.shows.setAttendance({ showId, attendance: 'attended' });
+    assert.equal((await caller.shows.detail({ showId })).attendance, null);
+    assert.equal(await seenHere(), before);
+
+    // Undoing "I went" starts again.
+    await caller.shows.setAttendance({ showId, attendance: 'sold' });
+    await caller.shows.updateState({ showId, newState: 'ticketed' });
+    assert.equal((await caller.shows.detail({ showId })).attendance, null);
+  });
+
+  it('setAttendance waits until a show has begun, and never takes one only watched', async () => {
+    const caller = callerFor(USER);
+    for (const [slug, state, date] of [['attahead', 'ticketed', '2099-07-09'], ['attwatch', 'watching', '2024-05-03']] as const) {
+      const showId = fakeUuid(PREFIX, slug);
+      await createTestShow({ id: showId, userId: USER, venueId: VENUE, state, kind: 'concert', date });
+      await assert.rejects(
+        () => caller.shows.setAttendance({ showId, attendance: 'missed' }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+      assert.equal((await caller.shows.detail({ showId })).state, state);
+    }
+  });
+
+  it('a postponed show waits for its new date, and its old one is no show they saw', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'attpostponed');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2024-05-05' });
+    await db.insert(showSchedules).values({ showId, forDate: '2024-05-05', status: 'postponed' });
+    const counts = async () => {
+      const venue = (await caller.venues.list()).find((v) => v.id === VENUE)!;
+      return [venue.pastShowsCount, venue.futureShowsCount];
+    };
+    const [past, future] = await counts();
+    const artist = fakeUuid(PREFIX, 'attpostponedact');
+    await db.insert(performers).values({ id: artist, name: `${PREFIX} Waiting` });
+    await db.insert(showPerformers).values({ showId, performerId: artist, role: 'headliner', sortOrder: 0 });
+    process.env.SCHEDULE_CHANGES = 'on';
+    try {
+      for (const mark of [
+        () => caller.shows.setAttendance({ showId, attendance: 'missed' }),
+        () => caller.shows.updateState({ showId, newState: 'past' }),
+      ]) {
+        await assert.rejects(mark, (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST');
+      }
+      const detail = await caller.shows.detail({ showId });
+      assert.deepEqual([detail.state, detail.date], ['ticketed', '2024-05-05']);
+      assert.deepEqual(await counts(), [past! - 1, future! + 1]);
+      const seen = (await caller.performers.list()).find((p) => p.id === artist)!;
+      assert.deepEqual([seen.pastShowsCount, seen.futureShowsCount, seen.nextShow], [0, 1, null]);
+      for (const rows of [
+        await caller.shows.list({}),
+        await caller.shows.listSlim(),
+        await caller.shows.listForMap(),
+        await caller.venues.userShows({ venueId: VENUE }),
+      ]) {
+        assert.equal(rows.find((s) => s.id === showId)!.date, null);
+        assert.ok(rows.some((s) => s.date !== null));
+      }
+    } finally {
+      delete process.env.SCHEDULE_CHANGES;
+    }
+  });
+
+  it('addMemory adds below the note, once, and two at the same time both stay', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'memory');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'past', kind: 'concert', date: '2024-05-04' });
+    await caller.shows.setNotes({ showId, notes: 'Meet Maya by the fountain.' });
+    const first = { showId, id: crypto.randomUUID(), text: ' Best encore. ' };
+    await caller.shows.addMemory(first);
+    const then = await caller.shows.addMemory({ showId, id: crypto.randomUUID(), text: 'Rained after.' });
+    assert.equal(then.notes, 'Meet Maya by the fountain.\n\nBest encore.\n\nRained after.');
+    assert.deepEqual(await caller.shows.addMemory(first), then);
+
+    await Promise.all(['From the phone', 'From the laptop'].map((text) => caller.shows.addMemory({ showId, id: crypto.randomUUID(), text })));
+    const notes = (await caller.shows.detail({ showId })).notes ?? '';
+    assert.match(notes, /^Meet Maya[^]*Best encore\.[^]*/);
+    assert.ok(notes.includes('From the phone') && notes.includes('From the laptop'));
+
+    await assert.rejects(
+      () => caller.shows.addMemory({ showId, id: crypto.randomUUID(), text: 'x'.repeat(4990) }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+    );
+    await assert.rejects(
+      () => callerFor(OTHER_USER).shows.addMemory({ showId, id: crypto.randomUUID(), text: 'Not yours' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
+    );
+    assert.equal((await caller.shows.detail({ showId })).notes, notes);
   });
 
   it('updateState clears a seat or price sent as null, and keeps one left out', async () => {

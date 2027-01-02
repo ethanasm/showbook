@@ -16,6 +16,7 @@ test('demo: open it, look around, get refused on a write, leave', async ({ page 
 
   // Add works up to the save: the chat's lookup isn't refused as a write.
   await page.goto('/add');
+  await page.getByTestId('add-chat-open').click();
   const parsed = page.waitForResponse('**/api/trpc/enrichment.parseChat*');
   await page.getByPlaceholder(/describe your show/i).fill('Phoebe Bridgers at The Fillmore');
   await page.getByRole('button', { name: 'Send' }).click();

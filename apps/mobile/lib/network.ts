@@ -544,7 +544,7 @@ export interface OfflineSyncProviderProps {
    * Left out in tests.
    */
   userId?: string | null;
-  /** Called after a pass that got something to the server. */
+  /** Called after a pass the server answered. */
   onSynced?: () => void;
   /** Poll cadence for outbox snapshots. Defaults to 2s. */
   pollMs?: number;
@@ -655,7 +655,8 @@ export function OfflineSyncProvider({
           dispatch: dispatchRef.current,
           includeRefused: opts.manual,
         });
-        if (applied.length > 0) onSyncedRef.current?.();
+        // A refused one is undone too: the screen still shows it as saved.
+        if (applied.length > 0 || refused.length > 0) onSyncedRef.current?.();
         if (refused.length > 0) {
           showToast({
             kind: 'error',

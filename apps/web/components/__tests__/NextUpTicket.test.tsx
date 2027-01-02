@@ -89,7 +89,7 @@ describe('NextUpTicket', () => {
     assert.equal(Mod.formatPaid(1250), '$1,250');
   });
 
-  it('renders plain names without ids, Saved, and no photo by default', () => {
+  it('renders plain names without ids, Watching, and no photo by default', () => {
     const { getByText, container } = render(
       <Mod.NextUpTicket
         show={{ ...base, headlinerId: undefined, venueId: undefined, seat: '', support: [], state: 'watching' }}

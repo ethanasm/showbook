@@ -14,6 +14,7 @@ import { useMarkWent } from "@/lib/useMarkWent";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import { useNow, type CopyState } from "@showbook/shared/hooks";
 import {
+  type Attendance,
   getHeadliner,
   getHeadlinerId,
   isProductionShow,
@@ -25,6 +26,7 @@ import {
   type PerformerSetlistsMap,
   type ShowClock,
   type ShowLike,
+  countsAsSeen,
 } from "@showbook/shared";
 import {
   buildActualSongsFromSetlist,
@@ -36,7 +38,7 @@ import { MediaSection } from "@/components/media";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, MoreHorizontal, RefreshCw, WifiOff } from "lucide-react";
 import { Button } from "@/components/design-system";
-import { PlanModal, ShowHero, ShowMenu, TicketModal, type ShowEvening } from "@/components/show-page";
+import { AttendanceModal, PlanModal, ShowHero, ShowMenu, TicketModal, type ShowEvening } from "@/components/show-page";
 import { ShowTabs } from "./ShowTabs";
 import { OverviewTab, type OverviewLineupEntry } from "./OverviewTab";
 import { DeleteShowConfirmModal } from "./DeleteShowConfirmModal";
@@ -64,6 +66,7 @@ interface ShowDetailTabsViewProps {
     kind: "concert" | "theatre" | "comedy" | "festival" | "film" | "unknown";
     state: "past" | "ticketed" | "watching";
     ticketStatus?: "sold_out" | "cancelled" | null;
+    attendance?: Attendance | null;
     date: string | null;
     endDate: string | null;
     clock: ShowClock | null;
@@ -119,7 +122,6 @@ export function ShowDetailTabsView(props: ShowDetailTabsViewProps) {
 function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetailTabsViewProps) {
   // The playlist cards and library stats need a music service.
   const access = useAccountAccess();
-  const musicEnabled = access.spotify || access.appleMusic;
   const router = useRouter();
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
@@ -129,9 +131,11 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
   // A ticketed show reads as past once its night is over, without waiting for
   // the nightly job. Uploads open earlier: all day from the first day.
   const isPast = night.phase === "past";
+  // Nothing was heard at a show they weren't at.
+  const musicEnabled = (access.spotify || access.appleMusic) && (!isPast || countsAsSeen(show));
   const dayArrived = showDayArrived(show, now);
   const canUploadMedia = isPast || dayArrived;
-  const [open, setOpen] = useState<"menu" | "plan" | "ticket" | null>(null);
+  const [open, setOpen] = useState<"menu" | "plan" | "ticket" | "attendance" | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   // A dialog opened from the menu hands focus back to a row that has gone.
   const refocus = useCallback(() => {
@@ -154,6 +158,7 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
   // and the tab count stays in step with uploads and deletes.
   const mediaQuery = trpc.media.listForShow.useQuery({ showId: show.id });
   const mediaCount = mediaQuery.data?.length ?? 0;
+  const firstPhoto = mediaQuery.data?.find((m) => m.mediaType === "photo") ?? null;
 
   // Predicted-setlist query. Eligibility gate lives server-side; the
   // procedure returns the cold empty state for non-concert/festival
@@ -217,7 +222,12 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
   });
   const setTicketStatus = trpc.shows.setTicketStatus.useMutation({
     onSuccess: () => {
-      utils.shows.detail.invalidate({ showId: show.id });
+      // A cancelled show counts in no list, total, artist or venue.
+      utils.shows.invalidate();
+      utils.performers.invalidate();
+      utils.venues.invalidate();
+      utils.songs.invalidate();
+      invalidateSidebarCounts();
     },
   });
   const deleteShow = trpc.shows.delete.useMutation({
@@ -446,6 +456,8 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
       lineup={lineupEntries.length === 1 && artistHref ? [] : lineupEntries}
       songs={isMusicKind ? actualSongs.map((song) => song.title) : []}
       music={music}
+      photo={firstPhoto}
+      onEditAttendance={() => setOpen("attendance")}
       onEditTicket={() => setOpen("ticket")}
       onEditPlan={() => setOpen("plan")}
     />
@@ -495,7 +507,7 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
     />
   );
 
-  const went = show.state === "ticketed" && dayArrived ? () => markWent(show.id) : undefined;
+  const went = show.state === "ticketed" && dayArrived && night.phase !== "postponed" ? () => markWent(show.id) : undefined;
   const upcoming = show.state === "ticketed" && (night.phase === "ahead" || night.look === "night");
 
   // The one thing to do next, on the ticket's stub.
@@ -525,6 +537,7 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
         />
       )}
       {open === "plan" && <PlanModal show={show} onClose={close} />}
+      {open === "attendance" && <AttendanceModal show={show} onClose={close} />}
       {open === "ticket" && <TicketModal show={show} onClose={close} />}
       {open === "menu" && (
         <ShowMenu
@@ -535,7 +548,8 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
           onPlan={show.date && !isPast ? () => setOpen("plan") : undefined}
           onTicket={show.state === "watching" ? () => setOpen("ticket") : undefined}
           onWent={went}
-          onTicketStatus={isPast ? undefined : handleToggleTicketStatus}
+          // A seller can be wrong about a cancellation, so that can still be taken back.
+          onTicketStatus={isPast && show.ticketStatus !== "cancelled" ? undefined : handleToggleTicketStatus}
           onDelete={handleDelete}
         />
       )}

@@ -549,7 +549,7 @@ Results go to `listed_productions` and `listed_performances`. With `VENUE_SHOWS=
 - When a row that was taken out comes back, it finds the shows people saved from it again, by performance, or by title and place for one without a date.
 - Once a performance has been in Discover its changes are still copied after its row is taken out, so a saved show learns that its night was put off or cancelled.
 - A production that disappears from the site keeps its last known dates, because we may have misread the page.
-- Saving one asks which performance. The saved show points at that performance, so a 7 PM on a day that also has a 1 PM stays a 7 PM. "Save without a date" saves the run with no date.
+- Saving one asks which performance. The saved show points at that performance, so a 7 PM on a day that also has a 1 PM stays a 7 PM. "Watch without a date" saves the run with no date.
 - Someone who already has tickets is not moved to another performance. "I have tickets" still asks for the day only.
 - A performance the site moves does not yet change the date of a show someone saved.
 

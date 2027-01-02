@@ -1,5 +1,5 @@
 /**
- * Add show, prefilled: the same one-screen form + chat as the Add tab,
+ * Add show, prefilled: the same two-step form as the Add tab,
  * presented as a modal and seeded from route params. Search, map,
  * discover, venue / artist pages, the Wallet pass hand-off and the
  * festival-poster flow all route here. Saving routes back to the Add

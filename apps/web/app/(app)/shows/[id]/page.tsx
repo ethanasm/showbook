@@ -1,9 +1,10 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useCatchUp } from "@showbook/shared/hooks";
+import { useCatchUp, useReadTogether } from "@showbook/shared/hooks";
 import { trpc } from "@/lib/trpc";
 import { useOnline } from "@/lib/useOnline";
+import { useScheduleRead } from "@/components/schedule";
 import { ShowDetailTabsView } from "@/components/show-tabs";
 import { Button, CenteredMessage } from "@/components/design-system";
 
@@ -18,13 +19,8 @@ export default function ShowDetailPage() {
     { enabled: Boolean(showId), staleTime: 0, refetchOnReconnect: false },
   );
   const gone = detailQuery.error?.data?.code === "NOT_FOUND";
-  const copy = useCatchUp({
-    id: showId,
-    online: useOnline(),
-    savedAt: detailQuery.dataUpdatedAt,
-    error: detailQuery.error,
-    refetch: detailQuery.refetch,
-  });
+  const page = useReadTogether(detailQuery, useScheduleRead(showId));
+  const copy = useCatchUp({ id: showId, online: useOnline(), ...page });
 
   if (detailQuery.isLoading) {
     return <CenteredMessage>Loading show…</CenteredMessage>;
@@ -46,7 +42,7 @@ export default function ShowDetailPage() {
   return (
     <ShowDetailTabsView
       show={show as Parameters<typeof ShowDetailTabsView>[0]["show"]}
-      savedAt={detailQuery.dataUpdatedAt}
+      savedAt={page.savedAt}
       copy={copy}
     />
   );

@@ -2,6 +2,7 @@
 
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
+import { SHOW_STATE_LABELS } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 
@@ -27,7 +28,7 @@ export function useMarkWent() {
         toast.success("Back to Have tickets");
         return;
       }
-      toast.success("Marked as Went", {
+      toast.success(`Marked as ${SHOW_STATE_LABELS.past}`, {
         // Longer than the usual five seconds: it is the only way back.
         duration: 10_000,
         action: { label: "Undo", onClick: () => mutate({ showId, newState: "ticketed" }) },

@@ -17,8 +17,9 @@ been fully addressed).
 
 - `app/` — Expo Router routes. `(auth)` is sign-in + first-run
   permissions, `(tabs)` is the 5-tab shell (Home, Shows, Add, Map,
-  Me). The Add tab is one screen: the show form with a chat bar
-  docked at the bottom that fills it (`components/add/AddShowScreen`);
+  Me). The Add tab is the show form in two steps (the show, then the ticket
+  and a note), with import and chat opened on request
+  (`components/add/AddShowScreen`);
   `/add/form` renders the same screen as a modal for prefilled
   hand-offs. Stack routes for Show / Venue / Artist detail, Add form,
   Edit, setlist composer, media (upload / lightbox / tag),
@@ -212,13 +213,15 @@ bash scripts/setup-runner.sh           # GH Actions runner itself
 bash scripts/setup-runner-android.sh   # Android SDK + AVD + Maestro
 ```
 
-**iOS:** `.github/workflows/mobile-ios.yml` builds the app and
-launches it on iOS 26 and iOS 27 simulators against stubbed data,
-nightly and on ready PRs whose native code differs from `main`. A PR that
-renames something `e2e/ios-smoke/launch.yaml` looks for must update that
-file too: without native changes nothing on the PR runs it. The same goes for
-`e2e/ios-journey/`, which saves against a real server
-(`docs/specs/journey-tests.md`). The full flows are manual: they need the
+**iOS** — `.github/workflows/mobile-ios.yml` runs both builds nightly
+and on ready PRs with shared native changes or an uncertain comparison.
+When shared inputs match, changing `e2e/ios-smoke/` runs the standard
+app launches on iOS 26 and 27 against stubbed data. Changing
+`e2e/ios-journey/` or `native-preview/` runs the [real-server journey](../../docs/specs/journey-tests.md#on-an-iphone)
+on iOS 26. Update the relevant flow when renaming a control it uses.
+See [CI workflows](../../docs/development.md#ci-workflows).
+
+The full flows are manual. They need the
 e2e backend, which a hosted Mac can't reach, so they are a pre-push
 hygiene step on the dev Mac. From the repo root with the iOS Simulator
 booted:

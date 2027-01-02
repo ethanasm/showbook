@@ -1,4 +1,5 @@
 import { lastShowDaySql } from '../last-show-day';
+import { isPutOff, withoutOldDates } from '../schedule/put-off';
 import { z } from 'zod';
 import { eq, and, asc, desc, gte, sql, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
@@ -33,6 +34,7 @@ import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { loadVenueNameOverrides } from '../venue-names';
 import { withListings } from '../venue-listings';
 import { child } from '@showbook/observability';
+import { showsCounted, wasThere } from '../was-there';
 
 const log = child({ component: 'api.venues' });
 
@@ -159,8 +161,8 @@ export const venuesRouter = router({
         googlePlaceId: venues.googlePlaceId,
         photoUrl: venues.photoUrl,
         ticketmasterVenueId: venues.ticketmasterVenueId,
-        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} and ${wasThere()} and not ${isPutOff()} then 1 end)::int`,
+        futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} or ${isPutOff()} then 1 end)::int`,
       })
       .from(venues)
       .innerJoin(shows, eq(shows.venueId, venues.id))
@@ -495,8 +497,8 @@ export const venuesRouter = router({
         )
         .limit(1);
 
-      const [{ count: userShowCount } = { count: 0 }] = await ctx.db
-        .select({ count: sql<number>`count(*)::int` })
+      const [{ count: userShowCount, saved } = { count: 0, saved: 0 }] = await ctx.db
+        .select({ count: showsCounted(), saved: sql<number>`count(*)::int` })
         .from(shows)
         .where(
           and(eq(shows.venueId, input.venueId), eq(shows.userId, userId)),
@@ -524,6 +526,8 @@ export const venuesRouter = router({
         hasCustomName: customName !== null,
         isFollowed: Boolean(followRow),
         userShowCount,
+        /** Any of theirs, missed ones too: who has a show here may rename it. */
+        hasShows: saved > 0,
         upcomingCount: dedupedUpcoming.length,
       };
     }),
@@ -649,7 +653,7 @@ export const venuesRouter = router({
     .input(z.object({ venueId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      return ctx.db.query.shows.findMany({
+      const rows = await ctx.db.query.shows.findMany({
         where: and(
           eq(shows.userId, userId),
           eq(shows.venueId, input.venueId),
@@ -661,6 +665,7 @@ export const venuesRouter = router({
           },
         },
       });
+      return withoutOldDates(ctx.db, userId, rows);
     }),
 
 });

@@ -826,16 +826,25 @@ button.discover-day:hover {
   /* Room for the sort on the same line. */
   padding-right: 11rem;
   background: var(--bg);
-  font-size: var(--fs-section);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--accent-strong);
 }
 
 /* A row's hover pill passes under the heading and the pinned bar. */
 .discover-list .dbk-pop--hover {
   z-index: 2;
+  /* It stops short of Watch (118px), which stays clickable under a still pointer. */
+  right: 126px;
+  max-width: calc(100% - 126px);
+}
+/* The row already names the venue, and a long name would run on over Watch. */
+.discover-list .dbk-pop--hover .dbk-pop__hint {
+  display: none;
 }
 
 .discover-day-section__title:focus {
@@ -849,7 +858,7 @@ button.discover-day:hover {
 }
 
 .discover-day-section__rel {
-  font-size: var(--fs-row);
+  text-transform: none;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--muted);

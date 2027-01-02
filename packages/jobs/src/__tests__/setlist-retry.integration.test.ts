@@ -26,6 +26,7 @@ import {
   users,
   enrichmentQueue,
   showPasses,
+  userSubscriptions,
 } from '@showbook/db';
 import { eq, inArray, like } from 'drizzle-orm';
 import { runSetlistRetry } from '../setlist-retry';
@@ -285,6 +286,111 @@ describe('runSetlistRetry per-performer enrichment', () => {
       process.env = saved;
       await db.delete(showPasses).where(eq(showPasses.userId, USER));
     }
+  });
+
+  describe('setlist lookups after a ticketed pass expires', () => {
+    const freeShow = `${PREFIX}-bbbb-4bbb-8bbb-bbbbbbbbbbb2`;
+    const due = () => db.update(enrichmentQueue).set({ nextRetry: new Date(0) }).where(eq(enrichmentQueue.showId, SHOW_FESTIVAL));
+    const enqueue = (attempts: number, showId = SHOW_FESTIVAL) =>
+      db.insert(enrichmentQueue).values({
+        showId, performerId: PERF_SUPPORT_A, type: 'setlist', attempts, maxAttempts: 14, nextRetry: new Date(0),
+      });
+    const queuedAttempts = async (showId = SHOW_FESTIVAL) =>
+      (await db.select({ attempts: enrichmentQueue.attempts }).from(enrichmentQueue).where(eq(enrichmentQueue.showId, showId)))
+        .map((row) => row.attempts);
+    const stored = async () => {
+      const [show] = await db.select({ setlists: shows.setlists }).from(shows).where(eq(shows.id, SHOW_FESTIVAL));
+      return show!.setlists?.[PERF_SUPPORT_A];
+    };
+
+    let saved: NodeJS.ProcessEnv;
+    beforeEach(async () => {
+      saved = { ...process.env };
+      process.env.BILLING_MODE = 'test';
+      process.env.ACCESS_POLICY = 'enforce';
+      // A known artist makes each lookup exactly one setlist request, even in isolation.
+      await db.update(performers).set({ musicbrainzId: 'mb-support-a' }).where(eq(performers.id, PERF_SUPPORT_A));
+      await db.insert(showPasses).values({
+        userId: USER, showId: SHOW_FESTIVAL, claimedAt: new Date('2022-08-01T00:00:00Z'), lastDay: '2022-08-15',
+        ticketedAt: new Date('2022-08-01T00:00:00Z'),
+      });
+    });
+
+    afterEach(async () => {
+      process.env = saved;
+      await db.delete(showPasses).where(eq(showPasses.userId, USER));
+      await db.delete(userSubscriptions).where(eq(userSubscriptions.userId, USER));
+      await db.delete(shows).where(eq(shows.id, freeShow));
+    });
+
+    for (const failure of ['503', 'disconnect', 'miss then disconnect'] as const) {
+      for (const prior of failure === 'miss then disconnect' ? [0] : [0, 1, 6]) {
+        it(`stops after the final look on ${failure} with ${prior} prior attempts`, async () => {
+          await enqueue(prior);
+          let calls = 0;
+          stubFetch(() => {
+            calls++;
+            if (failure === '503') return jsonResponse({}, 503);
+            if (failure === 'miss then disconnect' && calls === 1) return jsonResponse({}, 404);
+            throw new Error('socket closed');
+          });
+
+          if (prior === 0) {
+            assert.equal((await runSetlistRetry()).failed, 1);
+            assert.deepEqual(await queuedAttempts(), [1]);
+            await due();
+          }
+          assert.deepEqual(await runSetlistRetry(), { processed: 1, failed: 0, givenUp: 1, enriched: 0 });
+          assert.deepEqual(await queuedAttempts(), []);
+          assert.deepEqual(await stored(), { sections: [] });
+          await due();
+          assert.equal((await runSetlistRetry()).processed, 0);
+          assert.equal(calls, prior === 0 ? 2 : 1);
+        });
+      }
+    }
+
+    it('saves a final hit and leaves another show without coverage alone', async () => {
+      await db.insert(shows).values({
+        id: freeShow, userId: USER, venueId: VENUE, kind: 'concert', state: 'past', date: '2022-08-14',
+      });
+      await enqueue(6);
+      await enqueue(0, freeShow);
+      let calls = 0;
+      stubFetch(() => {
+        calls++;
+        return jsonResponse({ setlist: [{ id: 's-2', sets: { set: [{ song: [{ name: 'Last Call' }] }] } }] });
+      });
+
+      assert.equal((await runSetlistRetry()).enriched, 1);
+      assert.deepEqual(await stored(), { sections: [{ kind: 'set', songs: [{ title: 'Last Call' }] }] });
+      assert.deepEqual(await queuedAttempts(), []);
+      assert.equal((await runSetlistRetry()).processed, 0);
+      assert.deepEqual(await queuedAttempts(freeShow), [0]);
+      assert.equal(calls, 1);
+    });
+
+    it('keeps the normal retry limit for Pro even with a past pass', async () => {
+      await db.insert(userSubscriptions).values({
+        userId: USER, store: 'stripe', sandbox: true, productId: 'showbook_monthly',
+        periodStartedAt: new Date('2022-08-01'), expiresAt: new Date('2099-01-01'),
+      });
+      await enqueue(12);
+      let calls = 0;
+      stubFetch(() => {
+        calls++;
+        return jsonResponse({}, 503);
+      });
+
+      await runSetlistRetry();
+      assert.deepEqual(await queuedAttempts(), [13]);
+      await due();
+      await runSetlistRetry();
+      await due();
+      await runSetlistRetry();
+      assert.equal(calls, 2);
+      assert.deepEqual(await queuedAttempts(), []);
+    });
   });
 
   it('skips the queue row if the performer was deleted', async () => {

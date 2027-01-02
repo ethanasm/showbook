@@ -33,15 +33,23 @@ function comedyNight() {
   };
 }
 
-async function typeShow(page: Page, show: ReturnType<typeof comedyNight>) {
+type Typed = Omit<ReturnType<typeof comedyNight>, 'date'> & { date: string | null };
+
+async function typeShow(page: Page, show: Typed) {
   await page.goto('/add');
   await page.waitForLoadState('networkidle');
+  await fillShow(page, show);
+}
+
+async function fillShow(page: Page, show: Typed) {
   await page.locator('.add-kind', { hasText: 'Comedy' }).first().click();
-  await page.getByRole('textbox', { name: 'Artist', exact: true }).fill(show.headliner);
-  await page.locator('#add-date').fill(show.date);
+  await page.getByRole('textbox', { name: 'Artist or show', exact: true }).fill(show.headliner);
+  if (show.date) await page.locator('#add-date').fill(show.date);
+  else await page.getByTestId('add-date-later').check();
   await page.locator('#add-venue').fill(show.venue);
   await page.getByTestId('add-venue-use-typed').click();
   await page.locator('#add-venue-city').fill(show.city);
+  await page.getByTestId('add-continue').click();
   await page.locator('#add-notes').fill(show.notes);
 }
 
@@ -76,6 +84,130 @@ test('00A a manual show survives the browser it was typed in', async ({ browser,
   await expect(again.getByRole('textbox', { name: 'Show notes' })).toHaveValue(edited);
 });
 
+test('02A returning from Ticket emails keeps an unsaved manual show', async ({ browser, baseURL }) => {
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
+
+  // Unlike the inline import panel, this entry point navigates away from Add.
+  await page.getByRole('link', { name: /Ticket emails/ }).first().click();
+  await page.waitForURL('**/preferences#email-forwarding');
+  await expect(page.locator('#email-forwarding')).toBeVisible();
+  await page.goBack();
+  await page.waitForURL('**/add');
+
+  await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
+  await expect(page.locator('.add-kind', { hasText: 'Comedy' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#add-venue-city')).toHaveValue(show.city);
+  await expect(page.locator('#add-venue')).toHaveValue(show.venue);
+  await expect(page.locator('#add-date')).toHaveValue(show.date);
+  await page.getByTestId('add-continue').click();
+  await expect(page.locator('#add-notes')).toBeVisible();
+  await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+  expect((await storedShows(free)).filter((row) => row.headliner === show.headliner)).toHaveLength(0);
+
+  // Saving what came back makes one show, and Back from it starts a new form.
+  await save(page);
+  await savedPage(page);
+  await assertSavedOnce(free, show);
+  await page.goBack();
+  await page.waitForURL('**/add');
+  await expect(page.locator('#add-headliner')).toBeVisible();
+  await expect(page.locator('#add-headliner')).toHaveValue('');
+
+  // The next one is kept the same way, though this place was the saved show's.
+  const next = comedyNight();
+  await fillShow(page, next);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Add a show' }).first().click();
+  await page.getByRole('link', { name: /Ticket emails/ }).first().click();
+  await page.waitForURL('**/preferences#email-forwarding');
+  await page.goBack();
+  await expect(page.locator('#add-headliner')).toHaveValue(next.headliner);
+});
+
+test('02A coming back before the save was sent, whose answer is then lost, still adds one show', async ({ browser, baseURL }) => {
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  // Save looks the venue up first. Leave and come back during that.
+  await page.route('**/api/trpc/**enrichment.geocodeVenue**', () => {});
+  const lookup = page.waitForRequest('**/api/trpc/**enrichment.geocodeVenue**');
+  await setFault('drop-ack', 'shows.create');
+  await save(page);
+  await lookup;
+  await page.locator('a.topbar__link[href="/shows"]').click();
+  await page.waitForURL('**/shows**');
+  await page.goBack();
+  await expect(page.getByTestId('add-save')).toBeDisabled();
+  await expect(page.getByText('Save unconfirmed')).toBeVisible({ timeout: 20_000 });
+  await assertSavedOnce(free, show);
+  await page.unroute('**/api/trpc/**enrichment.geocodeVenue**');
+  await save(page);
+  await savedPage(page);
+  await assertSavedOnce(free, show);
+});
+
+for (const back of ['while it is being saved', 'after it was saved']) {
+  test(`02A leaving during a save and coming back ${back} adds one show`, async ({ browser, baseURL }) => {
+    const show = comedyNight();
+    const page = await signIn(browser, baseURL!);
+    await typeShow(page, show);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/trpc/**shows.create**', async (route) => {
+      await held;
+      await route.continue();
+    });
+    const sent = page.waitForRequest('**/api/trpc/**shows.create**');
+    await save(page);
+    await sent;
+    await page.locator('a.topbar__link[href="/shows"]').click();
+    await page.waitForURL('**/shows**');
+    if (back === 'after it was saved') {
+      release();
+      await savedPage(page);
+      await page.goBack();
+      await page.waitForURL(/\/shows(\?|$)/);
+      await page.goBack();
+      await expect(page.locator('#add-headliner')).toBeVisible();
+      await expect(page.locator('#add-headliner')).toHaveValue('');
+    } else {
+      await page.goBack();
+      await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+      await expect(page.getByTestId('add-save')).toBeDisabled();
+      release();
+      await savedPage(page);
+    }
+    await assertSavedOnce(free, show);
+  });
+}
+
+test('02A a typed show is still there after opening Import and leaving it', async ({ browser, baseURL }) => {
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+  await page.getByTestId('add-import-toggle').click();
+  const sources = page.getByRole('region', { name: 'Import from' });
+  await sources.getByRole('button', { name: /Ticketmaster URL/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('add-import-toggle').click();
+  await expect(sources).toHaveCount(0);
+
+  await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
+  await expect(page.locator('#add-venue')).toHaveValue(show.venue);
+  await expect(page.locator('#add-date')).toHaveValue(show.date);
+  await page.getByTestId('add-continue').click();
+  await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+  await save(page);
+  await savedPage(page);
+  await assertSavedOnce(free, show);
+});
+
 test('00B control: a server that lies about saving is caught', async ({ browser, baseURL }) => {
   await setFault('discard', 'shows.create');
   const show = comedyNight();
@@ -94,7 +226,7 @@ test('00B a lost reply and a second Save leave one show', async ({ browser, base
   const page = await signIn(browser, baseURL!);
   await typeShow(page, show);
   await save(page);
-  await expect(page.getByText('Failed to save show. Please try again.')).toBeVisible();
+  await expect(page.getByText('Save unconfirmed')).toBeVisible();
 
   // The server did commit it; only the answer was lost.
   const committed = await assertSavedOnce(free, show);
@@ -106,19 +238,147 @@ test('00B a lost reply and a second Save leave one show', async ({ browser, base
   expect(stored.id).toBe(committed.id);
 });
 
-test('00B a refused save says so and keeps what was typed', async ({ browser, baseURL }) => {
+test('00B what is typed after a lost reply is saved by the next try', async ({ browser, baseURL }) => {
+  await setFault('drop-ack', 'shows.create');
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await save(page);
+  await expect(page.getByText('Save unconfirmed')).toBeVisible();
+  const committed = await assertSavedOnce(free, show);
+
+  const later = { ...show, notes: `${show.notes}, and bring cash` };
+  await page.locator('#add-notes').fill(later.notes);
+  await save(page);
+  await savedPage(page);
+  const stored = await assertSavedOnce(free, later);
+  expect(stored.id).toBe(committed.id);
+});
+
+test('00B a retry leaves what another device changed since', async ({ browser, baseURL }) => {
+  test.slow();
+  const unconfirmed = async () => {
+    await setFault('drop-ack', 'shows.create');
+    const show = comedyNight();
+    const page = await signIn(browser, baseURL!);
+    await typeShow(page, show);
+    await page.getByTestId('add-have-tickets').check();
+    await page.locator('#add-seat').fill('GA');
+    await save(page);
+    await expect(page.getByText('Save unconfirmed')).toBeVisible();
+    await expect(page.locator('[data-sonner-toast]'), 'the form says it, once').toHaveCount(0);
+    const { id } = await assertSavedOnce(free, { ...show, state: 'ticketed', seat: 'GA' });
+
+    // A newer note, from another device, while that form is still open.
+    const newer = `Meet at the side door, ${show.headliner}`;
+    const desktop = await signIn(browser, baseURL!);
+    await desktop.goto(`/shows/${id}`);
+    await desktop.getByRole('tab', { name: 'Notes' }).click();
+    await desktop.getByRole('textbox', { name: 'Show notes' }).fill(newer);
+    await expect.poll(async () => (await storedShows(free)).find((s) => s.id === id)?.notes).toBe(newer);
+    return { show: { ...show, notes: newer, state: 'ticketed' }, page, id };
+  };
+
+  // Nothing changed here.
+  const control = await unconfirmed();
+  await save(control.page);
+  await savedPage(control.page);
+  expect((await assertSavedOnce(free, { ...control.show, seat: 'GA' })).id).toBe(control.id);
+
+  // Only the seat changed here.
+  const seat = await unconfirmed();
+  await seat.page.locator('#add-seat').fill('FLOOR');
+  await save(seat.page);
+  await savedPage(seat.page);
+  expect((await assertSavedOnce(free, { ...seat.show, seat: 'FLOOR' })).id).toBe(seat.id);
+
+  // The note changed in both places: the newer one stays, and the page says so.
+  const clash = await unconfirmed();
+  await clash.page.locator('#add-notes').fill('Meet outside');
+  await save(clash.page);
+  await expect(clash.page.getByText('We kept the newer note already on this show')).toBeVisible();
+  await assertSavedOnce(free, { ...clash.show, seat: 'GA' });
+});
+
+test('00B a changed answer about the night or the ticket also lands', async ({ browser, baseURL }) => {
+  test.slow();
+  const ticketed = async () => {
+    await setFault('drop-ack', 'shows.create');
+    const show = comedyNight();
+    const page = await signIn(browser, baseURL!);
+    await typeShow(page, show);
+    await page.getByTestId('add-have-tickets').check();
+    await page.locator('#add-seat').fill('C 12');
+    await save(page);
+    await expect(page.getByText('Save unconfirmed')).toBeVisible();
+    const { id } = await assertSavedOnce(free, { ...show, state: 'ticketed', seat: 'C 12' });
+    return { show, page, id };
+  };
+
+  // No tickets after all.
+  const unticked = await ticketed();
+  await unticked.page.getByTestId('add-have-tickets').uncheck();
+  await save(unticked.page);
+  await savedPage(unticked.page);
+  const watch = await assertSavedOnce(free, { ...unticked.show, state: 'watching', seat: null });
+  expect(watch.id).toBe(unticked.id);
+
+  // Not that night, and not decided yet; the name was wrong too.
+  const undated = await ticketed();
+  const renamed = `${undated.show.headliner} Jr`;
+  await undated.page.getByRole('button', { name: 'Back', exact: true }).click();
+  await undated.page.locator('#add-headliner').fill(renamed);
+  await undated.page.getByTestId('add-date-later').check();
+  await undated.page.getByTestId('add-quick-save').click();
+  await savedPage(undated.page);
+  const later = await assertSavedOnce(free, {
+    ...undated.show, headliner: renamed, date: null, state: 'watching', seat: null,
+  });
+  expect(later.id).toBe(undated.id);
+
+  // Another night, with its own start.
+  const moved = await ticketed();
+  await moved.page.getByRole('button', { name: 'Back', exact: true }).click();
+  await moved.page.locator('#add-date').fill('2027-09-18');
+  await moved.page.locator('#add-time').fill('21:15');
+  await moved.page.getByTestId('add-quick-save').click();
+  await savedPage(moved.page);
+  const other = await assertSavedOnce(free, {
+    ...moved.show, date: '2027-09-18', state: 'ticketed', seat: 'C 12', start_time: '21:15',
+  });
+  expect(other.id).toBe(moved.id);
+});
+
+test('01A a run saved before picking a night comes back without a date', async ({ browser, baseURL }) => {
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, { ...show, date: null });
+  await save(page);
+  await savedPage(page);
+  const stored = await assertSavedOnce(free, { ...show, date: null });
+  expect(stored.state).toBe('watching');
+
+  const fresh = await signIn(browser, baseURL!);
+  await fresh.goto('/shows?view=upcoming');
+  await expect(fresh.getByText(show.headliner).first()).toBeVisible();
+});
+
+test('00B a save that never arrived says so and keeps what was typed', async ({ browser, baseURL }) => {
   await setFault('reject', 'shows.create');
   const show = comedyNight();
   const page = await signIn(browser, baseURL!);
   await typeShow(page, show);
   await save(page);
-  await expect(page.getByText('Failed to save show. Please try again.')).toBeVisible();
+  await expect(page.getByText('Save unconfirmed')).toBeVisible();
   expect((await storedShows(free)).filter((s) => s.headliner === show.headliner)).toEqual([]);
 
   await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+  const later = { ...show, notes: `${show.notes}, and bring cash` };
+  await page.locator('#add-notes').fill(later.notes);
   await save(page);
   await savedPage(page);
-  await assertSavedOnce(free, show);
+  await assertSavedOnce(free, later);
+  await expect(page.getByText('We kept the newer')).toHaveCount(0);
 });
 
 test('00C another account sees none of it', async ({ browser, baseURL }) => {

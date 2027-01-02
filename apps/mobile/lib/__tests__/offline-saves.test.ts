@@ -311,6 +311,38 @@ describe('saveOrQueue', () => {
     assert.deepEqual(sent, ['shows.update', 'shows.setNotes']);
   });
 
+  it('sends every edit of doors and entry, and keeps one the server turns down', async () => {
+    const plan = (entrance: string, call: () => Promise<unknown>) =>
+      saveOrQueue({ mutation: 'shows.setPlan', input: { showId: SHOW, entrance }, outbox: getCacheOutbox(), call });
+    const lost = async () => {
+      throw offline();
+    };
+    await plan('South gate', lost);
+    // Changes only what was edited since the first, so that one has to go too.
+    await plan('East gate', async () => assert.fail('sent out of order'));
+    assert.equal((await pending()).length, 2);
+
+    const sent: unknown[] = [];
+    const { refused } = await replayOutbox({
+      outbox: getCacheOutbox(),
+      dispatch: async ({ payload }) => {
+        const { entrance } = payload as { entrance: string };
+        sent.push(entrance);
+        if (entrance === 'South gate') throw http(409, 'Changed elsewhere too: entrance.');
+      },
+    });
+    assert.deepEqual(sent, ['South gate', 'East gate']);
+    assert.equal(refused.length, 1);
+    const [kept, ...others] = await pending();
+    assert.deepEqual([kept?.refused, kept?.lastError, others.length], [true, 'Changed elsewhere too: entrance.', 0]);
+
+    // Somebody else on this phone neither sees nor sends it.
+    setCacheUser('ben');
+    assert.deepEqual(await pending(), []);
+    setCacheUser('ana');
+    assert.equal((await pending()).length, 1);
+  });
+
   it('is not sent a second time by a replay that runs while it is on its way', async () => {
     let answer!: () => void;
     const sent: string[] = [];
@@ -911,6 +943,7 @@ describe('patchShowsLists', () => {
     const keys = [
       ['mobile', 'shows.list'],
       ['mobile', 'home', 'shows.list'],
+      ['mobile', 'shows.listForMap'],
       [['shows', 'list'], { input: {}, type: 'query' }],
       ['mobile', 'artist', 'p1', 'shows'],
       ['mobile', 'venue', 'v1', 'shows'],

@@ -8,6 +8,8 @@ export interface ButtonProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> {
   variant?: "ink" | "accent" | "soft" | "danger";
   size?: "md" | "sm";
+  /** Saving: takes no press, but keeps the focus, which `disabled` would drop. */
+  busy?: boolean;
   /** Leading icon. Decorative: the label names the control. */
   icon?: ReactNode;
   /** Renders a link instead of a button. */
@@ -29,6 +31,7 @@ export function Button({
   type = "button",
   target,
   rel,
+  busy,
   ...rest
 }: ButtonProps) {
   const cls = [`dbk-btn dbk-btn--${variant} dbk-btn--${size}`, className]
@@ -64,7 +67,12 @@ export function Button({
     );
   }
   return (
-    <button type={type} className={cls} {...rest}>
+    <button
+      type={type}
+      className={cls}
+      {...rest}
+      {...(busy && { "aria-disabled": true, onClick: (e) => e.preventDefault() })}
+    >
       {content}
     </button>
   );

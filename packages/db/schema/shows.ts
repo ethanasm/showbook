@@ -40,6 +40,9 @@ export const ticketStatusEnum = pgEnum('ticket_status', [
   'cancelled',
 ]);
 
+// What became of a past show its owner didn't see. Null: they were there.
+export const attendanceEnum = pgEnum('attendance', ['missed', 'sold']);
+
 export const performerRoleEnum = pgEnum('performer_role', [
   'headliner',
   'support',
@@ -57,6 +60,10 @@ export const shows = pgTable(
     state: stateEnum('state').notNull(),
     // Manual per-user override; null = no override. See ticketStatusEnum.
     ticketStatus: ticketStatusEnum('ticket_status'),
+    // Only on a past show. It stays in the list and out of every count.
+    attendance: attendanceEnum('attendance'),
+    // Every memory added to `notes`, so one sent again isn't added twice.
+    memoryIds: uuid('memory_ids').array().notNull().default(sql`'{}'::uuid[]`),
     venueId: uuid('venue_id')
       .notNull()
       .references(() => venues.id),

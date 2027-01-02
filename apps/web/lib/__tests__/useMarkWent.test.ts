@@ -66,7 +66,7 @@ describe('useMarkWent', () => {
     // The row is usually gone from its list by the time the answer comes.
     unmount();
     succeed(sent[0]!);
-    assert.equal(toasts[0]!.text, 'Marked as Went');
+    assert.equal(toasts[0]!.text, 'Marked as Attended');
     assert.equal(toasts[0]!.opts?.duration, 10_000);
     assert.equal(invalidated, 4);
 

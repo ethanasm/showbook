@@ -2,7 +2,7 @@
 
 import { TRPCError } from '@trpc/server';
 import { and, eq, gte, inArray, isNotNull, lte, ne } from 'drizzle-orm';
-import { pushDevices, shows, venues, type Database } from '@showbook/db';
+import { pushDevices, showPasses, shows, venues, type Database } from '@showbook/db';
 import { addDays, formatClockTime, formatPerformanceDay, getHeadliner, isTimeZone } from '@showbook/shared';
 import { covers } from '../access-policy';
 import { pushConfigured } from '../push/apns';
@@ -119,12 +119,13 @@ export async function scheduleOfShow(db: Database, userId: string, showId: strin
   const loaded = await ownNight(db, userId, showId);
   const { show, schedule, night, venue, performance } = loaded;
   const upcoming = show.state !== 'past';
-  const [shown, conflict, feed, access, phones] = await Promise.all([
+  const [shown, conflict, feed, access, phones, [pass]] = await Promise.all([
     standingChange(db, loaded),
     conflictOf(db, userId, loaded),
     getFeed(db, userId),
     calendarAccess(db, userId, now),
     db.select({ id: pushDevices.id }).from(pushDevices).where(and(eq(pushDevices.userId, userId), isNotNull(pushDevices.token))).limit(1),
+    db.select({ claimedAt: showPasses.claimedAt }).from(showPasses).where(eq(showPasses.userId, userId)),
   ]);
   const covered = covers(access, { showId });
 
@@ -162,7 +163,9 @@ export async function scheduleOfShow(db: Database, userId: string, showId: strin
         shown.source === 'seller'
           ? `Official seller · Checked ${momentLabel(shown.checkedAt, zone ?? venue.timeZone, now)}`
           : `From an email you forwarded ${momentLabel(shown.checkedAt, zone ?? venue.timeZone, now)}`,
-      passRestored: shown.passRestored,
+      /** Given back for this, and still there to use. Pro has no use for one. */
+      passRestored: shown.passRestored && access.tier === 'free' && !pass?.claimedAt,
+      passUsedSince: shown.passRestored && Boolean(pass?.claimedAt),
       canAcknowledge: shown.kind === 'moved' || shown.kind === 'venue',
     };
   }

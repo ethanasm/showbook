@@ -78,7 +78,10 @@ function ChangeCard({
           You can use it for one other performance. Sale and delivery reminders stopped.
         </Note>
       ) : (
-        <CardText small>Sale and delivery reminders stopped.</CardText>
+        <CardText small>
+          {change.passUsedSince ? 'Your free pass came back, and you have used it for another performance. ' : ''}
+          Sale and delivery reminders stopped.
+        </CardText>
       )}
       {change.canAcknowledge ? (
         <TextAction

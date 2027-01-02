@@ -8,7 +8,7 @@
  */
 
 
-import { applyEffectiveShowState, isShowUnderWay } from "@showbook/shared";
+import { applyEffectiveShowState, isShowUnderWay, type Attendance } from "@showbook/shared";
 import { toDateParts } from "@/lib/date-parts";
 import type { ShowKind, ShowState } from "@/components/design-system";
 import type { SortConfig as SortConfigBase } from "@/components/SortHeader";
@@ -46,6 +46,8 @@ export interface ShowData {
   id: string;
   kind: ShowKind;
   state: ShowState;
+  attendance?: Attendance | null;
+  ticketStatus?: "sold_out" | "cancelled" | null;
   date: string;
   endDate: string | null;
   seat: string | null;

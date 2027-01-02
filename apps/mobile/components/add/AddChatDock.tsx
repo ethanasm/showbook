@@ -1,9 +1,8 @@
 /**
- * Chat bar docked under the Add form. Collapsed it is just the
- * composer; sending a message (or tapping the chat button) expands the
- * thread above it. Each message goes through `enrichment.parseChat` and
+ * Chat for the Add form, opened by "Use chat" and closed by its X. What was
+ * said and half-typed is kept while it is closed. Each message goes through `enrichment.parseChat` and
  * is written into the form via `onParsed`. Chat never saves: the form
- * is the record, and the header button saves it.
+ * is the record, and its own button saves it.
  *
  * For upcoming shows it also searches Ticketmaster and offers a "did
  * you mean one of these?" list; a pick fills the form through
@@ -28,7 +27,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { ChevronDown, ChevronRight, Image as ImageIcon, Sparkles, Ticket } from '@/lib/icons';
+import { ChevronRight, Image as ImageIcon, Ticket, X } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -69,6 +68,8 @@ interface ChatMessage {
 }
 
 export interface AddChatDockProps {
+  open: boolean;
+  onClose: () => void;
   /** Writes a parse into the form; returns the assistant's reply. */
   onParsed: (parsed: ChatParse) => string;
   /** Fills the form from a Ticketmaster pick; returns the reply. */
@@ -76,8 +77,6 @@ export interface AddChatDockProps {
   recentShows: SessionRecentShow[];
   setRecentShows: React.Dispatch<React.SetStateAction<SessionRecentShow[]>>;
   onOpenPoster: () => void;
-  /** iOS only: explains the Wallet share-sheet import. */
-  onOpenWallet?: () => void;
   /**
    * Space under the composer: the home indicator when nothing sits
    * below, or clearance for the tab bar's raised Add button.
@@ -90,9 +89,8 @@ export interface AddChatDockProps {
    */
   underTabBar?: boolean;
   /**
-   * `dock` (phone, medium): a floating bar under the form whose thread
-   * expands above the composer. `panel` (tablet side column): a card
-   * that is always open and fills the height it is given.
+   * `dock` (phone, medium): floats under the form. `panel` (tablet side
+   * column): a card that fills the height it is given.
    */
   layout?: 'dock' | 'panel';
   /** Dock width on medium, centred (the 640pt form column). Full width when unset. */
@@ -100,12 +98,13 @@ export interface AddChatDockProps {
 }
 
 export function AddChatDock({
+  open,
+  onClose,
   onParsed,
   onPickMatch,
   recentShows,
   setRecentShows,
   onOpenPoster,
-  onOpenWallet,
   bottomInset,
   underTabBar = false,
   layout = 'dock',
@@ -120,9 +119,6 @@ export function AddChatDock({
   const utils = trpc.useUtils();
 
   const isPanel = layout === 'panel';
-  const [expandedState, setExpanded] = React.useState(false);
-  // The tablet panel has room to stay open.
-  const expanded = isPanel || expandedState;
   const [keyboardHeight, setKeyboardHeight] = React.useState(0);
   const [text, setText] = React.useState('');
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
@@ -181,7 +177,6 @@ export function AddChatDock({
     // Keep anything typed while the saved answer was loading.
     setText((now) => (now === text ? '' : now));
     setTmMatches(null);
-    setExpanded(true);
 
     let parsed: ChatParse;
     try {
@@ -258,47 +253,6 @@ export function AddChatDock({
   const starting = messages.length === 0;
   const floating = !isPanel && dockWidth !== undefined;
 
-  const shortcuts = (
-    <ScrollView
-      horizontal
-      style={styles.shortcutsRow}
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.shortcuts}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Pressable
-        onPress={onOpenPoster}
-        accessibilityRole="button"
-        accessibilityLabel="Upload a festival poster"
-        accessibilityHint="Reads the lineup, name and dates."
-        testID="add-festival-poster"
-        style={({ pressed }) => [
-          styles.shortcut,
-          { backgroundColor: pressed ? colors.surfaceHover : colors.surface },
-        ]}
-      >
-        <ImageIcon size={16} color={colors.ink} strokeWidth={1.8} />
-        <Text style={[styles.shortcutText, { color: colors.ink }]}>Upload a festival poster</Text>
-      </Pressable>
-      {onOpenWallet ? (
-        <Pressable
-          onPress={onOpenWallet}
-          accessibilityRole="button"
-          accessibilityLabel="Import from Apple Wallet"
-          accessibilityHint="Share a .pkpass to Showbook to fill the form."
-          testID="add-wallet-import"
-          style={({ pressed }) => [
-            styles.shortcut,
-            { backgroundColor: pressed ? colors.surfaceHover : colors.surface },
-          ]}
-        >
-          <Ticket size={16} color={colors.ink} strokeWidth={1.8} />
-          <Text style={[styles.shortcutText, { color: colors.ink }]}>Import from Apple Wallet</Text>
-        </Pressable>
-      ) : null}
-    </ScrollView>
-  );
-
   const thread = (
     <ScrollView
       ref={threadRef}
@@ -307,7 +261,7 @@ export function AddChatDock({
       keyboardShouldPersistTaps="handled"
       onContentSizeChange={() => threadRef.current?.scrollToEnd({ animated: true })}
     >
-      {isPanel ? null : <Bubble role="assistant" text={GREETING} />}
+      <Bubble role="assistant" text={GREETING} onPanel={isPanel} />
       {starting ? (
         <View style={styles.starters}>
           {SUGGESTIONS.map((sug) => (
@@ -398,26 +352,6 @@ export function AddChatDock({
         { backgroundColor: isPanel ? colors.bg : colors.surface },
       ]}
     >
-      {isPanel ? (
-        <Sparkles size={18} color={colors.muted} strokeWidth={1.8} style={styles.panelSpark} />
-      ) : (
-        <Pressable
-          onPress={() => setExpanded((v) => !v)}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel={expanded ? 'Hide chat' : 'Show chat'}
-          testID="add-chat-toggle"
-          style={({ pressed }) => [
-            styles.iconBtn,
-            (pressed || expanded) && { backgroundColor: colors.surfaceHover },
-          ]}
-        >
-          <Sparkles size={18} color={expanded ? colors.ink : colors.muted} strokeWidth={1.8} />
-          {!expanded && messages.length > 0 ? (
-            <View style={[styles.dot, { backgroundColor: colors.accent, borderColor: colors.surface }]} />
-          ) : null}
-        </Pressable>
-      )}
       <TextInput
         value={text}
         onChangeText={setText}
@@ -434,18 +368,15 @@ export function AddChatDock({
         style={[styles.input, { color: colors.ink }]}
         testID="add-chat-input"
       />
-      {/* The poster shortcut above covers this until the chat starts. */}
-      {starting ? null : (
-        <Pressable
-          onPress={onOpenPoster}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel="Attach a festival poster"
-          style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: colors.surfaceHover }]}
-        >
-          <ImageIcon size={18} color={colors.muted} strokeWidth={1.8} />
-        </Pressable>
-      )}
+      <Pressable
+        onPress={onOpenPoster}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel="Attach a festival poster"
+        style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: colors.surfaceHover }]}
+      >
+        <ImageIcon size={18} color={colors.muted} strokeWidth={1.8} />
+      </Pressable>
       <Pressable
         onPress={() => void send()}
         disabled={!canSend}
@@ -470,14 +401,27 @@ export function AddChatDock({
     </View>
   );
 
+  const header = (
+    <View style={styles.threadHeader}>
+      <Text style={[styles.threadTitle, { color: colors.ink }]}>Fill it in by chat</Text>
+      <Pressable
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Close chat"
+        testID="add-chat-close"
+        style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: colors.surfaceHover }]}
+      >
+        <X size={20} color={colors.muted} strokeWidth={2} />
+      </Pressable>
+    </View>
+  );
+
+  if (!open) return <AiConsentSheet open={askingAi} panel={aiPanel} />;
+
   if (isPanel) {
     return (
       <View style={[styles.panel, { backgroundColor: colors.surface }]} testID="add-chat-dock">
-        <Text style={[styles.panelTitle, { color: colors.ink }]}>Fill it in by chat</Text>
-        <Text style={[styles.panelSub, { color: colors.muted }]}>
-          Describe the show or attach a poster, and the form fills itself.
-        </Text>
-        {starting ? shortcuts : null}
+        {header}
         <View style={styles.panelThreadWrap} testID="add-chat-thread">
           {thread}
         </View>
@@ -507,30 +451,13 @@ export function AddChatDock({
         ]}
         testID="add-chat-dock"
       >
-        {expanded ? (
-          <View
-            style={[styles.dockThread, { maxHeight: chatThreadMaxHeight(height, keyboardHeight) }]}
-            testID="add-chat-thread"
-          >
-            <View style={styles.threadHeader}>
-              <Text style={[styles.threadTitle, { color: colors.ink }]}>Chat</Text>
-              <Pressable
-                onPress={() => setExpanded(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Hide chat"
-                testID="add-chat-collapse"
-                style={({ pressed }) => [
-                  styles.iconBtn,
-                  pressed && { backgroundColor: colors.surfaceHover },
-                ]}
-              >
-                <ChevronDown size={20} color={colors.muted} strokeWidth={2} />
-              </Pressable>
-            </View>
-            {thread}
-          </View>
-        ) : null}
-        {starting ? shortcuts : null}
+        {header}
+        <View
+          style={[styles.dockThread, { maxHeight: chatThreadMaxHeight(height, keyboardHeight) }]}
+          testID="add-chat-thread"
+        >
+          {thread}
+        </View>
         {/* The keyboard covers the tab bar and home indicator, so the inset
             only applies while it is down. */}
         <View style={{ paddingBottom: 8 + (keyboardHeight > 0 || floating ? 0 : bottomInset) }}>
@@ -640,22 +567,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 500',
     fontSize: 14,
   },
-  shortcutsRow: { flexShrink: 0 },
-  shortcuts: {
-    gap: 6,
-  },
-  shortcut: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: RADII.pill,
-  },
-  shortcutText: {
-    fontFamily: 'Figtree 600',
-    fontSize: 13,
-  },
   pending: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -708,7 +619,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 600',
     fontSize: 13,
   },
-  // Composer: one pill holding the chat toggle, input, attach and Send.
+  // Composer: one pill holding the input, attach and Send.
   composerPill: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -723,19 +634,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  panelSpark: {
-    marginLeft: 12,
-    marginBottom: 11,
-  },
-  dot: {
-    position: 'absolute',
-    top: 7,
-    right: 7,
-    width: 9,
-    height: 9,
-    borderRadius: RADII.pill,
-    borderWidth: 2,
-  },
   input: {
     flex: 1,
     minHeight: 40,
@@ -743,7 +641,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 400',
     fontSize: 15,
     lineHeight: 20,
-    paddingHorizontal: 6,
+    paddingHorizontal: 12,
     paddingTop: Platform.OS === 'ios' ? 10 : 8,
     paddingBottom: Platform.OS === 'ios' ? 10 : 8,
   },
@@ -766,15 +664,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     padding: 20,
     gap: 12,
-  },
-  panelTitle: {
-    fontFamily: 'Figtree 800',
-    fontSize: 16,
-  },
-  panelSub: {
-    fontFamily: 'Figtree 400',
-    fontSize: 14,
-    lineHeight: 20,
   },
   panelThreadWrap: {
     flex: 1,
