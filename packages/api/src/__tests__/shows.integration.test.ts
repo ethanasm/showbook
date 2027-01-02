@@ -790,6 +790,79 @@ describe('shows router', () => {
     await db.delete(shows).where(eq(shows.id, showId));
   });
 
+  it('a repeated save fixes a mistyped past date without inventing tickets', async () => {
+    const caller = callerFor(USER);
+    for (const date of ['2099-09-17', null]) {
+      const first = {
+        kind: 'comedy' as const,
+        headliner: { name: `${PREFIX} Wrong Year` },
+        venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+        date: '2020-09-17',
+        ticketCount: 1,
+      };
+      const { id: showId, state } = (await caller.shows.create(first))!;
+      assert.equal(state, 'past');
+      const now = { ...first, date, hasTickets: false };
+      const saved = await caller.shows.update({ showId, ...now, sent: [first, now] });
+      assert.deepEqual([saved!.date, saved!.state, saved!.keptNewer], [date, 'watching', []]);
+      await db.delete(shows).where(eq(shows.id, showId));
+    }
+  });
+
+  it('a repeated save blames nobody when the first one never arrived', async () => {
+    const caller = callerFor(USER);
+    const first = {
+      kind: 'comedy' as const,
+      headliner: { name: `${PREFIX} Offline Comic` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-09-17',
+      ticketCount: 1,
+      notes: 'typed offline',
+    };
+    const now = { ...first, notes: 'then changed', headliner: { name: `${PREFIX} Offline Comic Jr` } };
+    const { id: showId } = (await caller.shows.create(now))!;
+    const saved = await caller.shows.update({ showId, ...now, sent: [first, now] });
+    assert.deepEqual([saved!.notes, saved!.keptNewer], ['then changed', []]);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
+  it('a repeated save with another act keeps a setlist and a cast edited since', async () => {
+    const caller = callerFor(USER);
+    const list = (title: string) => ({ sections: [{ kind: 'set' as const, songs: [{ title }] }] });
+    const first = {
+      kind: 'concert' as const,
+      headliner: { name: `${PREFIX} Setlist Band`, setlist: list('As typed') },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2020-09-17',
+      ticketCount: 1,
+      tourName: 'First tour',
+    };
+    const created = (await caller.shows.create(first))!;
+    const showId = created.id;
+    const bandId = created.showPerformers![0]!.performer.id;
+    await caller.shows.setSetlist({ showId, performerId: bandId, setlist: list('Corrected') });
+    const opener = { name: `${PREFIX} Setlist Opener`, role: 'support' as const, sortOrder: 1, setlist: list('Opener song') };
+    const now = { ...first, performers: [opener] };
+    const saved = await caller.shows.update({ showId, ...now, sent: [first, now] });
+    assert.deepEqual(saved!.keptNewer, []);
+    assert.equal(saved!.showPerformers.length, 2);
+    const songs = Object.values(saved!.setlists ?? {}).map((l) => l.sections[0]!.songs[0]!.title).sort();
+    assert.deepEqual(songs, ['Corrected', 'Opener song']);
+
+    // The same act's setlist changed in both places.
+    const clash = { ...now, headliner: { ...first.headliner, setlist: list('Typed again') } };
+    const kept = await caller.shows.update({ showId, ...clash, sent: [now, clash] });
+    assert.deepEqual(kept!.keptNewer, ['setlists']);
+    assert.equal(kept!.setlists![bandId]!.sections[0]!.songs[0]!.title, 'Corrected');
+
+    // Another device gave the opener another place in the order.
+    await caller.shows.update({ showId, ...now, performers: [{ ...opener, sortOrder: 4 }] });
+    const renamed = { ...now, performers: [{ ...opener, name: `${PREFIX} Other Opener` }] };
+    const order = await caller.shows.update({ showId, ...renamed, sent: [now, renamed] });
+    assert.deepEqual(order!.keptNewer, ['lineup']);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
   it('files a ticket from an older app’s Gmail import as ticketed', async () => {
     const created = await callerFor(USER).shows.create({
       kind: 'concert',

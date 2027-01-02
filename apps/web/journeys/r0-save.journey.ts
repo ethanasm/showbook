@@ -191,7 +191,7 @@ test('00B a retry leaves what another device changed since', async ({ browser, b
   const clash = await unconfirmed();
   await clash.page.locator('#add-notes').fill('Meet outside');
   await save(clash.page);
-  await expect(clash.page.getByText('We kept the newer note from your other device')).toBeVisible();
+  await expect(clash.page.getByText('We kept the newer note already on this show')).toBeVisible();
   await assertSavedOnce(free, { ...clash.show, seat: 'GA' });
 });
 
@@ -268,9 +268,12 @@ test('00B a save that never arrived says so and keeps what was typed', async ({ 
   expect((await storedShows(free)).filter((s) => s.headliner === show.headliner)).toEqual([]);
 
   await expect(page.locator('#add-notes')).toHaveValue(show.notes);
+  const later = { ...show, notes: `${show.notes}, and bring cash` };
+  await page.locator('#add-notes').fill(later.notes);
   await save(page);
   await savedPage(page);
-  await assertSavedOnce(free, show);
+  await assertSavedOnce(free, later);
+  await expect(page.getByText('We kept the newer')).toHaveCount(0);
 });
 
 test('00C another account sees none of it', async ({ browser, baseURL }) => {

@@ -54,9 +54,10 @@ function defaultErrorMessage(err: unknown): string {
   return 'Something went wrong';
 }
 
-/** One error at a time per procedure. */
-function errorToastId(key: readonly unknown[] | undefined): string {
-  return `error-${JSON.stringify(key ?? [])}`;
+/** One error at a time for each thing acted on. */
+function errorToastId(key: readonly unknown[] | undefined, variables: unknown): string {
+  const { showId, announcementId, venueId, performerId } = (variables ?? {}) as Record<string, unknown>;
+  return `error-${JSON.stringify([key, showId ?? announcementId ?? venueId ?? performerId])}`;
 }
 
 export function TRPCProvider({ children }: { children: React.ReactNode }) {
@@ -72,15 +73,15 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
           },
         }),
         mutationCache: new MutationCache({
-          onSuccess: (_data, _vars, _ctx, mutation) => {
+          onSuccess: (_data, vars, _ctx, mutation) => {
             // It worked this time, so the last failure is out of date.
-            toast.dismiss(errorToastId(mutation.options.mutationKey));
+            toast.dismiss(errorToastId(mutation.options.mutationKey, vars));
             const msg = mutation.meta?.successToast;
             if (typeof msg === 'string' && msg.length > 0) {
               toast.success(msg);
             }
           },
-          onError: (err, _vars, _ctx, mutation) => {
+          onError: (err, vars, _ctx, mutation) => {
             // Every write in the shared demo account is refused the same way,
             // so say that instead of each screen's own failure message.
             if (isDemoReadOnly(err)) {
@@ -111,7 +112,7 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
             const msg = typeof override === 'string' && override.length > 0
               ? override
               : defaultErrorMessage(err);
-            toast.error(msg, { id: errorToastId(mutation.options.mutationKey) });
+            toast.error(msg, { id: errorToastId(mutation.options.mutationKey, vars) });
           },
         }),
         defaultOptions: {

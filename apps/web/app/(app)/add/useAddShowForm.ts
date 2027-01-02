@@ -10,7 +10,6 @@ import {
   deriveFollowSuggestions,
   hasShowDayArrived,
   parseValidTicketCount,
-  isSaveUnanswered,
   setlistTotalSongs,
   validatePricePaid,
   validateShowDate,
@@ -294,60 +293,60 @@ export function useAddShowForm() {
   // subsequent add on the same mounted form gets a fresh id.
   const pendingShowIdRef = useRef<string | null>(null);
 
-  // What was sent when no answer came back. The server may have saved any of
-  // it, so a later Save has to land whatever was typed since.
-  const unansweredRef = useRef<string[]>([]);
+  // Every version of this show that was sent. The server may have saved any of
+  // them, so a later Save has to land whatever was typed since.
+  const sentRef = useRef<string[]>([]);
   // From the press of Save, which looks the venue up before it sends anything.
   const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
 
   const createShow = trpc.shows.create.useMutation({
     meta: { inlineError: true },
-    onSuccess: (data) => {
+    onSuccess: () => {
       utils.shows.invalidate();
       invalidateSidebarCounts();
-      if (data?.id) {
-        // Follow seeding: the user just told us which artist and venue
-        // they care about — offer the follow right in the save
-        // confirmation. Already-followed entities are filtered against
-        // whatever follow lists are in the query cache; when the cache
-        // is cold we still offer (both mutations are idempotent).
-        const suggestions = deriveFollowSuggestions(data, {
-          followedPerformerIds: utils.performers.followed
-            .getData()
-            ?.map((p) => p.id),
-          followedVenueIds: utils.venues.followed.getData()?.map((v) => v.id),
-        });
-        showShowAddedToast({
-          performer: suggestions.performer,
-          venue: suggestions.venue,
-          handlers: {
-            onUndo: async () => {
-              try {
-                await undoDelete.mutateAsync({ showId: data.id });
-                utils.shows.invalidate();
-                invalidateSidebarCounts();
-                toast.success("Show removed");
-                router.push("/home");
-              } catch {
-                toast.error("Couldn't undo — try again");
-              }
-            },
-            onFollowPerformer: async (performerId) => {
-              await utils.client.performers.follow.mutate({ performerId });
-              void utils.performers.followed.invalidate();
-            },
-            onFollowVenue: async (venueId) => {
-              await utils.client.venues.follow.mutate({ venueId });
-              void utils.venues.followed.invalidate();
-            },
-          },
-        });
-      }
     },
   });
+  const confirmAdded = useCallback((data: Parameters<typeof deriveFollowSuggestions>[0] & { id: string }) => {
+    // Follow seeding: the user just told us which artist and venue
+    // they care about — offer the follow right in the save
+    // confirmation. Already-followed entities are filtered against
+    // whatever follow lists are in the query cache; when the cache
+    // is cold we still offer (both mutations are idempotent).
+    const suggestions = deriveFollowSuggestions(data, {
+      followedPerformerIds: utils.performers.followed
+        .getData()
+        ?.map((p) => p.id),
+      followedVenueIds: utils.venues.followed.getData()?.map((v) => v.id),
+    });
+    showShowAddedToast({
+      performer: suggestions.performer,
+      venue: suggestions.venue,
+      handlers: {
+        onUndo: async () => {
+          try {
+            await undoDelete.mutateAsync({ showId: data.id });
+            utils.shows.invalidate();
+            invalidateSidebarCounts();
+            toast.success("Show removed");
+            router.push("/home");
+          } catch {
+            toast.error("Couldn't undo — try again");
+          }
+        },
+        onFollowPerformer: async (performerId) => {
+          await utils.client.performers.follow.mutate({ performerId });
+          void utils.performers.followed.invalidate();
+        },
+        onFollowVenue: async (venueId) => {
+          await utils.client.venues.follow.mutate({ venueId });
+          void utils.venues.followed.invalidate();
+        },
+      },
+    });
+  }, [invalidateSidebarCounts, router, undoDelete, utils]);
   const updateShow = trpc.shows.update.useMutation({
-    meta: { inlineError: true, successToast: "Show updated" },
+    meta: { inlineError: true },
     onSuccess: () => {
       utils.shows.invalidate();
       invalidateSidebarCounts();
@@ -976,6 +975,7 @@ export function useAddShowForm() {
       let targetShowPerformers: Array<{ performer?: { id?: string; name?: string } | null } | null | undefined>;
       if (isEditMode && editId) {
         const updated = await updateShow.mutateAsync({ showId: editId, ...payload, date: undated ? null : date });
+        toast.success("Show updated");
         targetShowId = editId;
         targetShowPerformers = updated?.showPerformers ?? editQuery.data?.showPerformers ?? [];
       } else {
@@ -988,33 +988,28 @@ export function useAddShowForm() {
         const sent = JSON.stringify(sending);
         // Same id every time, so this finds the show if it was saved after all
         // and makes it if it wasn't.
-        const noteUnanswered = (err: unknown): never => {
-          if (isSaveUnanswered(err) && !unansweredRef.current.includes(sent)) {
-            unansweredRef.current = [...unansweredRef.current, sent].slice(-10);
-          }
-          throw err;
-        };
-        const created = await createShow.mutateAsync(sending).catch(noteUnanswered);
-        if (created && unansweredRef.current.some((earlier) => earlier !== sent)) {
-          // An earlier version may be what was saved, and the show may have been
-          // edited on another device since. The server writes what changed here.
-          const merged = await updateShow
-            .mutateAsync({
-              ...sending,
-              showId: created.id,
-              hasTickets: payload.hasTickets ?? false,
-              sent: unansweredRef.current.map((earlier) => JSON.parse(earlier) as typeof sending),
-            })
-            .catch(noteUnanswered);
-          if (merged?.keptNewer.length) toast.info(keptNewerMessage(merged.keptNewer));
-        }
-        unansweredRef.current = [];
+        if (!sentRef.current.includes(sent)) sentRef.current = [...sentRef.current, sent].slice(-10);
+        const created = await createShow.mutateAsync(sending);
+        // An earlier version may be what was saved, and the show may have been
+        // edited on another device since. The server writes what changed here.
+        const merged =
+          created && sentRef.current.length > 1
+            ? await updateShow.mutateAsync({
+                ...sending,
+                showId: created.id,
+                hasTickets: payload.hasTickets ?? false,
+                sent: sentRef.current.map((version) => JSON.parse(version) as typeof sending),
+              })
+            : null;
+        sentRef.current = [sent];
         if (!created) {
           router.push("/home");
           return;
         }
         targetShowId = created.id;
-        targetShowPerformers = created.showPerformers ?? [];
+        targetShowPerformers = (merged ?? created).showPerformers ?? [];
+        confirmAdded(created);
+        if (merged?.keptNewer.length) toast.info(keptNewerMessage(merged.keptNewer));
       }
 
       const uploadResult = await media.runUploads({
@@ -1031,6 +1026,7 @@ export function useAddShowForm() {
       }
       // Fully saved — drop the id so a later add on this mount starts fresh.
       pendingShowIdRef.current = null;
+      sentRef.current = [];
       router.push(`/shows/${targetShowId}`);
     } catch {
       // Error is surfaced via mutation isError in the UI
@@ -1062,6 +1058,7 @@ export function useAddShowForm() {
     openerName,
     createShow,
     updateShow,
+    confirmAdded,
     isEditMode,
     editId,
     editQuery.data,

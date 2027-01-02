@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { eq, and, sql, desc, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
@@ -320,7 +321,8 @@ function retriedState(
     endDate: show.endDate,
     seat: show.seat,
     pricePaid: show.pricePaid,
-    hasTickets: keep.has('tickets') ? show.state !== 'watching' : input.hasTickets,
+    // A show filed as past says nothing about tickets for another night.
+    hasTickets: keep.has('tickets') && show.state !== 'past' ? show.state === 'ticketed' : input.hasTickets,
     clientToday: input.clientToday,
   });
 }
@@ -1397,17 +1399,26 @@ export const showsRouter = router({
         mergedSetlists[performerId] = setlist;
       }
 
-      const lineupOf = async (show: SentShow) => {
-        const production = show.kind === 'theatre' || show.kind === 'festival';
-        const ids = production ? [] : [`${(await matchOrCreatePerformer(show.headliner)).performer.id} headliner`];
-        for (const p of show.performers ?? []) {
-          ids.push(`${(await matchOrCreatePerformer(p)).performer.id} ${p.role}`);
-        }
-        return JSON.stringify([
-          show.kind,
-          production ? show.productionName ?? show.headliner.name : show.productionName ?? null,
-          ids.sort(),
+      const lineupKey = (
+        kind: string,
+        title: string | null,
+        acts: Array<{ id: string; role: string; characterName?: string | null; sortOrder: number }>,
+      ) =>
+        JSON.stringify([
+          kind,
+          title,
+          acts.map((a) => [a.id, a.role, a.characterName ?? null, a.sortOrder].join(' ')).sort(),
         ]);
+      const resolveLineup = async (show: SentShow) => {
+        const production = show.kind === 'theatre' || show.kind === 'festival';
+        const acts = [
+          ...(production ? [] : [{ ...show.headliner, role: 'headliner', characterName: null, sortOrder: 0 }]),
+          ...(show.performers ?? []),
+        ];
+        const resolved = [];
+        for (const act of acts) resolved.push({ ...act, id: (await matchOrCreatePerformer(act)).performer.id });
+        const title = show.productionName ?? (production ? show.headliner.name : null);
+        return { acts: resolved, key: lineupKey(show.kind, title, resolved) };
       };
       const retry: RetryPlan | null = input.sent
         ? await planRetry({
@@ -1416,11 +1427,15 @@ export const showsRouter = router({
             now: input,
             sameLineup: async (show) => {
               const rows = await ctx.db
-                .select({ id: showPerformers.performerId, role: showPerformers.role })
+                .select({
+                  id: showPerformers.performerId,
+                  role: showPerformers.role,
+                  characterName: showPerformers.characterName,
+                  sortOrder: showPerformers.sortOrder,
+                })
                 .from(showPerformers)
                 .where(eq(showPerformers.showId, input.showId));
-              const ids = rows.map((r) => `${r.id} ${r.role}`).sort();
-              return (await lineupOf(show)) === JSON.stringify([existing.kind, existing.productionName, ids]);
+              return (await resolveLineup(show)).key === lineupKey(existing.kind, existing.productionName, rows);
             },
             sameVenue: async (show) => {
               const { venue } = await runForTarget({ showId: input.showId }, () =>
@@ -1431,6 +1446,37 @@ export const showsRouter = router({
           })
         : null;
       const keep = retry?.keep ?? new Set<never>();
+      let setlists = mergedSetlists;
+      if (retry) {
+        // One act at a time: a setlist is written when it changed here and
+        // nothing newer is stored for that act.
+        const stored = existing.setlists ?? {};
+        setlists = { ...stored };
+        if (!keep.has('setlists')) {
+          const versions: PerformerSetlistsMap[] = [];
+          for (const show of input.sent ?? []) {
+            const sent: PerformerSetlistsMap = {};
+            for (const act of (await resolveLineup(show)).acts) {
+              const cleaned = act.setlist ? cleanSetlist(act.setlist as PerformerSetlist) : null;
+              if (cleaned) sent[act.id] = cleaned;
+            }
+            versions.push(sent);
+          }
+          const same = (a: unknown, b: unknown) =>
+            isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
+          for (const id of new Set([incomingSetlists, ...versions].flatMap((v) => Object.keys(v)))) {
+            const now = incomingSetlists[id];
+            if (same(now, stored[id]) || versions.every((v) => same(v[id], now))) continue;
+            if (stored[id] && !versions.some((v) => same(v[id], stored[id]))) {
+              if (!retry.newer.includes('setlists')) retry.newer.push('setlists');
+            } else if (now) setlists[id] = now;
+            else delete setlists[id];
+          }
+        }
+        if (!keep.has('lineup')) {
+          for (const id of Object.keys(setlists)) if (!newLineupIds.has(id)) delete setlists[id];
+        }
+      }
       if (retry && !retry.keep.has('date')) {
         // Only the start time was typed here; where the show came from stays.
         const { startTime: _old, startTimeTyped: _typed, ...rest } = (existing.sourceRefs ?? {}) as Record<string, unknown>;
@@ -1454,7 +1500,7 @@ export const showsRouter = router({
           ticketCount: input.ticketCount,
           tourName: input.tourName ?? null,
           productionName,
-          setlists: Object.keys(mergedSetlists).length > 0 ? mergedSetlists : null,
+          setlists: Object.keys(setlists).length > 0 ? setlists : null,
           notes: input.notes ?? null,
           sourceRefs,
         },
