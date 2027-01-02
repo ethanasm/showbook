@@ -42,7 +42,11 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
   const addMemory = trpc.shows.addMemory.useMutation({ meta: { errorToast: false } });
   const createIntent = trpc.media.createUploadIntent.useMutation({ meta: { errorToast: false } });
   const completeUpload = trpc.media.completeUpload.useMutation({ meta: { errorToast: false } });
-  const deleteMedia = trpc.media.delete.useMutation({ meta: { errorToast: false } });
+  const deleteMedia = trpc.media.delete.useMutation({
+    meta: { errorToast: false },
+    onSettled: refresh,
+    onError: () => toast.error("That photo may still be on your show. Check its photos."),
+  });
   const saving = status !== null;
 
   const previews = useRef(new Set<string>());
@@ -142,10 +146,7 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
   function remove(photo: Chosen) {
     setPhotos((was) => was.filter((p) => p.id !== photo.id));
     // It may be on the show already, when only the confirmation got lost.
-    if (photo.assetId) deleteMedia.mutate({ assetId: photo.assetId }, {
-        onSettled: refresh,
-        onError: () => toast.error("That photo may still be on your show. Check its photos."),
-      });
+    if (photo.assetId) deleteMedia.mutate({ assetId: photo.assetId });
   }
 
   function refresh() {
