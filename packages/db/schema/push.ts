@@ -47,7 +47,7 @@ export const pushNotifications = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     showId: uuid('show_id').references(() => shows.id, { onDelete: 'cascade' }),
     noticeId: uuid('notice_id').references(() => showNotices.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['sale_soon', 'show_changed', 'show_cancelled', 'notice', 'notices'] }).notNull(),
+    kind: text('kind', { enum: ['sale_soon', 'show_changed', 'show_cancelled', 'notice', 'notices', 'refund_soon', 'delivery_check'] }).notNull(),
     dedupeKey: text('dedupe_key').notNull(),
     /** The performance and the revision of its schedule this was written for. */
     performanceId: uuid('performance_id').references(() => performances.id, { onDelete: 'cascade' }),

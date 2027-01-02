@@ -340,6 +340,12 @@ export function useAddShowForm() {
     { showId: editId! },
     { enabled: isEditMode },
   );
+  // What the form started from. The show can move while it is open.
+  const openedRef = useRef<{ date: string | null; venueId: string } | undefined>(undefined);
+  useEffect(() => {
+    const show = editQuery.data;
+    if (show) openedRef.current ??= { date: show.date, venueId: show.venueId };
+  }, [editQuery.data]);
 
   useEditShowPrefill({
     data: editQuery.data,
@@ -887,7 +893,7 @@ export function useAddShowForm() {
       let targetShowId: string;
       let targetShowPerformers: Array<{ performer?: { id?: string; name?: string } | null } | null | undefined>;
       if (isEditMode && editId) {
-        const updated = await updateShow.mutateAsync({ showId: editId, ...payload });
+        const updated = await updateShow.mutateAsync({ showId: editId, ...payload, opened: openedRef.current });
         targetShowId = editId;
         targetShowPerformers = updated?.showPerformers ?? editQuery.data?.showPerformers ?? [];
       } else {

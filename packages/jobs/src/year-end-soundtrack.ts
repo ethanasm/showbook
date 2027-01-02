@@ -342,6 +342,7 @@ async function loadPlayedSongs(input: RunForUserInput): Promise<PlayedSong[][]> 
       and(
         eq(shows.userId, input.userId),
         eq(shows.state, 'past'),
+        sql`${shows.ticketStatus} is distinct from 'cancelled'`,
         gte(shows.date, input.start),
         lte(shows.date, input.end),
       ),

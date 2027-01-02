@@ -7,7 +7,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { eq, like } from 'drizzle-orm';
-import { db, emailImports, shows, users, type EmailUpdate } from '@showbook/db';
+import { db, emailImports, showChanges, shows, users, type EmailUpdate } from '@showbook/db';
 import { pruneNews, saleEnded } from '../show-news';
 import { callerFor, cleanupByPrefix, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
 
@@ -204,6 +204,32 @@ describe('news on a saved show', () => {
     ]);
     const moved = await mail({ ...ABOUT, kind: 'change', change: 'cancelled', new_date: null, new_time: null, new_venue: null, refund_by: null });
     await assert.rejects(api.saveNews({ id: moved, showId }), { code: 'CONFLICT' });
+  });
+
+  it('puts a change of plans on the show, once, where shows follow changes', async () => {
+    const { userId, api, mail, save, open } = await setUp('change');
+    const showId = await save({ state: 'ticketed', seat: 'K 7', notes: 'Bring Sam.' });
+    const CHANGE = { ...ABOUT, kind: 'change' as const, new_date: null, new_time: null, new_venue: null, refund_by: null };
+    const moved = await mail({ ...CHANGE, change: 'date', new_date: '2031-05-01' });
+    assert.equal((await open(moved)).applies, false, 'switched off, it is only read');
+    process.env.SCHEDULE_CHANGES = 'on';
+    try {
+      assert.equal((await open(await mail({ ...CHANGE, change: 'date' }))).applies, false, 'it does not say to when');
+      assert.equal((await open(await mail(INFO))).applies, false);
+      assert.equal((await open(moved)).applies, true);
+      const both = await Promise.allSettled([api.saveNews({ id: moved, showId }), api.saveNews({ id: moved, showId })]);
+      assert.ok(both.some((r) => r.status === 'fulfilled'));
+      const [show] = await db.select().from(shows).where(eq(shows.id, showId));
+      assert.deepEqual([show!.date, show!.state, show!.seat, show!.notes], ['2031-05-01', 'ticketed', 'K 7', 'Bring Sam.']);
+      assert.equal((await db.select().from(showChanges).where(eq(showChanges.showId, showId))).length, 1);
+      assert.equal((await api.news({ id: moved })).open, false);
+      // News of the day it has left since.
+      const late = await mail({ ...CHANGE, change: 'date', new_date: '2031-04-24' });
+      await assert.rejects(api.saveNews({ id: late, showId }), { code: 'CONFLICT' });
+      assert.equal((await db.select().from(shows).where(eq(shows.userId, userId)))[0]!.date, '2031-05-01');
+    } finally {
+      delete process.env.SCHEDULE_CHANGES;
+    }
   });
 
   it('asks which show when the email names no day, and says when none is saved', async () => {

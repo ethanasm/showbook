@@ -1,5 +1,5 @@
 import { db } from '@showbook/db';
-import { shows, showPerformers, enrichmentQueue, performances, venues } from '@showbook/db';
+import { shows, showPerformers, enrichmentQueue, performances, showSchedules, venues } from '@showbook/db';
 import { and, eq, sql, inArray, type SQL } from 'drizzle-orm';
 import { fillVenueTimeZones, lastShowDaySql } from '@showbook/api';
 import {
@@ -55,15 +55,19 @@ async function showsThatAreOver(state: 'ticketed' | 'watching', now: Date): Prom
       lastDay: lastShowDaySql(),
       timeZone: venues.timeZone,
       performance: performances,
+      date: shows.date,
+      schedule: showSchedules,
     })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .where(and(eq(shows.state, state), mayBeOver(now)));
   const over = rows
-    .filter(({ lastDay, timeZone, performance }) => {
+    .filter(({ lastDay, timeZone, performance, date, schedule }) => {
       // Put off with no new date, or moved to a later one: still to come.
-      if (performance?.status === 'postponed') return false;
+      const putOff = schedule?.forDate === date && schedule?.status;
+      if ((putOff || performance?.status) === 'postponed') return false;
       const moved = performance && performance.localDate > lastDay;
       return isShowOver(
         {
@@ -114,7 +118,7 @@ export async function runShowsNightly(now: Date = new Date()): Promise<{
   // independent 14-attempt budget. Theatre has no setlists.
   const showsNeedingSetlist = transitioned.filter(
     (s) =>
-      (s.kind === 'concert' || s.kind === 'festival') && !hasSetlist(s.setlists),
+      (s.kind === 'concert' || s.kind === 'festival') && s.ticketStatus !== 'cancelled' && !hasSetlist(s.setlists),
   );
 
   let queued = 0;
@@ -177,6 +181,7 @@ export async function runShowsNightly(now: Date = new Date()): Promise<{
     WHERE s.state = 'past'
       AND s.kind IN ('concert', 'festival')
       AND s.date IS NOT NULL
+      AND s.ticket_status IS DISTINCT FROM 'cancelled'
       AND sp.role IN ('headliner', 'support')
       AND eq.id IS NULL
       AND (

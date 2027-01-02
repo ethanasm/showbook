@@ -10,7 +10,7 @@
 
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
-import { performances, showPasses, showPassUses, shows, venues, type Database } from '@showbook/db';
+import { performances, showPasses, showPassUses, shows, showSchedules, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { addDays, formatClockTime, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow, type PassTicket } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
@@ -19,7 +19,7 @@ import { usedPassBefore } from './used-passes';
 import { enqueueSetlistCorpusFill } from './job-queue';
 import { lastShowDaySql } from './last-show-day';
 import { resolvePerformerMbid } from './setlist-lookup';
-import { passEndLabel, passEndsAt, zoneName, zoneOf, type PassClock } from './show-pass-time';
+import { passEndLabel, passEndsAt, passSchedule, zoneName, zoneOf, type PassClock } from './show-pass-time';
 import { cleanTime } from './ticket-match';
 import { loadVenueNameOverrides } from './venue-names';
 
@@ -39,14 +39,16 @@ async function loadClock(db: Pick<Database, 'select'>, userId: string, showId: s
       date: shows.date,
       state: shows.state,
       venueZone: venues.timeZone,
+      schedule: showSchedules,
       performance: performances,
     })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
     .where(and(eq(shows.id, showId), eq(shows.userId, userId)));
-  return row ?? null;
+  return row ? { ...row, performance: passSchedule(row) } : null;
 }
 
 /** Enough to choose from. The ones soonest come first. */
@@ -84,11 +86,13 @@ export async function passShows(
       showLastDay: lastShowDaySql(),
       state: shows.state,
       venueZone: venues.timeZone,
+      schedule: showSchedules,
       performance: performances,
     })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
     .where(
       and(
@@ -107,9 +111,9 @@ export async function passShows(
     .limit(MOST_SHOWS);
 
   const open = rows.flatMap((row) => {
-    const clock: PassClock = { ...row, ticketedAt: row.ticketedAt ?? (row.state === 'watching' ? null : now) };
+    const clock: PassClock = { ...row, performance: passSchedule(row), ticketedAt: row.ticketedAt ?? (row.state === 'watching' ? null : now) };
     const endsAt = passEndsAt(clock);
-    if (!showId && (!endsAt || endsAt <= now || row.performance?.status === 'cancelled')) return [];
+    if (!showId && (!endsAt || endsAt <= now || clock.performance?.status === 'cancelled')) return [];
     return [{ row, clock }];
   });
   if (open.length === 0) return [];
@@ -132,9 +136,10 @@ export async function passShows(
       ...(last ? [formatPerformanceDay(last, '')] : []),
     ].join(' to ');
     // A ticket keeps its day when the performance moves, and then the new time isn't its time.
-    const listed = row.performance?.localDate === row.date ? row.performance?.localTime : null;
+    const changed = row.schedule?.forDate === row.date ? row.schedule?.startTime : null;
+    const listed = changed ?? (row.performance?.localDate === row.date ? row.performance?.localTime : null);
     const time = many ? null : cleanTime(listed ?? row.startTime);
-    const zone = time && row.date && zoneName(zoneOf(row), new Date(`${row.date}T${time}:00Z`), 'shortGeneric');
+    const zone = time && row.date && zoneName(zoneOf(clock), new Date(`${row.date}T${time}:00Z`), 'shortGeneric');
     const city = row.city.trim();
     return {
       id: row.id,
