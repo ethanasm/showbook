@@ -132,4 +132,5 @@ test('the venue page is as it was while the screens are off', async ({ page }) =
   await expect.poll(() => server.asked['venues.coverage']).toBe(1);
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('venue-coverage')).toHaveCount(0);
+  await shoot(page, 'phone-venue-before');
 });
