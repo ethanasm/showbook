@@ -5,7 +5,7 @@ import { todayInTimeZone } from '../../../packages/shared/src/utils/add-show-tim
 import { addDays, instantInZone } from '../../../packages/shared/src/utils/venue-time';
 import { storedPlans, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
-import { setClock, setFault } from './stack.mjs';
+import { faultLog, setClock, setFault } from './stack.mjs';
 
 /** 03A to 03C: what someone saves for the night is there on the night. */
 
@@ -155,4 +155,54 @@ test('a plan is the owner’s alone, and goes with the show', async ({ browser, 
   expect(gone.status(), await gone.text()).toBe(200);
   expect((await storedShows(user)).some((show) => show.id === id)).toBe(false);
   expect(await storedPlans(id)).toHaveLength(0);
+});
+
+test('delayed ticket count and entry note keep newer times and entrance on retry', async ({ browser, baseURL }) => {
+  const desk = await signIn(browser, baseURL!);
+  const phone = await signIn(browser, baseURL!);
+  const showId = await ticketFor(desk);
+  const was = { start: '20:00', doors: '19:00', ends: '22:30', entrance: 'North gate', entryNotes: 'Clear bags only' };
+  const changePlan = async (fields: object) => {
+    const response = await desk.request.post('/api/trpc/shows.setPlan', { data: { json: { showId, forDate: night, ...fields } } });
+    expect(response.status(), await response.text()).toBe(200);
+  };
+  await changePlan(was);
+
+  // Both saves wait on the phone while another device updates this same ticket.
+  const count = { showId, newState: 'ticketed', ticketCount: 3 };
+  const note = { showId, forDate: night, ...was, entryNotes: 'Bring photo ID', was };
+  const newer = { ...was, start: '20:30', doors: '18:30', entrance: 'South gate' };
+  await changePlan(newer);
+
+  const check = async (plan: typeof newer, entryNotes: string) => {
+    expect((await storedShows(user)).filter((row) => row.id === showId)).toMatchObject([
+      { state: 'ticketed', ticket_count: 3, date: night, seat: 'Row C Seat 4' },
+    ]);
+    expect(await storedPlans(showId)).toMatchObject([{
+      for_date: night, doors: plan.doors + ':00', ends: '22:30:00', entrance: plan.entrance, entry_notes: entryNotes,
+    }]);
+    const read = await phone.request.get('/api/trpc/shows.detail', { params: { input: JSON.stringify({ json: { showId } }) } });
+    expect(read.status()).toBe(200);
+    expect((await read.json()).result.data.json.clock.start).toBe(plan.start);
+  };
+  const send = (procedure: string, json: object) => phone.request.post('/api/trpc/' + procedure, { data: { json } });
+  const loseReply = async (procedure: string, payload: object) => {
+    await setFault('drop-ack', procedure);
+    await expect(send(procedure, payload)).rejects.toThrow();
+    expect((await faultLog()).at(-1)).toMatchObject({ procedure, mode: 'drop-ack', upstreamStatus: 200 });
+  };
+
+  await loseReply('shows.updateState', count);
+  await check(newer, was.entryNotes);
+  expect((await send('shows.updateState', count)).status()).toBe(200);
+  await check(newer, was.entryNotes);
+  await loseReply('shows.setPlan', note);
+  await check(newer, note.entryNotes);
+
+  // Another change lands between the successful note write and its retry.
+  const latest = { ...newer, start: '21:00', doors: '18:45', entrance: 'East gate', entryNotes: note.entryNotes };
+  await changePlan(latest);
+  await check(latest, note.entryNotes);
+  expect((await send('shows.setPlan', note)).status()).toBe(200);
+  await check(latest, note.entryNotes);
 });
