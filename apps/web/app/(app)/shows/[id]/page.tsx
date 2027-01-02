@@ -32,5 +32,10 @@ export default function ShowDetailPage() {
 
   const show = detailQuery.data;
 
-  return <ShowDetailTabsView show={show as Parameters<typeof ShowDetailTabsView>[0]["show"]} />;
+  return (
+    <ShowDetailTabsView
+      show={show as Parameters<typeof ShowDetailTabsView>[0]["show"]}
+      savedAt={detailQuery.dataUpdatedAt}
+    />
+  );
 }

@@ -28,6 +28,22 @@ export {
 export { formatClockTime, formatPerformanceDay, groupByMonth, performanceCount } from './performance-label';
 export { addDays, instantInZone, isShowOver, isTimeZone, showOverAt, type ShowSpan } from './venue-time';
 export {
+  directionsUrl,
+  eveningSource,
+  formatWait,
+  planProblem,
+  seatLabel,
+  showDayArrived,
+  showNight,
+  ticketDate,
+  venueStamp,
+  venueTime,
+  type ShowClock,
+  type ShowNight,
+  type ShowNightInput,
+  type ShowPhase,
+} from './show-night';
+export {
   formatCurrency,
   formatSeatDisplay,
   formatVenueLabel,

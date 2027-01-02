@@ -1,0 +1,132 @@
+import { inArray } from 'drizzle-orm';
+import { performances, showPlans, type Database } from '@showbook/db';
+import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock } from '@showbook/shared';
+
+type Performance = Pick<
+  typeof performances.$inferSelect,
+  'localDate' | 'localTime' | 'timeZone' | 'endsAt' | 'source' | 'lastSeenAt'
+>;
+type Plan = typeof showPlans.$inferSelect;
+
+export interface ClockedShow {
+  id: string;
+  date: string | null;
+  endDate: string | null;
+  performanceId: string | null;
+  sourceRefs: unknown;
+  venue: { timeZone: string | null };
+}
+
+/** "PT", or "GMT+1" where a zone has no such short name. */
+export function zoneLabel(timeZone: string, at: Date): string {
+  const name = (timeZoneName: 'shortGeneric' | 'short') =>
+    new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName }).formatToParts(at).find((p) => p.type === 'timeZoneName')!.value;
+  const generic = name('shortGeneric');
+  return /^[A-Z]{2,4}$/.test(generic) ? generic : name('short');
+}
+
+const clockTime = (value: unknown): string | null =>
+  typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d/.test(value) ? value.slice(0, 5) : null;
+
+const wallTime = (at: Date, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(at);
+
+/**
+ * A show's evening on its venue's clock. Times come from what its owner wrote
+ * down first, then its listing, then its ticket. Nothing is ever filled in.
+ */
+export function showClock(show: ClockedShow, performance: Performance | null, plan: Plan | null): ShowClock | null {
+  const { date } = show;
+  if (!date) return null;
+  // The listing may have moved on, or the show been given another day.
+  const listed = performance?.localDate === date ? performance : null;
+  const own = plan?.forDate === date ? plan : null;
+  const timeZone = [listed?.timeZone, show.venue.timeZone].find((zone) => isTimeZone(zone)) ?? null;
+
+  const start = clockTime(listed?.localTime) ?? clockTime((show.sourceRefs as { startTime?: unknown } | null)?.startTime);
+  const doors = clockTime(own?.doorsTime);
+  const ownEnd = clockTime(own?.endsTime);
+  if (!timeZone) {
+    return { zone: null, start, doors, ends: ownEnd, dayStartsAt: null, doorsAt: null, startsAt: null, endsAt: null, overAt: null };
+  }
+
+  const at = (day: string, time: string) => instantInZone(day, time, timeZone);
+  const startsAt = start ? at(date, start) : null;
+  const endsAt = ownEnd ? at(ownEnd <= (start ?? '12:00') ? addDays(date, 1) : date, ownEnd) : (listed?.endsAt ?? null);
+  const lastDay = show.endDate && show.endDate > date ? show.endDate : date;
+  return {
+    zone: zoneLabel(timeZone, startsAt ?? at(date, '12:00')),
+    start,
+    doors,
+    ends: endsAt && wallTime(endsAt, timeZone),
+    dayStartsAt: at(date, '00:00').toISOString(),
+    doorsAt: doors ? at(date, doors).toISOString() : null,
+    startsAt: startsAt?.toISOString() ?? null,
+    endsAt: endsAt?.toISOString() ?? null,
+    overAt: showOverAt({ lastDay, timeZone, endsAt: lastDay === date ? endsAt : null }).toISOString(),
+  };
+}
+
+export interface ShowPlan {
+  doors: string | null;
+  ends: string | null;
+  entrance: string | null;
+  entryNotes: string | null;
+  updatedAt: string;
+}
+
+export interface ShowEvening {
+  clock: ShowClock | null;
+  plan: ShowPlan | null;
+  /** Where the listed start came from, and when it was last seen there. */
+  listing: { source: string; checkedAt: string } | null;
+}
+
+/** The evening of each show, by its id. */
+export async function loadEvenings(db: Database, shows: readonly ClockedShow[]): Promise<Map<string, ShowEvening>> {
+  if (shows.length === 0) return new Map();
+  const performanceIds = [...new Set(shows.flatMap((s) => s.performanceId ?? []))];
+  const [listed, plans] = await Promise.all([
+    performanceIds.length
+      ? db
+          .select({
+            id: performances.id,
+            localDate: performances.localDate,
+            localTime: performances.localTime,
+            timeZone: performances.timeZone,
+            endsAt: performances.endsAt,
+            source: performances.source,
+            lastSeenAt: performances.lastSeenAt,
+          })
+          .from(performances)
+          .where(inArray(performances.id, performanceIds))
+      : [],
+    db.select().from(showPlans).where(inArray(showPlans.showId, shows.map((s) => s.id))),
+  ]);
+  const byPerformance = new Map(listed.map((p) => [p.id, p]));
+  const byShow = new Map(plans.map((p) => [p.showId, p]));
+  return new Map(
+    shows.map((show) => {
+      const performance = (show.performanceId && byPerformance.get(show.performanceId)) || null;
+      const plan = byShow.get(show.id) ?? null;
+      const sameDay = plan?.forDate === show.date;
+      return [
+        show.id,
+        {
+          clock: showClock(show, performance, plan),
+          plan: plan && {
+            doors: sameDay ? clockTime(plan.doorsTime) : null,
+            ends: sameDay ? clockTime(plan.endsTime) : null,
+            entrance: plan.entrance,
+            entryNotes: plan.entryNotes,
+            updatedAt: plan.updatedAt.toISOString(),
+          },
+          listing:
+            performance?.localDate === show.date && performance.localTime
+              ? { source: performance.source, checkedAt: performance.lastSeenAt.toISOString() }
+              : null,
+        },
+      ];
+    }),
+  );
+}

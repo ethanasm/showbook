@@ -1,0 +1,581 @@
+/* ── The show page: ticket, cards and rows ───────────────────────
+   Approved frames: brain v1-journeys `p-paid`, `w-night`, `p-watch`,
+   `s-sparse`, `v-past`. Text on yellow is --accent-text or --sp-goldink. */
+
+.sp-hero-host {
+  container-type: inline-size;
+}
+.sp-hero {
+  --sp-goldink: #3d3010;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(200px, 23cqw, 270px);
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.sp-hero:not(:has(.sp-hero__stub)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sp-hero--plain {
+  /* The colour of its kind, set on the element. */
+  border-top: 5px solid;
+}
+.sp-hero__stage {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 126px;
+  background: var(--surface2);
+}
+.sp-hero__stage img,
+.sp-hero__thumb img {
+  object-fit: cover;
+  object-position: center 25%;
+}
+.sp-hero__body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 22px 28px;
+}
+.sp-hero__top,
+.sp-hero__who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sp-hero__top {
+  flex-wrap: wrap;
+}
+.sp-hero__kind {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.sp-hero__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+.sp-hero__names {
+  min-width: 0;
+  font-size: var(--fs-row);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.sp-hero__title {
+  margin: 0 0 4px;
+  font-size: clamp(32px, 4cqw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.07;
+}
+.sp-hero a:not(.dbk-btn) {
+  color: inherit;
+  text-decoration: none;
+}
+.sp-hero a:not(.dbk-btn):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sp-hero__tour,
+.sp-hero__when {
+  color: var(--sp-goldink);
+  font-size: var(--fs-row);
+  font-weight: 550;
+}
+.sp-hero__tour {
+  font-size: var(--fs-body);
+}
+.sp-hero__seat {
+  font-size: var(--fs-row);
+  font-weight: 720;
+  overflow-wrap: anywhere;
+}
+.sp-hero__thumb {
+  position: relative;
+  flex: none;
+  width: 148px;
+  height: 92px;
+  margin-right: 3px;
+  overflow: hidden;
+  border: 2px solid rgb(22 22 24 / 8%);
+  border-radius: 13px;
+  transform: rotate(3deg);
+}
+.sp-hero__stub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  min-width: 0;
+  padding: 20px;
+  border-left: 2px dashed rgb(70 49 1 / 40%);
+  background: var(--accent);
+  color: var(--accent-text);
+  text-align: center;
+}
+.sp-hero__stub::before,
+.sp-hero__stub::after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.sp-hero__stub::before {
+  top: -11px;
+}
+.sp-hero__stub::after {
+  bottom: -11px;
+}
+.sp-hero__stub b {
+  display: block;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+.sp-hero__stub small {
+  display: block;
+  margin-top: 2px;
+  color: #3d3010;
+  font-size: var(--fs-body);
+  font-weight: 580;
+}
+.sp-hero__stub .dbk-btn {
+  min-height: 48px;
+  border-radius: var(--r-sm);
+  background: var(--accent-text);
+  color: #fff;
+}
+.sp-hero__stub .dbk-btn:hover {
+  background: #3d3010;
+}
+
+/* The day of the show. */
+.sp-hero--night {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  --sp-goldink: var(--muted);
+}
+.sp-hero--night .sp-hero__tag {
+  color: var(--accent-strong);
+}
+.sp-hero--night .sp-hero__stub b {
+  font-size: 34px;
+}
+
+/* Over, postponed or cancelled. */
+.sp-hero--archive {
+  background: var(--surface2);
+  color: var(--ink);
+  --sp-goldink: var(--muted);
+}
+.sp-hero--archive .sp-hero__stub {
+  border-color: var(--rule-strong);
+  background: transparent;
+  color: var(--ink);
+}
+.sp-hero--archive .sp-hero__stub small {
+  color: var(--muted);
+}
+.sp-hero--archive .sp-hero__stub .dbk-btn {
+  background: var(--ink);
+  color: var(--bg);
+}
+.sp-hero--archive .sp-hero__thumb {
+  width: 132px;
+  height: 84px;
+}
+
+@container (max-width: 699px) {
+  .sp-hero__body {
+    padding: 18px;
+    gap: 8px;
+  }
+  .sp-hero__title {
+    font-size: 30px;
+  }
+  .sp-hero__thumb,
+  .sp-hero--archive .sp-hero__thumb {
+    width: 76px;
+    height: 76px;
+  }
+}
+@container (max-width: 519px) {
+  .sp-hero {
+    display: block;
+    border-radius: 19px;
+  }
+  .sp-hero__body {
+    padding: 16px 18px 14px;
+  }
+  .sp-hero__title {
+    font-size: 27px;
+  }
+  .sp-hero__stage {
+    height: 104px;
+  }
+  .sp-hero__stub {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 18px;
+    border-left: 0;
+    border-top: 2px dashed rgb(70 49 1 / 40%);
+    text-align: left;
+  }
+  .sp-hero__stub > div {
+    min-width: 0;
+  }
+  .sp-hero__stub::before,
+  .sp-hero__stub::after {
+    top: -9px;
+    bottom: auto;
+    left: -8px;
+    width: 16px;
+    height: 16px;
+  }
+  .sp-hero__stub::after {
+    right: -8px;
+    left: auto;
+  }
+  .sp-hero__stub b {
+    font-size: 18px;
+  }
+  .sp-hero--night .sp-hero__stub b {
+    font-size: 25px;
+  }
+  .sp-hero__stub .dbk-btn {
+    flex: none;
+    padding: 0 14px;
+    font-size: var(--fs-body);
+  }
+}
+@media (max-height: 700px) {
+  .sp-hero__stage {
+    height: 94px;
+  }
+}
+@media (max-height: 700px) and (max-width: 599px) {
+  .sp-hero__stage {
+    height: 82px;
+  }
+}
+
+/* ── Two columns from 900 ── */
+.sp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.sp-pile {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.sp-pile:empty {
+  display: none;
+}
+@media (min-width: 900px) {
+  .sp-pair {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 26px;
+  }
+  .sp-pile {
+    gap: 20px;
+  }
+}
+@media (min-width: 1200px) {
+  .sp-pair {
+    grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+  }
+}
+
+/* ── Cards, lines, links and rows ── */
+.sp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: var(--surface);
+}
+@media (min-width: 900px) {
+  .sp-card {
+    padding: 22px;
+  }
+}
+.sp-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.sp-card__head h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+.sp-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-row);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sp-card p.sp-small,
+.sp-small {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+}
+.sp-note {
+  white-space: pre-wrap;
+}
+.sp-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+}
+.sp-line:first-child {
+  padding-top: 2px;
+}
+.sp-line:last-child {
+  padding-bottom: 2px;
+}
+.sp-line + .sp-line {
+  border-top: 1px solid var(--rule);
+}
+.sp-line > span {
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+.sp-line > b {
+  min-width: 0;
+  text-align: right;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.sp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sp-link:hover {
+  background: var(--surface2);
+}
+.sp-link svg {
+  width: 18px;
+  height: 18px;
+}
+.sp-card > .sp-link {
+  align-self: flex-start;
+}
+.sp-card > .dbk-btn {
+  min-height: 48px;
+  border-radius: var(--r-sm);
+  white-space: normal;
+}
+.sp-rows {
+  display: flex;
+  flex-direction: column;
+}
+.sp-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  padding: 13px 5px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sp-row:hover {
+  background: var(--surface2);
+}
+.sp-row + .sp-row {
+  border-top: 1px solid var(--rule);
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+}
+.sp-row__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--surface2);
+}
+.sp-row__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sp-row__text b {
+  display: block;
+  font-size: var(--fs-row);
+  font-weight: 700;
+}
+.sp-row__text small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+.sp-row__go {
+  flex: none;
+  color: var(--muted);
+}
+.sp-row--danger,
+.sp-row--danger .sp-row__go {
+  color: var(--danger);
+}
+/* In a dialog the rows are a plain list. */
+.sp-menu .sp-row {
+  min-height: 56px;
+  padding-block: 6px;
+}
+
+/* ── Where the times came from ── */
+.sp-source summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 4px;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  list-style: none;
+}
+.sp-source summary::-webkit-details-marker {
+  display: none;
+}
+.sp-source summary:hover {
+  background: var(--surface2);
+}
+.sp-source summary > svg {
+  flex: none;
+  transition: transform 160ms;
+}
+.sp-source[open] summary > svg {
+  transform: rotate(180deg);
+}
+.sp-source__more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 4px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-source summary > svg {
+    transition: none;
+  }
+}
+
+/* ── Top row and the offline strip ── */
+.sp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: -8px;
+}
+.sp-more {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.sp-more:hover {
+  background: var(--surface2);
+}
+.sp-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px 15px;
+  border-radius: 15px;
+  background: var(--accent-faded);
+  color: var(--accent-strong);
+  font-size: var(--fs-body);
+  line-height: 1.42;
+}
+.sp-strip b {
+  display: block;
+}
+.sp-strip svg {
+  flex: none;
+}
+
+/* ── Forms in a dialog ── */
+.sp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sp-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+.sp-form textarea {
+  min-height: 88px;
+  padding-block: 10px;
+  resize: vertical;
+}
+.sp-form__end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

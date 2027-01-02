@@ -1,0 +1,214 @@
+/**
+ * The show page through a show's life: the ticket's looks, what the Overview
+ * tab puts first, and the "Show options" dialog.
+ */
+import { afterEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { useState } from 'react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { showNight, type ShowClock } from '@showbook/shared';
+import { OverviewTab } from '../show-tabs/OverviewTab';
+import { DeleteShowConfirmModal } from '../show-tabs/DeleteShowConfirmModal';
+import { ShowHero } from '../show-page/ShowHero';
+import { ShowMenu } from '../show-page/ShowMenu';
+
+afterEach(cleanup);
+
+const clock: ShowClock = {
+  zone: 'PT',
+  start: '19:00',
+  doors: '18:30',
+  ends: null,
+  dayStartsAt: '2027-02-20T08:00:00.000Z',
+  doorsAt: '2027-02-21T02:30:00.000Z',
+  startsAt: '2027-02-21T03:00:00.000Z',
+  endsAt: null,
+  overAt: '2027-02-21T12:00:00.000Z',
+};
+const show = {
+  id: 's1',
+  kind: 'concert',
+  state: 'ticketed' as 'past' | 'ticketed' | 'watching',
+  ticketStatus: null as 'sold_out' | 'cancelled' | null,
+  date: '2027-02-20',
+  endDate: null,
+  clock: clock as ShowClock | null,
+  plan: null as Parameters<typeof OverviewTab>[0]['show']['plan'],
+  listing: null as Parameters<typeof OverviewTab>[0]['show']['listing'],
+  ticketUrl: 'https://tickets.example/1' as string | null,
+  seat: 'Sec C · Row 9 · 14–15' as string | null,
+  pricePaid: '120.00' as string | null,
+  ticketCount: 2,
+  venue: { id: 'v1', name: 'Greek Theatre', city: 'Berkeley', stateRegion: 'CA' },
+};
+const before = Date.parse('2027-02-12T20:00:00Z');
+const evening = Date.parse('2027-02-21T01:48:00Z');
+
+function overview(over: Partial<typeof show> = {}, now = before, rest: Partial<Parameters<typeof OverviewTab>[0]> = {}) {
+  const it = { ...show, ...over };
+  return render(
+    <OverviewTab
+      show={it}
+      night={showNight(it, now)}
+      now={now}
+      note=""
+      lineup={[]}
+      songs={[]}
+      onEditTicket={() => {}}
+      onEditPlan={() => {}}
+      {...rest}
+    />,
+  );
+}
+
+function hero(over: Partial<typeof show> = {}, now = before, photo: string | null = '/api/performer-photo/p1') {
+  const it = { ...show, ...over };
+  return render(<ShowHero show={it} night={showNight(it, now)} title="Golden Hour" photo={photo} action={<button>Open tickets</button>} />);
+}
+
+describe('ShowHero', () => {
+  it('is the yellow ticket until its day, with the seat on the stub', () => {
+    const view = hero();
+    assert.equal(view.getByTestId('show-hero').dataset.look, 'daily');
+    assert.match(view.getByTestId('show-stub').textContent!, /Sec C · Row 9 · 14\u2060–\u206015/);
+    assert.equal(view.getByTestId('show-countdown').textContent, '8 days to go');
+    assert.match(view.container.textContent!, /Sat, Feb 20 · 7 PM PT/);
+  });
+
+  it('turns into the wide photo on show day, counting down to doors', () => {
+    const view = hero({}, evening);
+    assert.equal(view.getByTestId('show-hero').dataset.look, 'night');
+    assert.match(view.getByTestId('show-stub').textContent!, /42m.*Until doors.*Open tickets/);
+    assert.match(view.container.textContent!, /15 · Doors 6:30 PM PT/);
+    assert.equal(view.getByTestId('show-status').textContent, 'Tonight');
+  });
+
+  it('stays yellow on show day without a photo, or with one that will not load', () => {
+    assert.equal(hero({}, evening, null).getByTestId('show-hero').dataset.look, 'daily');
+    cleanup();
+    const view = hero({}, evening);
+    fireEvent.error(view.container.querySelector('img')!);
+    assert.equal(view.getByTestId('show-hero').dataset.look, 'daily');
+    assert.equal(view.container.querySelector('img'), null);
+  });
+
+  it('is neutral and has no stub once it is over', () => {
+    const view = hero({ state: 'past' });
+    assert.equal(view.getByTestId('show-hero').dataset.look, 'archive');
+    assert.equal(view.queryByTestId('show-stub'), null);
+    assert.match(view.container.textContent!, /2027/);
+  });
+
+  it('has no stub while only watching, and says when it is sold out', () => {
+    const view = hero({ state: 'watching', ticketStatus: 'sold_out' });
+    assert.equal(view.queryByTestId('show-stub'), null);
+    assert.equal(view.getByTestId('show-status').textContent, 'Sold out');
+  });
+});
+
+describe('OverviewTab', () => {
+  it('puts the ticket and the note first when you have tickets', () => {
+    const view = overview({}, before, { note: 'Meet Maya by the fountain.' });
+    assert.match(view.getByTestId('ticket-card').textContent!, /Tickets2Total paid\$120\.00 USD/);
+    assert.match(view.getByTestId('note-card').textContent!, /Meet Maya/);
+    assert.equal(view.getByTestId('add-to-calendar').getAttribute('href'), '/api/shows/s1/ical');
+    assert.equal(view.queryByTestId('lineup-card'), null);
+  });
+
+  it('leads a watched show with its booking page and "I have tickets"', () => {
+    let asked = 0;
+    const view = overview({ state: 'watching' }, before, { onEditTicket: () => { asked += 1; } });
+    assert.equal(view.getByTestId('action-open-tickets').getAttribute('href'), 'https://tickets.example/1');
+    assert.equal(view.queryByTestId('ticket-card'), null);
+    fireEvent.click(view.getByTestId('have-tickets-row'));
+    assert.equal(asked, 1);
+  });
+
+  it('shows the plan for the evening on show day, and where it came from', () => {
+    const view = overview(
+      {
+        plan: { doors: '18:30', ends: null, entrance: 'North gate', entryNotes: 'Clear bags only', updatedAt: '2027-02-21T01:34:00.000Z' },
+        listing: { source: 'ticketmaster', checkedAt: '2027-02-20T13:00:00.000Z' },
+      },
+      evening,
+    );
+    const card = view.getByTestId('evening-card').textContent!;
+    assert.match(card, /Doors6:30 PM PTEntranceNorth gate/);
+    assert.match(card, /Your scheduleEdited by you · 5:34 PM PT/);
+    assert.match(card, /Start: Ticketmaster · Checked 5 AM PT/);
+    assert.equal(view.queryByTestId('add-plan'), null);
+    assert.match(view.getByTestId('directions').getAttribute('href')!, /^https:\/\/www\.google\.com\/maps\/dir\//);
+  });
+
+  it('makes nothing up when it knows nothing about the evening', () => {
+    let asked = 0;
+    const view = overview({ clock: { ...clock, start: null, startsAt: null, doors: null, doorsAt: null } }, evening, { onEditPlan: () => { asked += 1; } });
+    assert.match(view.getByTestId('evening-card').textContent!, /Entry details pendingNo times confirmed yet/);
+    fireEvent.click(view.getByTestId('add-plan'));
+    assert.equal(asked, 1);
+  });
+
+  it('looks back once it is over', () => {
+    const view = overview({ state: 'past' }, before, { songs: ['One', 'Two', 'Three', 'Four'] });
+    assert.match(view.getByTestId('setlist-preview').textContent!, /1\. One · 2\. Two · 3\. ThreeSee all songs/);
+    assert.match(view.getByTestId('visit-card').textContent!, /Paid\$120\.00$/);
+    assert.equal(view.queryByTestId('add-to-calendar'), null);
+  });
+
+  it('a cancelled show keeps the seat and drops the calendar', () => {
+    const view = overview({ ticketStatus: 'cancelled' });
+    assert.match(view.getByTestId('ticket-card').textContent!, /SeatSec C/);
+    assert.equal(view.queryByTestId('edit-ticket'), null);
+    assert.equal(view.queryByTestId('add-to-calendar'), null);
+  });
+});
+
+function MenuHarness({ toggles }: { toggles: string[] }) {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [status, setStatus] = useState<'sold_out' | 'cancelled' | null>(null);
+  return (
+    <>
+      <button data-testid="more" onClick={() => setOpen(true)} />
+      {open && (
+        <ShowMenu
+          show={{ ...show, ticketStatus: status }}
+          artist={null}
+          over={false}
+          onClose={() => setOpen(false)}
+          onTicketStatus={(next) => {
+            toggles.push(next);
+            setStatus((current) => (current === next ? null : next));
+          }}
+          onDelete={() => setConfirming(true)}
+        />
+      )}
+      {confirming && (
+        <DeleteShowConfirmModal showName="Golden Hour" deleting={false} onConfirm={() => {}} onCancel={() => setConfirming(false)} />
+      )}
+    </>
+  );
+}
+
+describe('ShowMenu', () => {
+  it('Delete leaves focus on Cancel in the confirm', async () => {
+    const view = render(<MenuHarness toggles={[]} />);
+    view.getByTestId('more').focus();
+    fireEvent.click(view.getByTestId('more'));
+    await act(async () => {
+      fireEvent.click(view.getByTestId('action-delete-show'));
+    });
+    assert.equal(document.activeElement, view.getByTestId('delete-show-cancel'));
+  });
+
+  it('sold out closes the menu and flips its label', () => {
+    const toggles: string[] = [];
+    const view = render(<MenuHarness toggles={toggles} />);
+    fireEvent.click(view.getByTestId('more'));
+    fireEvent.click(view.getByTestId('action-mark-sold-out'));
+    assert.equal(view.queryByRole('dialog'), null);
+    fireEvent.click(view.getByTestId('more'));
+    assert.equal(view.getByTestId('action-mark-sold-out').textContent, 'Clear sold out');
+    assert.deepEqual(toggles, ['sold_out']);
+  });
+});

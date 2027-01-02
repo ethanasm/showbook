@@ -136,6 +136,9 @@ function makeShow(kind: 'concert' | 'comedy' | 'theatre' | 'festival', state: 'p
     ticketStatus: null,
     date: state === 'past' ? '2024-06-15' : '2099-06-15',
     endDate: null,
+    clock: null,
+    plan: null,
+    listing: null,
     ticketUrl: null,
     seat: null,
     pricePaid: null,
@@ -179,7 +182,6 @@ describe('ShowDetailTabsView non-music gating and demo error handling', () => {
 
   it('uses .mutate (not unhandled mutateAsync) for Mark sold out and Delete', () => {
     const view = render(<ShowDetailTabsView show={makeShow('concert', 'ticketed')} />);
-    // In jsdom default compact mode, secondary actions live inside the More sheet.
     fireEvent.click(view.getByTestId('show-actions-more'));
     fireEvent.click(view.getByTestId('action-mark-sold-out'));
     assert.equal(mutateTicketStatusCalls.length, 1);

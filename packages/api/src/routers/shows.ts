@@ -5,7 +5,7 @@ import { router, protectedProcedure } from '../trpc';
 import {
   shows,
   showPerformers,
-  performances,
+  showPlans,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -39,8 +39,10 @@ import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { matchTicket } from '../ticket-match';
+import { loadEvenings } from '../show-clock';
 import { child } from '@showbook/observability';
 import {
+  addDays,
   type PerformerSetlist,
   type PerformerSetlistsMap,
   eventSearchWindow,
@@ -49,6 +51,7 @@ import {
   isRealCalendarDate,
   isSetlistEmpty,
   isShowDateInRange,
+  planProblem,
   InputMaxCount,
   InputMaxLength,
   SHOW_DATE_MAX_YEAR,
@@ -203,6 +206,9 @@ const performerInputSchema = z.object({
  */
 const LINEUP_MAX = InputMaxCount.showPerformers;
 const performerListSchema = z.array(performerInputSchema).max(LINEUP_MAX);
+
+/** HH:MM at the venue. */
+const planTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:MM');
 
 /** Import provenance, stored as given; small by nature, so keep it small. */
 const SOURCE_REFS_MAX_CHARS = 8 * 1024;
@@ -396,7 +402,11 @@ export const showsRouter = router({
         orderBy: [desc(shows.date)],
         with: showsWithRelationsShape,
       });
-      return applyNestedVenueNameOverrides(ctx.db, userId, rows, (s) => s.venue);
+      // Only for shows still to come, or that may still be going on.
+      const recent = addDays(new Date().toISOString().slice(0, 10), -3);
+      const evenings = await loadEvenings(ctx.db, rows.filter((s) => s.date !== null && (s.endDate ?? s.date) >= recent));
+      const named = await applyNestedVenueNameOverrides(ctx.db, userId, rows, (s) => s.venue);
+      return named.map((s) => ({ ...s, clock: evenings.get(s.id)?.clock ?? null }));
     }),
 
   /**
@@ -635,15 +645,8 @@ export const showsRouter = router({
             : sp;
         });
       }
-      // The performance it is, unless the show was given another day since.
-      const [performance] = show.performanceId
-        ? await ctx.db
-            .select({ localDate: performances.localDate, localTime: performances.localTime })
-            .from(performances)
-            .where(eq(performances.id, show.performanceId))
-        : [];
-      const showTime = performance?.localDate === show.date ? performance?.localTime?.slice(0, 5) : null;
-      return { ...resolved, showTime: showTime ?? null };
+      const evening = (await loadEvenings(ctx.db, [show])).get(show.id)!;
+      return { ...resolved, showTime: evening.clock?.start ?? null, ...evening };
     }),
 
   create: protectedProcedure
@@ -1097,6 +1100,61 @@ export const showsRouter = router({
       return updated;
     }),
 
+  /**
+   * What its owner knows about the evening: doors, the end, which entrance.
+   * The whole of it every time, so an empty field clears it. A start is only
+   * taken where no listing has one.
+   */
+  setPlan: protectedProcedure
+    .input(
+      z.object({
+        showId: z.string().uuid(),
+        start: planTimeSchema.nullish(),
+        doors: planTimeSchema.nullable(),
+        ends: planTimeSchema.nullable(),
+        entrance: z.string().trim().max(InputMaxLength.entrance).nullable(),
+        entryNotes: z.string().trim().max(InputMaxLength.entryNotes).nullable(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      await ctx.db.transaction(async (tx) => {
+        const [show] = await tx
+          .select({ date: shows.date, sourceRefs: shows.sourceRefs })
+          .from(shows)
+          .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)))
+          .for('update');
+        if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+        const problem = planProblem(input);
+        if (problem) throw new TRPCError({ code: 'BAD_REQUEST', message: problem });
+        const plan = {
+          forDate: show.date,
+          doorsTime: input.doors,
+          endsTime: input.ends,
+          entrance: input.entrance || null,
+          entryNotes: input.entryNotes || null,
+          updatedAt: new Date(),
+        };
+        await tx
+          .insert(showPlans)
+          .values({ showId: input.showId, ...plan })
+          .onConflictDoUpdate({ target: showPlans.showId, set: plan });
+        if (input.start !== undefined) {
+          const { startTime: _old, ...rest } = (show.sourceRefs ?? {}) as Record<string, unknown>;
+          await tx
+            .update(shows)
+            .set({ sourceRefs: input.start ? { ...rest, startTime: input.start } : rest, updatedAt: new Date() })
+            .where(eq(shows.id, input.showId));
+        }
+      });
+      const [show] = await ctx.db.query.shows.findMany({
+        where: and(eq(shows.id, input.showId), eq(shows.userId, userId)),
+        with: { venue: { columns: { timeZone: true } } },
+      });
+      if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+      return (await loadEvenings(ctx.db, [show])).get(show.id)!;
+    }),
+
   setTicketUrl: protectedProcedure
     .input(
       z.object({
@@ -1145,8 +1203,9 @@ export const showsRouter = router({
       z.object({
         showId: z.string().uuid(),
         newState: z.enum(['past', 'ticketed', 'watching']),
-        seat: z.string().max(InputMaxLength.seat).optional(),
-        pricePaid: pricePaidSchema.optional(),
+        /** Null clears it; left out or empty, it stays as it is. */
+        seat: z.string().max(InputMaxLength.seat).nullish(),
+        pricePaid: pricePaidSchema.nullish(),
         ticketCount: z.number().int().min(TICKET_COUNT_MIN).max(TICKET_COUNT_MAX).optional(),
       })
     )
@@ -1191,8 +1250,8 @@ export const showsRouter = router({
         state: input.newState,
         updatedAt: new Date(),
       };
-      if (input.seat) updates.seat = input.seat;
-      if (input.pricePaid) updates.pricePaid = input.pricePaid;
+      if (input.seat || input.seat === null) updates.seat = input.seat;
+      if (input.pricePaid || input.pricePaid === null) updates.pricePaid = input.pricePaid;
       if (input.ticketCount) updates.ticketCount = input.ticketCount;
 
       const [updated] = await ctx.db
