@@ -7,8 +7,8 @@ name: Mobile iOS (build + launch)
 #
 # GitHub's standard macOS runners are free for public repositories, but few run
 # at once and a pass takes about an hour. So a PR runs it only once it is ready
-# (not a draft) and only if the native code or this check changed, which the
-# `native` job decides. JavaScript is covered by the Expo web tests in ci.yml;
+# (not a draft). Shared native changes run both builds. Edits to just one
+# test harness run its build. JavaScript is covered by the Expo web tests in ci.yml;
 # a JavaScript bug that shows only on an iPhone surfaces in the nightly run.
 on:
   pull_request:
@@ -61,7 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      changed: ${{ steps.check.outputs.changed }}
+      launch: ${{ steps.check.outputs.launch }}
+      journey: ${{ steps.check.outputs.journey }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,9 +78,9 @@ jobs:
       # The merge commit's first parent is the base branch.
       - name: Compare with the base branch
         id: check
+        shell: bash
         run: |
-          changed=$(scripts/ci-ios-native-changed.sh "$(git rev-parse HEAD^1)")
-          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
+          scripts/ci-ios-native-changed.sh "$(git rev-parse HEAD^1)" --jobs | tee -a "$GITHUB_OUTPUT"
 
   # One Mac builds the app and checks iOS 27, because `xcode-27` Macs are
   # scarce and GitHub drops a job that has waited 15 minutes for one. This job
@@ -90,7 +91,8 @@ jobs:
     # `native` is skipped outside PRs. If it failed, build anyway.
     if: >-
       ${{ !cancelled() && github.event.action != 'closed' && !github.event.pull_request.draft
-      && needs.native.outputs.changed != 'false' && inputs.only != 'journey' }}
+      && (needs.native.result != 'success' || needs.native.outputs.launch != 'false')
+      && inputs.only != 'journey' }}
     runs-on: xcode-27
     timeout-minutes: 100
     outputs:
@@ -216,7 +218,8 @@ jobs:
     needs: native
     if: >-
       ${{ !cancelled() && github.event.action != 'closed' && !github.event.pull_request.draft
-      && needs.native.outputs.changed != 'false' && inputs.only != 'launch' }}
+      && (needs.native.result != 'success' || needs.native.outputs.journey != 'false')
+      && inputs.only != 'launch' }}
     runs-on: macos-26
     timeout-minutes: 120
     env:
