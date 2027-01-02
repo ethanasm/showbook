@@ -42,6 +42,7 @@ const state: {
   tickets: Ticket[];
   confirmation: Confirmation | null;
   updates: unknown[];
+  unread: unknown[];
   pendingOptions: { enabled?: boolean; refetchInterval?: number | false } | undefined;
   pendingMutations: Set<string>;
   calls: Array<[string, unknown]>;
@@ -52,6 +53,7 @@ const state: {
   status: undefined,
   tickets: [],
   updates: [],
+  unread: [],
   confirmation: null,
   pendingOptions: undefined,
   pendingMutations: new Set(),
@@ -102,7 +104,7 @@ mock.module('@/lib/trpc', {
             state.pendingOptions = opts;
             return {
               data: opts?.enabled
-                ? { tickets: state.tickets, updates: state.updates, confirmation: state.confirmation }
+                ? { tickets: state.tickets, updates: state.updates, unread: state.unread, confirmation: state.confirmation }
                 : undefined,
             };
           },
@@ -243,8 +245,18 @@ describe('TicketEmailsRow', () => {
     assert.equal(detail(), 'Forwarding is off');
   });
 
+  it('lists an email that could not be read, with its own page', () => {
+    state.unread = [{ id: 'u1', receivedAt: new Date() }];
+    const { getByTestId, getByRole } = render(<Mod.TicketEmailsRow />);
+    fireEvent.click(getByRole('button', { name: /^Ticket emails/ }));
+    assert.equal(document.querySelector('.set-line__detail')?.textContent, '1 to review');
+    assert.match(getByTestId('forwarding-unread').textContent ?? '', /Still waiting for detailsReceived /);
+    assert.equal(getByRole('link', { name: /^Open the email, received/ }).getAttribute('href'), '/add/email/u1');
+  });
+
   it('lists news about a show, each with its own page, and never a code', () => {
     const about = { receivedAt: new Date(), headliner: 'North Coast', production_name: null, venue_name: 'The Independent' };
+    state.unread = [];
     state.updates = [
       { ...about, id: 'n1', kind: 'sale', hasCode: true },
       { ...about, id: 'n2', kind: 'info', production_name: 'Come From Away' },

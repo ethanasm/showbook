@@ -17,7 +17,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { and, desc, eq, gte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
 import {
   db as defaultDb,
   emailForwardingAddresses,
@@ -42,7 +42,7 @@ import { canUseApp } from '../subscription';
 import { chargeExtraCall, chargeToUser } from './charge';
 import { inboundEmailConfig, inboundEmailsPerDay, parseRecipientToken } from './config';
 import { InboundRetryError, classifyLlmFailure, extractTicketFromEmail } from './extract';
-import { unwrapForwardedEmail } from './forwarded';
+import { unwrapForwardedEmail, type UnwrappedEmail } from './forwarded';
 import { detectGmailForwardingConfirmation } from './gmail-confirmation';
 import { checkUpdate, emailUpdatesOn, extractUpdateFromEmail, looksLikeUpdate } from './update';
 import { parseInboundMime, type InboundPdf, type ParsedInboundEmail } from './mime';
@@ -129,6 +129,46 @@ function sha256(value: string | Uint8Array): string {
 export function inboundMessageKey(messageId: string | null, raw: Uint8Array): string {
   return messageId ? sha256(`id:${messageId}`) : sha256(raw);
 }
+
+/** The text both copies of an email share: a forward by hand gets new links, emphasis and line breaks. */
+function words(value: string): string {
+  return value
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\[image:[^\]\n]{0,200}\]/gi, ' ')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/**
+ * What the message says, whoever sent it on: the mail server trying again, or
+ * the person forwarding it by hand. So a message that couldn't be read is
+ * found again, and only counts once against a free pass. The sender and the
+ * date are left out: a mail app quotes them its own way, in the reader's time.
+ */
+export function inboundContentKey(email: Pick<UnwrappedEmail, 'subject' | 'body'>, pdfs: Pick<InboundPdf, 'bytes'>[]): string {
+  return sha256(`content:${JSON.stringify([words(email.subject), words(email.body), ...pdfs.map((pdf) => sha256(pdf.bytes))])}`);
+}
+
+/**
+ * A row's `message_key` is what the message says, then every delivery of it
+ * the row stands for, joined by colons. A message that couldn't be parsed, and
+ * every row from before 2027-01-02, has the delivery alone.
+ */
+const MAX_DELIVERIES = 20;
+const keyHas = (key: string) => sql<boolean>`position(${key} in ${emailImports.messageKey}) > 0`;
+
+function withDelivery(rowKey: string, messageKey: string): string {
+  // The index takes no longer key.
+  if (rowKey.includes(messageKey) || rowKey.split(':').length > MAX_DELIVERIES) return rowKey;
+  return `${rowKey}:${messageKey}`;
+}
+
+/** How long one is listed. Services that send mail stop trying well before. */
+export const UNREAD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** It arrived and couldn't be read, and nothing has come of it yet. */
+export const unreadEmail = () =>
+  and(eq(emailImports.status, 'failed'), isNull(emailImports.resolvedAt), sql`position(':' in ${emailImports.messageKey}) > 0`);
 
 function utcMidnight(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -276,14 +316,25 @@ async function processForUser(
     return { outcome };
   };
 
+  const email = parsed && unwrapForwardedEmail(parsed);
+  const contentKey = email && inboundContentKey(email, parsed!.pdfs);
+
+  /** The rows of this delivery, and of anything that says the same. */
+  const rowsLikeThis = async (on: Pick<Database, 'select'>) => {
+    const rows = await on
+      .select({ id: emailImports.id, key: emailImports.messageKey, status: emailImports.status, resolvedAt: emailImports.resolvedAt, receivedAt: emailImports.receivedAt })
+      .from(emailImports)
+      .where(and(eq(emailImports.userId, userId), or(keyHas(messageKey), contentKey ? keyHas(contentKey) : undefined)));
+    const waits = (row: (typeof rows)[number]) => row.status === 'failed' && !row.resolvedAt && row.key.includes(':');
+    return { rows, unread: rows.find(waits), handled: rows.some((row) => row.key.includes(messageKey) && !waits(row)) };
+  };
+
   // Dedup before the cap and before any Groq call: a redelivery of a message
   // already handled costs one indexed lookup and nothing else.
-  const [seen] = await db
-    .select({ id: emailImports.id })
-    .from(emailImports)
-    .where(and(eq(emailImports.userId, userId), eq(emailImports.messageKey, messageKey)))
-    .limit(1);
-  if (seen) return finish('duplicate');
+  const before = await rowsLikeThis(db);
+  /** The row of an earlier try that couldn't read it. This try fills it in. */
+  const unread = before.unread;
+  if (before.handled) return finish('duplicate');
 
   // No row, so forwarding it again after subscribing works.
   if (!(await canUseApp(db, userId))) {
@@ -299,7 +350,14 @@ async function processForUser(
   const [{ count: receivedToday } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(emailImports)
-    .where(and(eq(emailImports.userId, userId), gte(emailImports.receivedAt, utcMidnight(now()))));
+    .where(
+      and(
+        eq(emailImports.userId, userId),
+        gte(emailImports.receivedAt, utcMidnight(now())),
+        // Counted when it first came.
+        unread && ne(emailImports.id, unread.id),
+      ),
+    );
   if (receivedToday + (inFlight.get(userId) ?? 1) > inboundEmailsPerDay()) {
     return {
       ...finish('daily_limit'),
@@ -307,20 +365,62 @@ async function processForUser(
     };
   }
 
-  /** Insert this message's row. False when a concurrent delivery won. */
-  const record = async (
-    values: Pick<typeof emailImports.$inferInsert, 'status' | 'ticket' | 'update' | 'showId' | 'confirmation'>,
-  ): Promise<boolean> => {
-    const inserted = await db
-      .insert(emailImports)
-      .values({ userId, messageKey, receivedAt: now(), ...values })
-      .onConflictDoNothing({ target: [emailImports.userId, emailImports.messageKey] })
-      .returning({ id: emailImports.id });
-    return inserted.length > 0;
-  };
+  /** One message of this person's is written at a time, so two copies of one email see each other's rows. */
+  const inOrder = <T>(write: (tx: Parameters<Parameters<Database['transaction']>[0]>[0]) => Promise<T>): Promise<T> =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`email_imports:${userId}`}, 0))`);
+      return write(tx);
+    });
+  const key = contentKey ? `${contentKey}:${messageKey}` : messageKey;
 
-  if (!parsed) {
-    await record({ status: 'failed' });
+  type Row = (typeof before.rows)[number];
+  /** The row another copy left while this one was being read. Dismissing the old entry isn't that: this copy is a new one. */
+  const settledMeanwhile = (rows: Row[]) =>
+    rows.find((row) => row.status !== 'dismissed' && (row.id === unread?.id || !before.rows.some((old) => old.id === row.id)));
+
+  type Values = Pick<typeof emailImports.$inferInsert, 'status' | 'ticket' | 'update' | 'showId' | 'confirmation' | 'resolvedAt'>;
+  /** Insert this message's row, or fill in the unread one. False when a concurrent delivery won. */
+  const record = (values: Values): Promise<boolean> =>
+    inOrder(async (tx) => {
+      const current = await rowsLikeThis(tx);
+      if (current.handled) return false;
+      if (current.unread) {
+        await tx
+          .update(emailImports)
+          .set({ messageKey: withDelivery(current.unread.key, messageKey), ...values })
+          .where(eq(emailImports.id, current.unread.id));
+        return true;
+      }
+      const filled = settledMeanwhile(current.rows);
+      if (filled && filled.status !== 'not_ticket') {
+        await tx.update(emailImports).set({ messageKey: withDelivery(filled.key, messageKey) }).where(eq(emailImports.id, filled.id));
+        return false;
+      }
+      await tx.insert(emailImports).values({ userId, messageKey: key, receivedAt: now(), ...values });
+      return true;
+    });
+
+  /** Shows the person that it came. */
+  const keepUnread = () =>
+    inOrder(async (tx) => {
+      const current = await rowsLikeThis(tx);
+      if (current.handled) return;
+      const known = current.unread ?? settledMeanwhile(current.rows);
+      if (known) {
+        // One too old to be listed counts from today again.
+        const old = known === current.unread && known.receivedAt.getTime() < now().getTime() - UNREAD_TTL_MS;
+        await tx
+          .update(emailImports)
+          .set({ messageKey: withDelivery(known.key, messageKey), ...(old && { receivedAt: now() }) })
+          .where(eq(emailImports.id, known.id));
+        return;
+      }
+      await tx.insert(emailImports).values({ userId, messageKey: key, receivedAt: now(), status: 'failed' });
+    });
+
+  if (!parsed || !email || !contentKey) {
+    // Nothing to show: it can't even be told whether someone meant to send it.
+    await record({ status: 'failed', resolvedAt: now() });
     return finish('failed', { reason: 'parse' });
   }
 
@@ -338,13 +438,12 @@ async function processForUser(
         and(
           eq(emailImports.userId, userId),
           eq(emailImports.status, 'confirmation'),
-          ne(emailImports.messageKey, messageKey),
+          ne(emailImports.messageKey, key),
         ),
       );
     return finish('confirmation');
   }
 
-  const email = unwrapForwardedEmail(parsed);
   const score = scoreEmailLikelyTicket({
     subject: email.subject,
     body: email.body,
@@ -366,7 +465,7 @@ async function processForUser(
   if (access?.tier === 'free') {
     return { ...finish('pro_required'), reject: 'Reading tickets from email is part of Showbook Pro.' };
   }
-  if (passShowId && !(await admitPassUse(db, userId, passShowId, 'email', messageKey))) {
+  if (passShowId && !(await admitPassUse(db, userId, passShowId, 'email', contentKey))) {
     return {
       ...finish('pro_required', { reason: 'pass_limit' }),
       reject: 'Your free show pass has read all the emails it can. Showbook Pro reads the rest.',
@@ -456,8 +555,9 @@ async function processForUser(
       };
     }
     if (failure === 'retry') {
-      // The provider is down or rate limited. No row either: the sending
-      // server delivers the message again and it gets a real attempt then.
+      // The provider is down or rate limited. The sending server delivers the
+      // message again and it gets a real attempt then.
+      await keepUnread();
       log.warn(
         {
           event: 'inbound_email.extract_retry',
@@ -475,7 +575,7 @@ async function processForUser(
       { event: 'inbound_email.extract_failed', userId, reason: errorName(err), status: errorStatus(err) },
       'Forwarded mail extraction failed',
     );
-    await record({ status: 'failed' });
+    await keepUnread();
     return finish('failed', { reason: 'extract' });
   }
 

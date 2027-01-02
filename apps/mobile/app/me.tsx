@@ -118,7 +118,7 @@ export default function MeScreen(): React.JSX.Element {
   const ticketEmails = ticketEmailsRow(
     network.online,
     forwardingQuery.data,
-    forwardedPendingQuery.data?.count ?? 0,
+    (forwardedPendingQuery.data?.count ?? 0) + (forwardedPendingQuery.data?.unread ?? 0),
   );
 
   const runSyncNow = React.useCallback(async () => {

@@ -25,12 +25,13 @@ export function ForwardedTicketsBanner(): null {
   const router = useRouter();
   const onReviewScreen = isReviewRoute(usePathname());
   const { showBanner, dismissBanner } = useFeedback();
-  const count =
+  const waiting =
     trpc.emailForwarding.pendingCount.useQuery(undefined, {
       enabled: Boolean(token) && network.online,
       staleTime: 60_000,
       refetchInterval: RECHECK_MS,
-    }).data?.count ?? 0;
+    }).data;
+  const count = (waiting?.count ?? 0) + (waiting?.unread ?? 0);
 
   const announcedRef = React.useRef(0);
   const bannerIdRef = React.useRef<string | null>(null);
