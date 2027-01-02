@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { addDays } from '../../../packages/shared/src/utils/venue-time';
-import { scheduleChanges, storedShows } from './observe.mjs';
+import { addDays, instantInZone } from '../../../packages/shared/src/utils/venue-time';
+import { standInForApple } from './apple.mjs';
+import { deliveryCheck, pushesFor, scheduleChanges, storedShows } from './observe.mjs';
 import { PERSONAS } from './personas.mjs';
-import { call, listing, readSeller, signIn, ticketToListed } from './schedule-helpers';
-
-/** A cancelled show gives its free pass back, once, and the calendar follows the pass. */
+import { calendarEntry, call, listing, readSeller, signIn, ticketToListed } from './schedule-helpers';
+import { runJob, setClock } from './stack.mjs';
 
 const fan = PERSONAS.cancelled_user;
 const today = new Date().toISOString().slice(0, 10);
@@ -49,6 +49,7 @@ test('04B a cancelled show gives the free pass back once', async ({ browser, bas
 });
 
 test('04B one of two tickets that look the same moves, and takes its pass along', async ({ browser, baseURL, request }) => {
+  test.setTimeout(90_000);
   const mover = PERSONAS.moved_user;
   const tag = randomUUID().slice(0, 8);
   const day = addDays(today, 50);
@@ -72,7 +73,19 @@ test('04B one of two tickets that look the same moves, and takes its pass along'
   await call(request, mover, 'pass.claim', { showId: evening });
   const { url } = await call(request, mover, 'schedule.subscribe');
 
-  for (const _again of [1, 2]) await readSeller(listing(tag, later, 'rescheduled'), matinee);
+  await call(request, mover, 'pass.confirmStart', { showId: other, time: '14:00' });
+  const before = await calendarEntry(url, evening);
+  expect(before.uid).toContain(evening);
+
+  const check = addDays(today, 15);
+  const phone = 'ab'.repeat(32);
+  await call(request, mover, 'push.register', { installationId: randomUUID(), token: phone, sandbox: true });
+  for (const _again of [1, 2]) await call(request, mover, 'schedule.setDeliveryReminder', { showId: evening, date: check });
+
+  // A new start as well as a new date. Keeping the old typed time would be wrong.
+  const next = listing(tag, later, 'rescheduled');
+  next.dates.start.localTime = '21:30:00';
+  for (const _again of [1, 2]) await readSeller(next, matinee);
   const dates = Object.fromEntries((await storedShows(mover)).map((s) => [s.id, s.date]));
   expect([dates[evening], dates[other]]).toEqual([later, day]);
   expect(await scheduleChanges(evening)).toMatchObject([{ kind: 'moved', from: day, to: later }]);
@@ -84,9 +97,49 @@ test('04B one of two tickets that look the same moves, and takes its pass along'
   const feed = (await (await fetch(url)).text()).replaceAll('\r\n ', '');
   expect(feed.match(/BEGIN:VEVENT/g)).toHaveLength(1);
   expect(feed).toContain(evening);
+  const after = await calendarEntry(url, evening);
+  expect(after.uid).toBe(before.uid);
+  expect(after.sequence).toBeGreaterThan(before.sequence);
+  const local = (date: string, time: string) =>
+    instantInZone(date, time, 'America/Los_Angeles').toISOString().replace(/[-:]|\.\d+/g, '');
+  expect(before.start).toBe(local(day, '20:00'));
+  expect(after.start).toBe(local(later, '21:30'));
   const page = await signIn(browser, baseURL!, mover);
+  const passList = await page.request.get('/api/trpc/pass.shows');
+  expect(passList.status()).toBe(200);
+  expect((await passList.json()).result.data.json).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: evening, start: expect.stringMatching(/^9:30 PM\b/) }),
+    expect.objectContaining({ id: other, start: expect.stringMatching(/^2 PM\b/) }),
+  ]));
   await page.goto(`/shows/${evening}`);
   await expect(page.getByTestId('schedule-change')).toContainText('Schedule changed');
+  const header = page.getByTestId('show-hero').or(page.locator('.sd-ticket__meta'));
+  await expect(header.getByText(/9:30 PM/)).toBeVisible();
   await page.goto(`/shows/${other}`);
   await expect(page.getByTestId('schedule-change')).toHaveCount(0);
+
+  // One change notice now and one delivery reminder later, even on a second job run.
+  expect(await deliveryCheck(evening)).toBe(check);
+  expect(await deliveryCheck(other)).toBeNull();
+  const apple = standInForApple();
+  await apple.listen();
+  try {
+    const sent = () => apple.received.filter((item) => item.token === phone);
+    for (const _again of [1, 2]) await runJob('push/deliver');
+    expect(await pushesFor(evening)).toMatchObject([{ kind: 'show_changed', status: 'done' }]);
+    expect(sent()).toHaveLength(1);
+
+    const due = instantInZone(check, '10:00', 'America/Los_Angeles');
+    await setClock(`${due.getTime() - Date.now()}ms`);
+    for (const _again of [1, 2]) await runJob('push/deliver');
+    expect(await pushesFor(evening)).toMatchObject([
+      { kind: 'show_changed', status: 'done' },
+      { kind: 'delivery_check', status: 'done' },
+    ]);
+    expect(sent()).toHaveLength(2);
+    expect(await pushesFor(other)).toHaveLength(0);
+  } finally {
+    apple.close();
+    await setClock('0');
+  }
 });

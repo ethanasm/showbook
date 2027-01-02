@@ -65,3 +65,13 @@ export async function ticketToListed(request: APIRequestContext, persona: Person
   await call(request, persona, 'shows.updateState', { showId: show.id, newState: 'ticketed', seat: 'Balcony D 101', pricePaid: '88.00', ticketCount: 2 });
   return show.id;
 }
+
+/** The one entry about a show in a feed, unfolded, by property. */
+export async function calendarEntry(url: string, showId: string) {
+  const answer = await fetch(url);
+  expect(answer.status).toBe(200);
+  const entries = (await answer.text()).replaceAll('\r\n ', '').split('BEGIN:VEVENT').filter((e) => e.includes(showId));
+  expect(entries).toHaveLength(1);
+  const value = (key: string) => new RegExp(`^${key}(?:;[^:]*)?:(.*)$`, 'm').exec(entries[0]!)?.[1]?.trim();
+  return { uid: value('UID'), sequence: Number(value('SEQUENCE')), start: value('DTSTART'), status: value('STATUS') };
+}

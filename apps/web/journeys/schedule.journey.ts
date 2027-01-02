@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { addDays, instantInZone } from '../../../packages/shared/src/utils/venue-time';
 import { deliveryCheck, scheduleChanges, storedShows } from './observe.mjs';
 import { PERSONAS } from './personas.mjs';
-import { call, listing, readSeller, signIn, ticketToListed } from './schedule-helpers';
+import { calendarEntry, call, listing, readSeller, signIn, ticketToListed } from './schedule-helpers';
 import { deliverEmail, modelAnswers, setFault } from './stack.mjs';
 
 /**
@@ -29,16 +29,6 @@ const change = (page: Page): Locator => page.getByTestId('schedule-change');
 
 /** 8 PM in Oakland on a day, the way a calendar file has it. */
 const at8 = (date: string) => instantInZone(date, '20:00', 'America/Los_Angeles').toISOString().replace(/[-:]|\.\d+/g, '');
-
-/** The one entry about a show in a feed, unfolded, by property. */
-async function calendarEntry(url: string, showId: string) {
-  const answer = await fetch(url);
-  expect(answer.status).toBe(200);
-  const entries = (await answer.text()).replaceAll('\r\n ', '').split('BEGIN:VEVENT').filter((e) => e.includes(showId));
-  expect(entries).toHaveLength(1);
-  const value = (key: string) => new RegExp(`^${key}(?:;[^:]*)?:(.*)$`, 'm').exec(entries[0]!)?.[1]?.trim();
-  return { uid: value('UID'), sequence: Number(value('SEQUENCE')), start: value('DTSTART'), status: value('STATUS') };
-}
 
 test('04B a moved, postponed and cancelled show keeps its ticket and says so once', async ({ browser, baseURL, request }) => {
   const tag = randomUUID().slice(0, 8);
