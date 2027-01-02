@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChangeEventHandler, ReactNode, RefObject } from "react";
+import { useRef, type ChangeEventHandler, type ReactNode, type RefObject } from "react";
 import { FileText, Link2, Mail, Pencil, ScanLine, ShieldCheck, Ticket, Wallet } from "lucide-react";
 import { GMAIL_WARNING, IMPORT_LIST, linkProblem, passAllowance } from "@showbook/shared";
 import type { GmailResult } from "@/app/(app)/add/types";
@@ -10,7 +10,7 @@ import { Button, FieldInput } from "@/components/design-system";
 import { fromImportList } from "@/lib/add-steps";
 import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
 import { trpc } from "@/lib/trpc";
-import { ImportFrame, Note, PickRow } from "./ImportParts";
+import { ImportFrame, Note, PickRow, Refusal } from "./ImportParts";
 
 const LIMIT_HINT = "You can still enter the details by hand.";
 
@@ -56,6 +56,7 @@ export function ImportList({
   const forwarding = trpc.emailForwarding.status.useQuery();
   const allowance = passAllowance(trpc.pass.status.useQuery().data);
   const linkLimit = getDailyLimit(link.error);
+  const linkRow = useRef<HTMLButtonElement>(null);
   return (
     <ImportFrame
       testId="import-list"
@@ -91,17 +92,20 @@ export function ImportList({
             icon={<FileText size={22} aria-hidden="true" />}
             onClick={() => pdf.input.current?.click()}
           />
-          <PickRow {...IMPORT_LIST.link} expanded={link.open} icon={<Link2 size={22} aria-hidden="true" />} onClick={() => link.setOpen(!link.open)} />
+          <PickRow {...IMPORT_LIST.link} ref={linkRow} expanded={link.open} icon={<Link2 size={22} aria-hidden="true" />} onClick={() => link.setOpen(!link.open)} />
         </div>
         <input ref={pdf.input} type="file" accept=".pdf" onChange={pdf.choose} hidden data-testid="import-pdf" />
-        {pdf.error && <p className="imp-error" role="alert">{pdf.error}</p>}
-        {pdf.limit && <DailyLimitNotice compact limit={pdf.limit} hint={LIMIT_HINT} />}
+        {pdf.limit ? (
+          <Refusal><DailyLimitNotice compact limit={pdf.limit} hint={LIMIT_HINT} /></Refusal>
+        ) : pdf.error ? (
+          <Refusal><p className="imp-error" role="alert">{pdf.error}</p></Refusal>
+        ) : null}
         {link.open && (
           <form
             className="imp-link-form"
             onSubmit={(e) => {
               e.preventDefault();
-              link.submit();
+              if (!link.pending) link.submit();
             }}
           >
             <FieldInput
@@ -116,18 +120,19 @@ export function ImportList({
                 if (e.key !== "Escape") return;
                 link.setOpen(false);
                 link.setValue("");
+                linkRow.current?.focus();
               }}
               autoFocus
             />
-            <Button type="submit" variant="ink" disabled={link.pending || !link.value.trim()}>
+            <Button type="submit" variant="ink" busy={link.pending} disabled={!link.value.trim()}>
               {link.pending ? "Loading…" : "Fill in"}
             </Button>
           </form>
         )}
         {link.open && linkLimit ? (
-          <DailyLimitNotice compact limit={linkLimit} hint={LIMIT_HINT} />
+          <Refusal><DailyLimitNotice compact limit={linkLimit} hint={LIMIT_HINT} /></Refusal>
         ) : link.open && link.error ? (
-          <p className="imp-error" role="alert">{linkProblem(link.error)}</p>
+          <Refusal><p className="imp-error" role="alert">{linkProblem(link.error)}</p></Refusal>
         ) : null}
       </section>
       <hr className="imp-rule" />

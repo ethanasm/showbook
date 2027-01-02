@@ -44,7 +44,7 @@ import { planRetry, startTimeOf, withoutKept, type RetryPlan, type SentShow } fr
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { matchTicket } from '../ticket-match';
-import { clockTime, loadEvenings, placesOf } from '../show-clock';
+import { clockTime, loadEvenings, offPresenterPin, placesOf } from '../show-clock';
 import { newsOfShow } from '../show-news';
 import { inboundEmailConfig } from '../inbound-email/config';
 import { emailUpdatesOn } from '../inbound-email/update';
@@ -620,15 +620,13 @@ export const showsRouter = router({
       }
     }
 
-    const resolvedRows = await applyNestedVenueNameOverrides(
-      ctx.db,
-      userId,
-      rows,
-      (r) => r.venue,
-    );
+    const [resolvedRows, places] = await Promise.all([
+      applyNestedVenueNameOverrides(ctx.db, userId, rows, (r) => r.venue),
+      placesOf(ctx.db, rows.map((r) => r.id)),
+    ]);
 
     return resolvedRows.map(({ productionName: _pn, ...show }) => ({
-      ...show,
+      ...offPresenterPin(show, places.get(show.id)),
       headlinerName: headlinerName.get(show.id) ?? null,
       headlinerId: headlinerId.get(show.id) ?? null,
       headlinerImageUrl: headlinerImageUrl.get(show.id) ?? null,

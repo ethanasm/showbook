@@ -1,0 +1,76 @@
+import { expect, test } from '@playwright/test';
+import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
+import { baseUrl } from './stack.mjs';
+
+/** 02A: a PDF ticket that is answered after its list was left changes nothing, and says so once. */
+const answers: Record<string, { status: number; body: object; says: string; elsewhere?: boolean }> = {
+  read: {
+    status: 200,
+    body: { result: { data: { json: { headliner: 'Somebody Else', venue_name: 'Elsewhere', date: '2030-01-01' } } } },
+    says: 'Your PDF ticket wasn\'t used, because you left Import tickets.',
+  },
+  refused: {
+    status: 503,
+    body: { error: { json: { message: 'Try again soon.', code: -32603, data: { code: 'SERVICE_UNAVAILABLE', httpStatus: 503 } } } },
+    says: 'Your PDF ticket wasn\'t read. Try again soon.',
+  },
+  'refused, on another page,': {
+    status: 503,
+    body: { error: { json: { message: 'Try again soon.', code: -32603, data: { code: 'SERVICE_UNAVAILABLE', httpStatus: 503 } } } },
+    says: 'Your PDF ticket wasn\'t read. Try again soon.',
+    elsewhere: true,
+  },
+  'over the daily limit': {
+    status: 429,
+    body: {
+      error: { json: { message: 'Daily limit reached.', code: -32029, data: { code: 'TOO_MANY_REQUESTS', httpStatus: 429, dailyLimit: { limit: 'ai', resetsAt: '2030-01-01T00:00:00.000Z' } } } },
+    },
+    says: 'Your PDF ticket wasn\'t read. Daily limit reached.',
+  },
+};
+
+for (const [answer, { status, body, says, elsewhere }] of Object.entries(answers)) {
+  test(`02A a PDF ticket ${answer} after the list was left`, async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: baseUrl });
+    await context.addCookies([{ name: SESSION_COOKIE, value: await mintSession(PERSONAS.free_user), url: baseUrl, httpOnly: true, sameSite: 'Lax' }]);
+    const page = await context.newPage();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let asked = 0;
+    await page.route('**/api/trpc/**extractFromPdf**', async (route) => {
+      asked++;
+      await gate;
+      const batch = new URL(route.request().url()).searchParams.has('batch');
+      await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(batch ? [body] : body) });
+    });
+    await page.goto('/add');
+    await page.waitForLoadState('networkidle');
+    const main = page.locator('main');
+    await main.getByTestId('add-import-open').click();
+    await main.getByTestId('import-pdf').setInputFiles({ name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+    const yes = page.getByRole('button', { name: 'Yes, use AI' });
+    await expect.poll(async () => asked === 1 || (await yes.isVisible())).toBe(true);
+    if (await yes.isVisible()) await yes.click();
+    await expect.poll(() => asked).toBe(1);
+
+    const toasts = page.locator('[data-sonner-toast]');
+    if (elsewhere) {
+      await page.getByRole('link', { name: 'Discover' }).first().click();
+      await expect(page).toHaveURL(/\/discover/);
+      await expect(main.getByTestId('import-list')).toHaveCount(0);
+      release();
+      await expect(toasts).toHaveText([says]);
+      await context.close();
+      return;
+    }
+    await main.getByTestId('import-by-hand').click();
+    const artist = main.locator('#add-headliner');
+    await artist.fill('Typed by hand');
+    release();
+    await expect(toasts).toHaveText([says]);
+    await expect(artist).toBeFocused();
+    await expect(artist).toHaveValue('Typed by hand');
+    await expect(main.getByTestId('import-list')).toHaveCount(0);
+    await context.close();
+  });
+}

@@ -113,6 +113,18 @@ export function RowMenu({ label, items, quiet = false, off = false, children }: 
     setSheet(false);
   }
 
+  // A turned tablet swaps the row's own controls too, so whatever had the
+  // focus may be gone once it has switched.
+  const [wasOff, setWasOff] = useState(off);
+  const [held, setHeld] = useState(false);
+  if (wasOff !== off) {
+    setWasOff(off);
+    setHeld(rootRef.current?.contains(document.activeElement) ?? false);
+  }
+  useEffect(() => {
+    if (held && document.activeElement === document.body) rowTarget()?.focus({ preventScroll: true });
+  }, [off, held]);
+
   // Switched off with something open: it doesn't come back by itself later.
   useEffect(() => {
     if (!off) return;
@@ -327,7 +339,7 @@ export function RowMenu({ label, items, quiet = false, off = false, children }: 
         </button>
       )}
       {sheet && !off && (
-        <Modal title={label} onClose={() => setSheet(false)}>
+        <Modal title={label} onClose={() => setSheet(false)} returnTo={rowTarget}>
           <div role="menu" aria-label={`Actions for ${label}`} className="dbk-sheet-list">
             {renderItems(false)}
           </div>

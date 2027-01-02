@@ -113,6 +113,14 @@ export async function placesOf(db: Pick<Database, 'select'>, showIds: string[]):
   return new Map(rows.map(({ showId, name, address }) => [showId, { name: name!, address: address! }]));
 }
 
+/**
+ * For a map: a show on another stage loses its presenter's coordinates, since
+ * nothing knows the stage's, and says where it is instead.
+ */
+export function offPresenterPin<T extends { venue: { latitude: number | null; longitude: number | null } }>(row: T, place: StagePlace | null | undefined): T & { place?: StagePlace } {
+  return place ? { ...row, venue: { ...row.venue, latitude: null, longitude: null }, place } : row;
+}
+
 /** The evening of each show, by its id. */
 export async function loadEvenings(db: Database, shows: readonly ClockedShow[]): Promise<Map<string, ShowEvening>> {
   if (shows.length === 0) return new Map();

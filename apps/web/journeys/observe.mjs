@@ -81,8 +81,12 @@ export async function listProduction(title, starts) {
   return id;
 }
 
-/** What a night's read of San Francisco Playhouse's website leaves behind: a run, its stage, and no performances. */
-export async function listRun(title, { start, end, room, address }) {
+/**
+ * What a night's read of San Francisco Playhouse's website leaves behind: a run, its stage if that is somewhere else, and no performances.
+ * @param {string} title
+ * @param {{ start: string, end: string, room?: string | null, address?: string | null }} run
+ */
+export async function listRun(title, { start, end, room = null, address = null }) {
   await sql`
     INSERT INTO listed_productions (source, url, title, run_start, run_end, room, room_address, sale_state, first_seen_at, last_seen_at)
     VALUES ('sf-playhouse', ${`https://sfplayhouse.org/2026-2027-season/${crypto.randomUUID()}/`}, ${title}, ${start}, ${end}, ${room}, ${address}, 'on_sale', now(), now())`;

@@ -286,7 +286,8 @@ export function useAddShowForm() {
     meta: { dailyLimitToast: false },
   });
   const extractFromPdf = trpc.enrichment.extractFromPdf.useMutation({
-    meta: { dailyLimitToast: false },
+    // The import list says why, or a toast once it was left.
+    meta: { errorToast: false, dailyLimitToast: false },
   });
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   // Undo for create reuses the same delete mutation. Silenced so the
@@ -615,21 +616,24 @@ export function useAddShowForm() {
     if (from !== "Ticketmaster") setHasTickets(true);
   }, []);
 
-  const linkTry = useRef(0);
+  /** Counts the times the list was left, so that a slow answer knows it is late. */
+  const importsLeft = useRef(0);
+  // Opening another page leaves the list too.
+  useEffect(() => () => { importsLeft.current++; }, []);
   /** Open or close the import list. The draft is never touched. */
   const showImport = useCallback((open: boolean) => {
     setImportOpen(open);
     // Left: an event that arrives now would replace what is typed since.
-    if (!open) linkTry.current++;
+    if (!open) importsLeft.current++;
     if (open) setImportedFrom(null);
   }, []);
 
   const handleImportFromUrl = useCallback(async () => {
     if (!importUrlValue.trim()) return;
-    const sent = linkTry.current;
+    const sent = importsLeft.current;
     try {
       const result = await fetchTMEvent.mutateAsync({ url: importUrlValue.trim() });
-      if (linkTry.current !== sent) return;
+      if (importsLeft.current !== sent) return;
       handleSelectTmResult(result);
       setImportUrlOpen(false);
       setImportUrlValue("");
@@ -673,6 +677,7 @@ export function useAddShowForm() {
       if (pdfInputRef.current) pdfInputRef.current.value = "";
       return;
     }
+    const sent = importsLeft.current;
     setPdfImporting(true);
     setPdfError(null);
     setPdfLimit(null);
@@ -690,15 +695,19 @@ export function useAddShowForm() {
 
       const result = await extractFromPdf.mutateAsync({ fileBase64 });
 
+      if (importsLeft.current !== sent) {
+        toast("Your PDF ticket wasn't used, because you left Import tickets.");
+        return;
+      }
       fillFromTicket(result);
       finishImport("your PDF ticket");
     } catch (err) {
-      // The reason is shown in the list, which may have been closed.
-      setImportOpen(true);
       const limit = getDailyLimit(err);
+      const reason = err instanceof Error ? err.message : "Failed to extract from PDF";
       setPdfLimit(limit);
+      if (importsLeft.current !== sent) toast.error(`Your PDF ticket wasn't read. ${reason}`);
       if (!limit) {
-        setPdfError(err instanceof Error ? err.message : "Failed to extract from PDF");
+        setPdfError(reason);
       }
     } finally {
       setPdfImporting(false);

@@ -326,6 +326,20 @@ export const playsAt = (show: { venue: { name: string }; place?: StagePlace | nu
 export const presenterOf = (show: { venue: { name: string }; place?: StagePlace | null }): string | null =>
   show.place && show.place.name !== show.venue.name ? show.venue.name : null;
 
+/**
+ * Says where the shows are that a map leaves out. A stage has an address and
+ * no coordinates, and its presenter's pin would send people to the wrong place.
+ */
+export function offMapNote(shows: readonly { headlinerName: string | null; place?: StagePlace | null }[]): string | null {
+  const stages = new Set(shows.flatMap((s) => s.place?.name ?? []));
+  if (stages.size === 0) return null;
+  const which = shows.length === 1 ? (shows[0]!.headlinerName ?? '1 show') : `${shows.length.toLocaleString()} shows`;
+  const verb = shows.length === 1 ? 'is' : 'are';
+  return stages.size === 1
+    ? `${which} ${verb} at ${[...stages][0]}, which isn’t on the map.`
+    : `${which} ${verb} on stages that aren’t on the map.`;
+}
+
 const SOURCE_NAMES: Record<string, string> = { ticketmaster: 'Ticketmaster' };
 
 /** Where the times on a show's evening came from: two lines, and every source behind them. */

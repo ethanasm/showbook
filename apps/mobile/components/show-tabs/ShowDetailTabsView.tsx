@@ -132,6 +132,8 @@ export interface ShowDetail {
   venue: ShowVenue;
   showPerformers: ShowPerformerEntry[];
   setlists: Record<string, PerformerSetlist> | null;
+  /** The stage, when that isn't the venue itself. */
+  place?: ShowEvening['place'];
   clock?: ShowEvening['clock'];
   schedule?: 'postponed' | 'cancelled' | null;
   plan?: ShowEvening['plan'];
@@ -479,6 +481,7 @@ export function ShowDetailTabsView({
       }
       showId={show.id}
       venueId={show.venue.id}
+      onMap={!show.place}
       setlistSongCount={actualSongCount}
       hypePlaylistEnabled={hypePlaylistEnabled}
       onSwitchToSetlistTab={() => setActive('setlist')}

@@ -571,7 +571,42 @@ describe('a RowMenu that is off', () => {
     rerender(row(true));
     assert.ok(!queryByRole('dialog'));
     assert.ok(!queryByRole('button', { name: /More actions/ }));
+    assert.ok(document.activeElement === getByRole('link', { name: 'row' }), 'its button is gone, so the row has the focus');
     rerender(row(false));
     assert.ok(!queryByRole('dialog'));
   });
+
+  it('hands the focus of an open menu to the row', () => {
+    stubInput(true);
+    const { getByRole, getByText, queryByRole, rerender } = render(row(false));
+    const link = getByText('row');
+    link.focus();
+    fireEvent.keyDown(link, { key: 'ArrowDown' });
+    assert.ok(getByRole('menu').contains(document.activeElement));
+    rerender(row(true));
+    assert.ok(!queryByRole('menu'));
+    assert.ok(document.activeElement === link);
+  });
+
+  for (const [how, key] of [['opened by the menu key', { key: 'F10', shiftKey: true }], ['showing because the row has the focus', null]] as const) {
+    it(`hands on the focus of a menu ${how}, when the row's own link goes too`, () => {
+      stubInput(true);
+      const swapped = (off: boolean) => (
+        <RowMenu label="Phoebe" off={off} items={items([])}>
+          {off ? <button type="button">open</button> : <a href="#row">row</a>}
+        </RowMenu>
+      );
+      const { getByRole, getByText, rerender } = render(swapped(false));
+      getByText('row').focus();
+      if (key) fireEvent.keyDown(getByText('row'), key);
+      fireEvent(window, new window.Event('resize'));
+      rerender(swapped(true));
+      assert.ok(document.activeElement === getByRole('button', { name: 'open' }));
+      rerender(swapped(false));
+      assert.ok(document.activeElement === getByText('row'));
+      getByText('row').blur();
+      rerender(swapped(true));
+      assert.ok(document.activeElement === document.body, 'nobody was here');
+    });
+  }
 });
