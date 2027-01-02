@@ -85,11 +85,6 @@ function body(variant: SkeletonVariant): ReactNode {
         <>
           <Head />
           <div className="dbk-skel__ticket" />
-          <div className="dbk-skel__strip">
-            {Array.from({ length: 7 }, (_, i) => (
-              <B key={i} className="dbk-skel__tile" />
-            ))}
-          </div>
           <div className="dbk-skel__grid dbk-skel__grid--2">
             <Rows count={3} />
             <Rows count={3} />

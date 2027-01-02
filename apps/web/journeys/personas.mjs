@@ -22,6 +22,7 @@ export const PERSONAS = {
   moved_user: persona('moved_user', 'Moved User'),
   cancelled_user: persona('cancelled_user', 'Cancelled User'),
   race_user: persona('race_user', 'Race User'),
+  home_user: persona('home_user', 'Home User'),
 };
 
 export const SESSION_COOKIE = 'authjs.session-token';

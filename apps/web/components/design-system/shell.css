@@ -45,8 +45,25 @@
   display: block;
   flex: none;
 }
-.topbar__wordmark {
-  display: none;
+/* On a phone with large text there is no room for the name beside the
+   buttons. It then wraps to a second line, which the brand's height hides. */
+@media (max-width: 599px) {
+  .topbar__brand {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    row-gap: 0;
+    height: 44px;
+    overflow: hidden;
+  }
+  .topbar__brand::before {
+    content: "";
+    height: 44px;
+    margin-right: -10px;
+  }
+  .topbar__wordmark {
+    line-height: 44px;
+  }
 }
 
 .topbar__nav {
@@ -247,13 +264,10 @@
   display: none;
 }
 
-/* medium and up: wordmark, search field */
+/* medium and up: search field */
 @media (min-width: 600px) {
   .topbar {
     padding: 12px 24px;
-  }
-  .topbar__wordmark {
-    display: inline;
   }
   .topbar__search {
     width: 300px;

@@ -141,7 +141,7 @@ export async function GET(request: Request) {
   const TEST_NAME = workerName(worker);
   const isWorkerSeed = worker != null;
   // Visual-audit option: leave the user with shows but no venue follows so
-  // the `GetStartedHub` "card" variant renders on /home.
+  // the setup steps (`GetStartedCard`) show on /home.
   const noFollows = url.searchParams.get('noFollows') === '1';
 
   // If ?addRegion is present, just add a single region without re-seeding
@@ -354,7 +354,7 @@ export async function GET(request: Request) {
     ]);
 
     // Follow 3 venues (unless ?noFollows=1, which reproduces the
-    // shows-but-no-follow-graph state where GetStartedHub renders).
+    // shows-but-no-follow-graph state where GetStartedCard renders).
     const followVenues = noFollows
       ? []
       : ['Madison Square Garden', 'Brooklyn Steel', 'The Beacon Theatre', 'Radio City Music Hall'];

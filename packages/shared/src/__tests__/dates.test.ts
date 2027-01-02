@@ -20,7 +20,6 @@ import {
   isOnToday,
   isShowEffectivelyPast,
   parseLocalDate,
-  pickShowOnToday,
   showDayWord,
   showDaysAway,
   toSetlistFmDate,
@@ -345,32 +344,6 @@ test("isOnToday: a festival counts on each of its days, a theatre run only on it
   const second = nextMorning(15);
   assert.equal(isOnToday(onDay({ kind: "festival", endDate: "2026-06-13" }), second), true);
   assert.equal(isOnToday(onDay({ kind: "theatre", endDate: "2026-06-13" }), second), false);
-});
-
-test("pickShowOnToday: last night's show stays up after midnight, over tonight's", () => {
-  const last = onDay({ state: "past" });
-  const next = onDay({ date: "2026-06-12" });
-  assert.equal(pickShowOnToday([next, last], nextMorning(1)), last);
-  assert.equal(pickShowOnToday([next, last], nextMorning(12)), next);
-  assert.equal(pickShowOnToday([], localMs(12)), null);
-});
-
-test("pickShowOnToday: a matinee marked Went makes way for the evening show", () => {
-  const matinee = onDay({ state: "past" });
-  const evening = onDay();
-  assert.equal(pickShowOnToday([matinee, evening], localMs(18)), evening);
-});
-
-test("pickShowOnToday: a festival marked Went makes way for tonight's concert", () => {
-  const festival = onDay({ kind: "festival", state: "past", date: "2026-06-10", endDate: "2026-06-12" });
-  const concert = onDay();
-  assert.equal(pickShowOnToday([festival, concert], localMs(18)), concert);
-  // After midnight it is still that concert's night, Went or not.
-  assert.equal(pickShowOnToday([festival, concert], nextMorning(1)), concert);
-  assert.equal(pickShowOnToday([festival, { ...concert, state: "past" }], nextMorning(1))?.kind, "concert");
-  // A festival still running and not marked Went keeps the top.
-  const running = { ...festival, state: "ticketed" };
-  assert.equal(pickShowOnToday([concert, running], localMs(18)), running);
 });
 
 test("effectiveShowState: ticketed flips to past once the day is over", () => {

@@ -8,7 +8,7 @@ Showbook keeps track of the concerts, plays, comedy nights and festivals you go 
 
 Open it and your next show is waiting at the top.
 
-![Showbook's Home screen: a big yellow ticket for Mitski at Radio City Music Hall with 16 days to go, and three more shows coming up](docs/screenshots/web-home-dark.webp)
+![Showbook's Home screen: a big yellow ticket for Mitski at Radio City Music Hall with 17 days to go, above the next three shows and the last three](docs/screenshots/web-home-dark.webp)
 
 ## Before the show
 

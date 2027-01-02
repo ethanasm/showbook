@@ -144,7 +144,7 @@ Per screen:
 
 | Screen | compact | medium | expanded | wide |
 |:--|:--|:--|:--|:--|
-| Home | Ticket stacks stub under body; day strip scrolls sideways; one column | Ticket side by side; lists in two columns | Two columns: ticket and day strip, then lists | As drawn |
+| Home | Ticket, then one list under the other | Same | Ticket full width, lists in two columns | Same |
 | Discover | One date heading per day; row: act, venue, sale status, and Watch as its only button, a tap anywhere else opens the details in a sheet; one Filters button opens every filter in a sheet; Following opens as a full sheet | Same, list capped at 720 | Following panel opens as a 360 side panel over the list | Following panel sits beside the list |
 | Shows list | Cards as on mobile; Upcoming and Past segment full width; view toggle and Import in a second row | Rows with venue on a second line | Rows with a venue column, no relative-time column | As drawn, five columns |
 | Shows calendar | Month grid with dots, selected day list below | Grid with event labels; month list below | Grid plus side list | As drawn |
@@ -186,7 +186,7 @@ Rules:
 | Screen | phone | medium | tablet |
 |:--|:--|:--|:--|
 | Tab shell | Bottom tabs with the yellow Add | Bottom tabs, bar capped at 560 | Left rail (exists today) with the yellow Add at the top |
-| Home | As drawn | Ticket full width, lists two up | Two columns: ticket and day strip; upcoming and announcements |
+| Home | Ticket, then one list under the other | Same | Ticket full width, lists in two columns |
 | Shows | As drawn | List capped at 720 | List and detail split (exists today) |
 | Shows calendar, stats | As drawn | Grid capped at 640; stats tiles four up | Calendar and day list side by side; stats in two columns |
 | Show detail and tabs | As drawn | Column capped at 720, media three to four up | Inside the split detail pane, or two columns when opened alone |
@@ -237,7 +237,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | # | Route or surface | Main files (`apps/web/`) | Mockup |
 |:--|:--|:--|:--|
 | W1 | Shell: top bar, bottom bar, footer | `components/AppShell.tsx`, `design-system/TopBar.tsx`, `SiteFooter.tsx` | nav in every `C-*` web file |
-| W2 | `/home`, Get started hub | `app/(app)/home/View.client.tsx`, `components/home/GetStartedHub.tsx` | `C-Home`, `C-Welcome` (Get started hub and checklist card) |
+| W2 | `/home`, first visit | `app/(app)/home/View.client.tsx`, `components/home/*` | `C-Home`, then the approved V1 Home (2027-01-02) |
 | W3 | `/discover`, Following panel, follow search, Spotify rail | `app/(app)/discover/*`, `components/discover/*` | `C-Discover` |
 | W4 | `/shows` list, filter bar | `components/shows-list/ShowsListView.tsx`, `FilterBar.tsx` | `C-Shows`, `C-Shows-Past`, `C-Shows-Empty` |
 | W5 | `/shows` calendar | `shows-list/CalendarView.tsx` | `C-Shows-Calendar` |
@@ -270,7 +270,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | # | Route or surface | Main files (`apps/mobile/`) | Mockup |
 |:--|:--|:--|:--|
 | M1 | Tab shell and rail, top bar, screen wrapper | `app/(tabs)/_layout.tsx`, `components/TopBar.tsx`, `ScreenWrapper.tsx` | tab bar in every `C-Mobile-*` |
-| M2 | Home, Get started hub | `app/(tabs)/index.tsx`, `components/HomeHeader.tsx`, `HeroShowCard.tsx`, `GetStartedHub.tsx` | `C-Mobile-Home` |
+| M2 | Home, first visit | `app/(tabs)/index.tsx`, `components/HomeHeader.tsx`, `components/home/*` | `C-Mobile-Home`, then the approved V1 Home (2027-01-02) |
 | M3 | Shows timeline, action sheet, mark ticketed sheet | `app/(tabs)/shows.tsx`, `components/ShowCard.tsx`, `ShowActionSheet.tsx`, `MarkTicketedSheet.tsx` | `C-Mobile-Shows`, `-Shows-Sheet`, `-Shows-Past`, `-Shows-Empty` |
 | M4 | Shows calendar and stats | `components/CalendarGrid.tsx`, stats in `shows.tsx` | `C-Mobile-Shows-Calendar`, `-Shows-Stats` |
 | M5 | Show detail and its four tabs, all setlist variants, mini player | `app/show/[id].tsx`, `components/show-tabs/*`, `components/show-page/*`, `PreviewMiniPlayer.tsx` | `C-Mobile-Show`, `-Show-Setlist`, `-Show-Media`, `-Show-Notes` |
