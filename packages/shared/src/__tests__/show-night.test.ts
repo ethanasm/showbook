@@ -92,7 +92,7 @@ describe('showNight', () => {
   });
 
   it('has no day to count to without a date', () => {
-    assert.deepEqual(showNight({ ...ticket, state: 'watching', date: null, clock: null }).lead, 'Date to come');
+    assert.deepEqual(showNight({ ...ticket, state: 'watching', date: null, clock: null }).lead, 'Date TBD');
     assert.equal(showNight({ ...ticket, date: null, clock: null }).days, null);
   });
 
@@ -127,7 +127,7 @@ describe('the evening in words', () => {
     assert.equal(ticketDate(ticket, { now }), 'Sat, Feb 20 · 7 PM PT');
     assert.equal(ticketDate(ticket, { withYear: true, now }), 'Sat, Feb 20, 2027 · 7 PM PT');
     assert.equal(ticketDate({ date: '2024-08-09', endDate: '2024-08-11' }, { now }), 'Fri, Aug 9 – Sun, Aug 11, 2024');
-    assert.equal(ticketDate({ date: null }, { now }), 'Date to come');
+    assert.equal(ticketDate({ date: null }, { now }), 'Date TBD');
   });
 
   it('says who each time came from', () => {

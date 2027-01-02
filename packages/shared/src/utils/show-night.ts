@@ -114,7 +114,7 @@ export function showNight(show: ShowNightInput, now: number = Date.now()): ShowN
 
   // Below zero until `overAt`: a festival's later days.
   const ahead = days === null || days > 1 ? null : days === 1 ? 'Tomorrow' : days === 0 || lastDay === date ? 'Today' : 'On now';
-  const until = days === null ? 'Date to come' : (ahead ?? `${days} days to go`);
+  const until = days === null ? 'Date TBD' : (ahead ?? `${days} days to go`);
   if (show.state === 'watching') return at('watching', 'daily', overAt !== null && now >= overAt ? 'Date passed' : until);
   if (date === null || dayStart === null || overAt === null) return at('ahead', 'daily', until);
   if (now >= overAt) return at('past', 'archive');
@@ -163,7 +163,7 @@ export function ticketDate(
   show: Pick<ShowNightInput, 'date' | 'endDate' | 'clock'>,
   { withYear = false, now = Date.now() }: { withYear?: boolean; now?: number } = {},
 ): string {
-  if (!show.date) return 'Date to come';
+  if (!show.date) return 'Date TBD';
   const thisYear = withYear ? '' : String(new Date(now).getFullYear());
   const { date, endDate } = show;
   if (endDate && endDate > date) {
