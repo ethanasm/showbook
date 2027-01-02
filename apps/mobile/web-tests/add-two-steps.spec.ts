@@ -12,12 +12,13 @@ import { daysFromToday } from './fixture-dates';
 // Relative to today so Upcoming stays upcoming whenever this runs. The
 // past date is 1100 days back, which always reads "3 years ago".
 const FUTURE = daysFromToday(60);
+const OTHER_DAY = daysFromToday(61);
 const PAST = daysFromToday(-1100);
 
 const OUT_DIR = process.env.MOBILE_SHOTS_DIR ?? join(__dirname, '.screenshots');
 
 const SESSION = {
-  token: 'add-one-screen-token',
+  token: 'add-two-steps-token',
   user: { id: 'add-user', email: 'add@showbook.dev', name: 'Add Shim', image: null },
 };
 
@@ -111,7 +112,7 @@ async function sentBy(page: Page, save: () => Promise<void>): Promise<Record<str
   return (body['0'] ?? (body as never)).json;
 }
 
-test.describe('mobile web — Add one screen', () => {
+test.describe('mobile web — Add in two steps', () => {
   test.beforeAll(() => mkdirSync(OUT_DIR, { recursive: true }));
 
   test('two steps: the show, then the ticket and a note', async ({ page }) => {
@@ -424,5 +425,37 @@ test.describe('mobile web — Add one screen', () => {
     const body = (await sent).postData() ?? '';
     expect(body).toContain('"startTime":"19:30"');
     expect(body).toContain('"serialNumber":"w-1"');
+  });
+
+  test('a pass moved to another day keeps a start typed for that day', async ({ page }) => {
+    await setup(page);
+    const pass = {
+      source: 'wallet', walletSerial: 'w-2', walletPassType: 'pass.x', walletDate: FUTURE, walletTime: '19:30',
+      headliner: 'Wolf Parade', venueHint: 'Castro Theatre', dateHint: FUTURE, kindHint: 'concert',
+    };
+    await page.goto(`/add/form?${new URLSearchParams(pass)}`);
+    const time = page.getByTestId('time-input');
+    await expect(time).toHaveValue('7:30 PM');
+    // Looking at the field isn't typing in it.
+    await time.focus();
+    await dateInput(page).fill(OTHER_DAY);
+    await expect(time).toHaveValue('');
+    await time.fill('7:30 PM');
+    await dateInput(page).focus();
+    await expect(time).toHaveValue('7:30 PM');
+    const sent = await sentBy(page, () => quickSave(page).click());
+    expect(sent).toMatchObject({ date: OTHER_DAY, sourceRefs: { startTime: '19:30' } });
+  });
+
+  test('a show saved from elsewhere is confirmed on the second step too', async ({ page }) => {
+    await setup(page);
+    await fillEssentials(page);
+    await openTicketStep(page);
+    await page.evaluate(() => {
+      window.history.pushState(null, '', '/add?savedShowId=show-elsewhere');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.getByTestId('add-saved-confirmation')).toBeVisible();
+    await expect(saveButton(page)).toBeVisible();
   });
 });

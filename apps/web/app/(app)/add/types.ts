@@ -62,6 +62,8 @@ export interface GmailResult {
   venue_city: string | null;
   venue_state: string | null;
   date: string | null;
+  /** HH:MM at the venue. */
+  time?: string | null;
   seat: string | null;
   price: string | null;
   ticket_count: number | null;

@@ -927,6 +927,36 @@ describe('shows router', () => {
     await db.delete(shows).where(eq(shows.id, id));
   });
 
+  it('an edit can leave a show undated, and a repeated save replaces the whole show', async () => {
+    const caller = callerFor(USER);
+    const show = {
+      kind: 'theatre' as const,
+      productionName: `${PREFIX} Open Run`,
+      headliner: { name: `${PREFIX} Open Run` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+    };
+    const { id } = (await caller.shows.create({ ...show, date: null }))!;
+    const renamed = { ...show, showId: id, productionName: `${PREFIX} Open Run II` };
+    const undated = await caller.shows.update({ ...renamed, date: null });
+    assert.deepEqual([undated?.date, undated?.state, undated?.productionName], [null, 'watching', renamed.productionName]);
+    for (const ticket of [{ seat: 'A 1' }, { pricePaid: '10' }, { hasTickets: true }, { endDate: '2099-01-02' }]) {
+      await assert.rejects(caller.shows.update({ ...renamed, date: null, ...ticket }), /Pick a date/);
+    }
+
+    // The start sent with a new day is for that day.
+    const night = { ...renamed, date: '2099-05-01', hasTickets: true, seat: 'A 1', sourceRefs: { startTime: '19:30' } };
+    const ticketed = await caller.shows.update(night);
+    assert.deepEqual([ticketed?.state, ticketed?.sourceRefs], ['ticketed', { startTime: '19:30' }]);
+    // An ordinary edit never takes the date or the tickets away.
+    await assert.rejects(caller.shows.update({ ...renamed, date: null }), /Pick a date/);
+    assert.equal((await caller.shows.update({ ...renamed, date: night.date }))?.state, 'ticketed');
+    // The Add form's own answer does.
+    assert.equal((await caller.shows.update({ ...renamed, date: night.date, hasTickets: false }))?.state, 'watching');
+    const again = await caller.shows.update({ ...renamed, date: null, hasTickets: false, sourceRefs: {} });
+    assert.deepEqual([again?.date, again?.state, again?.sourceRefs], [null, 'watching', {}]);
+    await db.delete(shows).where(eq(shows.id, id));
+  });
+
   it('tells a mailbox scan which tickets are for saved shows', async () => {
     const caller = callerFor(USER);
     const { id } = (await caller.shows.create({

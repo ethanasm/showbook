@@ -448,7 +448,7 @@ describe('createFields', () => {
   it('a show with no night picked sends none of it', () => {
     const sent = createFields({ ...values, date: '' }, { ...options, undated: true }, NOW);
     assert.equal(sent.date, null);
-    for (const key of ['seat', 'pricePaid', 'endDate', 'hasTickets', 'sourceRefs']) assert.ok(!(key in sent), key);
+    for (const key of ['seat', 'ticketCount', 'pricePaid', 'endDate', 'hasTickets', 'sourceRefs']) assert.ok(!(key in sent), key);
   });
 
   it('says where a Wallet show came from, with no start for a festival', () => {

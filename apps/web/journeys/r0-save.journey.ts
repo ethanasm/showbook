@@ -127,6 +127,55 @@ test('00B what is typed after a lost reply is saved by the next try', async ({ b
   expect(stored.id).toBe(committed.id);
 });
 
+test('00B a changed answer about the night or the ticket also lands', async ({ browser, baseURL }) => {
+  test.slow();
+  const ticketed = async () => {
+    await setFault('drop-ack', 'shows.create');
+    const show = comedyNight();
+    const page = await signIn(browser, baseURL!);
+    await typeShow(page, show);
+    await page.getByTestId('add-have-tickets').check();
+    await page.locator('#add-seat').fill('C 12');
+    await save(page);
+    await expect(page.getByText('Save unconfirmed')).toBeVisible();
+    const { id } = await assertSavedOnce(free, { ...show, state: 'ticketed', seat: 'C 12' });
+    return { show, page, id };
+  };
+
+  // No tickets after all.
+  const unticked = await ticketed();
+  await unticked.page.getByTestId('add-have-tickets').uncheck();
+  await save(unticked.page);
+  await savedPage(unticked.page);
+  const watch = await assertSavedOnce(free, { ...unticked.show, state: 'watching', seat: null });
+  expect(watch.id).toBe(unticked.id);
+
+  // Not that night, and not decided yet; the name was wrong too.
+  const undated = await ticketed();
+  const renamed = `${undated.show.headliner} Jr`;
+  await undated.page.getByRole('button', { name: 'Back', exact: true }).click();
+  await undated.page.locator('#add-headliner').fill(renamed);
+  await undated.page.getByTestId('add-date-later').check();
+  await undated.page.getByTestId('add-quick-save').click();
+  await savedPage(undated.page);
+  const later = await assertSavedOnce(free, {
+    ...undated.show, headliner: renamed, date: null, state: 'watching', seat: null,
+  });
+  expect(later.id).toBe(undated.id);
+
+  // Another night, with its own start.
+  const moved = await ticketed();
+  await moved.page.getByRole('button', { name: 'Back', exact: true }).click();
+  await moved.page.locator('#add-date').fill('2027-09-18');
+  await moved.page.locator('#add-time').fill('21:15');
+  await moved.page.getByTestId('add-quick-save').click();
+  await savedPage(moved.page);
+  const other = await assertSavedOnce(free, {
+    ...moved.show, date: '2027-09-18', state: 'ticketed', seat: 'C 12', start_time: '21:15',
+  });
+  expect(other.id).toBe(moved.id);
+});
+
 test('01A a run saved before picking a night comes back without a date', async ({ browser, baseURL }) => {
   const show = comedyNight();
   const page = await signIn(browser, baseURL!);

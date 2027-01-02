@@ -168,15 +168,17 @@ export default function EditShowScreen(): React.JSX.Element {
     if (!values.title.trim()) {
       fieldErrors.title = 'Title can’t be empty';
     }
-    const dateProblem = isYmd(normalizedDate) ? validateShowDate(normalizedDate) : DATE_ERROR;
+    // A show still without a night can be corrected before one is picked.
+    const undated = detail.date === null && !values.date.trim();
+    const dateProblem = undated ? null : isYmd(normalizedDate) ? validateShowDate(normalizedDate) : DATE_ERROR;
     if (dateProblem) fieldErrors.date = dateProblem;
-    if (values.kind === 'festival' && values.endDate.trim()) {
+    if (!undated && values.kind === 'festival' && values.endDate.trim()) {
       const endProblem = isYmd(normalizedEndDate)
         ? validateShowEndDate(normalizedDate, normalizedEndDate)
         : DATE_ERROR;
       if (endProblem) fieldErrors.endDate = endProblem;
     }
-    const price = priceError(values.pricePaid);
+    const price = undated ? null : priceError(values.pricePaid);
     if (price) fieldErrors.pricePaid = price;
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
@@ -190,7 +192,13 @@ export default function EditShowScreen(): React.JSX.Element {
       endDate: normalizedEndDate,
     });
     // clientToday: the server files the show against the device's day.
-    const input = { showId, ...serialized, clientToday: clientToday() };
+    const input = {
+      showId,
+      ...serialized,
+      // A seat and a price are for a night.
+      ...(undated && { date: null, endDate: undefined, seat: undefined, pricePaid: undefined }),
+      clientToday: clientToday(),
+    };
 
     setSaving(true);
     // Mirror what tRPC's useQuery uses internally so optimistic
@@ -299,6 +307,7 @@ export default function EditShowScreen(): React.JSX.Element {
               onSelectPlace={onSelectPlace}
               errors={errors}
               clearError={clearError}
+              showTicketFields={detail.date !== null || values.date.trim() !== ''}
               onExtractLineup={() => setPosterSheetOpen(true)}
               onExtractCast={() => setPlaybillSheetOpen(true)}
             />

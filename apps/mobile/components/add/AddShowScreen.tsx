@@ -28,6 +28,7 @@
 
 import React from 'react';
 import {
+  AccessibilityInfo,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -173,6 +174,8 @@ export function AddShowScreen({
   const [chatOpen, setChatOpen] = React.useState(false);
   const [dateLater, setDateLater] = React.useState(false);
   const [localTime, setLocalTime] = React.useState(wallet?.startTime ?? '');
+  // A time typed by hand is for whatever day is picked, unlike the pass's own.
+  const [timeTyped, setTimeTyped] = React.useState(false);
   const [errors, setErrors] = React.useState<ShowFormErrors>({});
   const [submitting, setSubmitting] = React.useState(false);
   const [posterSheetOpen, setPosterSheetOpen] = React.useState(false);
@@ -291,7 +294,7 @@ export function AddShowScreen({
   // Any date, typed or filled in, ends "Choose the performance later".
   const undated = dateLater && !values.date;
   const showTicketFields = !undated && (timing !== 'upcoming' || hasTickets);
-  const startTime = startTimeFor(localTime, values.date, wallet);
+  const startTime = startTimeFor(localTime, values.date, timeTyped ? null : wallet);
   const label = addSaveLabel(values.date, hasTickets, undefined, endDate);
 
   const chooseDateLater = (later: boolean) => {
@@ -305,6 +308,7 @@ export function AddShowScreen({
 
   const goToStep = React.useCallback((next: 1 | 2) => {
     setStep(next);
+    AccessibilityInfo.announceForAccessibility(next === 1 ? 'Add a show' : 'Ticket details');
     setChatOpen(false);
     Keyboard.dismiss();
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -453,17 +457,20 @@ export function AddShowScreen({
     highlightedFields: recentlyFilled,
   };
 
+  // On either step: a show saved from Search comes back here with another
+  // one half typed.
+  const savedCard = saved.confirmation ? (
+    <SavedShowCard
+      confirmation={saved.confirmation}
+      chips={saved.chips}
+      onOpen={() => router.push(`/show/${saved.confirmation!.showId}`)}
+      onFollow={(chip) => void saved.follow(chip)}
+      onDismiss={saved.dismiss}
+    />
+  ) : null;
+
   const showStep = (
     <>
-      {saved.confirmation ? (
-        <SavedShowCard
-          confirmation={saved.confirmation}
-          chips={saved.chips}
-          onOpen={() => router.push(`/show/${saved.confirmation!.showId}`)}
-          onFollow={(chip) => void saved.follow(chip)}
-          onDismiss={saved.dismiss}
-        />
-      ) : null}
       {importSource ? <ImportSourceBanner variant={importSource} /> : null}
       <AddStarters
         sources={sources}
@@ -488,6 +495,7 @@ export function AddShowScreen({
             value={startTime}
             onChange={(v) => {
               setLocalTime(v);
+              setTimeTyped(true);
               clearError('time');
             }}
             error={errors.time}
@@ -663,6 +671,7 @@ export function AddShowScreen({
               keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             >
               <ContentColumn kind="form" style={styles.formColumn}>
+                {savedCard}
                 {step === 1 ? showStep : ticketStep}
               </ContentColumn>
             </NestableScrollContainer>

@@ -1224,7 +1224,8 @@ export const showsRouter = router({
         kind: z.enum(['concert', 'theatre', 'comedy', 'festival']),
         headliner: headlinerInputSchema,
         venue: venueInputSchema,
-        date: calendarDateSchema,
+        /** Null keeps a show without a night that way. */
+        date: calendarDateSchema.nullable(),
         endDate: calendarDateSchema.optional(),
         seat: z.string().max(InputMaxLength.seat).optional(),
         pricePaid: pricePaidSchema.optional(),
@@ -1234,11 +1235,20 @@ export const showsRouter = router({
         notes: z.string().max(InputMaxLength.notes).nullable().optional(),
         performers: performerListSchema.optional(),
         sourceRefs: sourceRefsSchema,
+        /**
+         * Left out, an edit keeps the tickets a show has. The Add form sends its
+         * own answer when it repeats a save it never heard back about.
+         */
+        hasTickets: z.boolean().optional(),
         clientToday: clientTodaySchema,
       })
-      .refine((v) => v.kind !== 'festival' || !v.endDate || v.endDate >= v.date, {
+      .refine((v) => v.kind !== 'festival' || !v.endDate || !v.date || v.endDate >= v.date, {
         message: 'End date must be on or after the start date',
         path: ['endDate'],
+      })
+      .refine((v) => v.date || !(v.endDate || v.hasTickets || v.seat || v.pricePaid), {
+        message: 'Pick a date for a show you have tickets to',
+        path: ['date'],
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1253,6 +1263,9 @@ export const showsRouter = router({
       if (!existing) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
+      if (!input.date && existing.date && input.hasTickets !== false) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Pick a date' });
+      }
 
       // An edit never takes tickets away. A ticketed show with no seat
       // (from "Got tickets? Yes") stays ticketed while its date is ahead,
@@ -1260,16 +1273,19 @@ export const showsRouter = router({
       // watching: the nightly job deletes past-dated watching shows, so a
       // date typo fixed back and forth would otherwise lose the show.
       const endDate = endDateFor(input);
-      const state = deriveShowState({
-        ...input,
-        endDate,
-        hasTickets: existing.state !== 'watching',
-      });
+      const state = input.date
+        ? deriveShowState({
+            ...input,
+            date: input.date,
+            endDate,
+            hasTickets: input.hasTickets ?? existing.state !== 'watching',
+          })
+        : 'watching';
       // The edit forms don't send this back, and it says where the show came
       // from, which the Wallet import reads to avoid adding it twice.
       let sourceRefs = input.sourceRefs ?? existing.sourceRefs;
       // The start a ticket gave was for the old day.
-      if (input.date !== existing.date && typeof sourceRefs === 'object' && sourceRefs && 'startTime' in sourceRefs) {
+      if (!input.sourceRefs && input.date !== existing.date && typeof sourceRefs === 'object' && sourceRefs && 'startTime' in sourceRefs) {
         const { startTime: _old, ...rest } = sourceRefs;
         sourceRefs = rest;
       }

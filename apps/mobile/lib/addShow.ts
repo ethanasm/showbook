@@ -144,7 +144,7 @@ export function startTimeFor(
 }
 
 /**
- * The `shows.create` fields for a checked form. A seat and a price belong to a
+ * The `shows.create` fields for a checked form. A seat, count and price belong to a
  * ticket, so they stay behind when there is none, and a show with no night
  * picked has neither.
  */
@@ -153,7 +153,7 @@ export function createFields(
   options: { hasTickets: boolean; undated: boolean; startTime: string; wallet: WalletPass | null },
   now: Date = new Date(),
 ) {
-  const { pricePaid, seat, endDate, date, ...rest } = serializeShowFormForKind(values);
+  const { pricePaid, seat, ticketCount, endDate, date, ...rest } = serializeShowFormForKind(values);
   if (options.undated) return { ...rest, date: null };
   const tickets = hasTicketsForCreate(date, options.hasTickets, now, endDate);
   // A festival has gates, not a start.
@@ -167,7 +167,7 @@ export function createFields(
     ...rest,
     date,
     ...(endDate && { endDate }),
-    ...(tickets !== false && { ...(seat && { seat }), ...(pricePaid && { pricePaid }) }),
+    ...(tickets !== false && { ticketCount, ...(seat && { seat }), ...(pricePaid && { pricePaid }) }),
     ...(tickets !== undefined && { hasTickets: tickets }),
     ...(sourceRefs && { sourceRefs }),
   };

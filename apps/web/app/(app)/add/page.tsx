@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -63,7 +63,7 @@ export default function AddPage() {
     editQuery,
     hasTickets, setHasTickets,
     recentlyFilled,
-    kind, setKind,
+    kind, changeKind,
     headlinerName,
     headliner, setHeadliner,
     venue,
@@ -72,7 +72,7 @@ export default function AddPage() {
     date,
     endDate, setEndDate,
     localTime, setLocalTime,
-    undated, chooseDateLater,
+    undated, chooseDateLater, ticketFieldsShown,
     dateError, endDateError, ticketCountError, pricePaidError, validationErrorCount,
     tmEnriched, selectedTmEvent,
     importOpen, toggleImport, importedFrom,
@@ -185,7 +185,7 @@ export default function AddPage() {
   const [venueFocused, setVenueFocused] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const chatButtonRef = useRef<HTMLButtonElement>(null);
-  const goToStep = (next: 1 | 2) => {
+  const showStep = useCallback((next: 1 | 2) => {
     setStep(next);
     setChatOpen(false);
     setShowMissing(false);
@@ -194,7 +194,22 @@ export default function AddPage() {
       heading?.closest(".app-shell__content")?.scrollTo(0, 0);
       heading?.focus({ preventScroll: true });
     });
+  }, []);
+  // The second step has its own place in the history, so the browser's Back
+  // returns to the first one instead of leaving with what was typed.
+  const openTicketStep = () => {
+    if (!onTicketStep()) window.history.pushState({ addStep: 2 }, "");
+    showStep(2);
   };
+  const backToShow = () => {
+    if (onTicketStep()) window.history.back();
+    else showStep(1);
+  };
+  useEffect(() => {
+    const onPopState = () => showStep(onTicketStep() ? 2 : 1);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [showStep]);
   const closeChat = () => {
     setChatOpen(false);
     chatButtonRef.current?.focus();
@@ -821,6 +836,7 @@ export default function AddPage() {
                 type="date"
                 className="add-in__control"
                 value={endDate}
+                disabled={undated}
                 min={date && !dateError ? date : SHOW_DATE_MIN}
                 max={SHOW_DATE_MAX}
                 aria-invalid={shownEndDateError ? true : undefined}
@@ -874,7 +890,6 @@ export default function AddPage() {
         <span>I have tickets</span>
       </label>
     );
-  const showTicketFields = isEditMode || (!undated && (timing !== "upcoming" || hasTickets));
 
   // ── Details ───────────────────────────────────────────────
 
@@ -906,7 +921,7 @@ export default function AddPage() {
   };
 
   const renderTicketFields = () =>
-    !showTicketFields ? null : (
+    !ticketFieldsShown ? null : (
       <div className="add-tickets">
         {kind !== "festival" && (
           <div className={filledClass("seat")}>
@@ -1254,7 +1269,7 @@ export default function AddPage() {
         {/* Saving now is always on offer: no ticket, no notes, done. */}
         <Button
           variant="soft"
-          onClick={() => withEssentials(validationErrorCount > 0 ? () => goToStep(2) : handleFormSave)}
+          onClick={() => withEssentials(validationErrorCount > 0 ? openTicketStep : handleFormSave)}
           disabled={saving || uploading}
           data-testid="add-quick-save"
         >
@@ -1263,7 +1278,7 @@ export default function AddPage() {
         <Button
           variant="accent"
           className="add-next__go"
-          onClick={() => withEssentials(() => goToStep(2))}
+          onClick={() => withEssentials(openTicketStep)}
           data-testid="add-continue"
         >
           {timing === "past" ? "Continue to details" : "Continue to tickets"}
@@ -1311,7 +1326,7 @@ export default function AddPage() {
       >
         <header className="add-head">
           {!isEditMode && step === 2 && (
-            <button type="button" className="add-back" onClick={() => goToStep(1)}>
+            <button type="button" className="add-back" onClick={backToShow}>
               <ArrowLeft size={20} aria-hidden="true" />
               Back
             </button>
@@ -1346,7 +1361,7 @@ export default function AddPage() {
                       type="button"
                       className="add-kind"
                       aria-pressed={kind === k.kind}
-                      onClick={() => setKind(k.kind)}
+                      onClick={() => changeKind(k.kind)}
                     >
                       {k.label}
                     </button>
@@ -1514,6 +1529,9 @@ export default function AddPage() {
     </>
   );
 }
+
+const onTicketStep = () =>
+  (window.history.state as { addStep?: number } | null)?.addStep === 2;
 
 // ── Sub-components ───────────────────────────────────────────
 

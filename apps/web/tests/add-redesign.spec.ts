@@ -1,28 +1,31 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
-import { ADD_WITH_VENUE, openAddChat, openTicketsStep } from './helpers/add';
+import { ADD_WITH_VENUE, openAddChat, openMore, openTicketsStep } from './helpers/add';
 
 async function loginAsTestUser(page: Page) {
   await loginAndSeedAsWorker(page);
 }
 
-/** Answer `enrichment.parseChat` with a fixed parse so tests don't need Groq. */
-async function stubParseChat(page: Page, parsed: Record<string, unknown>) {
+/** Answer one AI procedure with a fixed result so tests don't need Groq. */
+async function stubAi(page: Page, procedure: string, answer: Record<string, unknown>) {
   await page.route('**/api/trpc/**', async (route) => {
     const procs = new URL(route.request().url()).pathname
       .slice('/api/trpc/'.length)
       .split(',');
-    if (procs.length === 1 && procs[0] === 'enrichment.parseChat') {
+    if (procs.length === 1 && procs[0] === procedure) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([{ result: { data: { json: parsed, meta: { values: {} } } } }]),
+        body: JSON.stringify([{ result: { data: { json: answer, meta: { values: {} } } } }]),
       });
       return;
     }
     await route.continue();
   });
 }
+
+const stubParseChat = (page: Page, parsed: Record<string, unknown>) =>
+  stubAi(page, 'enrichment.parseChat', parsed);
 
 /** The browser's local calendar day as YYYY-MM-DD. */
 async function browserToday(page: Page): Promise<string> {
@@ -32,7 +35,7 @@ async function browserToday(page: Page): Promise<string> {
   });
 }
 
-async function useTypedHeadliner(page: Page, name: string) {
+async function keepTypedHeadliner(page: Page, name: string) {
   await page.locator('input[placeholder*="artist"], input[placeholder*="Search for an artist"]').first().fill(name);
   const useOption = page.locator(`text=Use "${name}"`).first();
   if (await useOption.isVisible({ timeout: 2000 }).catch(() => false)) await useOption.click();
@@ -52,7 +55,7 @@ test.describe('Add Show redesign', () => {
     await expect(page.getByPlaceholder(/Describe your show/i)).toBeHidden();
 
     // What is typed survives opening and closing both.
-    await useTypedHeadliner(page, 'Draft Band');
+    await keepTypedHeadliner(page, 'Draft Band');
     await importBtn.click();
     await expect(page.getByRole('button', { name: /Gmail receipts/ })).toBeVisible();
     await expect(page.getByText(/Access is read-only/)).toBeVisible();
@@ -75,7 +78,7 @@ test.describe('Add Show redesign', () => {
     await page.goto(ADD_WITH_VENUE);
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Concert', exact: true }).click();
-    await useTypedHeadliner(page, name);
+    await keepTypedHeadliner(page, name);
   }
 
   test('a past date goes to the Logbook', async ({ page }) => {
@@ -102,6 +105,102 @@ test.describe('Add Show redesign', () => {
     await page.locator('#add-seat').fill('GA');
     await expect(page.getByTestId('add-save')).toHaveText('Save ticket');
     await expect(page.getByTestId('live-preview-compact')).toContainText('Have tickets');
+  });
+
+  test('a bad ticket count or price goes away with the ticket', async ({ page }) => {
+    const name = `Unticked Band ${Date.now()}`;
+    await startConcert(page, name);
+    await page.locator('#add-date').fill('2035-06-15');
+    await openTicketsStep(page);
+    await page.getByTestId('add-have-tickets').check();
+    await page.locator('#add-ticket-count').fill('0');
+    await page.locator('#add-price').fill('-5');
+    await expect(page.getByTestId('add-ticket-count-error')).toBeVisible();
+    await expect(page.getByTestId('add-save')).toBeDisabled();
+
+    await page.getByTestId('add-have-tickets').uncheck();
+    await page.getByTestId('add-save').click();
+    await expect(page.getByText('Show added')).toBeVisible({ timeout: 15000 });
+  });
+
+  test('the browser’s Back goes from the ticket to the show, with everything still there', async ({ page }) => {
+    await startConcert(page, 'Back Band');
+    await page.locator('#add-date').fill('2035-06-15');
+    await openTicketsStep(page);
+    await page.locator('#add-notes').fill('Row by the exit');
+
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Add a show' })).toBeVisible();
+    await expect(page.locator('#add-headliner')).toHaveValue('Back Band');
+    await openTicketsStep(page);
+    await expect(page.locator('#add-notes')).toHaveValue('Row by the exit');
+
+    // The page's own Back leaves no second copy of the step behind it.
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page.locator('#add-headliner')).toHaveValue('Back Band');
+    await page.goForward();
+    await expect(page.locator('#add-notes')).toHaveValue('Row by the exit');
+  });
+
+  test('a name typed before the kind moves to the field that kind shows', async ({ page }) => {
+    await page.goto(ADD_WITH_VENUE);
+    await page.waitForLoadState('networkidle');
+    await page.locator('#add-headliner').fill('Hamilton');
+    await page.getByRole('button', { name: 'Theatre', exact: true }).click();
+    await expect(page.locator('#add-production')).toHaveValue('Hamilton');
+    await page.getByTestId('add-date-later').check();
+    await openTicketsStep(page);
+    await openMore(page);
+    await expect(page.locator('#add-headliner')).toHaveValue('');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Comedy', exact: true }).click();
+    await expect(page.locator('#add-headliner')).toHaveValue('Hamilton');
+  });
+
+  test('a festival can be watched before its dates are known, and corrected later', async ({ page }) => {
+    const name = `Undated Fest ${Date.now()}`;
+    await page.goto(ADD_WITH_VENUE);
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: 'Festival', exact: true }).click();
+    await page.locator('#add-production').fill(name);
+    await page.locator('#add-end-date').fill('2035-08-15');
+    await page.getByTestId('add-date-later').check();
+    await expect(page.locator('#add-end-date')).toBeDisabled();
+    await expect(page.locator('#add-end-date')).toHaveValue('');
+    await page.getByTestId('add-quick-save').click();
+    await page.waitForURL(/\/shows\/[0-9a-f-]{36}/, { timeout: 15000 });
+
+    await page.goto(`/add?editId=${page.url().split('/').pop()!.split('?')[0]}`);
+    await expect(page.locator('#add-production')).toHaveValue(name);
+    await expect(page.locator('#add-ticket-count')).toHaveCount(0);
+    await page.locator('#add-production').fill(`${name} fixed`);
+    await page.getByTestId('add-save').click();
+    await page.waitForURL(/\/shows\/[0-9a-f-]{36}/, { timeout: 15000 });
+    await expect(page.getByRole('heading', { name: `${name} fixed` }).first()).toBeVisible();
+  });
+
+  test('a PDF ticket fills in its time, and drops one typed for another night', async ({ page }) => {
+    const ticket = {
+      headliner: 'PDF Band', production_name: null, venue_name: 'QA Hall', venue_city: 'Testville', venue_state: null,
+      date: '2035-06-15', time: '19:30', seat: 'B 4', price: null, ticket_count: 1, kind_hint: 'concert', confidence: 'high',
+    };
+    const upload = async () => {
+      await page.getByTestId('add-import-toggle').click();
+      await page.locator('#add-import input[type="file"]').setInputFiles({
+        name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4'),
+      });
+      await expect(page.getByText(/Filled in from your PDF ticket/)).toBeVisible();
+    };
+    await stubAi(page, 'enrichment.extractFromPdf', ticket);
+    await upload();
+    await expect(page.locator('#add-time')).toHaveValue('19:30');
+    await expect(page.getByTestId('live-preview-compact')).toContainText('Have tickets');
+
+    await page.unrouteAll();
+    await stubAi(page, 'enrichment.extractFromPdf', { ...ticket, date: '2035-07-01', time: null });
+    await upload();
+    await expect(page.locator('#add-date')).toHaveValue('2035-07-01');
+    await expect(page.locator('#add-time')).toHaveValue('');
   });
 
   for (const size of [
@@ -329,7 +428,7 @@ test.describe('Add Show redesign', () => {
     const name = `Tonight Band ${Date.now()}`;
     await page.goto(ADD_WITH_VENUE);
     await page.locator('button', { hasText: 'Concert' }).first().click();
-    await useTypedHeadliner(page, name);
+    await keepTypedHeadliner(page, name);
     await page.locator('input[type="date"]').first().fill(await browserToday(page));
     await openTicketsStep(page);
     await page.getByTestId('add-have-tickets').check();

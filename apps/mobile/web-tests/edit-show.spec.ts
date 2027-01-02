@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { stubShowDetail, UPCOMING_ID, UPCOMING_SHOW } from './show-detail-fixtures';
 
 // Regression coverage for the edit-show route. The screen presents
 // itself as a `Stack.Screen options={{ presentation: 'modal' }}`,
@@ -130,4 +131,24 @@ test.describe('mobile web — edit show route', () => {
 
     expect(pageErrors, `pageerror events: ${pageErrors.join('\n')}`).toEqual([]);
   });
+});
+
+test('a show without a date can be corrected before one is picked', async ({ page }) => {
+  await stubShowDetail(page);
+  await page.route('**/api/trpc/shows.detail**', (route) => {
+    const json = { ...UPCOMING_SHOW, date: null, state: 'watching', seat: null, pricePaid: null };
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ result: { data: { json } } }]),
+    });
+  });
+  await page.goto(`/show/${UPCOMING_ID}/edit`);
+  await page.getByTestId('title-input').fill('Spelled right');
+  await expect(page.getByTestId('seat-input')).toHaveCount(0);
+  const request = page.waitForRequest((r) => r.url().includes('shows.update'));
+  await page.getByRole('button', { name: 'Save' }).click();
+  const body = (await request).postData() ?? '';
+  expect(body).toContain('"date":null');
+  expect(body).toContain('Spelled right');
 });
