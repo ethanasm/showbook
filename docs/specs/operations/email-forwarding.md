@@ -341,12 +341,25 @@ Tickets from the Gmail import follow the same rules inside `shows.create`. The
 scan marks each with `duplicate` and `unsure` first. Phone apps from before this
 ignore the marks, and still can't tick a ticket for a concert they are watching.
 
-An Apple Wallet pass shared to the phone app follows them too. It opens the add
-form first, and the phone sends the start the pass gives. What the person types
-there goes on the saved show: notes below the notes it has, new acts after its
-lineup, a tour or a festival's last day if it has none. If the notes wouldn't
-fit together, nothing is changed and the pass becomes a show of its own, and so
-does one whose match is unclear, as before.
+An Apple Wallet pass shared to the phone app gets the same page, at
+`/integrations/wallet`. The phone reads the file and sends only what it says:
+`wallet.review` and `wallet.save` (`packages/api/src/routers/wallet.ts`) use the
+same rules and the same `seen` check. Nothing waits on the server, so Cancel
+drops it and the pass can be shared again. A pass is recognised by its serial
+number: shared again it is always for the show it is on, and where that show has
+another day by now, the page only points to it. A pass doesn't say the total or
+how many tickets were bought, so a receipt that comes later fills in both, once.
+Seats are compared without their words ("SEC 101 · ROW C · SEAT 4" is "Section
+101, Row C, Seat 4").
+
+The Add form, filled in from the pass, stays the way in without a connection,
+for a pass with no name or venue, and to change the show, venue or type of a new
+one. Saved there, or from a phone app from before the page, a pass goes on a
+show only when the match is certain. What the person types in the form goes on
+the saved show: notes below the notes it has, new acts after its lineup, a tour
+or a festival's last day if it has none. If the notes wouldn't fit together,
+nothing is changed and the pass becomes a show of its own, and so does one whose
+match is unclear.
 
 An order for two seats is often two passes. When they give a start, the second
 one goes on the same show, which keeps the first seat. When they don't, another

@@ -256,6 +256,22 @@ export function TicketReviewPage({
         {review.conflicts ? (
           <ImportNote Icon={intake.from.Icon} title={IMPORT_WORDS.inEmail} text={emailSays(review.ticket)} />
         ) : null}
+        <View style={styles.actions}>
+          <Button
+            label={optional && intake.source === 'email' ? 'Skip' : later}
+            variant="secondary"
+            disabled={busy && optional}
+            onPress={() => (optional ? intake.onSkip() : leave())}
+          />
+          <Button
+            label={copy.save ?? ''}
+            testID="import-save"
+            loading={intake.saving}
+            disabled={busy}
+            onPress={intake.onSave}
+            style={styles.main}
+          />
+        </View>
         {otherTime ? (
           <ImportLink
             Icon={Clock}
@@ -280,22 +296,6 @@ export function TicketReviewPage({
         {intake.source === 'wallet' ? (
           <Text style={[styles.keep, { color: colors.muted }]}>{IMPORT_WORDS.keepPass}</Text>
         ) : null}
-        <View style={styles.actions}>
-          <Button
-            label={optional && intake.source === 'email' ? 'Skip' : later}
-            variant="secondary"
-            disabled={busy && optional}
-            onPress={() => (optional ? intake.onSkip() : leave())}
-          />
-          <Button
-            label={copy.save ?? ''}
-            testID="import-save"
-            loading={intake.saving}
-            disabled={busy}
-            onPress={intake.onSave}
-            style={styles.main}
-          />
-        </View>
       </>
     );
   };
@@ -316,7 +316,7 @@ export function TicketReviewPage({
             kind={saved?.kind ?? review.ticket.kind}
           />
           <ImportSource {...intake.from} />
-          {saved?.notes ? <ImportNote Icon={StickyNote} title={IMPORT_WORDS.note} text={saved.notes} /> : null}
+          {saved?.notes ? <ImportNote Icon={StickyNote} label={IMPORT_WORDS.note} text={saved.notes} /> : null}
         </View>
         <View
           style={[
@@ -554,9 +554,9 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: 1080, alignSelf: 'center', gap: 16 },
   title: { fontFamily: 'Figtree 800', fontSize: 31, lineHeight: 35, letterSpacing: -1.1 },
   intro: { fontFamily: 'Figtree 400', fontSize: 16, lineHeight: 23, marginTop: 6 },
-  cols: { gap: 18 },
+  cols: { gap: 12 },
   colsWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 32 },
-  stack: { gap: 16 },
+  stack: { gap: 12 },
   side: { flex: 0.91, minWidth: 0 },
   box: { flex: 1.09, minWidth: 0, padding: 24, borderWidth: 1, borderRadius: RADII.md },
   sourceTitle: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 21 },

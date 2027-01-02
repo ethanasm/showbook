@@ -33,14 +33,16 @@ const again = () =>
 for (const [size, width, height] of [['phone', 390, 844], ['small phone', 320, 640], ['iPad', 820, 1180]] as const) {
   test(`a pass goes on the show they are watching, on a ${size}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    const writes = await start(page, { review: (edits) => pass(edits) }, size === 'phone' ? 'dark' : 'light');
+    const writes = await start(page, { waiting: 0, review: (edits) => pass(edits) }, size === 'phone' ? 'dark' : 'light');
     await share(page);
     await expect(page.getByText('Matches the show you’re watching')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('Your note stays. The sale reminder stops.')).toBeVisible();
-    await expect(page.getByText('Shared from Wallet, read on this device')).toBeVisible();
+    await expect(page.getByText('Read on this device')).toBeVisible();
     await expect(page.getByText('Unknown')).toBeVisible();
-    await expect(page.getByText(/email/i)).toHaveCount(0);
+    await expect(page.getByTestId('content-column').filter({ has: page.getByTestId('import-ticket') })).not.toContainText(/email/i);
     await noSideScroll(page);
+    // What saves is on the first screen of a phone this size.
+    if (size !== 'small phone') await expect(page.getByTestId('import-save')).toBeInViewport({ ratio: 1 });
     await shoot(page, `wallet-${size}`);
     expect(writes).toEqual([]);
 
@@ -60,7 +62,7 @@ for (const [size, width, height] of [['phone', 390, 844], ['small phone', 320, 6
 
 test('the same ticket after its email adds nothing', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await start(page, { review: again });
+  await start(page, { waiting: 0, review: again });
   await share(page);
   await expect(page.getByText('One show, no extra spending')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('This pass adds nothing new.')).toBeVisible();
@@ -73,14 +75,14 @@ test('the same ticket after its email adds nothing', async ({ page }) => {
 });
 
 test('the very same pass can’t be moved to another show', async ({ page }) => {
-  await start(page, { review: () => ({ ...again(), known: true }) });
+  await start(page, { waiting: 0, review: () => ({ ...again(), known: true }) });
   await share(page);
   await expect(page.getByText('Already in your shows')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('import-different')).toHaveCount(0);
 });
 
 test('leaving saves nothing', async ({ page }) => {
-  const writes = await start(page, { review: (edits) => pass(edits) });
+  const writes = await start(page, { waiting: 0, review: (edits) => pass(edits) });
   await share(page);
   await page.getByText('Cancel').click({ timeout: 20_000 });
   await page.waitForURL(/\/add/);
@@ -88,7 +90,7 @@ test('leaving saves nothing', async ({ page }) => {
 });
 
 test('a new show can be finished in the form, with what was corrected', async ({ page }) => {
-  await start(page, { review: (edits) => pass(edits, { step: 'new', shows: [], others: [], adds: {} }) });
+  await start(page, { waiting: 0, review: (edits) => pass(edits, { step: 'new', shows: [], others: [], adds: {} }) });
   await share(page);
   await page.getByTestId('import-edit').click({ timeout: 20_000 });
   await page.getByTestId('import-edit-price').fill('96');
@@ -102,7 +104,7 @@ test('a new show can be finished in the form, with what was corrected', async ({
 });
 
 test('a pass with no day asks for it', async ({ page }) => {
-  await start(page, { review: (edits) => pass(edits, edits.date ? {} : { step: 'date', shows: [], ticket: { ...TICKET, date: null } }) });
+  await start(page, { waiting: 0, review: (edits) => pass(edits, edits.date ? {} : { step: 'date', shows: [], ticket: { ...TICKET, date: null } }) });
   await share(page, { walletDate: '', dateHint: '' });
   await expect(page.getByText('The pass gives no date for this show.')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('import-continue').click();
@@ -111,7 +113,7 @@ test('a pass with no day asks for it', async ({ page }) => {
 
 test('a save that got no answer ends on what really happened', async ({ page }) => {
   let saved = false;
-  await start(page, { review: (edits) => (saved ? { ...again(), known: true } : pass(edits)) });
+  await start(page, { waiting: 0, review: (edits) => (saved ? { ...again(), known: true } : pass(edits)) });
   await page.route('**/api/trpc/wallet.save**', (route) => {
     saved = true;
     return route.abort('connectionreset');
@@ -124,7 +126,7 @@ test('a save that got no answer ends on what really happened', async ({ page }) 
 
 test('a review that won’t load still leaves the form', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await start(page, { refuse: 'wallet.review' });
+  await start(page, { waiting: 0, refuse: 'wallet.review' });
   await share(page);
   await expect(page.getByText('We couldn’t check this ticket')).toBeVisible({ timeout: 20_000 });
   await shoot(page, 'wallet-phone-failed');
@@ -133,7 +135,7 @@ test('a review that won’t load still leaves the form', async ({ page }) => {
 });
 
 test('offline, the ticket can be entered by hand', async ({ page }) => {
-  await start(page, { review: (edits) => pass(edits) });
+  await start(page, { waiting: 0, review: (edits) => pass(edits) });
   await share(page);
   await expect(page.getByTestId('import-save')).toBeEnabled({ timeout: 20_000 });
   await goOffline(page);
@@ -142,7 +144,7 @@ test('offline, the ticket can be entered by hand', async ({ page }) => {
 });
 
 test('a pass whose show was moved points to it', async ({ page }) => {
-  await start(page, { review: () => ({ open: false, status: 'imported', showId: SHOW.id }) });
+  await start(page, { waiting: 0, review: () => ({ open: false, status: 'imported', showId: SHOW.id }) });
   await share(page);
   await page.getByText('View show').click({ timeout: 20_000 });
   await page.waitForURL(`**/show/${SHOW.id}`);

@@ -21,7 +21,7 @@ const PENDING = {
 };
 
 type Edits = { time?: string; price?: string; date?: string; seat?: string };
-type Server = { review?: (edits: Edits, choice?: string) => object; refuse?: string };
+type Server = { review?: (edits: Edits, choice?: string) => object; refuse?: string; waiting?: number };
 
 /** A receipt with no start time, for a day with two showings. */
 export const receipt = (edits: Edits) => {
@@ -41,7 +41,7 @@ export const receipt = (edits: Edits) => {
   };
 };
 
-export async function start(page: Page, { review = receipt, refuse }: Server = {}, theme = 'light') {
+export async function start(page: Page, { review = receipt, refuse, waiting = 1 }: Server = {}, theme = 'light') {
   const writes: { path: string; input: Record<string, unknown> }[] = [];
   await page.addInitScript((preference) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'web-shim-test-token');
@@ -77,7 +77,7 @@ export async function start(page: Page, { review = receipt, refuse }: Server = {
         'wallet.save': { showId: SHOW.id, changed: false },
         'emailForwarding.status': { configured: true, address: 'tickets+fan@in.example.com', receivedToday: 1, dailyCap: 25 },
         'emailForwarding.pending': { tickets: [PENDING], confirmation: null },
-        'emailForwarding.pendingCount': { count: 1 },
+        'emailForwarding.pendingCount': { count: waiting },
         'emailForwarding.importTickets': { imported: 1, matched: 1, failed: 0, missing: 0, changed: 0, showIds: { [ID]: SHOW.id } },
         'emailForwarding.dismiss': { dismissed: 1 },
       };

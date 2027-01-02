@@ -92,7 +92,8 @@ export default function WalletTicketScreen(): React.JSX.Element {
         movable: !review.known,
         stale: query.isPlaceholderData,
         saving: save.isPending,
-        problem: save.error ? IMPORT_WORDS.unsure : save.data?.changed ? IMPORT_WORDS.changed : null,
+        // Once the pass is on a show, a lost answer has been found.
+        problem: save.error && !review.known ? IMPORT_WORDS.unsure : save.data?.changed ? IMPORT_WORDS.changed : null,
         lookAgain: () => void utils.wallet.review.invalidate(),
         onChange: save.reset,
         // The server saves this only if it is still what the page shows.

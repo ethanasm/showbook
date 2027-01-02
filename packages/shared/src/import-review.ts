@@ -62,7 +62,7 @@ export const IMPORT_WORDS = {
   different: 'This is a different show',
   source: 'Email you forwarded',
   wallet: 'Apple Wallet',
-  walletSource: 'Shared from Wallet, read on this device',
+  walletSource: 'Read on this device',
   byHand: 'Enter details by hand',
   otherKind: 'Change the show, venue or type',
   inEmail: 'This ticket says',
