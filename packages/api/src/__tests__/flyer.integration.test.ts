@@ -6,7 +6,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { eq, like } from 'drizzle-orm';
-import { announcements, db, performances, shows, users } from '@showbook/db';
+import { announcements, db, listedProductions, performances, shows, users } from '@showbook/db';
 import { cleanFlyer } from '../flyer';
 import { recordPerformance } from '../performances';
 import { callerFor, cleanupByPrefix, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
@@ -48,6 +48,7 @@ const list = (localTime: string, more: { localDate?: string; sourceId?: string }
 
 const cleanup = async () => {
   await db.delete(users).where(like(users.id, `${PREFIX}%`));
+  await db.delete(listedProductions).where(eq(listedProductions.source, PREFIX));
   await cleanupByPrefix(PREFIX);
 };
 
@@ -130,6 +131,19 @@ describe('a flyer', () => {
     const empty = await watch();
     for (const showId of [kept, empty]) await api.enrichment.linkFlyer({ showId, performanceId });
     assert.deepEqual([(await show(kept)).ticketUrl, (await show(empty)).ticketUrl], ['https://mine.test/rent', 'https://listing.test/rent']);
+  });
+
+  it('leaves the stage of the old venue behind, and keeps it at the same one', async () => {
+    const { api, watch, show } = await setUp('stage');
+    const [production] = await db
+      .insert(listedProductions)
+      .values({ source: PREFIX, url: 'https://playhouse.test/rent', title: TITLE, firstSeenAt: new Date(), lastSeenAt: new Date() })
+      .returning({ id: listedProductions.id });
+    const from = { listedProductionId: production!.id };
+    const { id: performanceId } = await list('19:30');
+    const [away, same] = [await watch(from), await watch({ ...from, venueId: BRAVA })];
+    for (const showId of [away, same]) await api.enrichment.linkFlyer({ showId, performanceId });
+    assert.deepEqual([(await show(away)).listedProductionId, (await show(same)).listedProductionId], [null, production!.id]);
   });
 
   it('never moves a show that has a date, a ticket, or another owner', async () => {

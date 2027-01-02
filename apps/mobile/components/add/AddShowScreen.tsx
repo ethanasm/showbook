@@ -61,6 +61,7 @@ import { TabBarSafeArea, usesNativeTabBar } from '../TabBarSafeArea';
 import { AddPreviewTicket } from './AddPreviewTicket';
 import { AddStarters, type ImportSource } from './AddStarters';
 import { SavedShowCard } from './SavedShowCard';
+import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
 import { CheckRow } from '../CheckRow';
 import { TimeField } from '../TimeField';
@@ -593,6 +594,7 @@ export function AddShowScreen({
       onLayout={onRootLayout}
       testID="add-screen"
     >
+      <FollowLimitSheet />
       <View
         onLayout={keyboard.onHeaderLayout}
         style={[

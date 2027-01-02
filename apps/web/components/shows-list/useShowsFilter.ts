@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ShowKind } from "@/components/design-system";
-import { applyEffectiveShowState, matchesSearchQuery } from "@showbook/shared";
+import { matchesSearchQuery } from "@showbook/shared";
 import { clampPage } from "@/lib/pagination";
 import { trpc } from "@/lib/trpc";
 import { renderClock, useHydrated } from "@/lib/useHydrated";
 import {
   compareShows,
   defaultDirFor,
+  effectiveShows,
   logbookYearButtons,
   getYear,
   type CalView,
@@ -149,13 +150,13 @@ export function useShowsFilter({ mode, pageSize, serverToday }: UseShowsFilterAr
   // Effective state: a ticketed show reads as 'past' from 4 AM the
   // morning after, without waiting for the nightly DB transition. That
   // depends on the browser's clock, so the server's HTML has the stored state.
-  const shows = useMemo(() => {
-    const rows = (allShows ?? []) as ShowData[];
-    return hydrated ? rows.map((s) => applyEffectiveShowState(s)) : rows;
-  }, [allShows, hydrated]);
+  const shows = useMemo(
+    () => effectiveShows((allShows ?? []) as ShowData[], hydrated),
+    [allShows, hydrated],
+  );
   const allShowsUnfiltered = useMemo(
-    () => (allShowsUnfilteredRaw ?? []) as ShowData[],
-    [allShowsUnfilteredRaw],
+    () => effectiveShows((allShowsUnfilteredRaw ?? []) as ShowData[], hydrated),
+    [allShowsUnfilteredRaw, hydrated],
   );
 
 

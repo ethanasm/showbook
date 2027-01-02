@@ -1541,6 +1541,7 @@ export const showsRouter = router({
           venueId,
           // Another day or place is another performance.
           performanceId: dates.date === current.date && venueId === current.venueId ? current.performanceId : null,
+          ...(venueId !== current.venueId && { listedProductionId: null }),
         };
       };
 

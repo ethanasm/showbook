@@ -191,6 +191,7 @@ export async function linkFlyer(
       date: localDate,
       performanceId: id,
       venueId,
+      listedProductionId: sql`case when ${shows.venueId} = ${venueId} then ${shows.listedProductionId} end`,
       updatedAt: new Date(),
       // The flyer's link is the one just checked. A saved one stays over the listing's.
       ticketUrl: input.link || sql`coalesce(${shows.ticketUrl}, ${ticketUrl})`,

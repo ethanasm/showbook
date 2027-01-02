@@ -376,6 +376,9 @@ export async function mockCatalogTrpc(page: Page, opts: CatalogMockOptions = {})
             return { preferences: { compactMode: false } };
           case 'spotify.connectionStatus':
             return { connected: false };
+          // The coverage card is off, as on the live site (venue-coverage.spec.ts has it on).
+          case 'venues.coverage':
+            return null;
           default:
             return [];
         }

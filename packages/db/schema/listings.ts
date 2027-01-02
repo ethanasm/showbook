@@ -1,10 +1,12 @@
 import { date, index, pgTable, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { venues } from './venues';
 
 /**
  * What a venue's own website says is on, as read: one row per production.
  * With `VENUE_SHOWS=on`, `publishListings` (packages/jobs) copies from here
- * into `announcements` and `performances`, which is why none of these points
- * at a venue, an artist or a person.
+ * into `announcements` and `performances`, which is why what was
+ * read points at no venue, artist or person. The `shown_*` columns say what
+ * that copy showed.
  */
 export const listedProductions = pgTable(
   'listed_productions',
@@ -17,6 +19,27 @@ export const listedProductions = pgTable(
     title: text('title').notNull(),
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+    /** Its first and last day, from a site that doesn't name each performance. */
+    runStart: date('run_start'),
+    runEnd: date('run_end'),
+    /** The stage that site names for the whole run. */
+    room: text('room'),
+    /** The stage's own street, when it isn't at the company's address. Only then is it somewhere to send people. */
+    roomAddress: text('room_address'),
+    /** Who else plays. */
+    support: text('support').array(),
+    /** What the site says about tickets for the whole of it. `moved`: it goes on at another venue. */
+    saleState: text('sale_state', { enum: ['on_sale', 'sold_out', 'moved'] }),
+    /** The first read that no longer listed it. Null while it is listed. */
+    missingSince: timestamp('missing_since', { withTimezone: true }),
+    /**
+     * What people could see of it in Discover, kept after Ticketmaster's
+     * listing takes its place: where, until which day for a run, and the
+     * artists it was linked to. That is no news a second time.
+     */
+    shownVenueId: uuid('shown_venue_id').references(() => venues.id, { onDelete: 'set null' }),
+    shownRunEnd: date('shown_run_end'),
+    shownPerformerIds: uuid('shown_performer_ids').array(),
   },
   (table) => [uniqueIndex('listed_productions_url_uq').on(table.source, table.url)],
 );
@@ -58,6 +81,8 @@ export const listedPerformances = pgTable(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
     /** The first read that no longer listed it. Null while it is listed. */
     missingSince: timestamp('missing_since', { withTimezone: true }),
+    /** When it was first in Discover. */
+    shownAt: timestamp('shown_at', { withTimezone: true }),
   },
   (table) => [
     uniqueIndex('listed_performances_source_uq').on(table.productionId, table.sourceId),
@@ -66,7 +91,17 @@ export const listedPerformances = pgTable(
 );
 
 /** When each venue's website was last read with no page failing. */
-export const listingReads = pgTable('listing_reads', {
-  source: text('source').primaryKey(),
-  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull(),
-});
+export const listingReads = pgTable(
+  'listing_reads',
+  {
+    source: text('source').primaryKey(),
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull(),
+    /** The venue it is, while its shows are in Discover (`VENUE_SHOWS`). */
+    venueId: uuid('venue_id').references(() => venues.id, { onDelete: 'set null' }),
+    /** The venue's own page with everything that is on. */
+    officialUrl: text('official_url'),
+    /** Whether the site names each performance or only when a production runs. */
+    level: text('level', { enum: ['performances', 'productions'] }).notNull().default('performances'),
+  },
+  (table) => [index('listing_reads_venue_idx').on(table.venueId)],
+);

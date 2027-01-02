@@ -42,6 +42,8 @@ export interface FollowLimitInfo {
   max: number;
   /** What counts now, to choose which one gives way. */
   active: { id: string; name: string }[];
+  /** What they wanted to follow. */
+  wanted: string | null;
 }
 
 /** One more than Free Logbook has room for. The clients ask which one to set aside and try again with `replacing`. */

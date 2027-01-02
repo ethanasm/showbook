@@ -24,6 +24,7 @@ import { DISCOVER_FEED_LIMIT, isNonWatchableKind, KIND_LABELS, regionBbox } from
 import { matchOrCreatePerformer } from '../performer-matcher';
 import { showAlertsOn } from '../show-alerts';
 import { activeFollowIds } from '../active-follows';
+import { leavePerformance } from '../schedule/leave';
 import { applyNestedVenueNameOverrides } from '../venue-names';
 import { LISTING_PREFIX, listedChoices, withListings } from '../venue-listings';
 import {
@@ -213,7 +214,9 @@ async function choosePerformance(
     .where(and(eq(shows.id, show.id), eq(shows.state, 'watching')))
     .returning();
   // They got tickets in the meantime, so it is no longer ours to move.
-  return moved ?? show;
+  if (!moved) return show;
+  await leavePerformance(q, show.id);
+  return { ...moved, ticketStatus: moved.ticketStatus === 'cancelled' ? null : moved.ticketStatus };
 }
 
 export const discoverRouter = router({
@@ -988,13 +991,18 @@ export const discoverRouter = router({
           });
         }
       }
-      if (existing) return choosePerformance(db, existing, chosen);
+      if (existing) return db.transaction((tx) => choosePerformance(tx, existing, chosen));
       await assertUnderShowCap(db, userId);
 
       const isRun =
         announcement.runStartDate !== null &&
         announcement.runEndDate !== null &&
         announcement.runStartDate !== announcement.runEndDate;
+      // One night that we know the performance of: there is nothing to ask.
+      if (input.performanceId === undefined && !isRun && announcement.sourceEventId?.startsWith(LISTING_PREFIX)) {
+        const choices = await listedChoices(db, input.announcementId);
+        if (choices.length === 1) chosen = choices[0]!;
+      }
       const isDatePickingRun = isRun && announcement.kind !== 'festival';
 
       const showDate: string | null = chosen
@@ -1047,6 +1055,8 @@ export const discoverRouter = router({
             venueId: announcement.venueId,
             date: showDate,
             performanceId: chosen?.id ?? null,
+            // A venue's own listing has the id of its production.
+            listedProductionId: announcement.sourceEventId?.startsWith(LISTING_PREFIX) ? announcement.id : null,
             endDate: showEndDate,
             productionName:
               isRun || isProduction || announcement.kind === 'festival'

@@ -68,13 +68,15 @@ defaults and inline notes. The groups are below.
 
 `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` file's text, line breaks as `\n`): Apple's push key. Unset → no phone is registered and nothing is sent. Don't set them yet: no published app can receive notifications. [How it works](specs/push-notifications.md)
 
-`SHOW_ALERTS=on` shows ticket sales on watched shows and the Show alerts settings, on the website and in the app, finds news about followed artists and venues, and sends the daily email at 8 AM by each reader's clock, in its new look and led by that news. Still being built. Off unless set
+`SHOW_ALERTS=on` shows ticket sales on watched shows and the Show alerts settings, on the website and in the app, finds news about followed artists and venues, and sends the daily email at 8 AM by each reader's clock, in its new look and led by that news. It also shows on a venue's page where its shows come from and lets people note its official page, and gives a show saved without a date one. Still being built. Off unless set
 
 ### Venue listings (optional)
 
 In production a nightly job reads the venue websites listed in `packages/scrapers/src/listings/sources.ts`. `VENUE_LISTINGS=off` stops it.
 
 `VENUE_SHOWS=on` puts those shows in Discover, where saving one asks which performance. Off unless set. The setting takes effect at the nightly run (06:35 ET), not at once. To undo it, take `VENUE_SHOWS` away and let one nightly run remove the shows from Discover before you set `VENUE_LISTINGS=off`, because the same job does both. Shows people already saved stay theirs
+
+`VENUE_PILOT` names the pilot websites to read as well, separated by commas: `sf-playhouse`, `the-independent`. Unset, neither is asked anything. Taking one out removes its shows from Discover at the next nightly run
 
 ### Ticket sale times (optional)
 

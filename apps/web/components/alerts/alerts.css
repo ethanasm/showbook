@@ -218,3 +218,29 @@
   line-height: 1.4;
   text-transform: uppercase;
 }
+
+/* One of a few */
+.al-picks {
+  display: flex;
+  flex-direction: column;
+}
+.al-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.al-pick input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 0 0 4px;
+  accent-color: var(--accent);
+}
+.al-rows--plain li {
+  border-bottom: 0;
+}

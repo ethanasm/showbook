@@ -687,6 +687,20 @@
       "when": 1798909200000,
       "tag": "0097_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798912800000,
+      "tag": "0098_venue_coverage",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798916400000,
+      "tag": "0099_run_listings",
+      "breakpoints": true
     }
   ]
 }

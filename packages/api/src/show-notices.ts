@@ -6,7 +6,7 @@
 
 import { and, asc, eq, gt, gte, inArray, isNotNull, or } from 'drizzle-orm';
 import {
-  announcements, listedPerformances, performances, performanceSales, performers, showNotices, showPerformers, shows, venues, type Database,
+  announcements, listedPerformances, listedProductions, performances, performanceSales, performers, showNotices, showPerformers, shows, venues, type Database,
 } from '@showbook/db';
 import { noticeWords, todayInTimeZone, type NoticeWords } from '@showbook/shared';
 import { loadPerformerNameOverrides } from './performer-names';
@@ -103,9 +103,10 @@ async function readNotices(db: Database, userId: string, rows: Row[], now: Date)
         venue: ownVenues.get(row.venueId) ?? venue.name,
         // Older imports store this word for a city nobody knew.
         city: venue.city === 'Unknown' ? null : venue.city,
-        room: performance ? await roomOf(db, performance.sourceId, venue.name) : null,
+        room: await roomOf(db, performance?.sourceId ?? null, listing.id, venue.name),
         dates,
         runStart: row.kind === 'extension' ? listing.runStartDate : null,
+        runEnd: !performance && !listing.performanceDates && listing.runEndDate !== listing.runStartDate ? listing.runEndDate : null,
         startsAt: performance?.startsAt ?? null,
         timeZone,
         sameDay: dates.length === 1 && performance !== undefined && (await alsoThatDay(db, performance)),
@@ -120,13 +121,13 @@ async function readNotices(db: Database, userId: string, rows: Row[], now: Date)
 }
 
 /** Where a company plays that isn't at home, by its own website. */
-async function roomOf(db: Database, sourceId: string, venue: string): Promise<string | null> {
+async function roomOf(db: Database, sourceId: string | null, announcementId: string, venue: string): Promise<string | null> {
   // Ticketmaster's ids aren't ours, and asking for one as if it were fails.
-  if (!UUID.test(sourceId)) return null;
-  const [listed] = await db
-    .select({ room: listedPerformances.room })
-    .from(listedPerformances)
-    .where(eq(listedPerformances.id, sourceId));
+  if (sourceId && !UUID.test(sourceId)) return null;
+  // A run without its performances names the room for all of it.
+  const [listed] = sourceId
+    ? await db.select({ room: listedPerformances.room }).from(listedPerformances).where(eq(listedPerformances.id, sourceId))
+    : await db.select({ room: listedProductions.room }).from(listedProductions).where(eq(listedProductions.id, announcementId));
   return listed?.room && listed.room !== venue ? listed.room : null;
 }
 

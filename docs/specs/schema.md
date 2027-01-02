@@ -18,6 +18,7 @@ The core entity. A live event as it relates to the user — both objective event
 | `date` | date | no | user input or enrichment | Start date. For festivals, this is day 1 |
 | `end_date` | date | yes | user input | Only used for multi-day festivals. Null for single-day shows |
 | `performance_id` | uuid | yes | system | The Performance this is for, when it is known |
+| `listed_production_id` | uuid | yes | system | What it was saved from on a venue's own website. Names its stage, also once the listing has left Discover. Cleared when the show moves to another venue |
 | `seat` | string | yes | user input | e.g. "ORCH L · 14", "GA FLOOR". Null for `watching` |
 | `price_paid` | decimal | yes | user input | What the user actually paid. Null for `watching` |
 | `tour_name` | string | yes | enrichment (setlist.fm) | |
@@ -398,7 +399,7 @@ phone): [push-notifications.md](push-notifications.md). Empty while push is off.
 
 ## Listed production and performance
 
-`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. With `VENUE_SHOWS=on` the same job copies them into `announcements` (with the production's id) and `performances` (`source_id` is the listed performance's id), which is what Discover reads. They point at no venue, artist or person. `listing_reads` holds when each website was last read with no page failing, which the morning check looks at. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
+`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. With `VENUE_SHOWS=on` the same job copies them into `announcements` (with the production's id) and `performances` (`source_id` is the listed performance's id), which is what Discover reads. What was read points at no venue, artist or person. `shown_venue_id`, `shown_run_end` and `shown_performer_ids` of a production, and `shown_at` of a performance, say what of it was in Discover, which keeps a night from being announced again when Ticketmaster lists it later. A site that says only when a production runs fills `run_start`, `run_end`, `room` and `room_address` of the production and no performances; `missing_since` is then the production's own (migration 0099). `listing_reads` holds when each website was last read with no page failing, which the morning check and a venue's coverage card look at; its `venue_id` (empty while `VENUE_SHOWS` is off), `official_url` and `level` are for that card. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
 
 ---
 
@@ -452,6 +453,18 @@ Defines geographic areas for the Discover region feed and its Region filter. A u
 | `active` | boolean | Default true. Which follows count on Free Logbook, as they chose; ignored with Pro and while plans are off. Read it through `activeFollowIds` (`packages/api/src/active-follows.ts`), never directly |
 
 **Composite PK:** `(user_id, venue_id)`
+
+### venue_listing_suggestions
+
+An official page somebody noted for a venue. Only they see it, and nothing ever fetches it. One per person and venue, 50 per person (`suggestListing` in `packages/api/src/venue-coverage.ts`).
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `user_id` | FK → User | ON DELETE CASCADE |
+| `venue_id` | FK → Venue | ON DELETE SET NULL |
+| `venue_name` | text | As it was called then, for "Download your data" |
+| `url` | text | https only |
+| `created_at` | timestamp | |
 
 ### user_performer_follows
 

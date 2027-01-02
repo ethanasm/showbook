@@ -158,6 +158,7 @@ export async function startStack() {
       // Off on the live site until it is switched on there.
       VENUE_SHOWS: 'on',
       SCHEDULE_CHANGES: 'on',
+      VENUE_PILOT: 'sf-playhouse',
       SHOW_ALERTS: 'on',
       NODE_OPTIONS: `--require ${path.join(here, 'preload.cjs')}`,
       JOURNEY_LEDGER: ledgerPath,
@@ -218,6 +219,15 @@ export async function setClock(offset) {
   writeFileSync(clockPath, String(Number(match[1]) * UNITS[match[2] ?? 'ms']));
   // The server rereads it every 100 ms.
   await new Promise((resolve) => setTimeout(resolve, 250));
+}
+
+/**
+ * Opens a page and waits until React has put its late parts in place. Until
+ * then a part is there twice, once hidden, and a locator finds both.
+ */
+export async function openPage(page, path) {
+  await page.goto(path);
+  await page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'));
 }
 
 /** Outside calls the server tried, oldest first. */
