@@ -196,7 +196,7 @@ All images have `fallback: true` — do NOT store these. Note the URL path `/dam
 
 ### Ticket sale times
 
-Every event carries its public sale and its presales under `sales`, in the same answer the ingest already asks for. `readTmListing` (`packages/api/src/ticketmaster.ts`) reads them and `packages/jobs/src/collect-ticket-sales.ts` stores them after each ingest, in [`performances` and `performance_sales`](schema.md#performance-sale). That makes no call of its own. The page of a watched show names them when `SHOW_ALERTS=on`; `TICKET_SALES=off` stops it.
+Every event carries its public sale and its presales under `sales`, in the same answer the ingest already asks for. `readTmListing` (`packages/api/src/ticketmaster.ts`) reads them and `packages/jobs/src/collect-ticket-sales.ts` stores them after each ingest, in [`performances` and `performance_sales`](schema.md#performance-sale). That makes no call of its own. `TICKET_SALES=off` stops the collecting. The page of a watched show names the times when `SHOW_ALERTS=on`.
 
 - `startTBD` means the time is still to be announced. The time beside it is a placeholder (1900) and is dropped, and so is one more than three years before the show. The sale is kept without a time.
 - A postponed show can carry a placeholder date. The performance keeps the date it had until Ticketmaster names a new one.
