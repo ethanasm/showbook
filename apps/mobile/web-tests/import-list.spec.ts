@@ -11,7 +11,7 @@ const EVENT = {
 
 async function start(page: Page, { theme = 'light', pass = false } = {}) {
   let address: string | null = null;
-  const server = { down: false, calls: [] as string[] };
+  const server = { down: false, slow: null as Promise<void> | null, calls: [] as string[] };
   await page.addInitScript(({ preference, shots }) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'web-shim-test-token');
     localStorage.setItem('secureStore::showbook.auth.user', JSON.stringify({ id: 'web-shim-list', email: 'fan@example.com', name: 'Fan', image: null }));
@@ -26,6 +26,7 @@ async function start(page: Page, { theme = 'light', pass = false } = {}) {
   }, { preference: theme, shots: Boolean(process.env.IMPORT_SHOTS) });
   await page.route('**/api/trpc/**', async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname.includes('fetchTMEventByUrl')) await server.slow;
     const answers = (url.pathname.split('/api/trpc/')[1] ?? '').split(',').map((path) => {
       server.calls.push(path);
       if (path === 'enrichment.fetchTMEventByUrl' && server.down) {
@@ -129,4 +130,24 @@ test('a Ticketmaster link fills the form, and one that fails keeps the link', as
   await expect(page.getByTestId('import-list')).toHaveCount(0);
   await expect(page.locator('input[value="Rent"]').first()).toBeVisible();
   expect(server.calls).not.toContain('shows.create');
+});
+
+test('an event that arrives after the list was left changes nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const server = await start(page);
+  let answer = () => {};
+  server.slow = new Promise((resolve) => {
+    answer = resolve;
+  });
+  await openList(page);
+  await page.getByTestId('add-link-import').click();
+  await expect(page.getByTestId('add-link-import')).toHaveAttribute('aria-expanded', 'true');
+  await page.getByTestId('import-link').fill('https://www.ticketmaster.com/rent/event/1C00');
+  await page.getByTestId('import-link-fill').click();
+  await page.getByTestId('import-by-hand').click();
+  const arrived = page.waitForResponse(/fetchTMEventByUrl/);
+  answer();
+  await (await arrived).finished();
+  await expect(title(page)).toHaveValue('Wolf Parade');
+  await expect(page.locator('input[value="Rent"]')).toHaveCount(0);
 });

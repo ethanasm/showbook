@@ -1380,7 +1380,7 @@ export default function AddPage() {
                     onClick={() => setMoreOpen(!showMore)}
                   >
                     {moreLabel}
-                    <ChevronDown size={18} aria-hidden="true" className="add-start__chev" />
+                    <ChevronDown size={18} aria-hidden="true" className="add-more__chev" />
                   </button>
                   {showMore && (
                     <div id="add-more-panel" className="add-section">

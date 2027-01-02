@@ -302,6 +302,12 @@ textarea.add-in__control {
 .add-start__btn svg {
   flex: none;
 }
+.add-more__chev {
+  transition: transform 150ms ease;
+}
+[aria-expanded="true"] > .add-more__chev {
+  transform: rotate(180deg);
+}
 .add-start__done {
   margin: 0;
   font-size: var(--fs-body);

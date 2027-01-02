@@ -20,6 +20,14 @@ export const IMPORT_LIST = {
   draftText: 'Return to manual entry at any time. We’ll keep what you typed.',
 } as const;
 
+/** Why a Ticketmaster link filled nothing in. */
+export function linkProblem(error: unknown): string {
+  const code = (error as { data?: { code?: unknown } | null } | null)?.data?.code;
+  return code === 'NOT_FOUND' || code === 'BAD_REQUEST'
+    ? 'We couldn’t find that event. Check the link and try again.'
+    : 'Ticketmaster didn’t answer. Try again in a moment.';
+}
+
 export const FORWARD_WORDS = {
   title: 'Forward an email',
   intro: 'Send receipts and updates to your private Showbook address.',

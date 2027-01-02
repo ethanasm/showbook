@@ -20,11 +20,11 @@ import {
   savedEntrance,
 } from "@showbook/shared";
 import { Button, CenteredMessage, Field, FieldInput } from "@/components/design-system";
+import { backToEmails, backToForm } from "@/lib/add-steps";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Choice, Note, Source } from "./ImportParts";
 import { ImportTicketCard } from "./ImportTicketCard";
-import { IMPORT_HOME } from "./TicketReviewPage";
 import "./import.css";
 
 type Pick = "fresh" | "kept" | "own" | null;
@@ -56,7 +56,8 @@ export function NewsReviewPage({ id }: { id: string }) {
   const refresh = () => Promise.all([utils.emailForwarding.invalidate(), utils.shows.invalidate(), utils.schedule.invalidate(), refreshCounts()]);
   const leave = () => {
     void refresh();
-    router.replace(review?.show ? `/shows/${review.show.id}` : IMPORT_HOME);
+    if (review?.show) router.replace(`/shows/${review.show.id}`);
+    else backToEmails(router, true);
   };
   const save = trpc.emailForwarding.saveNews.useMutation({ onSuccess: leave, onError: () => void refresh() });
   const drop = trpc.emailForwarding.dropNews.useMutation({ onSuccess: leave, onError: () => void refresh() });
@@ -74,7 +75,7 @@ export function NewsReviewPage({ id }: { id: string }) {
         </div>
         <div className="imp-actions">
           {broken && <Button onClick={() => void query.refetch()}>Try again</Button>}
-          <Button variant="soft" href={IMPORT_HOME}>Ticket emails</Button>
+          <Button variant="soft" onClick={() => backToEmails(router)}>Ticket emails</Button>
         </div>
       </div>
     );
@@ -100,11 +101,11 @@ export function NewsReviewPage({ id }: { id: string }) {
   return (
     <div className="imp-page" data-testid="news-review" data-step={review.step}>
       <div className="imp-bar">
-        <button type="button" className="imp-link imp-link--muted" onClick={() => (showId ? setShowId(undefined) : router.push(IMPORT_HOME))}>
+        <button type="button" className="imp-link imp-link--muted" onClick={() => (showId ? setShowId(undefined) : backToEmails(router))}>
           <ArrowLeft size={18} aria-hidden="true" />
           Back
         </button>
-        <Button variant="soft" size="sm" href="/add" aria-label="Close" icon={<X aria-hidden="true" />} />
+        <Button variant="soft" size="sm" onClick={() => backToForm(router, 3)} aria-label="Close" icon={<X aria-hidden="true" />} />
       </div>
       <header className="imp-head">
         <h1 ref={heading} tabIndex={-1}>{copy.title}</h1>

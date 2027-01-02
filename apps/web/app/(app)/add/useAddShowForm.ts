@@ -616,15 +616,20 @@ export function useAddShowForm() {
   }, []);
 
   /** Open or close the import list. The draft is never touched. */
+  const linkTry = useRef(0);
   const showImport = useCallback((open: boolean) => {
     setImportOpen(open);
+    // Left: an event that arrives now would replace what is typed since.
+    if (!open) linkTry.current++;
     if (open) setImportedFrom(null);
   }, []);
 
   const handleImportFromUrl = useCallback(async () => {
     if (!importUrlValue.trim()) return;
+    const sent = linkTry.current;
     try {
       const result = await fetchTMEvent.mutateAsync({ url: importUrlValue.trim() });
+      if (linkTry.current !== sent) return;
       handleSelectTmResult(result);
       setImportUrlOpen(false);
       setImportUrlValue("");

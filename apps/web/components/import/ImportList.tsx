@@ -2,7 +2,7 @@
 
 import type { ChangeEventHandler, ReactNode, RefObject } from "react";
 import { FileText, Link2, Mail, Pencil, ScanLine, ShieldCheck, Ticket, Wallet } from "lucide-react";
-import { GMAIL_WARNING, IMPORT_LIST, passAllowance } from "@showbook/shared";
+import { GMAIL_WARNING, IMPORT_LIST, linkProblem, passAllowance } from "@showbook/shared";
 import type { GmailResult } from "@/app/(app)/add/types";
 import { AddShowGmail, type GmailImportApi } from "@/components/add/AddShowGmail";
 import { DailyLimitNotice } from "@/components/DailyLimitNotice";
@@ -17,7 +17,7 @@ const LIMIT_HINT = "You can still enter the details by hand.";
 /**
  * "Import tickets", over the Add form, which stays as it was underneath.
  * A PDF, a Ticketmaster link and Gmail fill that form. The others have a page
- * of their own. Phone twin: `apps/mobile/app/add/import.tsx`.
+ * of their own. Phone twin: `apps/mobile/components/import/ImportList.tsx`.
  */
 export function ImportList({
   router,
@@ -91,7 +91,7 @@ export function ImportList({
             icon={<FileText size={22} aria-hidden="true" />}
             onClick={() => pdf.input.current?.click()}
           />
-          <PickRow {...IMPORT_LIST.link} icon={<Link2 size={22} aria-hidden="true" />} onClick={() => link.setOpen(!link.open)} />
+          <PickRow {...IMPORT_LIST.link} expanded={link.open} icon={<Link2 size={22} aria-hidden="true" />} onClick={() => link.setOpen(!link.open)} />
         </div>
         <input ref={pdf.input} type="file" accept=".pdf" onChange={pdf.choose} hidden data-testid="import-pdf" />
         {pdf.error && <p className="imp-error" role="alert">{pdf.error}</p>}
@@ -127,7 +127,7 @@ export function ImportList({
         {link.open && linkLimit ? (
           <DailyLimitNotice compact limit={linkLimit} hint={LIMIT_HINT} />
         ) : link.open && link.error ? (
-          <p className="imp-error" role="alert">We couldn’t find that event. Check the link and try again.</p>
+          <p className="imp-error" role="alert">{linkProblem(link.error)}</p>
         ) : null}
       </section>
       <hr className="imp-rule" />

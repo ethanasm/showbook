@@ -49,6 +49,7 @@ export function PickRow({
   className = "",
   tone,
   busy = false,
+  expanded,
 }: {
   icon: ReactNode;
   title: string;
@@ -57,9 +58,11 @@ export function PickRow({
   className?: string;
   tone?: "gold" | "green" | "blue";
   busy?: boolean;
+  /** For a row that opens something under it. */
+  expanded?: boolean;
 }) {
   return (
-    <button type="button" className={`imp-row ${className}`.trim()} onClick={onClick} disabled={busy} aria-busy={busy || undefined}>
+    <button type="button" aria-expanded={expanded} className={`imp-row ${className}`.trim()} onClick={onClick} disabled={busy} aria-busy={busy || undefined}>
       <span className={`imp-source__icon${tone ? ` imp-source__icon--${tone}` : ""}`}>{icon}</span>
       <span>
         <strong>{title}</strong>

@@ -26,14 +26,12 @@ import {
   type TicketReview,
 } from "@showbook/shared";
 import { Button, CenteredMessage, Field, FieldInput } from "@/components/design-system";
+import { backToEmails, backToForm } from "@/lib/add-steps";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Choice, Note, Source } from "./ImportParts";
 import { ImportTicketCard } from "./ImportTicketCard";
 import "./import.css";
-
-/** Where the review is left for: the tickets that are waiting, and how to send more. */
-export const IMPORT_HOME = "/preferences#email-forwarding";
 
 /**
  * One forwarded ticket: what it says, which show it is for and what adding it
@@ -83,7 +81,8 @@ export function TicketReviewPage({ id }: { id: string }) {
     onSuccess: () => {
       void refresh();
       const show = review?.shows[0];
-      router.replace(show ? `/shows/${show.id}` : IMPORT_HOME);
+      if (show) router.replace(`/shows/${show.id}`);
+      else backToEmails(router, true);
     },
     onError: () => void refresh(),
   });
@@ -106,7 +105,7 @@ export function TicketReviewPage({ id }: { id: string }) {
           ) : broken ? (
             <Button onClick={() => void query.refetch()}>Try again</Button>
           ) : null}
-          <Button variant="soft" href={IMPORT_HOME}>
+          <Button variant="soft" onClick={() => backToEmails(router)}>
             Ticket emails
           </Button>
         </div>
@@ -161,7 +160,7 @@ export function TicketReviewPage({ id }: { id: string }) {
   const back = () => {
     if (mode !== "review") setMode("review");
     else if (choice) decide(null);
-    else router.push(IMPORT_HOME);
+    else backToEmails(router);
   };
 
   return (
@@ -175,7 +174,7 @@ export function TicketReviewPage({ id }: { id: string }) {
           <ArrowLeft size={18} aria-hidden="true" />
           Back
         </button>
-        <Button variant="soft" size="sm" href="/add" aria-label="Close" icon={<X aria-hidden="true" />} />
+        <Button variant="soft" size="sm" onClick={() => backToForm(router, 3)} aria-label="Close" icon={<X aria-hidden="true" />} />
       </div>
       <header className="imp-head">
         <h1 ref={heading} tabIndex={-1}>{copy.title}</h1>
@@ -209,11 +208,11 @@ export function TicketReviewPage({ id }: { id: string }) {
           {mode === "edit" ? (
             <EditForm review={review} onCancel={() => setMode("review")} onSave={change} />
           ) : picking ? (
-            <TimePicker review={review} busy={busy} onLater={() => router.push(IMPORT_HOME)} onPick={(time) => change({ time })} onOther={() => setMode("edit")} />
+            <TimePicker review={review} busy={busy} onLater={() => backToEmails(router)} onPick={(time) => change({ time })} onOther={() => setMode("edit")} />
           ) : review.step === "date" ? (
-            <DateForm busy={busy} onLater={() => router.push(IMPORT_HOME)} onSave={(date) => change({ date })} />
+            <DateForm busy={busy} onLater={() => backToEmails(router)} onSave={(date) => change({ date })} />
           ) : review.step === "which" ? (
-            <ShowPicker review={review} busy={busy} onLater={() => router.push(IMPORT_HOME)} onPick={decide} />
+            <ShowPicker review={review} busy={busy} onLater={() => backToEmails(router)} onPick={decide} />
           ) : (
             <>
               <Details
@@ -244,7 +243,7 @@ export function TicketReviewPage({ id }: { id: string }) {
                 <Button
                   variant="soft"
                   disabled={busy}
-                  onClick={() => (optional ? dismiss.mutate({ ids: [id] }) : router.push(IMPORT_HOME))}
+                  onClick={() => (optional ? dismiss.mutate({ ids: [id] }) : backToEmails(router))}
                 >
                   {optional ? "Skip" : IMPORT_WORDS.later}
                 </Button>

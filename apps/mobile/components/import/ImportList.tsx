@@ -8,7 +8,7 @@
 import React from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { IMPORT_LIST, passAllowance } from '@showbook/shared';
+import { IMPORT_LIST, linkProblem, passAllowance } from '@showbook/shared';
 
 import { DailyLimitNotice } from '../DailyLimitNotice';
 import { FormField } from '../FormField';
@@ -48,8 +48,9 @@ export function ImportList({
   const allowance = passAllowance(trpc.pass.status.useQuery(undefined, { enabled: online }).data);
   const event = trpc.enrichment.fetchTMEventByUrl.useMutation({
     meta: { dailyLimitToast: false },
-    onSuccess: onEvent,
   });
+  // Given here, it isn't called once the list is closed: by then the form may say something else.
+  const fill = () => event.mutate({ url: url.trim() }, { onSuccess: onEvent });
   const limit = getDailyLimit(event.error);
   const wide = width >= SIDE_BY_SIDE;
   return (
@@ -78,7 +79,7 @@ export function ImportList({
               <>
                 <PickRow {...IMPORT_LIST.flyer} Icon={ScanLine} tone="blue" onPress={() => router.push('/add/flyer')} testID="add-flyer" />
                 <PickRow {...IMPORT_LIST.poster} Icon={ImageIcon} onPress={() => router.push('/add/festival-poster')} testID="add-festival-poster" />
-                <PickRow {...IMPORT_LIST.link} Icon={Link2} onPress={() => setLinkOpen((open) => !open)} testID="add-link-import" />
+                <PickRow {...IMPORT_LIST.link} expanded={linkOpen} Icon={Link2} onPress={() => setLinkOpen((open) => !open)} testID="add-link-import" />
               </>
             ) : null}
           </View>
@@ -99,14 +100,14 @@ export function ImportList({
                 fullWidth
                 disabled={!url.trim()}
                 loading={event.isPending}
-                onPress={() => event.mutate({ url: url.trim() })}
+                onPress={() => fill()}
                 testID="import-link-fill"
               />
               {limit ? (
                 <DailyLimitNotice limit={limit} hint="You can still enter the details by hand." />
               ) : event.error ? (
                 <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
-                  We couldn’t find that event. Check the link and try again.
+                  {linkProblem(event.error)}
                 </Text>
               ) : null}
             </View>

@@ -194,9 +194,9 @@ export function ImportRows({
   );
 }
 
-/** Where the details come from, or who can see them. */
 export type SourceTone = 'gold' | 'green' | 'blue';
 
+/** Where the details come from, or who can see them. */
 export function ImportSource({ Icon, title, text, tone }: { Icon: LucideIcon; title: string; text: string; tone?: SourceTone }): React.JSX.Element {
   const { colors, kindTint, kindInk } = useTheme().tokens;
   const [fill, ink] = {
@@ -225,6 +225,7 @@ export function PickRow({
   detail,
   tone,
   onPress,
+  expanded,
   testID,
 }: {
   Icon: LucideIcon;
@@ -232,11 +233,13 @@ export function PickRow({
   detail: string;
   tone?: SourceTone;
   onPress: () => void;
+  /** For a row that opens something under it. */
+  expanded?: boolean;
   testID: string;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} testID={testID} style={styles.pick}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} accessibilityState={{ expanded }} testID={testID} style={styles.pick}>
       <View style={styles.grow}>
         <ImportSource Icon={Icon} title={title} text={detail} tone={tone} />
       </View>

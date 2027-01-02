@@ -6,10 +6,10 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Clock3, Copy, Pencil, RefreshCw, ShieldCheck, Ticket, X } from "lucide-react";
 import { IMPORT_WORDS, PASS_EMAILS, passEmailsLine, receivedAtLine, UNREAD_WORDS, unreadDone } from "@showbook/shared";
 import { Button, CenteredMessage } from "@/components/design-system";
+import { backToEmails, backToForm } from "@/lib/add-steps";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Note, Source } from "./ImportParts";
-import { IMPORT_HOME } from "./TicketReviewPage";
 import "./import.css";
 
 /** The mail server may send it again at any moment. */
@@ -33,14 +33,14 @@ export function UnreadEmailPage({ id }: { id: string }) {
   const dismiss = trpc.emailForwarding.dismiss.useMutation({
     onSuccess: () => {
       void Promise.all([utils.emailForwarding.invalidate(), refreshCounts()]);
-      router.replace(IMPORT_HOME);
+      backToEmails(router, true);
     },
     onError: () => setSaid("That didn’t work. Try again."),
   });
   const state = query.data?.state;
   useEffect(() => {
-    if (state === "ticket") router.replace(`/add/import/${id}`);
-    if (state === "news") router.replace(`/add/news/${id}`);
+    if (state === "ticket") router.replace(`/add/import/${id}${window.location.search}`);
+    if (state === "news") router.replace(`/add/news/${id}${window.location.search}`);
   }, [state, id, router]);
 
   if (query.isPending || state === "ticket" || state === "news") return <CenteredMessage>Opening your email…</CenteredMessage>;
@@ -56,8 +56,8 @@ export function UnreadEmailPage({ id }: { id: string }) {
           <p>{words.intro}</p>
         </div>
         <div className="imp-actions">
-          <Button variant="soft" href={IMPORT_HOME}>Ticket emails</Button>
-          {broken ? <Button variant="accent" onClick={() => void query.refetch()}>Try again</Button> : <Button variant="accent" href="/add">{UNREAD_WORDS.byHand}</Button>}
+          <Button variant="soft" onClick={() => backToEmails(router)}>Ticket emails</Button>
+          {broken ? <Button variant="accent" onClick={() => void query.refetch()}>Try again</Button> : <Button variant="accent" onClick={() => backToForm(router, 3)}>{UNREAD_WORDS.byHand}</Button>}
         </div>
       </div>
     );
@@ -83,11 +83,11 @@ export function UnreadEmailPage({ id }: { id: string }) {
   return (
     <div className="imp-page" data-testid="unread-email">
       <div className="imp-bar">
-        <button type="button" className="imp-link imp-link--muted" onClick={() => router.push(IMPORT_HOME)}>
+        <button type="button" className="imp-link imp-link--muted" onClick={() => backToEmails(router)}>
           <ArrowLeft size={18} aria-hidden="true" />
           Back
         </button>
-        <Button variant="soft" size="sm" href="/add" aria-label="Close" icon={<X aria-hidden="true" />} />
+        <Button variant="soft" size="sm" onClick={() => backToForm(router, 3)} aria-label="Close" icon={<X aria-hidden="true" />} />
       </div>
       <header className="imp-head">
         <h1>{UNREAD_WORDS.title}</h1>

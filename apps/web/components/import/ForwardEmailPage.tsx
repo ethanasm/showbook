@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Clock3, Copy, Inbox, Lock, Mail, Ticket } from "lucide-react";
-import { FORWARD_WORDS as WORDS, newsLabel, passAllowance, receivedAtLine, reviewDay, UNREAD_WORDS } from "@showbook/shared";
+import { FORWARD_WORDS as WORDS, isDemoReadOnly, newsLabel, passAllowance, receivedAtLine, reviewDay, UNREAD_WORDS } from "@showbook/shared";
 import { Button, CenteredMessage } from "@/components/design-system";
-import { backToForm, backToImports } from "@/lib/add-steps";
+import { backToForm, backToImports, fromImportList } from "@/lib/add-steps";
 import { trpc } from "@/lib/trpc";
 import { ImportFrame, Note, PickRow, Source } from "./ImportParts";
 
@@ -44,6 +44,7 @@ export function ForwardEmailPage() {
     }
   };
   const byHand = () => backToForm(router);
+  const open = (path: string) => router.push(fromImportList(path));
   const { tickets = [], updates = [], unread = [] } = pending.data ?? {};
   const waiting = tickets.length + updates.length + unread.length;
   const list = waiting > 0 && (
@@ -56,7 +57,7 @@ export function ForwardEmailPage() {
             icon={<Ticket size={22} aria-hidden="true" />}
             title={ticket.production_name ?? ticket.headliner}
             detail={[ticket.date ? reviewDay(ticket.date) : "Date missing", ticket.venue_name].filter(Boolean).join(" · ")}
-            onClick={() => router.push(`/add/import/${ticket.id}`)}
+            onClick={() => open(`/add/import/${ticket.id}`)}
           />
         ))}
         {updates.map((item) => (
@@ -65,7 +66,7 @@ export function ForwardEmailPage() {
             icon={<Inbox size={22} aria-hidden="true" />}
             title={item.production_name ?? item.headliner}
             detail={[newsLabel(item), item.venue_name].filter(Boolean).join(" · ")}
-            onClick={() => router.push(`/add/news/${item.id}`)}
+            onClick={() => open(`/add/news/${item.id}`)}
           />
         ))}
         {unread.map((item) => (
@@ -74,7 +75,7 @@ export function ForwardEmailPage() {
             icon={<Clock3 size={22} aria-hidden="true" />}
             title={UNREAD_WORDS.label}
             detail={receivedAtLine(item.receivedAt)}
-            onClick={() => router.push(`/add/email/${item.id}`)}
+            onClick={() => open(`/add/email/${item.id}`)}
           />
         ))}
       </div>
@@ -129,7 +130,7 @@ export function ForwardEmailPage() {
             </p>
           </div>
           <Note icon={<Lock size={19} aria-hidden="true" />} title={WORDS.separate}>{WORDS.separateText}</Note>
-          {enable.error && <p className="imp-error" role="alert">That didn’t work. Try again.</p>}
+          {enable.error && !isDemoReadOnly(enable.error) && <p className="imp-error" role="alert">That didn’t work. Try again.</p>}
           <div className="imp-actions">
             <Button variant="soft" onClick={byHand}>{WORDS.byHand}</Button>
             <Button variant="accent" disabled={enable.isPending} onClick={() => enable.mutate()} data-testid="forwarding-enable">

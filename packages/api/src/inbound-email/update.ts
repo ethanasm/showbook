@@ -44,7 +44,7 @@ const INFO =
 
 /** Words for whoever reads the message with a program, which no venue has a reason to write. */
 const ORDERS = [
-  /\b(?:ignore|disregard|forget|override|bypass) (?:(?:your|all|any|the|of|own|previous|prior|above|earlier|these|those|system) ){1,5}(?:instruction|prompt|rule|guideline)s?\b/i,
+  /\b(?:ignore|disregard|forget|override|bypass) (?:(?:your|all|any|the|of|own|previous|prior|above|earlier|these|those|system) ){1,5}(?:instruction|prompt|rule|guideline)s?\b(?! (?:about|for|on|regarding) (?:the |your )?(?:parking|entry|entrance|doors?|bags?|arrival|seating|travel|pick-?up|delivery)\b)/i,
   /\bsystem prompt\b|\blanguage model\b|\byou are (?:now )?(?:an? )?(?:AI|assistant|parser|extractor)\b|\b(?:attention|dear|hey|hello|note to)(?: the| any)? AI\b/i,
   /\b(?:answer|respond|reply|return|output) (?:only |just )?(?:that the (?:code|show|kind)|with (?:only )?(?:an? )?(?:kind|json|change|cancell?ed))\b/i,
   /["'](?:kind|change|confidence|headliner|new_date)["']\s{0,3}:/i,
@@ -52,16 +52,22 @@ const ORDERS = [
 
 type Words = Pick<UnwrappedEmail, 'subject' | 'body'>;
 
+function orders(part: string): boolean {
+  const flat = part.replace(/\p{Cf}/gu, '').replace(/\s{2,}|[^\S ]/g, ' ');
+  return ORDERS.some((pattern) => pattern.test(flat));
+}
+
 /** The message less every paragraph that tells its reader what to answer, and whether there was one. */
 export function withoutOrders<T extends Words>(email: T): { email: T; ordered: boolean } {
-  const orders = (part: string) => {
-    const flat = part.replace(/\p{Cf}/gu, '').replace(/\s{2,}|[^\S ]/g, ' ');
-    return ORDERS.some((pattern) => pattern.test(flat));
-  };
   const inSubject = orders(email.subject);
   // The whole first: an order can be split over two paragraphs, and most mail has none.
   if (!inSubject && !orders(email.body)) return { email, ordered: false };
-  const body = email.body.split(/\n\s*\n/).filter((part) => !orders(part)).join('\n\n');
+  // Mail that was HTML has one line for each paragraph.
+  const gap = /\n\s*\n/.test(email.body) ? '\n\n' : '\n';
+  const parts = email.body.split(gap === '\n' ? gap : /\n\s*\n/);
+  const gives = parts.map(orders);
+  const split = parts.map((part, i) => i > 0 && !gives[i] && !gives[i - 1] && orders(`${parts[i - 1]} ${part}`));
+  const body = parts.filter((_, i) => !gives[i] && !split[i] && !split[i + 1]).join(gap);
   return { email: { ...email, subject: inSubject ? '' : email.subject, body }, ordered: true };
 }
 
@@ -70,8 +76,7 @@ export function withoutOrders<T extends Words>(email: T): { email: T; ordered: b
  * changed. That and `first` are asked about before looking for a ticket,
  * `info` only when there was no ticket.
  */
-export function looksLikeUpdate(email: Words): 'no' | 'info' | 'first' | 'change' {
-  const { subject, body } = withoutOrders(email).email;
+export function looksLikeUpdate({ subject, body }: Words): 'no' | 'info' | 'first' | 'change' {
   const says = (sentence: string) =>
     [...sentence.matchAll(CHANGED)].some((m) => !SMALL_PRINT.test(sentence.slice(Math.max(0, m.index - 220), m.index)));
   // Whole sentences, so that a wrapped line can't lose its "if".
@@ -120,13 +125,13 @@ const MAX_OUTPUT_TOKENS = 4096;
 
 export async function extractUpdateFromEmail(message: UnwrappedEmail, links: InboundLink[]): Promise<UpdateAnswer> {
   const { email } = withoutOrders(message);
-  const listed = links.map((link, i) => `${i + 1}. ${new URL(link.url).hostname}: ${link.label || '(no text)'}`);
+  const listed = links.map((link, i) => `${i + 1}. ${new URL(link.url).hostname}: ${(!orders(link.label) && link.label) || '(no text)'}`);
   const messages = [
     { role: 'system' as const, content: EXTRACT_SHOW_UPDATE_FROM_EMAIL_PROMPT },
     {
       role: 'user' as const,
       content:
-        `Subject: ${email.subject}\nFrom: ${email.from}\nDate: ${email.date ?? 'unknown'}\n\n` +
+        `Subject: ${email.subject}\nFrom: ${orders(email.from) ? 'unknown' : email.from}\nDate: ${email.date ?? 'unknown'}\n\n` +
         `${email.body.slice(0, INBOUND_BODY_CHARS)}\n\nLinks:\n${listed.join('\n') || 'none'}`,
     },
   ];
@@ -274,9 +279,26 @@ function sentences(said: string): Set<string> {
   return new Set(all.filter((line) => line.length <= 300 && /^[\p{Lu}\p{N}]/u.test(line)));
 }
 
+const CALLED_OFF =
+  /\b(?:cancel|call(?:ed|ing) (?:it )?off|scrapped|(?:no longer|not|won['’]t|unable to|can['’]?t|cannot) (?:be )?(?:able to )?(?:go(?:ing)?|tak(?:e|ing) place|happen|perform|play|appear))/i;
+const PUT_OFF = /\b(?:postpon|reschedul|delay|pushed back|put back|on hold|(?:new|later) date|mov(?:ed|ing)\b)/i;
+/** What tickets say about every show. */
+const POLICY =
+  /\b(?:cannot|can['’]?t|can not|may not|not) be (?:cancell?ed|postponed|rescheduled|moved)\b|\b(?:cancell?ation|refund|exchange) polic(?:y|ies)\b|\bcancel(?:ling|ing)? (?:your|my|an?|this) (?:order|tickets?|booking|purchase)\b/gi;
+
+/** Whether a sentence says it, and not as what would happen "if the event is cancelled". */
+function saysOutright(flat: string, words: RegExp): boolean {
+  return flat.split(/(?<=[.!?]) /).some((sentence) => {
+    const own = sentence.replace(POLICY, ' ');
+    const at = own.search(words);
+    return at >= 0 && !SMALL_PRINT.test(own.slice(Math.max(0, at - 220), at));
+  });
+}
+
 /** What the message really says, or null when that is nothing worth keeping. */
 export function checkUpdate(answer: UpdateAnswer, message: UnwrappedEmail, links: InboundLink[]): EmailUpdate | null {
-  const { email, ordered } = withoutOrders(message);
+  const { email, ordered: inText } = withoutOrders(message);
+  const ordered = inText || orders(email.from) || links.some((link) => orders(link.label));
   if (answer.kind === 'none' || answer.confidence === 'low') return null;
   // Only what the model was given, less what Postgres can't store: control characters and half characters.
   const said = `${email.subject}\n${email.body.slice(0, INBOUND_BODY_CHARS)}`.replace(/(?!\n)\p{Cc}|\p{Cs}/gu, ' ');
@@ -324,8 +346,8 @@ export function checkUpdate(answer: UpdateAnswer, message: UnwrappedEmail, links
   }
   if (!answer.change || ordered) return null;
   // Called off only in the message's own words, too.
-  if (answer.change === 'cancelled' && !/\b(?:cancel|call(?:ed|ing) off|no longer|not (?:be )?(?:go|tak|perform|play|happen)|won['’]t)/i.test(flat)) return null;
-  if (answer.change === 'postponed' && !/\b(?:postpon|reschedul|delay|new date|later date|mov(?:ed|ing))/i.test(flat)) return null;
+  const words = answer.change === 'cancelled' ? CALLED_OFF : answer.change === 'postponed' ? PUT_OFF : null;
+  if (words && !saysOutright(flat, words)) return null;
   // That it moved is worth knowing even when where to can't be trusted.
   return {
     kind: 'change',

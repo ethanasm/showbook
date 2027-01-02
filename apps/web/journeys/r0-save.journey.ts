@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { assertSavedOnce, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
-import { faultLog, outsideCalls, setFault } from './stack.mjs';
+import { deliverEmail, faultLog, modelAnswers, outsideCalls, setFault } from './stack.mjs';
 
 /**
  * R0, web and server. A save is only believed once the database shows it.
@@ -56,7 +56,10 @@ async function fillShow(page: Page, show: Typed) {
 const save = (page: Page) => page.getByTestId('add-save').click();
 const savedPage = (page: Page) => page.waitForURL(/\/shows\/[0-9a-f-]{36}/, { timeout: 20_000 });
 
-test.afterEach(() => setFault('none', ''));
+test.afterEach(async () => {
+  modelAnswers(null);
+  await setFault('none', '');
+});
 
 test('00A a manual show survives the browser it was typed in', async ({ browser, baseURL }) => {
   if (process.env.JOURNEY_FAULT === 'discard-save') await setFault('discard', 'shows.create');
@@ -186,6 +189,8 @@ for (const back of ['while it is being saved', 'after it was saved']) {
 }
 
 test('02A a typed show is still there after every way through Import', async ({ browser, baseURL }) => {
+  // It waits up to 20 seconds for the page to notice the email.
+  test.setTimeout(75_000);
   const show = comedyNight();
   const page = await signIn(browser, baseURL!);
   await typeShow(page, show);
@@ -246,6 +251,24 @@ test('02A a typed show is still there after every way through Import', async ({ 
   await button('Turn on forwarding').click();
   await expect(page.getByTestId('forwarding-address')).toContainText('@');
   await shoot('import-address');
+
+  // A ticket that arrives now: its review leads back here, and Close to the form.
+  const musical = `Musical ${randomUUID().slice(0, 8)}`;
+  modelAnswers({
+    headliner: musical, production_name: musical, venue_name: 'Berkeley Playhouse', venue_city: 'Berkeley', venue_state: 'CA',
+    date: '2027-09-18', time: '19:00', seat: 'Row C, Seat 4', price: '$48.00', ticket_count: 2, kind_hint: 'theatre', confidence: 'high',
+  });
+  const address = (await page.getByTestId('forwarding-address').textContent())!;
+  await deliverEmail(address, { subject: 'Your order confirmation', body: 'Your order is confirmed. You have 2 tickets.\nSection A, Row C, Seat 4. Total $48.00' });
+  const ticket = page.getByRole('button', { name: musical });
+  await ticket.click({ timeout: 30_000 });
+  await expect(page.getByTestId('ticket-review')).toBeVisible();
+  await button('Back').click();
+  await ticket.click();
+  await button('Close').click();
+  await expect(artist).toHaveValue(show.headliner);
+  await openList();
+  await open('Forward an email');
   await button('Enter manually').click();
 
   await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
