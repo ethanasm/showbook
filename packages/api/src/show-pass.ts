@@ -9,16 +9,16 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { performances, showPasses, showPassUses, shows, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { addDays, formatClockTime, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow } from '@showbook/shared';
+import { addDays, formatClockTime, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow, type PassTicket } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
 import { runForTarget } from './cost-actor';
 import { enqueueSetlistCorpusFill } from './job-queue';
 import { lastShowDaySql } from './last-show-day';
 import { resolvePerformerMbid } from './setlist-lookup';
-import { passEndLabel, passEndsAt, type PassClock } from './show-pass-time';
+import { passEndLabel, passEndsAt, zoneName, zoneOf, type PassClock } from './show-pass-time';
 import { cleanTime } from './ticket-match';
 import { loadVenueNameOverrides } from './venue-names';
 
@@ -35,6 +35,7 @@ async function loadClock(db: Pick<Database, 'select'>, userId: string, showId: s
     .select({
       ticketedAt: showPasses.ticketedAt,
       lastDay: sql<string | null>`coalesce(${showPasses.lastDay}, ${lastShowDaySql()})`,
+      date: shows.date,
       state: shows.state,
       venueZone: venues.timeZone,
       performance: performances,
@@ -51,13 +52,18 @@ async function loadClock(db: Pick<Database, 'select'>, userId: string, showId: s
 const MOST_SHOWS = 200;
 
 /**
- * The saved shows a pass could go on now, with when it would stop on each.
- * With `showId`, only that one, wherever its pass has got to. Changes nothing.
+ * The saved shows a pass could go on now, with when it would stop on each; with
+ * `date`, those of that day. With `showId`, only that one, wherever its pass
+ * has got to, and then it can't say whether another looks the same. Changes
+ * nothing.
  */
+/** Whether the start in `sourceRefs` was typed by the owner (`confirmStart`). */
+const typedStart = () => sql<boolean>`coalesce(${shows.sourceRefs}->>'startTimeTyped' = 'true', false)`;
+
 export async function passShows(
   db: Database,
   userId: string,
-  { showId, now = new Date() }: { showId?: string; now?: Date } = {},
+  { showId, date, now = new Date() }: { showId?: string; date?: string; now?: Date } = {},
 ): Promise<PassShow[]> {
   const lastDay = sql<string | null>`coalesce(${showPasses.lastDay}, ${lastShowDaySql()})`;
   const rows = await db
@@ -66,8 +72,11 @@ export async function passShows(
       date: shows.date,
       seat: shows.seat,
       startTime: sql<string | null>`${shows.sourceRefs}->>'startTime'`,
+      typed: typedStart(),
+      note: shows.notes,
       venueId: venues.id,
       venue: venues.name,
+      city: venues.city,
       ticketedAt: showPasses.ticketedAt,
       // For when the pass ends: as it was when claimed. The show may have moved since.
       lastDay,
@@ -89,6 +98,7 @@ export async function passShows(
               inArray(shows.state, ['watching', 'ticketed']),
               // Yesterday's may still be on somewhere. `claimPass` decides by the venue's clock.
               gte(lastShowDaySql(), addDays(now.toISOString().slice(0, 10), -2)),
+              ...(date ? [eq(shows.date, date)] : []),
             ),
       ),
     )
@@ -112,27 +122,104 @@ export async function passShows(
     }),
     loadVenueNameOverrides(db, userId, open.map(({ row }) => row.venueId)),
   ]);
-  const thisYear = now.toISOString().slice(0, 4);
-  return open.map(({ row, clock }) => {
+  const found = open.map(({ row, clock }): PassShow => {
     const show = titled.find(({ id }) => id === row.id)!;
-    const first = row.date ? formatPerformanceDay(row.date, thisYear) : '';
-    const last = row.date ? formatPerformanceDay(row.showLastDay, thisYear) : first;
-    const day = first === last ? first : `${first} to ${last}`;
+    const last = row.date ? row.showLastDay : null;
+    const many = last !== null && last !== row.date;
+    const day = [
+      ...(many ? [formatPerformanceDay(row.date!, last.slice(0, 4))] : []),
+      ...(last ? [formatPerformanceDay(last, '')] : []),
+    ].join(' to ');
     // A ticket keeps its day when the performance moves, and then the new time isn't its time.
     const listed = row.performance?.localDate === row.date ? row.performance?.localTime : null;
-    const start = first === last ? formatClockTime(cleanTime(listed ?? row.startTime)) : '';
-    const ticketed = { ...clock, ticketedAt: now, state: 'ticketed' as const };
+    const time = many ? null : cleanTime(listed ?? row.startTime);
+    const zone = time && row.date && zoneName(zoneOf(row), new Date(`${row.date}T${time}:00Z`), 'shortGeneric');
+    const city = row.city.trim();
     return {
       id: row.id,
       title: getHeadliner(show),
       setlist: setlistArtist(show) !== undefined,
       day,
-      detail: start || row.seat?.trim() || null,
-      venue: names.get(row.venueId) ?? row.venue,
-      until: passEndLabel(clock, now),
-      untilWithTicket: clock.ticketedAt ? null : passEndLabel(ticketed, now),
+      start: time ? [formatClockTime(time), zone].filter(Boolean).join(' ') : null,
+      seat: row.seat?.trim() || null,
+      place: [names.get(row.venueId) ?? row.venue, city === 'Unknown' ? null : city].filter(Boolean).join(' · '),
+      lookalike: false,
+      typed: time !== null && !listed && row.typed,
+      note: row.note?.trim() || null,
+      until: passEndLabel(clock),
+      ticketed: clock.ticketedAt !== null,
     };
   });
+  return found.map((show) => ({ ...show, lookalike: lookalikes(show, found).length > 0 }));
+}
+
+/**
+ * The others nobody could tell from this one. Two with the same known start, or
+ * the same festival days, are the same performance saved twice: either is right.
+ */
+function lookalikes(show: PassShow, all: readonly PassShow[]): PassShow[] {
+  if (show.start || show.day.includes(' to ')) return [];
+  const words = ({ title, day, seat, place }: PassShow) => JSON.stringify([title, day, seat, place]).toLowerCase();
+  return all.filter((each) => each.id !== show.id && !each.start && words(each) === words(show));
+}
+
+/**
+ * One of several tickets that look the same, or one whose start was typed
+ * here before and may be wrong. Null when there is nothing to confirm.
+ */
+export async function lookAtTicket(
+  db: Database,
+  userId: string,
+  showId: string,
+  now: Date = new Date(),
+): Promise<PassTicket | null> {
+  const [row] = await db
+    .select({ date: shows.date, startTime: sql<string | null>`${shows.sourceRefs}->>'startTime'`, venueZone: venues.timeZone, performance: performances })
+    .from(shows)
+    .innerJoin(venues, eq(venues.id, shows.venueId))
+    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .where(and(eq(shows.id, showId), eq(shows.userId, userId)));
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+  const sameDay = row.date ? await passShows(db, userId, { date: row.date, now }) : [];
+  const show = sameDay.find(({ id }) => id === showId);
+  if (!show || !(show.lookalike || show.typed)) return null;
+  // Round and round, so that each of three can be reached.
+  const same = sameDay.filter((each) => each === show || lookalikes(show, [each]).length > 0);
+  return {
+    show,
+    zone: zoneName(zoneOf(row), new Date(`${row.date}T12:00:00Z`), 'longGeneric'),
+    time: show.typed ? cleanTime(row.startTime) : null,
+    other: same.length > 1 ? same[(same.indexOf(show) + 1) % same.length]!.id : null,
+  };
+}
+
+/**
+ * Saves the start the owner read on a ticket, where a ticket import would have
+ * put it, and marks it as typed so that it can be corrected. Refused where a
+ * listed performance or an import already gave the start.
+ * Leaves the pass alone, and doesn't move when it would end.
+ */
+export async function confirmStart(db: Database, userId: string, showId: string, time: string): Promise<void> {
+  const [changed] = await db
+    .update(shows)
+    .set({
+      sourceRefs: sql`(case when jsonb_typeof(${shows.sourceRefs}) = 'object' then ${shows.sourceRefs} else '{}'::jsonb end) || jsonb_build_object('startTime', ${time}::text, 'startTimeTyped', true)`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(shows.id, showId), eq(shows.userId, userId), isNotNull(shows.date), sql`not exists (
+      select 1 from ${performances} p where p.id = ${shows.performanceId} and p.local_date = ${shows.date} and p.local_time is not null
+    )`, or(typedStart(), sql`coalesce(${shows.sourceRefs}->>'startTime', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]'`)))
+    .returning({ id: shows.id });
+  if (!changed) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+}
+
+/** How many emails the running pass has read. */
+export async function passEmails(db: Pick<Database, 'select'>, userId: string): Promise<number> {
+  const [row] = await db
+    .select({ used: count() })
+    .from(showPassUses)
+    .where(and(eq(showPassUses.userId, userId), eq(showPassUses.kind, 'email')));
+  return row?.used ?? 0;
 }
 
 /** Whose setlist a show's prediction is about, if it gets one. */
@@ -181,6 +268,16 @@ export async function claimPass(
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'This show was cancelled.' });
   }
   if (endsAt <= now) throw new TRPCError({ code: 'BAD_REQUEST', message: 'This show is over.' });
+  // The app asks for the start first. This is for an older app, or one that hasn't noticed.
+  const [held] = await db.select().from(showPasses).where(eq(showPasses.userId, userId));
+  const sameDay = held?.claimedAt || !clock.date ? [] : await passShows(db, userId, { date: clock.date, now });
+  if (sameDay.find(({ id }) => id === showId)?.lookalike) {
+    log.info({ event: 'show_pass.refused', userId, reason: 'lookalike' }, 'Show pass refused');
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'You saved two tickets with the same details. Confirm the start time on one of them first.',
+    });
+  }
 
   const [claimed] = await db
     .insert(showPasses)
@@ -200,8 +297,8 @@ export async function claimPass(
     log.info({ event: 'show_pass.claimed', userId, showId }, 'Show pass claimed');
     return { showId, endsAt };
   }
-  const [held] = await db.select().from(showPasses).where(eq(showPasses.userId, userId));
-  if (held?.showId === showId) return { showId, endsAt };
+  const [holder] = await db.select().from(showPasses).where(eq(showPasses.userId, userId));
+  if (holder?.showId === showId) return { showId, endsAt };
   log.info({ event: 'show_pass.refused', userId, reason: 'already_used' }, 'Show pass refused');
   throw new TRPCError({ code: 'CONFLICT', message: 'Your pass is already used on another show.' });
 }

@@ -1316,7 +1316,7 @@ export const showsRouter = router({
       let sourceRefs = input.sourceRefs ?? existing.sourceRefs;
       // The start a ticket gave was for the old day.
       if (!input.sourceRefs && input.date !== existing.date && typeof sourceRefs === 'object' && sourceRefs && 'startTime' in sourceRefs) {
-        const { startTime: _old, ...rest } = sourceRefs;
+        const { startTime: _old, startTimeTyped: _typed, ...rest } = sourceRefs;
         sourceRefs = rest;
       }
 
@@ -1433,7 +1433,7 @@ export const showsRouter = router({
       const keep = retry?.keep ?? new Set<never>();
       if (retry && !retry.keep.has('date')) {
         // Only the start time was typed here; where the show came from stays.
-        const { startTime: _old, ...rest } = (existing.sourceRefs ?? {}) as Record<string, unknown>;
+        const { startTime: _old, startTimeTyped: _typed, ...rest } = (existing.sourceRefs ?? {}) as Record<string, unknown>;
         const startTime = startTimeOf(input.sourceRefs);
         sourceRefs = { ...rest, ...(startTime ? { startTime } : {}) };
       }

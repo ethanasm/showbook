@@ -888,6 +888,16 @@ describe('shows router', () => {
       [watched.id, pass.seat, 'with Sam\n\nMeet at 7\n\nSam'],
     );
 
+    // A start typed by hand gives way to the ticket's, and nothing else does.
+    const startOf = async (sourceRefs: object) => {
+      await db.update(shows).set({ sourceRefs }).where(eq(shows.id, watched.id));
+      await caller.shows.create(pass);
+      const [row] = await db.select({ refs: shows.sourceRefs }).from(shows).where(eq(shows.id, watched.id));
+      return row!.refs;
+    };
+    assert.deepEqual(await startOf({ kept: 1, startTime: '20:00', startTimeTyped: true }), { ...pass.sourceRefs, kept: 1 });
+    assert.deepEqual(await startOf({ startTime: '20:00:00' }), { ...pass.sourceRefs, startTime: '20:00:00' });
+
     // Too long for the edit form to take back, so it keeps its own show.
     const long = (await caller.shows.create({ ...pass, notes: 'x'.repeat(4990) }))!;
     assert.notEqual(long.id, watched.id);

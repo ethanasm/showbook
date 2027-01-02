@@ -50,6 +50,8 @@ export interface ButtonProps {
   leftIcon?: React.ReactNode;
   /** The same on the other side: an arrow onwards. */
   rightIcon?: React.ReactNode;
+  /** How many lines the label may take. More than one for a label that must never be cut, such as a price. */
+  lines?: number;
   /** Stretches the button to fill its parent's cross-axis width. */
   fullWidth?: boolean;
   /**
@@ -80,6 +82,7 @@ export function Button({
   disabled = false,
   leftIcon,
   rightIcon,
+  lines = 1,
   fullWidth = false,
   danger = false,
   style,
@@ -135,7 +138,7 @@ export function Button({
         <>
           {leftIcon ? <View style={styles.icon}>{leftIcon}</View> : null}
           <Text
-            numberOfLines={1}
+            numberOfLines={lines}
             style={[styles.label, { color: fg, fontSize: sizeStyle.font }]}
           >
             {label}
@@ -158,7 +161,7 @@ const styles = StyleSheet.create({
   fullWidth: {
     alignSelf: 'stretch',
   },
-  label: { fontFamily: 'Figtree 700' },
+  label: { flexShrink: 1, textAlign: 'center', fontFamily: 'Figtree 700' },
   icon: {
     alignItems: 'center',
     justifyContent: 'center',
