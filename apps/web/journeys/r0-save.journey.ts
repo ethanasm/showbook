@@ -480,7 +480,7 @@ async function openImportForKeyboard(page: Page, largeText = false) {
   // moves focus to the heading on mount, before we choose a source.
   await page.goto('/add', { waitUntil: 'networkidle' });
   if (largeText) await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
-  const opener = page.getByTestId('add-import-open');
+  const opener = page.locator('main').getByTestId('add-import-open');
   await expect(opener).toHaveCount(1);
   await opener.click();
   await expect(page.getByRole('heading', { name: 'Import tickets' })).toBeFocused();
