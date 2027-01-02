@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { createServer } from 'node:http2';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { standInForApple } from './apple.mjs';
 import { queuedPush, queuePushFor } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
-import { apnsPort, runJob } from './stack.mjs';
+import { runJob } from './stack.mjs';
 
 /**
  * 00G through the app's own worker: phones register over the API, and the real
@@ -13,18 +13,10 @@ import { apnsPort, runJob } from './stack.mjs';
 
 const a = PERSONAS.pro_user;
 const b = PERSONAS.other_user;
-const received: { token: string; body: string }[] = [];
-const apple = createServer((req, res) => {
-  let body = '';
-  req.on('data', (chunk) => (body += chunk));
-  req.on('end', () => {
-    received.push({ token: req.url.split('/').pop()!, body });
-    res.writeHead(200);
-    res.end();
-  });
-});
-test.beforeAll(() => new Promise<void>((resolve) => void apple.listen(apnsPort, '127.0.0.1', resolve)));
-test.afterAll(() => void apple.close());
+const apple = standInForApple();
+const { received } = apple;
+test.beforeAll(apple.listen);
+test.afterAll(apple.close);
 
 async function call(request: APIRequestContext, persona: typeof a, procedure: string, json: object) {
   const answer = await request.post(`/api/trpc/${procedure}`, {

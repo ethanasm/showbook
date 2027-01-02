@@ -13,6 +13,7 @@ import { useFeedback } from '@/lib/feedback';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { dollars, initialsFor } from '@/lib/show-detail-layout';
+import { SaleCard } from '../alerts/SaleCard';
 import { Button, RemoteImage } from '../design-system';
 import { CardLines, CardLink, CardText, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from '../show-page';
 
@@ -133,25 +134,32 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
 
   const stopped = night.look === 'archive';
   const paid = dollars(show.pricePaid);
+  const watch = (
+    <ShowCard title="Your watch" testID="watch-card">
+      {stopped ? null : <CardText>{night.lead}</CardText>}
+      {show.ticketUrl && !stopped ? (
+        <Button
+          fullWidth
+          label="Official booking"
+          leftIcon={<ArrowUpRight size={18} color={colors.accentText} strokeWidth={2} />}
+          onPress={() => {
+            Linking.openURL(show.ticketUrl!).catch(() => showToast({ kind: 'error', text: "Couldn't open the ticket page." }));
+          }}
+          testID="action-open-tickets"
+        />
+      ) : (
+        <CardText small>{stopped ? "This show isn't going ahead as planned." : 'Check the venue for tickets.'}</CardText>
+      )}
+    </ShowCard>
+  );
   return page(
     <>
       {show.state === 'watching' ? (
-        <ShowCard title="Your watch" testID="watch-card">
-          {stopped ? null : <CardText>{night.lead}</CardText>}
-          {show.ticketUrl && !stopped ? (
-            <Button
-              fullWidth
-              label="Official booking"
-              leftIcon={<ArrowUpRight size={18} color={colors.accentText} strokeWidth={2} />}
-              onPress={() => {
-                Linking.openURL(show.ticketUrl!).catch(() => showToast({ kind: 'error', text: "Couldn't open the ticket page." }));
-              }}
-              testID="action-open-tickets"
-            />
-          ) : (
-            <CardText small>{stopped ? "This show isn't going ahead as planned." : 'Check the venue for tickets.'}</CardText>
-          )}
-        </ShowCard>
+        stopped ? (
+          watch
+        ) : (
+          <SaleCard showId={show.id}>{watch}</SaleCard>
+        )
       ) : (
         <ShowCard
           title="Ticket details"

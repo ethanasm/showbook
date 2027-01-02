@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, CalendarDays, ListMusic, MapPin, Pencil, Plus, Ticket } from "lucide-react";
 import { isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
 import { Button } from "@/components/design-system";
+import { SaleCard } from "@/components/alerts/SaleCard";
 import { CardLine, CardLink, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from "@/components/show-page";
 import "./show-tabs.css";
 
@@ -167,21 +168,28 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
   }
 
   const stopped = night.look === "archive";
+  const watch = (
+    <ShowCard title="Your watch" testId="watch-card">
+      {!stopped && <p>{night.lead}</p>}
+      {show.ticketUrl && !stopped ? (
+        <Button href={show.ticketUrl} target="_blank" rel="noopener noreferrer" variant="accent" data-testid="action-open-tickets">
+          Official booking
+          <ArrowUpRight size={18} aria-hidden="true" />
+        </Button>
+      ) : (
+        <p className="sp-small">{stopped ? "This show isn't going ahead as planned." : "Check the venue for tickets."}</p>
+      )}
+    </ShowCard>
+  );
   return (
     <div className="sp-pair">
       <div className="sp-pile">
         {show.state === "watching" ? (
-          <ShowCard title="Your watch" testId="watch-card">
-            {!stopped && <p>{night.lead}</p>}
-            {show.ticketUrl && !stopped ? (
-              <Button href={show.ticketUrl} target="_blank" rel="noopener noreferrer" variant="accent" data-testid="action-open-tickets">
-                Official booking
-                <ArrowUpRight size={18} aria-hidden="true" />
-              </Button>
-            ) : (
-              <p className="sp-small">{stopped ? "This show isn't going ahead as planned." : "Check the venue for tickets."}</p>
-            )}
-          </ShowCard>
+          stopped ? (
+            watch
+          ) : (
+            <SaleCard showId={show.id}>{watch}</SaleCard>
+          )
         ) : (
           <ShowCard
             title="Ticket details"

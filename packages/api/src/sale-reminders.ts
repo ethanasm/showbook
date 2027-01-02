@@ -69,6 +69,8 @@ export interface ShowSales {
   /** Whether one of their phones can get it. */
   hasPhone: boolean;
   muted: boolean;
+  /** Whether they want notifications at all. */
+  pushOn: boolean;
 }
 
 /** Long enough that one failed nightly read isn't called a delay. */
@@ -149,7 +151,7 @@ export async function salesOfShow(db: Database, userId: string, showId: string, 
 export async function salesCard(db: Database, userId: string, showId: string, now: Date = new Date()): Promise<ShowSales> {
   const show = await ownShow(db, userId, showId);
   const [prefs] = await db
-    .select({ programs: userPreferences.presalePrograms })
+    .select({ programs: userPreferences.presalePrograms, push: userPreferences.pushNotifications })
     .from(userPreferences)
     .where(eq(userPreferences.userId, userId));
   const sales = (await groupedSales(db, showId, now, prefs?.programs)).map(({ sale }) => sale);
@@ -188,6 +190,7 @@ export async function salesCard(db: Database, userId: string, showId: string, no
       (!accessPolicyOn() || covers(await getAccess(db, userId, now), { showId })),
     hasPhone: phone !== undefined,
     muted: show.muted,
+    pushOn: prefs?.push ?? true,
   };
 }
 
