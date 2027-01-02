@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
 import { databaseUrl, setClock } from './stack.mjs';
@@ -107,7 +107,24 @@ test('04C leaving checkout changes nothing, buying opens Pro, and a failed renew
   await expect(follows.getByRole('alert').filter({ hasText: 'Choose' })).toHaveText('Choose up to 3 artists.');
   await expect(follows.getByRole('button', { name: 'Keep my selection' })).toBeDisabled();
   await follows.getByRole('button', { name: 'Followed Artist 1' }).click();
-  await follows.getByRole('button', { name: 'Keep my selection' }).click();
+  // A save that fails says so once, and leaves the button free to try again.
+  const keep = follows.getByRole('button', { name: 'Keep my selection' });
+  const saving = /\/api\/trpc\/[^?]*follows\.setActive/;
+  const failures = [
+    { width: 390, fail: (route: Route) => route.abort('connectionreset') },
+    { width: 320, fail: (route: Route) => route.fulfill({ status: 503, body: 'Unavailable' }) },
+  ];
+  for (const { width, fail } of failures) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.route(saving, fail, { times: 1 });
+    await keep.click();
+    await expect(follows.getByRole('alert')).toContainText("That didn't save");
+    await page.waitForTimeout(600); // a notification would have slid in by now, and leaves after 4 s
+    expect(await page.locator('[data-sonner-toast]').count()).toBe(0);
+    await keep.click({ trial: true, timeout: 1_000 });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await keep.click();
   await expect(card).toBeVisible();
   await page.goto(`${SUBSCRIPTION}/follows`);
   await expect(on).toHaveText(['Followed Artist 2', 'Followed Artist 3', 'Followed Artist 4', 'Followed Room 1']);
