@@ -130,7 +130,6 @@ function belongs({ show, schedule, night, venue }: LoadedNight, access: Access, 
 }
 
 function entryOf({ show, venue, night }: LoadedNight, title: string, venueName: string, stage?: StagePlace): Omit<IcsEvent, 'revision'> {
-  const where = placeOf({ name: venueName }, stage).name;
   const prefix = night.status === 'scheduled' ? '' : night.status === 'postponed' ? 'Postponed: ' : 'Cancelled: ';
   const start = show.kind === 'festival' ? null : night.startsAt;
   const end = start && (night.endsAt && night.endsAt > start ? night.endsAt : new Date(start.getTime() + USUAL_LENGTH_MS));
@@ -141,12 +140,12 @@ function entryOf({ show, venue, night }: LoadedNight, title: string, venueName: 
   ].filter(Boolean);
   return {
     uid: `show-${show.id}@showbook`,
-    summary: `${prefix}${title} @ ${where}`,
+    summary: `${prefix}${title} @ ${stage?.name ?? venueName}`,
     when:
       start && end && night.status !== 'postponed'
         ? { start, end }
         : { startDate: show.date!, endDate: show.kind === 'festival' ? show.endDate : null },
-    location: [where, venue.city, venue.stateRegion ?? venue.country].filter(Boolean).join(', '),
+    location: [placeOf({ name: venueName }, stage).name, venue.city, venue.stateRegion ?? venue.country].filter(Boolean).join(', '),
     ...(notes.length > 0 && { description: notes.join('\n') }),
     url: `${appUrl()}/shows/${show.id}`,
   };

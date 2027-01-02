@@ -30,7 +30,7 @@ import { MediaSection } from "@/components/media";
 import { appleMusicSearchUrl } from "@/lib/account-access";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import { AppleMusicMark, SpotifyMark } from "@/components/BrandIcons";
-import { formatDateMedium, formatNextShow, InputMaxLength, playsAt, type StagePlace } from "@showbook/shared";
+import { formatDateMedium, formatNextShow, InputMaxLength, playsAt, presenterOf, type StagePlace } from "@showbook/shared";
 import { getHeadliner, type ShowLike } from "@/lib/show-accessors";
 import { lineupLinks } from "@/lib/catalog-format";
 
@@ -323,7 +323,7 @@ export default function ArtistDetailPage() {
                           ...s,
                           title: getHeadliner(s),
                           lineup: lineupLinks(s.showPerformers, { excludeId: performer.id }),
-                          venue: { id: s.venue.id, name: playsAt(s), city: s.venue.city },
+                          venue: { id: presenterOf(s) ? undefined : s.venue.id, name: playsAt(s), city: s.venue.city },
                         }}
                       />
                     ))

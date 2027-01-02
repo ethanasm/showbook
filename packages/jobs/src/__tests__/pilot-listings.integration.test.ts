@@ -7,7 +7,7 @@ import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:t
 import assert from 'node:assert/strict';
 import { eq, inArray, isNotNull, like } from 'drizzle-orm';
 import {
-  announcements, db, listedPerformances, listedProductions, listingReads, performances, performers, showNotices, shows, userPerformerFollows, userRegions, userVenueFollows, users, venues,
+  announcements, db, listedPerformances, listedProductions, listingReads, performances, performers, showNotices, showPerformers, shows, userPerformerFollows, userRegions, userVenueFollows, users, venues,
 } from '@showbook/db';
 import { appRouter, createContext, getNotice, readFeed } from '@showbook/api';
 import { runListings, type ListingSource } from '@showbook/scrapers';
@@ -147,6 +147,9 @@ describe('a theatre that names only its runs', () => {
     const evening = await api().shows.detail({ showId: show.id });
     assert.deepEqual([evening.date, evening.showTime, evening.place], ['2027-03-06', '19:30', place]);
     assert.deepEqual((await api().shows.list({})).find((s) => s.id === show.id)!.place, place, 'the lists know the stage too');
+    const [actor] = await db.insert(performers).values({ name: 'Pilot Actor' }).returning({ id: performers.id });
+    await db.insert(showPerformers).values({ showId: show.id, performerId: actor!.id, role: 'cast', sortOrder: 0 });
+    assert.deepEqual((await api().performers.userShows({ performerId: actor!.id })).map((s) => s.place), [place], "an actor's page too");
     const found = (await api().search.global({ query: 'creativity' })).shows;
     assert.deepEqual(found.map((s) => [s.id, s.venueName]), [[show.id, 'Creativity Theater']], 'search finds it by its stage and says so');
     assert.deepEqual((await api().search.global({ query: 'pilot theatre daughter' })).shows.map((s) => s.id), [show.id]);
@@ -156,7 +159,7 @@ describe('a theatre that names only its runs', () => {
     await db.update(shows).set({ state: 'ticketed' }).where(eq(shows.id, show.id));
     const { url } = await api().schedule.subscribe();
     const calendar = (await readFeed(db, /([a-z2-7]{24})\.ics$/.exec(url)![1]!, NOW))!.replace(/\r\n /g, '');
-    assert.match(calendar, /^SUMMARY:Pilot Daughter @ Creativity Theater/m);
+    assert.match(calendar, /^SUMMARY:Pilot Daughter @ Creativity Theater\r?$/m);
     assert.match(calendar, /^LOCATION:Creativity Theater\\, 221 4th Street\\, San Francisco\\, CA/m);
 
     await api().shows.update({

@@ -45,7 +45,8 @@ export interface HistoryRowShow {
   tourName?: string | null;
   /** Other performers on the bill, linked to their artist pages. */
   lineup?: { shown: { id: string; name: string }[]; more: number };
-  venue?: { id: string; name: string; city?: string | null } | null;
+  /** No id for a stage that has no page here: it is then plain text. */
+  venue?: { id?: string; name: string; city?: string | null } | null;
 }
 
 /**
@@ -90,10 +91,12 @@ export function HistoryRow({
         )}
       </div>
       <div className="cat-drow__facts">
-        {show.venue && venueText && (
+        {show.venue?.id ? (
           <Link href={`/venues/${show.venue.id}`} className="cat-drow__venue">
             {venueText}
           </Link>
+        ) : (
+          venueText && <span>{venueText}</span>
         )}
         {show.seat && <span>{show.seat}</span>}
         {paid && <span className="cat-drow__strong">{paid}</span>}

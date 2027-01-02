@@ -409,6 +409,11 @@ describe('HistoryRow', () => {
     assert.ok(getByText('Have tickets'));
   });
 
+  it('names a stage that has no page here without a link', () => {
+    const { getByText } = render(<HistoryRow show={{ ...show, venue: { name: 'Creativity Theater', city: 'San Francisco' } }} />);
+    assert.ok(!getByText('Creativity Theater, San Francisco').closest('a'));
+  });
+
   it('leaves out what it does not know and wraps in a menu when given items', () => {
     const bare: HistoryRowShow = {
       ...show,

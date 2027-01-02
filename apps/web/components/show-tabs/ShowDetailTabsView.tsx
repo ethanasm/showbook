@@ -487,6 +487,7 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
       venue={{
         id: show.venue.id,
         name: show.venue.name,
+        presents: Boolean(show.place),
         // The map leaves out shows with no date, and its pin is the
         // venue's own building, which another stage isn't in.
         hasCoords:

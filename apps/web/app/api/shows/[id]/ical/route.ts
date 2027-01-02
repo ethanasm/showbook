@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { db, shows, eq, and } from '@showbook/db';
 import { placesOf } from '@showbook/api';
-import { buildIcs, placeOf, slugifyForFilename } from '@showbook/shared';
+import { buildIcs, placeOf, playsAt, slugifyForFilename } from '@showbook/shared';
 import { withRequestLog } from '@/lib/request-log';
 import { subscriptionRefusal } from '@/lib/subscription-gate';
 
@@ -47,9 +47,9 @@ async function handleGet(
     headlinerSP?.performer.name ||
     'Show';
 
-  const where = placeOf(show.venue, (await placesOf(db, [show.id])).get(show.id)).name;
+  const place = (await placesOf(db, [show.id])).get(show.id);
   const venueLine = [
-    where,
+    placeOf(show.venue, place).name,
     show.venue.city,
     show.venue.stateRegion ?? show.venue.country,
   ]
@@ -69,7 +69,7 @@ async function handleGet(
   const ics = buildIcs([
     {
       uid: `show-${show.id}@showbook`,
-      summary: `${title} @ ${where}`,
+      summary: `${title} @ ${playsAt({ ...show, place })}`,
       when: {
         startDate: show.date,
         // Only a festival's end date is days you attend; a theatre run's isn't.
