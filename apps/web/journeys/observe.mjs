@@ -42,8 +42,8 @@ export async function queuePushFor(persona, showId) {
   // Or it could wait for the morning, wherever the test runs.
   await sql`UPDATE user_preferences SET quiet_start = '00:00', quiet_end = '00:00' WHERE user_id = ${persona.id}`;
   const [change] = await sql`
-    INSERT INTO show_changes (show_id, kind, source, from_status, checked_at)
-    VALUES (${showId}, 'moved', 'seller', 'scheduled', now()) RETURNING id`;
+    INSERT INTO show_changes (show_id, kind, source, from_status, to_date, checked_at)
+    SELECT id, 'moved', 'seller', 'scheduled', date, now() FROM shows WHERE id = ${showId} RETURNING id`;
   const [row] = await sql`
     INSERT INTO push_notifications (user_id, show_id, kind, dedupe_key, send_at, expires_at)
     VALUES (${persona.id}, ${showId}, 'show_changed', ${`show_changed:${showId}:${change.id}:0`}, now() - interval '1 second', now() + interval '1 hour')

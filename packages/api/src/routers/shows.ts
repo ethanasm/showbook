@@ -1434,18 +1434,6 @@ export const showsRouter = router({
       if (resolvedHeadlinerId) newLineupIds.add(resolvedHeadlinerId);
       for (const { id } of resolvedSupport) newLineupIds.add(id);
 
-      const mergedSetlists: PerformerSetlistsMap = {};
-      if (existing.setlists) {
-        for (const [performerId, setlist] of Object.entries(existing.setlists)) {
-          if (newLineupIds.has(performerId)) {
-            mergedSetlists[performerId] = setlist;
-          }
-        }
-      }
-      for (const [performerId, setlist] of Object.entries(incomingSetlists)) {
-        mergedSetlists[performerId] = setlist;
-      }
-
       // Atomic: delete old performer rows, insert new ones, update show.
       // The previous code did delete + sequential inserts + update outside a
       // transaction, so a partial failure could leave a show with no
@@ -1459,6 +1447,18 @@ export const showsRouter = router({
           .for('update');
         if (!current) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
         const settled = settle(current, await awaitsDate(tx, input.showId), venueResult.venue.id);
+
+        const mergedSetlists: PerformerSetlistsMap = {};
+        if (current.setlists) {
+          for (const [performerId, setlist] of Object.entries(current.setlists)) {
+            if (newLineupIds.has(performerId)) {
+              mergedSetlists[performerId] = setlist;
+            }
+          }
+        }
+        for (const [performerId, setlist] of Object.entries(incomingSetlists)) {
+          mergedSetlists[performerId] = setlist;
+        }
 
         await tx
           .delete(showPerformers)

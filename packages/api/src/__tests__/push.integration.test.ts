@@ -70,6 +70,7 @@ async function setUp(name: string, tokens: (number | null)[]) {
     const change = fakeUuid(PREFIX, `change-${name}-${about}-${listed!.revision}`);
     await db.insert(showChanges).values({
       id: change, showId: input.showId, source: 'seller', kind: input.kind === 'show_cancelled' ? 'cancelled' : 'moved', fromStatus: 'scheduled', checkedAt: NOW,
+      toDate: input.kind === 'show_cancelled' ? null : '2031-05-10',
     }).onConflictDoNothing();
     return queuePush(db, { ...input, about: change });
   };

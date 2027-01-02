@@ -45,6 +45,8 @@ interface ChangeInput {
   checkedAt: Date;
   /** Names a seller's cancellation, which gives a pass back once. */
   cancellation?: string;
+  /** False when its owner saved the show knowing this. */
+  announce?: boolean;
 }
 
 /** A show as it is now, held until the transaction ends. */
@@ -62,7 +64,7 @@ export async function holdShow(tx: Db, showId: string): Promise<LoadedNight | nu
 export async function changeSchedule(
   tx: Db,
   held: LoadedNight,
-  { to, source, checkedAt, cancellation }: ChangeInput,
+  { to, source, checkedAt, cancellation, announce = true }: ChangeInput,
 ): Promise<'changed' | 'filled' | 'same' | 'over'> {
   const { show, night } = held;
   const showId = show.id;
@@ -88,6 +90,8 @@ export async function changeSchedule(
       // A listing's own start is read from the listing, unless a change is kept beside it.
       await tx.update(showSchedules).set({ startTime: time }).where(and(eq(showSchedules.showId, showId), eq(showSchedules.forDate, date!)));
     }
+    // Told, so that it isn't again when its owner takes it back.
+    if (!on) await tx.insert(showSchedules).values({ showId, ...schedule }).onConflictDoUpdate({ target: showSchedules.showId, set: schedule });
     // Known already from an email or by hand. The pass waited for the seller.
     if (to.status === 'cancelled' && cancellation !== undefined && (await restorePass(tx, showId, cancellation))) {
       await tx.update(showChanges).set({ passRestored: true }).where(eq(showChanges.id, sql`(
@@ -136,7 +140,7 @@ export async function changeSchedule(
   if (to.status === 'cancelled' && cancellation !== undefined && (await restorePass(tx, showId, cancellation))) {
     await tx.update(showChanges).set({ passRestored: true }).where(eq(showChanges.id, change!.id));
   }
-  if (source === 'seller' && pushConfigured()) {
+  if (source === 'seller' && announce && pushConfigured()) {
     const now = new Date();
     await queuePush(tx as Database, {
       userId: show.userId,
@@ -224,14 +228,22 @@ export async function followsChanges(tx: Db, show: { id: string; userId: string;
   return !accessPolicyOn() || covers(await getAccess(tx, show.userId), { showId: show.id });
 }
 
-/** Whether a queued notification about a change is still the news: the newest one, not seen yet, and of the date the show has. */
-export async function changeStands(db: Pick<Database, 'select'>, showId: string, changeId: string, date: string | null): Promise<boolean> {
-  const change = await unseenChange(db, showId);
-  return change?.id === changeId && (change.toDate === null || change.toDate === date);
+/** The change a show's owner hasn't seen yet. One they have dealt with by hand since, such as with a date of their own, is old news. */
+export async function standingChange(db: Pick<Database, 'select'>, { show, night }: LoadedNight) {
+  const change = await unseenChange(db, show.id);
+  if (!change) return null;
+  const off = change.kind === 'cancelled' || change.kind === 'postponed';
+  return (off ? night.status === change.kind : night.status === 'scheduled' && change.toDate === night.date) ? change : null;
+}
+
+/** Whether a queued notification about a change is still the news. */
+export async function changeStands(db: Pick<Database, 'select'>, showId: string, changeId: string): Promise<boolean> {
+  const [loaded] = await loadNights(db, eq(shows.id, showId));
+  return loaded !== undefined && (await standingChange(db, loaded))?.id === changeId;
 }
 
 /** The newest change of a show that its owner hasn't acknowledged. */
-export async function unseenChange(db: Pick<Database, 'select'>, showId: string) {
+async function unseenChange(db: Pick<Database, 'select'>, showId: string) {
   const [change] = await db
     .select()
     .from(showChanges)

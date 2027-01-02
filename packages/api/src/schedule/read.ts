@@ -8,7 +8,7 @@ import { covers } from '../access-policy';
 import { pushConfigured } from '../push/apns';
 import { loadVenueNameOverrides } from '../venue-names';
 import { calendarAccess, getFeed } from './calendar';
-import { unseenChange } from './changes';
+import { standingChange } from './changes';
 import { loadNights, type LoadedNight } from './night';
 import { refundReminderAt } from './reminders';
 
@@ -119,16 +119,13 @@ export async function scheduleOfShow(db: Database, userId: string, showId: strin
   const loaded = await ownNight(db, userId, showId);
   const { show, schedule, night, venue, performance } = loaded;
   const upcoming = show.state !== 'past';
-  const [change, conflict, feed, access, phones] = await Promise.all([
-    unseenChange(db, showId),
+  const [shown, conflict, feed, access, phones] = await Promise.all([
+    standingChange(db, loaded),
     conflictOf(db, userId, loaded),
     getFeed(db, userId),
     calendarAccess(db, userId, now),
     db.select({ id: pushDevices.id }).from(pushDevices).where(and(eq(pushDevices.userId, userId), isNotNull(pushDevices.token))).limit(1),
   ]);
-  // A date picked by hand since makes an old change old news.
-  const current = change && (change.kind === 'cancelled' || change.kind === 'postponed' ? night.status === change.kind : night.status === 'scheduled' && change.toDate === night.date);
-  const shown = current ? change : null;
   const covered = covers(access, { showId });
 
   let card = null;

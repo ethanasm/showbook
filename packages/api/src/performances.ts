@@ -52,14 +52,21 @@ export async function recordPerformance(db: Db, input: PerformanceInput) {
       known?.sourceVenueId && input.sourceVenueId && known.sourceVenueId !== input.sourceVenueId && known.venueId !== input.venueId,
     );
     const now = { localDate: input.localDate, localTime: input.localTime ?? null, status: input.status ?? ('scheduled' as const) };
-    const followers: LoadedNight[] = [];
+    const followers: (LoadedNight & { announce: boolean })[] = [];
     const differs = Boolean(known && (venueMoved || scheduleDiffers(known, now)));
     // One that was off already before changes were followed is told once too.
     if (known && (differs || now.status !== 'scheduled')) {
       // All of it before the new schedule is stored, while the old one can be read.
       for (const show of await holdersOf(tx, known)) {
         const held = (await followsChanges(tx, show)) && (await holdHolder(tx, show));
-        if (held && (differs || !held.schedule || held.schedule.forDate !== held.show.date)) followers.push(held);
+        if (!held) continue;
+        if (differs) {
+          followers.push({ ...held, announce: true });
+        } else if (held.schedule?.forDate !== held.show.date && (held.show.ticketStatus !== 'cancelled' || now.status === 'cancelled')) {
+          // A show tied to this performance reads it already, but was never told.
+          const status = held.show.ticketStatus === 'cancelled' ? ('cancelled' as const) : ('scheduled' as const);
+          followers.push({ ...held, night: { ...held.night, status }, announce: held.show.createdAt < known.lastSeenAt });
+        }
       }
     }
     const row = await store(tx, input, async (stored) => {
@@ -73,6 +80,7 @@ export async function recordPerformance(db: Db, input: PerformanceInput) {
             ...(venueMoved && { venueId: stored.venueId }),
           },
           source: 'seller',
+          announce: held.announce,
           checkedAt: stored.lastSeenAt,
           cancellation: `${stored.id}:${stored.revision}`,
         });

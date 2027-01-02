@@ -263,6 +263,48 @@ describe('a show its seller moved', () => {
     assert.equal((await t.show()).ticketStatus, null);
   });
 
+  for (const status of ['postponed', 'cancelled'] as const) {
+    it(`hears of one that was ${status} before, when it was picked from the listing`, async () => {
+      const t = await setUp(`tied-${status}`);
+      const [picked] = await db.select().from(performances).where(eq(performances.sourceId, `tied-${status}-main`));
+      await db.update(shows).set({ performanceId: picked!.id }).where(eq(shows.id, t.showId));
+      delete process.env.SCHEDULE_CHANGES;
+      await t.list({ status, seenAt: later(1) });
+      process.env.SCHEDULE_CHANGES = 'on';
+      await t.list({ status, seenAt: later(2) });
+      await t.list({ status, seenAt: later(3) });
+      assert.deepEqual((await t.changes()).map((c) => c.kind), [status]);
+      assert.equal((await t.show()).ticketStatus, status === 'cancelled' ? 'cancelled' : null);
+      assert.equal(await t.push(), 1);
+    });
+  }
+
+  it('is not cancelled again after its owner took it back', async () => {
+    const t = await setUp('tookback');
+    await db.update(shows).set({ ticketStatus: 'cancelled' }).where(eq(shows.id, t.showId));
+    await t.list({ status: 'postponed', seenAt: later(1) });
+    await t.list({ status: 'cancelled', seenAt: later(2) });
+    await db.update(shows).set({ ticketStatus: null }).where(eq(shows.id, t.showId));
+    await t.list({ status: 'cancelled', seenAt: later(3) });
+    assert.equal((await t.show()).ticketStatus, null);
+    assert.equal(await t.push(), 0, 'and nobody is told of what they have dealt with');
+  });
+
+  it('is not announced once its owner gave it a date, nor to somebody who saved it like that', async () => {
+    const t = await setUp('owndate');
+    await t.list({ status: 'postponed', seenAt: later(1) });
+    await db.update(shows).set({ date: '2031-03-01' }).where(eq(shows.id, t.showId));
+    assert.equal(await t.push(), 0);
+    const late = await setUp('late');
+    delete process.env.SCHEDULE_CHANGES;
+    await late.list({ status: 'postponed', seenAt: later(1) });
+    process.env.SCHEDULE_CHANGES = 'on';
+    await db.update(shows).set({ createdAt: later(2) }).where(eq(shows.id, late.showId));
+    await late.list({ status: 'postponed', seenAt: later(3) });
+    assert.equal((await late.page()).change!.kind, 'postponed');
+    assert.equal(await late.push(), 0);
+  });
+
   it('only changes venue when the seller names another one', async () => {
     const t = await setUp('room');
     await t.list({ sourceVenueId: 'A', seenAt: later(1) });

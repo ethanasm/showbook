@@ -125,7 +125,6 @@ async function readCurrent(db: Database, due: Due) {
   const [current] = await db
     .select({
       state: shows.state,
-      date: shows.date,
       ticketStatus: shows.ticketStatus,
       muted: shows.alertsMuted,
       wants: userPreferences.pushNotifications,
@@ -200,7 +199,7 @@ async function staleBecause(db: Database, due: Due, current: Current | undefined
   if (current.state === 'past') return 'show_over';
   if (due.kind === 'show_changed' || due.kind === 'show_cancelled') {
     // `show_changed:<show>:<change>:<revision>`. The listing can say more since, such as when it ends.
-    if (!(await changeStands(db, due.showId!, due.dedupeKey.split(':')[2]!, current.date))) return 'superseded';
+    if (!(await changeStands(db, due.showId!, due.dedupeKey.split(':')[2]!))) return 'superseded';
   } else {
     // Another performance was picked, or its schedule moved since.
     if ((current.performance?.id ?? null) !== due.performanceId) return 'superseded';
