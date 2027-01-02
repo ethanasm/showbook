@@ -584,9 +584,24 @@ for (const [source, move, width] of [
     }
     await expect(error).toBeVisible();
     if (destination) {
+      await expectExposed(page, destination);
+      // Use the current focus. A locator press could refocus the destination.
+      const activation = await destination.evaluateHandle((button) => {
+        const observed = { clicks: 0 };
+        button.addEventListener('click', () => { observed.clicks++; });
+        return observed;
+      });
+      await page.keyboard.press('Enter');
+      if (move === 'Scan a flyer') {
+        await expect(page.getByRole('heading', { name: 'Scan a flyer' })).toBeVisible();
+      } else {
+        await expect(page.getByTestId('import-list')).toBeHidden();
+        await expect(page.locator('#add-headliner')).toBeVisible();
+      }
+      expect(await activation.jsonValue()).toEqual({ clicks: 1 });
+      await activation.dispose();
       expect(attempts).toBe(1);
       expect((await faultLog()).slice(before)).toEqual([{ mode: 'reject', procedure }]);
-      await expectExposed(page, destination);
       return;
     }
     await expect.soft(error).toBeInViewport({ ratio: 1, timeout: 1500 });
