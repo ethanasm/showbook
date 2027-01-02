@@ -32,7 +32,7 @@ import { useTheme } from '@/lib/theme';
 import { SHOW_DETAIL_SPLIT_MAX, showDetailLayout } from '@/lib/show-detail-layout';
 import { trpc } from '@/lib/trpc';
 import { useAccountAccess } from '@/lib/useAccountAccess';
-import { CACHE_DEFAULTS, readAt } from '@/lib/cache';
+import { CACHE_DEFAULTS, savedCopy } from '@/lib/cache';
 import { useQueryClient } from '@tanstack/react-query';
 import { saveOrQueue } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
@@ -294,26 +294,20 @@ export function ShowDetailTabsView({
         ['shows', 'detail'],
         { input: { showId: show.id }, type: 'query' },
       ];
-      type DetailCache = { notes?: string | null } | undefined;
+      const saved = savedCopy<{ notes?: string | null }>(queryClient, detailKey);
       return saveOrQueue({
         mutation: 'shows.setNotes',
         input: { showId: show.id, notes: next },
         outbox: getCacheOutbox(),
         call: (input) => utils.client.shows.setNotes.mutate(input),
         optimistic: {
-          snapshot: () => queryClient.getQueryData<DetailCache>(detailKey),
+          snapshot: saved.snapshot,
           apply: (input) => {
             // A refetch that is already running would bring back the older note.
             void queryClient.cancelQueries({ queryKey: detailKey });
-            queryClient.setQueryData<DetailCache>(
-              detailKey,
-              (prev) => (prev ? { ...prev, notes: input.notes } : prev),
-              readAt(queryClient, detailKey),
-            );
+            saved.change((prev) => (prev ? { ...prev, notes: input.notes } : prev));
           },
-          rollback: (snap) => {
-            queryClient.setQueryData(detailKey, snap, readAt(queryClient, detailKey));
-          },
+          rollback: saved.rollback,
         },
         reconcile: () => {
           void utils.shows.detail.invalidate({ showId: show.id });

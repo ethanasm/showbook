@@ -24,7 +24,7 @@ import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { cleanPriceInput, parsePrice, priceError } from '@/lib/price';
-import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists, savedCopy } from '@/lib/cache';
 
 export interface MarkTicketedSheetProps {
   open: boolean;
@@ -81,6 +81,7 @@ export function MarkTicketedSheet({
     }
     setSubmitting(true);
     const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
+    const saved = savedCopy(queryClient, detailKey);
     const trimmedSeat = seat.trim();
     const pricePaid = parsePrice(price);
     const parsedTickets = Number.parseInt(ticketCount, 10);
@@ -109,9 +110,9 @@ export function MarkTicketedSheet({
         outbox: getCacheOutbox(),
         call: (input) => utils.client.shows.updateState.mutate(input),
         optimistic: {
-          snapshot: () => queryClient.getQueryData(detailKey),
+          snapshot: saved.snapshot,
           apply: () => {
-            queryClient.setQueryData(detailKey, (prev: unknown) => {
+            saved.change((prev) => {
               if (!prev || typeof prev !== 'object') return prev;
               return {
                 ...prev,
@@ -122,7 +123,7 @@ export function MarkTicketedSheet({
               };
             });
           },
-          rollback: (snap) => queryClient.setQueryData(detailKey, snap),
+          rollback: saved.rollback,
         },
         reconcile: () => {
           invalidateAllShowsLists(queryClient, utils);

@@ -14,7 +14,7 @@ import { Button } from '../design-system';
 import { toUserMessage } from '@/lib/errors';
 import { useFeedback } from '@/lib/feedback';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
-import { getCacheOutbox, invalidateAllShowsLists, readAt } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists, savedCopy } from '@/lib/cache';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
@@ -98,6 +98,7 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
       entryNotes: draft.entryNotes.trim() || null,
     };
     const detailKey = [['shows', 'detail'], { input: { showId: show.id }, type: 'query' }];
+    const saved = savedCopy<ShowEvening>(queryClient, detailKey);
     try {
       const outcome = await saveOrQueue({
         mutation: 'shows.setPlan',
@@ -105,12 +106,12 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
         outbox: getCacheOutbox(),
         call: (input) => utils.client.shows.setPlan.mutate(input),
         optimistic: {
-          snapshot: () => queryClient.getQueryData<ShowEvening>(detailKey),
+          snapshot: saved.snapshot,
           apply: () => {
             void queryClient.cancelQueries({ queryKey: detailKey });
-            queryClient.setQueryData<ShowEvening>(detailKey, (prev) => (prev ? withPlan(prev, plan) : prev), readAt(queryClient, detailKey));
+            saved.change((prev) => (prev ? withPlan(prev, plan) : prev));
           },
-          rollback: (snap) => queryClient.setQueryData(detailKey, snap, readAt(queryClient, detailKey)),
+          rollback: saved.rollback,
         },
         reconcile: () => {
           invalidateAllShowsLists(queryClient, utils);
