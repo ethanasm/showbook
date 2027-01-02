@@ -475,10 +475,20 @@ test('nothing unexpected was called outside', () => {
   expect(outsideCalls().filter((call) => !call.known)).toEqual([]);
 });
 
+async function openImportForKeyboard(page: Page, largeText = false) {
+  // As in typeShow, let the initial Add render settle. ImportFrame then
+  // moves focus to the heading on mount, before we choose a source.
+  await page.goto('/add', { waitUntil: 'networkidle' });
+  if (largeText) await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+  const opener = page.getByTestId('add-import-open');
+  await expect(opener).toHaveCount(1);
+  await opener.click();
+  await expect(page.getByRole('heading', { name: 'Import tickets' })).toBeFocused();
+}
+
 test('02A Escape from a link returns to its Import button', async ({ browser, baseURL }) => {
   const page = await signIn(browser, baseURL!);
-  await page.goto('/add');
-  await page.getByTestId('add-import-open').click();
+  await openImportForKeyboard(page);
   const link = page.getByRole('button', { name: /Ticketmaster link/ });
   await link.press('Enter');
   const field = page.getByRole('textbox', { name: 'Ticketmaster link' });
@@ -492,9 +502,7 @@ for (const source of ['Fill in', 'link field', 'PDF ticket'] as const) {
   test(`02A keyboard retry from ${source} after refusal`, async ({ browser, baseURL }) => {
     const page = await signIn(browser, baseURL!);
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto('/add');
-    await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
-    await page.getByTestId('add-import-open').click();
+    await openImportForKeyboard(page, true);
 
     const pdf = source === 'PDF ticket';
     const procedure = pdf ? 'enrichment.extractFromPdf' : 'enrichment.fetchTMEventByUrl';
@@ -522,6 +530,7 @@ for (const source of ['Fill in', 'link field', 'PDF ticket'] as const) {
     try {
       if (pdf) {
         await picker.focus();
+        await expect(picker).toBeFocused();
         await choose();
         const yes = page.getByRole('button', { name: 'Yes, use AI' });
         await expect.poll(async () => attempts === 1 || await yes.isVisible()).toBe(true);
