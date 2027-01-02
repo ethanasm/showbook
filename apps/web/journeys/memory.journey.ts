@@ -250,13 +250,21 @@ test('a missed show is kept, says so everywhere, and can be changed back', async
   await page.goto(`/shows/${id}`);
   await page.getByTestId('attendance-change').click();
 
+  const missed = page.getByTestId('attendance-missed');
+  let sent = 0;
+  page.on('request', (r) => (sent += r.url().includes('shows.setAttendance') ? 1 : 0));
   await setFault('reject', 'shows.setAttendance');
-  await page.getByTestId('attendance-missed').click();
+  await missed.focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
   expect((await stored(id))?.attendance).toBeNull();
+  expect(sent).toBe(1);
 
-  await page.getByTestId('attendance-missed').click();
+  // Retry from the keyboard without moving focus back to the rejected choice.
+  await expect(missed).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(sent).toBe(2);
   await expect(page.getByTestId('show-status')).toHaveText('Missed');
   await expect(page.getByTestId('add-memory')).toHaveCount(0);
   expect(await stored(id)).toMatchObject({ state: 'past', attendance: 'missed', notes: 'Meet Maya by the fountain.' });
