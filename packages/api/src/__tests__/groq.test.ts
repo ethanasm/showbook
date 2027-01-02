@@ -19,6 +19,7 @@ import {
   extractCast,
   extractFestivalLineupFromImage,
   extractFestivalLineupFromPdfText,
+  readFlyerImage,
   summarizeShowSaved,
   __test,
   type ExtractedTicketInfo,
@@ -589,6 +590,7 @@ describe('pictures sent to Groq', () => {
   for (const [name, send] of [
     ['playbill', extractCast],
     ['festival poster', extractFestivalLineupFromImage],
+    ['flyer', readFlyerImage],
   ] as const) {
     it(`a ${name} goes without the place it was taken`, async () => {
       for (const image of [
@@ -611,7 +613,7 @@ describe('pictures sent to Groq', () => {
     __test.setClient({
       chat: { completions: { create: async () => ((called = true), { choices: [] }) } },
     });
-    for (const send of [extractCast, extractFestivalLineupFromImage]) {
+    for (const send of [extractCast, extractFestivalLineupFromImage, readFlyerImage]) {
       await assert.rejects(send(image), { name: 'TRPCError', code: 'BAD_REQUEST' });
     }
     assert.equal(called, false);
@@ -901,5 +903,27 @@ describe('detectImageMime', () => {
   });
   it('falls back to JPEG for unknown', () => {
     assert.equal(__test.detectImageMime('zzz'), 'image/jpeg');
+  });
+});
+
+describe('readFlyerImage', () => {
+  const answer = (content: string | null) => __test.setClient(makeClient(async () => ({ choices: [{ message: { content } }] })) as never);
+  const image = Buffer.from('not really a picture').toString('base64');
+
+  it('takes what the model gives, a number for a year and an unknown kind included', async () => {
+    answer(JSON.stringify({ title: 'Rent', kind: 'musical', stops: [{ month_day: '03-06', year: 2027, city: 'Oakland' }] }));
+    assert.deepEqual(await readFlyerImage(image), {
+      title: 'Rent', kind: null, link: null,
+      stops: [{ month_day: '03-06', year: '2027', time: null, venue: null, city: 'Oakland' }],
+    });
+  });
+
+  it('reads nothing from an answer it cannot use, and throws when the call failed', async () => {
+    for (const content of ['not json', null, '{"stops": "none"}']) {
+      answer(content);
+      assert.deepEqual(await readFlyerImage(image), { title: null, kind: null, link: null, stops: [] });
+    }
+    __test.setClient(makeClient(async () => Promise.reject(new Error('timeout'))) as never);
+    await assert.rejects(readFlyerImage(image));
   });
 });

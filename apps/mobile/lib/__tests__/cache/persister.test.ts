@@ -20,7 +20,7 @@ describe('attachQueryPersister', () => {
   it('writes successful query results to storage on fetch', async () => {
     const storage = createMemoryStorage();
     const qc = new QueryClient();
-    const detach = attachQueryPersister(qc, { storage, now: () => 9999 });
+    const detach = attachQueryPersister(qc, { storage });
 
     await qc.fetchQuery({
       queryKey: ['shows.list'],
@@ -30,8 +30,18 @@ describe('attachQueryPersister', () => {
 
     const entry = await storage.get(serializeQueryKey(['shows.list']));
     assert.ok(entry, 'expected entry to be persisted');
-    assert.equal(entry?.updatedAt, 9999);
+    assert.equal(entry?.updatedAt, qc.getQueryState(['shows.list'])?.dataUpdatedAt);
     assert.deepEqual(JSON.parse(entry!.value), [{ id: 'a' }]);
+    detach();
+  });
+
+  it('keeps the age of a copy changed on the phone', async () => {
+    const storage = createMemoryStorage();
+    const qc = new QueryClient();
+    const detach = attachQueryPersister(qc, { storage });
+    qc.setQueryData(['show'], { entrance: 'North', notes: 'mine' }, { updatedAt: 1_000 });
+    await tick();
+    assert.equal((await storage.get(serializeQueryKey(['show'])))?.updatedAt, 1_000);
     detach();
   });
 

@@ -46,6 +46,7 @@ export function writeTarget({ mutation, payload }: Write): string {
 /** Each of these sends the whole value, so only the newest one matters. */
 const WHOLE_VALUE: ReadonlySet<PendingMutation> = new Set<PendingMutation>([
   'shows.setNotes',
+  'shows.setPlan',
   'shows.setSetlist',
   'shows.setTicketStatus',
 ]);

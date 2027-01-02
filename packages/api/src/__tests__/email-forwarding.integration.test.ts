@@ -79,6 +79,7 @@ function message(opts: {
   date?: string | null;
   messageId?: string | null;
   pdf?: boolean;
+  html?: string;
 }): Uint8Array {
   messageSeq += 1;
   const headers = [
@@ -110,7 +111,13 @@ function message(opts: {
         '--b--',
         '',
       ]
-    : [...headers, 'Content-Type: text/plain; charset=utf-8', '', body];
+    : opts.html
+      ? [
+          ...headers, 'Content-Type: multipart/alternative; boundary="b"', '',
+          ...(opts.body ? ['--b', 'Content-Type: text/plain; charset=utf-8', '', opts.body] : []),
+          '--b', 'Content-Type: text/html; charset=utf-8', '', opts.html, '--b--', '',
+        ]
+      : [...headers, 'Content-Type: text/plain; charset=utf-8', '', body];
   return new TextEncoder().encode(lines.join('\r\n'));
 }
 
@@ -272,7 +279,7 @@ describe('email forwarding', () => {
       // Sent in March 2025, so a July 2019 extraction is a slipped year.
       assert.equal(rows[0]!.ticket?.date, '2025-07-04');
       assert.equal(rows[0]!.confirmation, null);
-      assert.match(rows[0]!.messageKey, /^[0-9a-f]{64}$/);
+      assert.match(rows[0]!.messageKey, /^[0-9a-f]{64}:[0-9a-f]{64}$/);
       // Nothing from the message itself is kept.
       assert.ok(!JSON.stringify(rows[0]).includes('SECRET-SUBJECT'));
       assert.ok(!JSON.stringify(rows[0]).includes('ticketmaster.test'));
@@ -419,7 +426,7 @@ describe('email forwarding', () => {
       assert.equal(bodyOnly.outcome, 'not_ticket');
     });
 
-    it('asks the sender to retry when Groq is down, and keeps no row', async () => {
+    it('asks the sender to retry when Groq is down, and keeps one row until it is read', async () => {
       const userId = user('outage');
       const address = await enable(userId);
       const outages = [
@@ -440,7 +447,13 @@ describe('email forwarding', () => {
         processInboundEmail({ recipient: address, raw: pdfRaw }, fakeDeps({ email: null, pdf: outages[0] }).deps),
         InboundRetryError,
       );
-      assert.equal((await importsOf(userId)).length, 0);
+      const waiting = await importsOf(userId);
+      assert.deepEqual(waiting.map((row) => [row.status, row.resolvedAt]), [['failed', null], ['failed', null]]);
+      const api = callerFor(userId).emailForwarding;
+      assert.equal((await api.pending()).unread.length, 2);
+      // Counted apart: an older app can't show one.
+      assert.deepEqual(await api.pendingCount(), { count: 0, unread: 2 });
+      assert.deepEqual(await api.unread({ id: waiting[0]!.id }), { state: 'waiting', receivedAt: waiting[0]!.receivedAt, address });
 
       // So the redelivery is a first attempt, not a duplicate.
       const retry = await processInboundEmail({ recipient: address, raw }, fakeDeps().deps);
@@ -450,6 +463,192 @@ describe('email forwarding', () => {
         fakeDeps({ email: null, pdf: { ...TICKET, headliner: `${PREFIX} Wilco` } }).deps,
       );
       assert.equal(pdfRetry.outcome, 'pending');
+      const after = await importsOf(userId);
+      assert.deepEqual(after.map((row) => [row.id, row.status]), waiting.map((row) => [row.id, 'pending']));
+      assert.equal((await api.unread({ id: waiting[0]!.id })).state, 'ticket');
+      assert.equal((await processInboundEmail({ recipient: address, raw }, fakeDeps().deps)).outcome, 'duplicate');
+      assert.equal((await api.pending()).unread.length, 0);
+    });
+
+    it('finds an unread email again when it is forwarded by hand, within the daily cap', async () => {
+      const userId = user('again');
+      const address = await enable(userId);
+      const api = callerFor(userId).emailForwarding;
+      const down = new LlmCallError('Groq call failed', { status: 503 });
+      const send = (deps: InboundDeps, more: Parameters<typeof message>[0] = {}) =>
+        processInboundEmail({ recipient: address, raw: message(more) }, deps);
+      process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY = '1';
+      try {
+        // Another Message-ID each time, as a mail app gives a forward.
+        await assert.rejects(send(fakeDeps({ email: down }).deps), InboundRetryError);
+        await assert.rejects(send(fakeDeps({ email: down }).deps), InboundRetryError);
+        const [row] = await importsOf(userId);
+        assert.equal((await importsOf(userId)).length, 1);
+        assert.equal((await send(fakeDeps().deps, { body: `${TICKET_BODY} And another.` })).outcome, 'daily_limit');
+        const results = await Promise.all([send(fakeDeps().deps), send(fakeDeps().deps)]);
+        assert.ok(results.some((result) => result.outcome === 'pending'));
+        assert.deepEqual((await importsOf(userId)).map((r) => [r.id, r.status]), [[row!.id, 'pending']]);
+      } finally {
+        delete process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY;
+      }
+      const mail = { body: `${TICKET_BODY} Later.` };
+      await assert.rejects(send(fakeDeps({ email: down }).deps, mail), InboundRetryError);
+      const [unread] = (await api.pending()).unread;
+      await createTestUser(user('stranger'));
+      const stranger = callerFor(user('stranger'));
+      await assert.rejects(stranger.emailForwarding.unread({ id: unread!.id }), { code: 'NOT_FOUND' });
+      assert.deepEqual(await api.dismiss({ ids: [unread!.id] }), { dismissed: 1 });
+      assert.equal((await api.unread({ id: unread!.id })).state, 'closed');
+      // Sent again, it is wanted after all.
+      await assert.rejects(send(fakeDeps({ email: down }).deps, mail), InboundRetryError);
+      assert.equal((await api.pending()).unread.length, 1);
+      assert.notEqual((await send(fakeDeps().deps, mail)).outcome, 'duplicate');
+    });
+
+    /** What a mail app sends when someone presses Forward: its own headers, the original's in its own way. */
+    const byHand = (when = 'Tue, Mar 4, 2025 at 5:12 AM') =>
+      message({
+        from: 'Fan <fan@example.test>',
+        subject: 'Fwd: Your order confirmation',
+        date: 'Wed, 05 Mar 2025 18:40:09 -0500',
+        body: [
+          'for the shows app', '', '---------- Forwarded message ---------', 'From: *Ticketmaster* <orders@ticketmaster.test>',
+          `Date: ${when}`, 'Subject: Your order confirmation', 'To: <fan@example.test>', '', '',
+          TICKET_BODY.replace('Your order confirmation.', '[image: Logo]\n*Your order confirmation.*').replace('Example Arena.', 'Example Arena\n<https://tm.test/v?x=1>.'),
+        ].join('\r\n'),
+      });
+    const DOWN = new LlmCallError('Groq call failed', { status: 503 });
+    const original = () => message({ date: 'Tue, 04 Mar 2025 10:12:34 +0000' });
+
+    for (const done of ['import', 'dismiss'] as const) {
+      it(`knows a hand forward of an unread email, and the original again after the person chose to ${done}`, async () => {
+        const userId = user(`byhand-${done}`);
+        const recipient = await enable(userId);
+        const api = callerFor(userId).emailForwarding;
+        const first = original();
+        await assert.rejects(processInboundEmail({ recipient, raw: first }, fakeDeps({ email: DOWN }).deps), InboundRetryError);
+        assert.equal((await processInboundEmail({ recipient, raw: byHand() }, fakeDeps().deps)).outcome, 'pending');
+        const rows = await importsOf(userId);
+        assert.deepEqual(rows.map((row) => row.status), ['pending']);
+        const ids = [rows[0]!.id];
+        if (done === 'import') assert.equal((await api.importTickets({ ids })).imported, 1);
+        else await api.dismiss({ ids });
+        // The mail server tries the original again.
+        const late = fakeDeps();
+        assert.equal((await processInboundEmail({ recipient, raw: first }, late.deps)).outcome, 'duplicate');
+        assert.equal(late.calls.email.length, 0);
+        assert.equal((await importsOf(userId)).length, 1);
+        // The person sending it once more is not the mail server.
+        assert.equal((await processInboundEmail({ recipient, raw: byHand() }, fakeDeps().deps)).outcome, 'pending');
+      });
+    }
+
+    it('knows a hand forward of a designed email', async () => {
+      const userId = user('html');
+      const recipient = await enable(userId);
+      const html =
+        '<div>&zwnj;&nbsp;&#847;</div><h1>You&#39;re going &mdash; <b>2</b>&nbsp;tickets</h1>' +
+        '<p>Your order confirmation for Beyonc&eacute;. Venue: Example&rsquo;s Arena, Sat, Aug 16, 2025.</p>' +
+        '<td>Section 104</td><td>Row 5</td><td>Seat 3</td><p>Total $95.00</p><p>&copy; 2025 Tickets &amp; Co</p>';
+      const first = message({ html });
+      const said =
+        'You\'re going — *2* tickets\r\n\r\nYour order confirmation for Beyoncé. Venue: Example’s Arena, Sat, Aug 16,\r\n2025.\r\nSection 104 Row 5 Seat 3\r\n\r\nTotal $95.00\r\n\r\n© 2025 Tickets & Co';
+      const block = (text: string, nl: string) =>
+        ['---------- Forwarded message ---------', 'From: Ticketmaster <orders@ticketmaster.test>', 'Date: Tue, Mar 4, 2025 at 5:12 AM', 'Subject: Your order confirmation', 'To: <fan@example.test>', '', text].join(nl);
+      const forward = message({
+        from: 'Fan <fan@example.test>', subject: 'Fwd: Your order confirmation',
+        body: block(said, '\r\n'), html: block(html, '<br>').replace('<orders@ticketmaster.test>', '&lt;orders@ticketmaster.test&gt;'),
+      });
+      await assert.rejects(processInboundEmail({ recipient, raw: first }, fakeDeps({ email: DOWN }).deps), InboundRetryError);
+      assert.equal((await processInboundEmail({ recipient, raw: forward }, fakeDeps().deps)).outcome, 'pending');
+      assert.deepEqual((await importsOf(userId)).map((row) => row.status), ['pending']);
+      assert.equal((await processInboundEmail({ recipient, raw: first }, fakeDeps().deps)).outcome, 'duplicate');
+    });
+
+    it('keeps a new forward when its old entry is dismissed while it is read', async () => {
+      const userId = user('dismiss-mid');
+      const recipient = await enable(userId);
+      const api = callerFor(userId).emailForwarding;
+      await assert.rejects(processInboundEmail({ recipient, raw: original() }, fakeDeps({ email: DOWN }).deps), InboundRetryError);
+      const ids = [(await api.pending()).unread[0]!.id];
+      const deps: InboundDeps = {
+        ...fakeDeps().deps,
+        extractFromEmail: async () => {
+          await api.dismiss({ ids });
+          return { ...TICKET };
+        },
+      };
+      assert.equal((await processInboundEmail({ recipient, raw: byHand() }, deps)).outcome, 'pending');
+      assert.equal((await api.pending()).tickets.length, 1);
+    });
+
+    it('lists an email again that failed long ago and fails today', async () => {
+      const userId = user('old');
+      const recipient = await enable(userId);
+      const api = callerFor(userId).emailForwarding;
+      const fail = (raw: Uint8Array) => assert.rejects(processInboundEmail({ recipient, raw }, fakeDeps({ email: DOWN }).deps), InboundRetryError);
+      await fail(original());
+      await db.update(emailImports).set({ receivedAt: new Date(Date.now() - 40 * 86_400_000) }).where(eq(emailImports.userId, userId));
+      assert.equal((await api.pending()).unread.length, 0);
+      await fail(byHand());
+      assert.equal((await api.pending()).unread.length, 1);
+      assert.equal((await importsOf(userId)).length, 1);
+    });
+
+    it('leaves a dismissed unread email alone when the mail server tries again', async () => {
+      const userId = user('dismissed');
+      const recipient = await enable(userId);
+      const api = callerFor(userId).emailForwarding;
+      const raw = original();
+      const fail = (mail: Uint8Array) => assert.rejects(processInboundEmail({ recipient, raw: mail }, fakeDeps({ email: DOWN }).deps), InboundRetryError);
+      await fail(raw);
+      await api.dismiss({ ids: [(await api.pending()).unread[0]!.id] });
+      assert.equal((await processInboundEmail({ recipient, raw }, fakeDeps({ email: DOWN }).deps)).outcome, 'duplicate');
+      assert.equal((await api.pending()).unread.length, 0);
+      await fail(byHand());
+      assert.equal((await api.pending()).unread.length, 1);
+    });
+
+    it('keeps one row when a copy is read while another one fails, whichever ends first', async () => {
+      for (const readFirst of [true, false]) {
+        const userId = user(`race-${readFirst}`);
+        const recipient = await enable(userId);
+        let release = () => {};
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let started = () => {};
+        const waiting = new Promise<void>((resolve) => { started = resolve; });
+        const slow = (fails: boolean): InboundDeps => ({
+          ...fakeDeps().deps,
+          extractFromEmail: async () => {
+            started();
+            await gate;
+            if (fails) throw DOWN;
+            return { ...TICKET };
+          },
+        });
+        const first = original();
+        const late = processInboundEmail({ recipient, raw: first }, slow(readFirst)).catch((err: unknown) => err);
+        await waiting;
+        const quick = processInboundEmail({ recipient, raw: byHand() }, fakeDeps(readFirst ? {} : { email: DOWN }).deps).catch((err: unknown) => err);
+        await quick;
+        release();
+        await late;
+        assert.deepEqual((await importsOf(userId)).map((row) => row.status), ['pending']);
+        assert.equal((await processInboundEmail({ recipient, raw: first }, fakeDeps().deps)).outcome, 'duplicate');
+      }
+    });
+
+    it('keeps the key short however often an unread email is sent, and hides failures from before the page', async () => {
+      const userId = user('many');
+      const recipient = await enable(userId);
+      await db.insert(emailImports).values({ userId, messageKey: 'a'.repeat(64), status: 'failed' });
+      const api = callerFor(userId).emailForwarding;
+      assert.equal((await api.pending()).unread.length, 0);
+      for (let i = 0; i < 24; i++) await processInboundEmail({ recipient, raw: byHand() }, fakeDeps({ email: new Error('refused') }).deps);
+      const rows = await importsOf(userId);
+      assert.equal(rows.length, 2);
+      assert.ok(Math.max(...rows.map((row) => row.messageKey.length)) < 1400);
+      assert.deepEqual(await api.pendingCount(), { count: 0, unread: 1 });
     });
 
     it('bounces when the deployment-wide LLM budget is spent', async () => {
@@ -538,7 +737,7 @@ describe('email forwarding', () => {
 
       const pending = await callerFor(userId).emailForwarding.pending();
       assert.equal(pending.confirmation?.code, '222222222');
-      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 1 });
+      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 1, unread: 0 });
       assert.deepEqual(
         await callerFor(userId).emailForwarding.dismissConfirmation({ id: pending.confirmation!.id }),
         { dismissed: true },
@@ -548,7 +747,7 @@ describe('email forwarding', () => {
         { dismissed: false },
       );
       assert.equal((await callerFor(userId).emailForwarding.pending()).confirmation, null);
-      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 0 });
+      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 0, unread: 0 });
     });
 
     it('keeps one confirmation when the same one is delivered twice at once', async () => {
@@ -581,7 +780,7 @@ describe('email forwarding', () => {
         receivedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
       });
       assert.equal((await callerFor(userId).emailForwarding.pending()).confirmation, null);
-      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 0 });
+      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 0, unread: 0 });
     });
 
     it('bounces mail past the daily cap, and counts by UTC day', async () => {
@@ -624,8 +823,8 @@ describe('email forwarding', () => {
           },
         };
         const results = await Promise.all(
-          Array.from({ length: 6 }, () =>
-            processInboundEmail({ recipient: address, raw: message({}) }, slow),
+          Array.from({ length: 6 }, (_, i) =>
+            processInboundEmail({ recipient: address, raw: message({ body: `${TICKET_BODY} Order ${i}.` }) }, slow),
           ),
         );
         const limited = results.filter((r) => r.outcome === 'daily_limit');
@@ -664,14 +863,15 @@ describe('email forwarding', () => {
       assert.equal(retry.outcome, 'pending');
     });
 
-    it('records a failed extraction so it is not retried forever', async () => {
+    it('keeps one row for a message the model refuses, and reads it when it is sent again', async () => {
       const userId = user('failed');
       const address = await enable(userId);
       const raw = message({});
       const { deps } = fakeDeps({ email: new Error('groq exploded') });
       assert.deepEqual(await processInboundEmail({ recipient: address, raw }, deps), { outcome: 'failed' });
-      assert.equal((await importsOf(userId))[0]!.status, 'failed');
-      assert.equal((await processInboundEmail({ recipient: address, raw }, deps)).outcome, 'duplicate');
+      assert.deepEqual(await processInboundEmail({ recipient: address, raw }, deps), { outcome: 'failed' });
+      assert.deepEqual((await importsOf(userId)).map((row) => [row.status, row.resolvedAt]), [['failed', null]]);
+      assert.equal((await processInboundEmail({ recipient: address, raw }, fakeDeps().deps)).outcome, 'pending');
     });
 
     it('records a message it cannot parse', async () => {
@@ -683,6 +883,7 @@ describe('email forwarding', () => {
       assert.deepEqual(await processInboundEmail({ recipient: address, raw }, deps), { outcome: 'failed' });
       assert.equal(calls.email.length, 0);
       assert.equal((await importsOf(userId))[0]!.status, 'failed');
+      assert.equal((await callerFor(userId).emailForwarding.pending()).unread.length, 0);
     });
   });
 
@@ -982,7 +1183,7 @@ describe('email forwarding', () => {
       assert.equal(byName.get('No Date')!.duplicate, false);
       assert.equal(byName.get('New Band')!.seat, 'GA');
       assert.ok(byName.get('New Band')!.receivedAt instanceof Date);
-      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 6 });
+      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 6, unread: 0 });
 
       // Another user cannot see, import or dismiss these.
       const stranger = user('stranger');
@@ -991,6 +1192,7 @@ describe('email forwarding', () => {
       assert.deepEqual(await callerFor(stranger).emailForwarding.pending(), {
         tickets: [],
         updates: [],
+        unread: [],
         confirmation: null,
       });
       assert.deepEqual(await callerFor(stranger).emailForwarding.importTickets({ ids: [newBandId] }), {
@@ -1011,7 +1213,7 @@ describe('email forwarding', () => {
         await caller.emailForwarding.importTickets({ ids: [undatedId], clientToday: '2026-12-12' }),
         { imported: 0, failed: 1, missing: 0, changed: 0, showIds: {} },
       );
-      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 6 });
+      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 6, unread: 0 });
       const dated = await caller.emailForwarding.importTickets({
         ids: [undatedId],
         dates: { [undatedId]: '2027-02-03' },
@@ -1061,7 +1263,7 @@ describe('email forwarding', () => {
         .where(and(eq(emailImports.userId, userId), eq(emailImports.status, 'dismissed')));
       assert.equal(gone.length, 2);
       assert.ok(gone.every((r) => r.ticket === null && r.resolvedAt));
-      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 2 });
+      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 2, unread: 0 });
 
       // Deleting the show keeps the import row, minus the link.
       await db.delete(shows).where(eq(shows.id, row!.showId!));

@@ -55,14 +55,34 @@ test('02A a forwarded receipt turns the watched show into the ticket, once', asy
   });
   const { address } = await call('emailForwarding.enable');
 
-  // The model is down: the sender is told to try again, and nothing is stored.
+  // The model is down: the sender is told to try again. The person sees that it came.
   const mail = { subject: 'Your order confirmation', body, id: randomUUID() };
   modelAnswers('down');
   expect((await deliverEmail(address, mail)).status).toBe(503);
+  const waiting = await session();
+  await waiting.goto('/preferences');
+  await waiting.getByRole('button', { name: /Ticket emails/ }).click();
+  await waiting.getByTestId('forwarding-unread').getByRole('link').click();
+  await expect(waiting.getByRole('heading', { name: 'Still waiting for details' })).toBeVisible();
+  await expect(waiting.getByText('Your shows are unchanged')).toBeVisible();
+  for (const [size, width, height] of [['desktop', 1440, 960], ['phone', 390, 844], ['ipad', 820, 1180]] as const) {
+    if (!process.env.IMPORT_SHOTS) break;
+    await waiting.setViewportSize({ width, height });
+    await waiting.screenshot({ path: `${process.env.IMPORT_SHOTS}/${size}-unread.png` });
+  }
+  // Forwarded once more while the model is still down: one waiting email, not two.
+  expect((await deliverEmail(address, { ...mail, id: randomUUID() })).status).toBe(503);
+  await waiting.getByRole('button', { name: 'Check again' }).click();
+  await expect(waiting.getByText('Nothing new yet.')).toBeVisible();
 
   modelAnswers(receipt);
   // Delivered twice by the mail server, then forwarded again by hand.
   expect(await deliverEmail(address, mail)).toMatchObject({ status: 200, action: 'accept' });
+  // The open page moves on to the ticket's review.
+  await waiting.getByRole('button', { name: 'Check again' }).click();
+  await waiting.waitForURL(/\/add\/import\/[0-9a-f-]{36}$/);
+  await expect(waiting.getByRole('heading', { name: 'Review tickets' })).toBeVisible();
+  await waiting.close();
   expect(await deliverEmail(address, mail)).toMatchObject({ status: 200, action: 'accept' });
   expect(await deliverEmail(address, { ...mail, id: randomUUID() })).toMatchObject({ status: 200, action: 'accept' });
   await assertSavedOnce(fan, { ...show, id: showId, state: 'watching', seat: null });

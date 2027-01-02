@@ -18,7 +18,7 @@ import {
   inboundEmailsPerDay,
 } from '../inbound-email/config';
 import { applyEdits, matchOrAsk, reviewTicket, ticketEditsSchema } from '../import-review';
-import { isIsoDate } from '../inbound-email/process';
+import { isIsoDate, UNREAD_TTL_MS, unreadEmail } from '../inbound-email/process';
 import { dropNews, newsOfShow, revealCode, reviewNews, saveNews, saveNewsInput, shown } from '../show-news';
 import { addToSavedShow, savedShows, ticketValues } from '../saved-show-tickets';
 import { cleanTime, ticketStatus, type SavedShow } from '../ticket-match';
@@ -140,7 +140,8 @@ export const emailForwardingRouter = router({
     };
   }),
 
-  /** Badge count: tickets and news waiting, plus one for an unanswered Gmail confirmation. */
+  /** Badge count: tickets and news waiting, plus one for an unanswered Gmail confirmation.
+   * Emails that couldn't be read are counted apart, because app versions from before them can't show one. */
   pendingCount: protectedProcedure.query(async ({ ctx }) => {
     const [row] = await ctx.db
       .select({ count: sql<number>`count(*)::int` })
@@ -157,7 +158,17 @@ export const emailForwardingRouter = router({
           ),
         ),
       );
-    return { count: row?.count ?? 0 };
+    const [unread] = await ctx.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(emailImports)
+      .where(
+        and(
+          eq(emailImports.userId, ctx.session.user.id),
+          unreadEmail(),
+          gte(emailImports.receivedAt, new Date(Date.now() - UNREAD_TTL_MS)),
+        ),
+      );
+    return { count: row?.count ?? 0, unread: unread?.count ?? 0 };
   }),
 
   enable: protectedProcedure.mutation(async ({ ctx }) => {
@@ -217,7 +228,7 @@ export const emailForwardingRouter = router({
       .where(
         and(
           eq(emailImports.userId, userId),
-          inArray(emailImports.status, ['pending', 'update', 'confirmation']),
+          or(inArray(emailImports.status, ['pending', 'update', 'confirmation']), unreadEmail()),
         ),
       )
       .orderBy(desc(emailImports.receivedAt));
@@ -255,6 +266,10 @@ export const emailForwardingRouter = router({
       updates: rows
         .filter((r): r is typeof r & { update: EmailUpdate } => r.status === 'update' && r.update != null)
         .map((r) => ({ id: r.id, receivedAt: r.receivedAt, ...shown(r.update) })),
+      /** Arrived, and couldn't be read yet (`unread`). */
+      unread: rows
+        .filter((r) => r.status === 'failed' && r.receivedAt.getTime() >= Date.now() - UNREAD_TTL_MS)
+        .map(({ id, receivedAt }) => ({ id, receivedAt })),
       confirmation: confirmationRow?.confirmation
         ? {
             id: confirmationRow.id,
@@ -263,6 +278,25 @@ export const emailForwardingRouter = router({
           }
         : null,
     };
+  }),
+
+  /** An email that couldn't be read, and what came of it since. */
+  unread: protectedProcedure.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const userId = ctx.session.user.id;
+    const [row] = await ctx.db
+      .select({ status: emailImports.status, resolvedAt: emailImports.resolvedAt, receivedAt: emailImports.receivedAt })
+      .from(emailImports)
+      .where(and(eq(emailImports.id, input.id), eq(emailImports.userId, userId)));
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'That message is not here any more.' });
+    const config = inboundEmailConfig();
+    const [address] = await ctx.db
+      .select({ token: emailForwardingAddresses.token })
+      .from(emailForwardingAddresses)
+      .where(eq(emailForwardingAddresses.userId, userId));
+    const waiting = row.status === 'failed' && !row.resolvedAt;
+    const state: 'waiting' | 'ticket' | 'news' | 'nothing' | 'closed' =
+      waiting ? 'waiting' : row.status === 'pending' ? 'ticket' : row.status === 'update' ? 'news' : row.status === 'not_ticket' ? 'nothing' : 'closed';
+    return { state, receivedAt: row.receivedAt, address: config && address ? forwardingAddress(address.token, config) : null };
   }),
 
   /** One ticket, and what adding it would do. `edits` are the person's, not saved until it is added. */
@@ -431,7 +465,7 @@ export const emailForwardingRouter = router({
     .input(z.object({ showId: z.string().uuid() }))
     .query(({ ctx, input }) => newsOfShow(ctx.db, ctx.session.user.id, input.showId)),
 
-  /** Discard pending tickets. The stored extraction is cleared. */
+  /** Discard pending tickets, and emails that couldn't be read. The stored extraction is cleared. */
   dismiss: protectedProcedure.input(idsInput).mutation(async ({ ctx, input }) => {
     const userId = ctx.session.user.id;
     const updated = await ctx.db
@@ -440,7 +474,7 @@ export const emailForwardingRouter = router({
       .where(
         and(
           eq(emailImports.userId, userId),
-          eq(emailImports.status, 'pending'),
+          or(eq(emailImports.status, 'pending'), unreadEmail()),
           inArray(emailImports.id, input.ids),
         ),
       )

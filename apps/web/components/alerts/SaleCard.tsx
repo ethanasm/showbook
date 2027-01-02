@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowUpRight, Bell, BellOff, CalendarSync, ChevronDown, ClockAlert } from "lucide-react";
-import { remindableSales, saleCard, saleCardStaysFor } from "@showbook/shared";
+import { remindableSales, saleCard, saleCardStaysFor, WATCH_TITLE } from "@showbook/shared";
 import { Button } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 import { AlertNote } from "./AlertNote";
@@ -15,17 +15,27 @@ const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 /**
  * When tickets for a watched show go on sale, and a reminder for it. Renders
- * nothing while the alert screens are off (`SHOW_ALERTS`) or when there is
+ * `children` while the alert screens are off (`SHOW_ALERTS`) or when there is
  * nothing to say. Phone twin: `apps/mobile/components/alerts/SaleCard.tsx`.
  */
-export function SaleCard({ showId }: { showId: string }) {
+export function SaleCard({
+  showId,
+  lead,
+  children = null,
+}: {
+  showId: string;
+  /** How far off the show is, where the card has no sale date to lead with. */
+  lead?: string;
+  children?: ReactNode;
+}) {
   const [editing, setEditing] = useState(false);
   const { data } = trpc.sales.forShow.useQuery({ showId }, {
     refetchOnWindowFocus: true,
     refetchInterval: ({ state }) => saleCardStaysFor(state.data),
   });
   const card = data ? saleCard(data) : null;
-  if (!data || !card) return null;
+  if (!data || !card) return children;
+  const lines = lead && card.title === WATCH_TITLE ? [lead, ...card.lines] : card.lines;
   const remind = card.main === "remind" || card.main === "edit";
 
   return (
@@ -40,7 +50,7 @@ export function SaleCard({ showId }: { showId: string }) {
         />
       ))}
       {card.when && <p className="al-when">{card.when}</p>}
-      {card.lines.map((line, i) => (
+      {lines.map((line, i) => (
         <p key={line} className={i === 0 ? "al-line" : "al-small"}>
           {line}
         </p>

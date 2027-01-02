@@ -461,6 +461,14 @@ describe('stripHtml', () => {
     assert.equal(stripHtml('a &amp;lt; b'), 'a &lt; b');
   });
 
+  it('decodes names and numbers, and drops what nobody sees', () => {
+    assert.equal(
+      stripHtml('You&#39;re in &mdash; Beyonc&eacute; &#x2019;26 &copy; &Eacute;&yuml;&nbsp;&rsquo;&zwnj;&#8203;&#847;!'),
+      'You\'re in — Beyoncé ’26 © Éÿ ’!',
+    );
+    assert.equal(stripHtml('&nosuch; &#99999999; &#xD800;x &#1114112;y'), '&nosuch; &#99999999; x y');
+  });
+
   it('is linear, not quadratic, on a pathological run of "<"', () => {
     // 200k lone "<" used to make the old /<[^>]+>/g backtrack to end-of-input
     // at every position (~20s, stalling the single Node process). The linear

@@ -7,24 +7,15 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { ShowTabBar } from '../show-tabs/ShowTabBar';
-import type { ShowTabBadges, ShowTabKey } from '../show-tabs/types';
-
-const NO_BADGES: ShowTabBadges = {
-  overview: null,
-  setlist: null,
-  media: null,
-  notes: null,
-};
+import type { ShowTabKey } from '../show-tabs/types';
 
 function renderBar(args?: {
   active?: ShowTabKey;
-  badges?: ShowTabBadges;
   onSelect?: (next: ShowTabKey) => void;
 }) {
   return render(
     <ShowTabBar
       active={args?.active ?? 'overview'}
-      badges={args?.badges ?? NO_BADGES}
       onSelect={args?.onSelect ?? (() => undefined)}
     />,
   );
@@ -60,36 +51,11 @@ describe('ShowTabBar', () => {
     cleanup();
   });
 
-  test('renders badge pill when badge is non-null', () => {
-    const { queryByTestId } = renderBar({
-      badges: { overview: null, setlist: '92%', media: '0', notes: null },
-    });
-    assert.equal(queryByTestId('show-tab-setlist-badge')?.textContent, '92%');
-    assert.equal(queryByTestId('show-tab-media-badge')?.textContent, '0');
-    assert.equal(queryByTestId('show-tab-notes-badge'), null);
-    cleanup();
-  });
-
-  test('Overview tab never shows a badge', () => {
-    const { queryByTestId } = renderBar({
-      badges: { overview: null, setlist: null, media: null, notes: null },
-    });
-    // even if a stale value were passed in, the type forbids it for overview
-    assert.equal(queryByTestId('show-tab-overview-badge'), null);
-    cleanup();
-  });
-
-  test('tabs are Datebook chips and the count is the chip count', () => {
-    const { getByTestId } = renderBar({
-      active: 'setlist',
-      badges: { overview: null, setlist: '92%', media: '0', notes: null },
-    });
-    const active = getByTestId('show-tab-setlist');
-    assert.match(active.className, /dbk-chip--on/);
+  test('tabs are Datebook chips without counts', () => {
+    const { getByTestId } = renderBar({ active: 'setlist' });
+    assert.match(getByTestId('show-tab-setlist').className, /dbk-chip--on/);
     assert.doesNotMatch(getByTestId('show-tab-media').className, /dbk-chip--on/);
-    const activeBadge = getByTestId('show-tab-setlist-badge');
-    assert.equal(activeBadge.className, 'dbk-chip__count');
-    assert.equal(activeBadge.getAttribute('style'), null);
+    assert.equal(getByTestId('show-tab-media').textContent, 'Media');
     cleanup();
   });
 
@@ -115,7 +81,6 @@ describe('ShowTabBar', () => {
     const { queryByTestId, getAllByRole } = render(
       <ShowTabBar
         active="overview"
-        badges={NO_BADGES}
         onSelect={() => undefined}
         hiddenTabs={['setlist']}
       />,

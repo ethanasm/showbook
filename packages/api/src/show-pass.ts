@@ -354,6 +354,15 @@ export async function restorePass(db: Pick<Database, 'transaction'>, showId: str
   });
 }
 
+/** Whether `admitPassUse` would say yes, without using anything. */
+export async function passUseLeft(db: Database, userId: string, kind: PassUse, submissionKey: string): Promise<boolean> {
+  const uses = await db
+    .select({ key: showPassUses.submissionKey })
+    .from(showPassUses)
+    .where(and(eq(showPassUses.userId, userId), eq(showPassUses.kind, kind)));
+  return uses.length < PASS_LIMITS[kind] || uses.some((use) => use.key === submissionKey);
+}
+
 /**
  * Counts one email or flyer against the pass before any AI reads it. The same
  * one again is admitted without counting: a repeated delivery, or a retry

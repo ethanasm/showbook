@@ -35,10 +35,8 @@ test.describe('Show detail page', () => {
 
     // Hero shows headliner.
     await expect(page.locator('h1')).toContainText('Radiohead');
-    // Venue stat in the Overview tab links to /venues/<id> (the ticket
-    // header links there too).
     const venueLink = page
-      .getByTestId('show-stat-row')
+      .getByTestId('show-hero')
       .getByRole('link', { name: /Madison Square Garden/i });
     await expect(venueLink).toBeVisible();
 
@@ -80,7 +78,7 @@ test.describe('Show detail page', () => {
     await expect(page.getByTestId('actual-setlist-grid')).toHaveCount(0);
   });
 
-  test('headliner link in the Overview lineup navigates to /artists/[id]', async ({ page }) => {
+  test('the headliner on the ticket navigates to /artists/[id]', async ({ page }) => {
     await gotoRadioheadMSG(page);
 
     await page.getByRole('link', { name: 'Radiohead' }).first().click();
@@ -96,9 +94,10 @@ test.describe('Show detail page', () => {
     await expect(page.locator('body')).toContainText('Madison Square Garden');
   });
 
-  test('Edit button routes to /add?editId=', async ({ page }) => {
+  test('Correct details routes to /add?editId=', async ({ page }) => {
     await gotoRadioheadMSG(page);
 
+    await page.getByTestId('show-actions-more').click();
     await page.getByTestId('action-edit-show').click();
     await page.waitForURL(/\/add\?editId=[0-9a-f-]+/);
   });

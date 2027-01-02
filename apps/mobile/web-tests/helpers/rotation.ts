@@ -61,14 +61,14 @@ export const openSheet = (buttonName: string) => async (page: Page) => {
 export const ROTATION_CASES: RotationCase[] = [
   rotationCase('rotation-show-action-sheet', 'shows', openSheet('More actions for The Midnight')),
   rotationCase('rotation-home-action-sheet', 'home', openSheet('More actions for The Midnight')),
-  rotationCase('rotation-show-detail-sheet', 'show-detail', openSheet('More actions')),
+  rotationCase('rotation-show-detail-sheet', 'show-detail', openSheet('Show options')),
   // Show detail swaps its tree at 900 (ticket column + tabs vs stacked).
   // Mark ticketed is a form: what the user typed must survive the turn.
   rotationCase(
     'rotation-show-detail-mark-ticketed',
     'show-detail',
     async (page) => {
-      await page.getByTestId('show-detail-mark-ticketed').click();
+      await page.getByTestId('have-tickets-row').click();
     },
     {
       stubs: { 'shows.detail': { ...UPCOMING_SHOW, state: 'watching' } },

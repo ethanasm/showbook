@@ -151,7 +151,8 @@ export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
       await press('Stats', text(/by kind/i))(page);
     },
   },
-  { name: 'show-detail', path: `/show/${IDS.show}`, screen: 'M5', cap: 'list', shell: 'stack', ready: testId('show-tab-overview') },
+  // No cap: 720 on medium, two columns in 1120 from 900 (show-detail.spec.ts).
+  { name: 'show-detail', path: `/show/${IDS.show}`, screen: 'M5', shell: 'stack', ready: testId('show-tab-overview') },
   {
     name: 'show-detail-setlist',
     path: `/show/${IDS.show}`,

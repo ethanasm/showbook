@@ -21,6 +21,7 @@ import {
   performanceSales,
   saleReminders,
   showPasses,
+  showPlans,
   showPassUses,
   shows,
   userActivityDays,
@@ -331,6 +332,20 @@ export async function buildAccountExport(userId: string) {
     .where(eq(shows.userId, userId))
     .orderBy(saleReminders.createdAt);
 
+  const showPlanRows = await db
+    .select({
+      showId: showPlans.showId,
+      forDate: showPlans.forDate,
+      doorsTime: showPlans.doorsTime,
+      endsTime: showPlans.endsTime,
+      entrance: showPlans.entrance,
+      entryNotes: showPlans.entryNotes,
+      updatedAt: showPlans.updatedAt,
+    })
+    .from(showPlans)
+    .innerJoin(shows, eq(shows.id, showPlans.showId))
+    .where(eq(shows.userId, userId));
+
   // Everything above names venues and artists by id, so include those rows:
   // the file has to make sense on its own.
   const venueIds = unique([
@@ -379,6 +394,7 @@ export async function buildAccountExport(userId: string) {
     signIns,
     shows: userShows,
     showPerformers: showPerformerRows,
+    ...(showPlanRows.length > 0 ? { showPlans: showPlanRows } : {}),
     showAnnouncements,
     venues: venueRows,
     performers: performerRows,

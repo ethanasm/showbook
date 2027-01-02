@@ -136,7 +136,7 @@ test.describe('tablet shell (1180×820)', () => {
     }
   });
 
-  test('shows tab: split view selects in place and renders the venue map card', async ({
+  test('shows tab: split view selects in place and renders the show and its cards', async ({
     page,
   }) => {
     await seedAndStub(page);
@@ -162,10 +162,8 @@ test.describe('tablet shell (1180×820)', () => {
     // The list sidebar is still on screen alongside the detail pane.
     await expect(row).toBeVisible();
 
-    // Tablet-only Overview extra: the venue mini-map card (the web
-    // bundle renders the react-native-maps placeholder inside it).
-    const mapCard = page.getByTestId('venue-map-card');
-    await expect(mapCard).toBeAttached();
+    await expect(detail.getByTestId('show-hero')).toBeVisible();
+    await expect(detail.getByTestId('show-tabs')).toBeVisible();
   });
 
   test('an unsaved note stays with its show when another one is picked', async ({ page }) => {

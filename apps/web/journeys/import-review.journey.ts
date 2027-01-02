@@ -20,6 +20,8 @@ const body = 'Your order is confirmed. You have 2 tickets.\nSection A, Row C, Se
 test.afterEach(() => modelAnswers(null));
 
 test('02B a receipt with no start time asks, and 02A the evening becomes the ticket once', async ({ browser, baseURL, request }) => {
+  // Three sessions, four receipts and two fresh reads on the shared worker.
+  test.setTimeout(60_000);
   const title = shots ? 'Come From Away' : `Musical ${randomUUID().slice(0, 8)}`;
   const date = addDays(todayInTimeZone('America/Los_Angeles'), 52);
   const [venue, city] = ['Berkeley Playhouse', 'Berkeley'];
@@ -124,7 +126,26 @@ test('02B a receipt with no start time asks, and 02A the evening becomes the tic
   await shoot(again, 'separate');
   await again.getByRole('button', { name: 'Add separate show' }).click();
   await expect.poll(async () => (await stored()).length).toBe(2);
-  expect((await stored()).find((s) => s.id === showId)).toMatchObject(ticket);
+  const both = await stored();
+  expect(both.find((s) => s.id === showId)).toMatchObject(ticket);
+  const matinee = both.find((s) => s.id !== showId)!;
+  expect(matinee).toMatchObject({ state: 'ticketed', seat: 'Row M, Seat 1' });
+
+  // A receipt can carry a start time without a linked performance. Open both
+  // from Shows in a fresh session so the review page cannot supply the time.
+  const fresh = await session();
+  const reopen = async (id: string, time: RegExp, seat: string) => {
+    await fresh.goto('/shows?view=upcoming');
+    const rows = fresh.locator('.show-row').filter({ hasText: title });
+    await expect(rows).toHaveCount(2);
+    await rows.and(fresh.locator(`[data-show-id="${id}"]`)).locator('.show-row__date').click();
+    await fresh.waitForURL(`**/shows/${id}`);
+    const hero = fresh.getByTestId('show-hero');
+    await expect(hero.getByText(time)).toBeVisible();
+    await expect(hero.getByText(seat, { exact: true })).toBeVisible();
+  };
+  await reopen(showId, /\b7 PM\b/, ticket.seat);
+  await reopen(matinee.id, /\b1 PM\b/, 'Row M, Seat 1');
 
   // Saved on the phone while the page was open: it asks again instead of adding a second show.
   const next = addDays(date, 1);

@@ -92,6 +92,13 @@ export function savedPerformances(persona, title) {
     ORDER BY s.created_at`;
 }
 
+/** What someone saved about getting in to a show. */
+export function storedPlans(showId) {
+  return sql`
+    SELECT doors_time::text AS doors, ends_time::text AS ends, entrance, entry_notes, for_date::text AS for_date
+    FROM show_plans WHERE show_id = ${showId}`;
+}
+
 /**
  * A concert as a night's read of Ticketmaster leaves it: one night, and the
  * sales it announces.
@@ -145,4 +152,25 @@ export async function alertSettings(persona) {
       to_char(quiet_start, 'HH24:MI') AS "from", to_char(quiet_end, 'HH24:MI') AS until
     FROM user_preferences WHERE user_id = ${persona.id}`;
   return { ...row };
+}
+
+/** A night Ticketmaster lists, as the ingest stores it. `start` is 'YYYY-MM-DD HH:MM' in San Francisco. */
+export async function listPerformance(title, venue, start) {
+  const [day, time] = start.split(' ');
+  const source = crypto.randomUUID();
+  const [place] = await sql`
+    INSERT INTO venues (name, city, state_region, country) VALUES (${venue}, 'San Francisco', 'CA', 'US') RETURNING id`;
+  const [run] = await sql`
+    INSERT INTO announcements (venue_id, kind, headliner, production_name, show_date, on_sale_status, source, source_event_id)
+    VALUES (${place.id}, 'theatre', ${title}, ${title}, ${day}, 'on_sale', 'ticketmaster', ${source}) RETURNING id`;
+  const [row] = await sql`
+    INSERT INTO performances (announcement_id, venue_id, local_date, local_time, time_zone, starts_at, source, source_id)
+    VALUES (${run.id}, ${place.id}, ${day}, ${time}, 'America/Los_Angeles',
+      (${start}::timestamp AT TIME ZONE 'America/Los_Angeles'), 'ticketmaster', ${source}) RETURNING id`;
+  return row.id;
+}
+
+/** A run watched from Discover has no date until the person picks a night. Made from a saved show here. */
+export async function forgetDate(persona, showId) {
+  await sql`UPDATE shows SET date = NULL WHERE id = ${showId} AND user_id = ${persona.id}`;
 }

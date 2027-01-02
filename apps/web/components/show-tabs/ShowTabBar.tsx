@@ -1,13 +1,12 @@
 "use client";
 
 import type { KeyboardEvent } from "react";
-import type { ShowTabBadges, ShowTabKey } from "./types";
+import type { ShowTabKey } from "./types";
 import "../design-system/datebook.css";
 import "./show-tabs.css";
 
 interface ShowTabBarProps {
   active: ShowTabKey;
-  badges: ShowTabBadges;
   onSelect: (next: ShowTabKey) => void;
   /** Tabs to omit from the bar (e.g. `setlist` for theatre/comedy shows). */
   hiddenTabs?: readonly ShowTabKey[];
@@ -21,11 +20,11 @@ const TABS: { key: ShowTabKey; label: string }[] = [
 ];
 
 /**
- * Tab bar as Datebook chips. Labels never change across pre/post show,
- * only the counts beside them do. Under 600 the row scrolls sideways.
+ * Tab bar as Datebook chips, the same before and after the show. Under 600
+ * they share the width.
  * Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern).
  */
-export function ShowTabBar({ active, badges, onSelect, hiddenTabs }: ShowTabBarProps) {
+export function ShowTabBar({ active, onSelect, hiddenTabs }: ShowTabBarProps) {
   const hidden = new Set(hiddenTabs ?? []);
   const visibleTabs = TABS.filter((tab) => !hidden.has(tab.key));
 
@@ -56,7 +55,6 @@ export function ShowTabBar({ active, badges, onSelect, hiddenTabs }: ShowTabBarP
     >
       {visibleTabs.map((tab) => {
         const isActive = tab.key === active;
-        const badge = badges[tab.key];
         return (
           <button
             key={tab.key}
@@ -70,15 +68,7 @@ export function ShowTabBar({ active, badges, onSelect, hiddenTabs }: ShowTabBarP
             className={`dbk-chip${isActive ? " dbk-chip--on" : ""}`}
             onClick={() => onSelect(tab.key)}
           >
-            <span>{tab.label}</span>
-            {badge != null && (
-              <span
-                data-testid={`show-tab-${tab.key}-badge`}
-                className="dbk-chip__count"
-              >
-                {badge}
-              </span>
-            )}
+            {tab.label}
           </button>
         );
       })}
