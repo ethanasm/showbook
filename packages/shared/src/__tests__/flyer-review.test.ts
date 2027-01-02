@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkFlyer, flyerCopy, flyerForm, flyerHeader, flyerIntro, isHttpsLink, stopLabel, type FlyerReview } from '../flyer-review';
+import { checkFlyer, flyerCopy, flyerForm, flyerHeader, flyerIntro, flyerWatch, isHttpsLink, stopLabel, type FlyerReview } from '../flyer-review';
 import type { ReviewedShow } from '../import-review';
 
 const SF = { monthDay: '03-06', year: null, time: null, venue: 'Brava Theater Center', city: 'San Francisco' };
 const OAKLAND = { ...SF, monthDay: '03-13', venue: 'Oakland Theater', city: 'Oakland' };
-const form = { ...flyerForm({ title: 'Rent', link: null }, SF), year: '2027' };
+const form = { ...flyerForm({ title: 'Rent', kind: 'theatre', link: null }, SF), year: '2027' };
 const problems = (more: Partial<typeof form>, today = '2027-01-02') => {
   const checked = checkFlyer({ ...form, ...more }, today);
   return 'problems' in checked ? Object.keys(checked.problems) : [];
@@ -23,20 +23,20 @@ describe('flyer review words', () => {
     assert.equal(stopLabel({ ...SF, city: null, venue: null, monthDay: null }), 'No place or date');
     assert.equal(flyerIntro([SF, OAKLAND], { ...form, year: '' }), 'Choose a stop and fill in the missing year.');
     assert.equal(flyerIntro([SF], form), 'Check the details.');
-    assert.deepEqual(flyerForm({ title: null, link: null }, undefined), { title: '', monthDay: '', year: '', time: '', venue: '', city: '', link: '' });
-    assert.equal(flyerForm({ title: 'x', link: null }, { ...SF, year: 2027 }).year, '2027');
+    assert.deepEqual(flyerForm({ title: null, kind: null, link: null }, undefined), { title: '', kind: '', monthDay: '', year: '', time: '', venue: '', city: '', link: '' });
+    assert.equal(flyerForm({ title: 'x', kind: null, link: null }, { ...SF, year: 2027 }).year, '2027');
   });
 
   it('checks every field and never guesses', () => {
     assert.deepEqual(checkFlyer({ ...form, time: '7:30 pm' }, '2027-01-02'), {
-      ok: { title: 'Rent', date: '2027-03-06', time: '19:30', venue: 'Brava Theater Center', city: 'San Francisco' },
+      ok: { title: 'Rent', kind: 'theatre', link: null, date: '2027-03-06', time: '19:30', venue: 'Brava Theater Center', city: 'San Francisco' },
     });
     assert.deepEqual(problems({ monthDay: '3-6' }), []);
     assert.deepEqual(problems({ year: '' }), ['year']);
     assert.deepEqual(problems({ year: '2026' }), ['year']);
     assert.deepEqual(problems({ monthDay: '02/30' }), ['monthDay']);
     assert.deepEqual(problems({ monthDay: 'March' }), ['monthDay']);
-    assert.deepEqual(problems({ title: ' ', venue: '', city: '', time: 'late', link: 'http://plain.test' }), ['title', 'time', 'venue', 'city', 'link']);
+    assert.deepEqual(problems({ title: ' ', kind: '', venue: '', city: '', time: 'late', link: 'http://plain.test' }), ['title', 'kind', 'time', 'venue', 'city', 'link']);
     for (const bad of ['javascript:alert(1)', 'https://brava.test@evil.test', 'brava.test']) assert.equal(isHttpsLink(bad), false);
   });
 
@@ -53,8 +53,20 @@ describe('flyer review words', () => {
     assert.deepEqual([maybe.title, maybe.keep, maybe.add], ['Is this the same show?', 'Keep watching', 'Save separately']);
   });
 
+  it('saves a watch, never a ticket', () => {
+    const checked = checkFlyer({ ...form, time: '19:30', link: 'https://brava.test/rent' }, '2027-01-02');
+    assert.ok('ok' in checked);
+    assert.deepEqual(flyerWatch(checked.ok, 'id-1', '2027-01-02'), {
+      id: 'id-1', kind: 'theatre', headliner: { name: 'Rent' }, productionName: 'Rent', venue: { name: 'Brava Theater Center', city: 'San Francisco' },
+      date: '2027-03-06', hasTickets: false, clientToday: '2027-01-02', ticketUrl: 'https://brava.test/rent',
+      sourceRefs: { flyer: true, startTime: '19:30' },
+    });
+    const act = flyerWatch({ ...checked.ok, kind: 'concert', time: null, link: null }, 'id-2', '2027-01-02');
+    assert.deepEqual([act.productionName, act.ticketUrl, act.sourceRefs], [undefined, undefined, { flyer: true }]);
+  });
+
   it('shows a start on the ticket only when one is known', () => {
-    const ok = { title: 'Rent', date: '2027-03-06', time: null, venue: 'Brava', city: 'San Francisco' };
+    const ok = { title: 'Rent', kind: 'theatre' as const, link: null, date: '2027-03-06', time: null, venue: 'Brava', city: 'San Francisco' };
     assert.deepEqual([flyerHeader(ok).time, flyerHeader(ok).badge], ['Time not given', 'Watch only']);
     assert.deepEqual([flyerHeader(ok, listing).time, flyerHeader(ok, listing).venue], ['7:30 PM PT', 'Brava Theater Center']);
   });

@@ -18,6 +18,8 @@ export interface FlyerStopShown {
 /** What the form holds, as typed. */
 export interface FlyerForm {
   title: string;
+  /** Empty until it is known. */
+  kind: FlyerKind | '';
   /** "03/06" */
   monthDay: string;
   year: string;
@@ -27,12 +29,16 @@ export interface FlyerForm {
   link: string;
 }
 
+export type FlyerKind = 'concert' | 'theatre' | 'comedy' | 'festival';
+
 export interface CheckedFlyer {
   title: string;
+  kind: FlyerKind;
+  link: string | null;
   date: string;
   time: string | null;
   venue: string;
-  city: string | null;
+  city: string;
 }
 
 export const FLYER_WORDS = {
@@ -55,6 +61,13 @@ export const FLYER_WORDS = {
   pickStop: 'Select a stop',
   review: 'Review watch',
   cancel: 'Cancel',
+  byHandText: 'You can still enter the details by hand.',
+  used: 'Flyer scan used',
+  usedText: 'Your pass includes one scan. You can still enter the details by hand.',
+  checking: 'Checking your shows…',
+  notChecked: 'We couldn’t check your shows.',
+  recheck: 'Check for a listing again',
+  room: 'Keep the actual room',
   noLink: 'No ticket link supplied',
   noLinkText: 'You can add an official link later.',
   saveFailed: 'That didn’t save. Nothing changed. Try again.',
@@ -81,12 +94,13 @@ export function stopLabel(stop: FlyerStopShown): string {
 }
 
 /** The form for one stop. What the flyer doesn't say stays empty. */
-export function flyerForm(flyer: { title: string | null; link: string | null }, stop: FlyerStopShown | undefined): FlyerForm {
+export function flyerForm(flyer: { title: string | null; kind: FlyerKind | null; link: string | null }, stop: FlyerStopShown | undefined): FlyerForm {
   return {
     title: flyer.title ?? '',
+    kind: flyer.kind ?? '',
     monthDay: stop?.monthDay?.replace('-', '/') ?? '',
     year: stop?.year ? String(stop.year) : '',
-    time: stop?.time ?? '',
+    time: stop?.time ? reviewTime(stop.time, null) : '',
     venue: stop?.venue ?? '',
     city: stop?.city ?? '',
     link: flyer.link ?? '',
@@ -107,6 +121,7 @@ export function checkFlyer(form: FlyerForm, today: string): { ok: CheckedFlyer }
   const problems: FlyerProblems = {};
   const title = form.title.trim();
   if (!title) problems.title = 'Enter the name of the show.';
+  if (!form.kind) problems.kind = 'Choose what kind of show it is.';
   const [, month, day] = /^\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*$/.exec(form.monthDay) ?? [];
   const year = form.year.trim();
   const date = `${year}-${month?.padStart(2, '0')}-${day?.padStart(2, '0')}`;
@@ -121,9 +136,8 @@ export function checkFlyer(form: FlyerForm, today: string): { ok: CheckedFlyer }
   if (!form.city.trim()) problems.city = 'Enter the city.';
   const link = form.link.trim();
   if (link && !isHttpsLink(link)) problems.link = 'Use an official https link, or leave this empty.';
-  return Object.keys(problems).length > 0
-    ? { problems }
-    : { ok: { title, date, time, venue, city: form.city.trim() || null } };
+  if (Object.keys(problems).length > 0 || !form.kind) return { problems };
+  return { ok: { title, kind: form.kind, date, time, venue, city: form.city.trim(), link: link || null } };
 }
 
 export interface FlyerReview {
@@ -195,5 +209,21 @@ export function flyerCopy(review: FlyerReview, show: ReviewedShow | undefined): 
     keep: null,
     link: null,
     add: 'Save new watch',
+  };
+}
+
+/** The `shows.create` input for a watch of its own. The same id sent twice makes one show. */
+export function flyerWatch(flyer: CheckedFlyer, id: string, clientToday: string) {
+  return {
+    id,
+    kind: flyer.kind,
+    headliner: { name: flyer.title },
+    ...(flyer.kind === 'theatre' || flyer.kind === 'festival' ? { productionName: flyer.title } : {}),
+    venue: { name: flyer.venue, city: flyer.city },
+    date: flyer.date,
+    hasTickets: false,
+    clientToday,
+    ...(flyer.link ? { ticketUrl: flyer.link } : {}),
+    sourceRefs: { flyer: true, ...(flyer.time ? { startTime: flyer.time } : {}) },
   };
 }

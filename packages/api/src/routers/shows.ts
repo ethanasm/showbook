@@ -669,6 +669,8 @@ export const showsRouter = router({
         coverImageUrl: httpUrlSchema.optional(),
         performers: performerListSchema.optional(),
         sourceRefs: sourceRefsSchema,
+        /** An official page the person gave. Ticketmaster's own link replaces it when there is one. */
+        ticketUrl: httpUrlSchema.optional(),
         /** "Got tickets?" from the Add form; only matters for upcoming dates. */
         hasTickets: z.boolean().optional(),
         /** The client's local calendar day, so "today" matches what the form showed. */
@@ -870,6 +872,7 @@ export const showsRouter = router({
             coverImageUrl: input.coverImageUrl ?? null,
             notes: input.notes ?? null,
             sourceRefs: input.sourceRefs ?? null,
+            ticketUrl: input.ticketUrl ?? null,
           })
           .onConflictDoNothing({ target: shows.id })
           .returning();
