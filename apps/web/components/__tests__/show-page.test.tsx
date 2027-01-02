@@ -92,7 +92,7 @@ describe('the free pass on the show page', () => {
     assert.ok(shown({}, evening));
     assert.ok(shown({ schedule: 'postponed' }));
     assert.ok(shown({ state: 'watching' }));
-    assert.ok(shown({}, Date.parse('2027-02-21T07:30:00Z')), 'after the end, until the night is over');
+    assert.ok(shown({ clock: { ...clock, endsAt: '2027-02-21T07:00:00.000Z' } }, Date.parse('2027-02-21T07:30:00Z')), 'after the end, until the night is over');
     assert.equal(shown({ ticketStatus: 'cancelled' }), null);
     assert.equal(shown({ state: 'past' }), null);
   });
