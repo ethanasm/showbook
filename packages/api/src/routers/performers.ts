@@ -1,4 +1,5 @@
 import { lastShowDaySql } from '../last-show-day';
+import { isPutOff, withoutOldDates } from '../schedule/put-off';
 import { z } from 'zod';
 import { eq, and, or, ne, sql, asc, gte, desc, max, inArray, arrayOverlaps } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
@@ -89,8 +90,8 @@ async function assertPerformerStake(
  * over. A show that was only saved was never seen.
  */
 function seenStats(today: string) {
-  const seen = sql`case when ${wasThere()} and (${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${lastShowDaySql()} < ${today})) then ${shows.date} end`;
-  const next = sql`case when ${shows.state} <> 'past' and ${lastShowDaySql()} >= ${today} then ${shows.date} end`;
+  const seen = sql`case when ${wasThere()} and (${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${lastShowDaySql()} < ${today} and not ${isPutOff()})) then ${shows.date} end`;
+  const next = sql`case when ${shows.state} <> 'past' and ${lastShowDaySql()} >= ${today} and not ${isPutOff()} then ${shows.date} end`;
   return {
     pastShowsCount: sql<number>`count(${seen})::int`,
     futureShowsCount: sql<number>`count(${next})::int`,
@@ -504,7 +505,7 @@ export const performersRouter = router({
       const ids = showIds.map((r) => r.showId);
       if (ids.length === 0) return [];
 
-      return ctx.db.query.shows.findMany({
+      const rows = await ctx.db.query.shows.findMany({
         where: (s, { inArray }) => inArray(s.id, ids),
         orderBy: [desc(shows.date)],
         with: {
@@ -514,6 +515,7 @@ export const performersRouter = router({
           },
         },
       });
+      return withoutOldDates(ctx.db, userId, rows);
     }),
 
   /**

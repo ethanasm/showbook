@@ -37,6 +37,7 @@ import { backfillVenuePlace } from '../venue-places';
 import { addToSavedShow, savedShows, type LineupAct } from '../saved-show-tickets';
 import { assertUnderShowCap } from '../show-cap';
 import { awaitsDate } from '../schedule/night';
+import { withoutOldDates } from '../schedule/put-off';
 import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
@@ -411,7 +412,8 @@ export const showsRouter = router({
       const recent = addDays(new Date().toISOString().slice(0, 10), -3);
       const evenings = await loadEvenings(ctx.db, rows.filter((s) => s.date !== null && (s.endDate ?? s.date) >= recent));
       const named = await applyNestedVenueNameOverrides(ctx.db, userId, rows, (s) => s.venue);
-      return named.map((s) => ({ ...s, clock: evenings.get(s.id)?.clock ?? null }));
+      const listed = await withoutOldDates(ctx.db, userId, named);
+      return listed.map((s) => ({ ...s, clock: s.date === null ? null : (evenings.get(s.id)?.clock ?? null) }));
     }),
 
   /**
@@ -453,7 +455,7 @@ export const showsRouter = router({
       else idsByShow.set(row.showId, [row.performerId]);
     }
 
-    return baseRows.map((row) => ({
+    return (await withoutOldDates(ctx.db, userId, baseRows)).map((row) => ({
       ...row,
       performerIds: idsByShow.get(row.id) ?? [],
     }));
@@ -467,7 +469,7 @@ export const showsRouter = router({
    */
   listForMap: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const rows = await ctx.db
+    const stored = await ctx.db
       .select({
         id: shows.id,
         kind: shows.kind,
@@ -494,6 +496,7 @@ export const showsRouter = router({
       .innerJoin(venues, eq(shows.venueId, venues.id))
       .where(eq(shows.userId, userId))
       .orderBy(desc(shows.date));
+    const rows = await withoutOldDates(ctx.db, userId, stored);
 
     if (rows.length === 0) return [];
 
@@ -1309,7 +1312,7 @@ export const showsRouter = router({
       if (
         input.newState === 'past' &&
         existing.state !== 'past' &&
-        !hasShowDayArrivedAnywhere(existing.date)
+        (!hasShowDayArrivedAnywhere(existing.date) || (await awaitsDate(ctx.db, input.showId)))
       ) {
         throw new TRPCError({
           code: 'BAD_REQUEST',

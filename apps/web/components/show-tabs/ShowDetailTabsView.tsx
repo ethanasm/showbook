@@ -502,7 +502,7 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
     />
   );
 
-  const went = show.state === "ticketed" && dayArrived ? () => markWent(show.id) : undefined;
+  const went = show.state === "ticketed" && dayArrived && night.phase !== "postponed" ? () => markWent(show.id) : undefined;
   const upcoming = show.state === "ticketed" && (night.phase === "ahead" || night.look === "night");
 
   // The one thing to do next, on the ticket's stub.

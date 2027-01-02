@@ -112,7 +112,7 @@ export function showNight(show: ShowNightInput, now: number = Date.now()): ShowN
 
   const cancelled = show.ticketStatus === 'cancelled' || show.schedule === 'cancelled';
   if (show.state === 'past') {
-    return at('past', 'archive', '', '', show.attendance ? ATTENDANCE_LABELS[show.attendance] : cancelled ? 'Cancelled' : null);
+    return at('past', 'archive', '', '', show.attendance ? ATTENDANCE_LABELS[show.attendance] : show.ticketStatus === 'cancelled' ? 'Cancelled' : null);
   }
   if (cancelled) return at('cancelled', 'archive', 'Cancelled', '', 'Cancelled');
   if (show.schedule === 'postponed') return at('postponed', 'archive', 'Awaiting a date', '', 'Postponed');

@@ -1,4 +1,5 @@
 import { lastShowDaySql } from '../last-show-day';
+import { isPutOff, withoutOldDates } from '../schedule/put-off';
 import { z } from 'zod';
 import { eq, and, asc, desc, gte, sql, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
@@ -160,8 +161,8 @@ export const venuesRouter = router({
         googlePlaceId: venues.googlePlaceId,
         photoUrl: venues.photoUrl,
         ticketmasterVenueId: venues.ticketmasterVenueId,
-        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} and ${wasThere()} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} and ${wasThere()} and not ${isPutOff()} then 1 end)::int`,
+        futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} or ${isPutOff()} then 1 end)::int`,
       })
       .from(venues)
       .innerJoin(shows, eq(shows.venueId, venues.id))
@@ -652,7 +653,7 @@ export const venuesRouter = router({
     .input(z.object({ venueId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      return ctx.db.query.shows.findMany({
+      const rows = await ctx.db.query.shows.findMany({
         where: and(
           eq(shows.userId, userId),
           eq(shows.venueId, input.venueId),
@@ -664,6 +665,7 @@ export const venuesRouter = router({
           },
         },
       });
+      return withoutOldDates(ctx.db, userId, rows);
     }),
 
 });

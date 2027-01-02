@@ -378,7 +378,7 @@ export function ShowDetailTabsView({
   const openHeadliner = !isProduction && !isFestival && headlinerId ? () => router.push(`/artists/${headlinerId}`) : undefined;
   const openVenue = () => router.push(`/venues/${show.venue.id}`);
   const isMusicKind = show.kind === 'concert' || isFestival;
-  const went = show.state === 'ticketed' && dayArrived ? () => void markWent(show.id) : undefined;
+  const went = show.state === 'ticketed' && dayArrived && night.phase !== 'postponed' ? () => void markWent(show.id) : undefined;
 
   // The one thing to do next, on the ticket's stub.
   const action: HeroAction | null =

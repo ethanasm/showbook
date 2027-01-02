@@ -1410,18 +1410,36 @@ describe('shows router', () => {
     }
   });
 
-  it('setAttendance leaves a postponed show waiting for its new date', async () => {
+  it('a postponed show waits for its new date, and its old one is no show they saw', async () => {
     const caller = callerFor(USER);
     const showId = fakeUuid(PREFIX, 'attpostponed');
     await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2024-05-05' });
     await db.insert(showSchedules).values({ showId, forDate: '2024-05-05', status: 'postponed' });
+    const counts = async () => {
+      const venue = (await caller.venues.list()).find((v) => v.id === VENUE)!;
+      return [venue.pastShowsCount, venue.futureShowsCount];
+    };
+    const [past, future] = await counts();
     process.env.SCHEDULE_CHANGES = 'on';
     try {
-      await assert.rejects(
+      for (const mark of [
         () => caller.shows.setAttendance({ showId, attendance: 'missed' }),
-        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
-      );
-      assert.equal((await caller.shows.detail({ showId })).state, 'ticketed');
+        () => caller.shows.updateState({ showId, newState: 'past' }),
+      ]) {
+        await assert.rejects(mark, (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST');
+      }
+      const detail = await caller.shows.detail({ showId });
+      assert.deepEqual([detail.state, detail.date], ['ticketed', '2024-05-05']);
+      assert.deepEqual(await counts(), [past! - 1, future! + 1]);
+      for (const rows of [
+        await caller.shows.list({}),
+        await caller.shows.listSlim(),
+        await caller.shows.listForMap(),
+        await caller.venues.userShows({ venueId: VENUE }),
+      ]) {
+        assert.equal(rows.find((s) => s.id === showId)!.date, null);
+        assert.ok(rows.some((s) => s.date !== null));
+      }
     } finally {
       delete process.env.SCHEDULE_CHANGES;
     }
