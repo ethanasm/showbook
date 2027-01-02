@@ -23,6 +23,7 @@ import {
   calendarFeeds,
   showChanges,
   showSchedules,
+  showNotices,
   showPasses,
   showPlans,
   showPassUses,
@@ -380,6 +381,20 @@ export async function buildAccountExport(userId: string) {
     .select({ createdAt: calendarFeeds.createdAt })
     .from(calendarFeeds)
     .where(eq(calendarFeeds.userId, userId));
+  const showAlerts = await db
+    .select({
+      kind: showNotices.kind,
+      because: showNotices.reasons,
+      title: showNotices.title,
+      venueId: showNotices.venueId,
+      performerIds: showNotices.performerIds,
+      dates: showNotices.dates,
+      foundAt: showNotices.createdAt,
+    })
+    .from(showNotices)
+    .where(eq(showNotices.userId, userId))
+    .orderBy(showNotices.createdAt);
+
   const showPlanRows = await db
     .select({
       showId: showPlans.showId,
@@ -403,6 +418,7 @@ export async function buildAccountExport(userId: string) {
     newForYou,
     showAnnouncements,
     scheduleChanges.flatMap((c) => [{ venueId: c.fromVenueId }, { venueId: c.toVenueId }]),
+    showAlerts,
   ].flatMap((rows) => rows.map((r) => r.venueId)));
   // How the operator has the venue's website read, and who took its photo, are
   // not about the user.
@@ -417,6 +433,7 @@ export async function buildAccountExport(userId: string) {
     performerNames,
     mediaPerformers,
     predictedSetlistsSeen,
+    showAlerts.flatMap((alert) => alert.performerIds.map((performerId) => ({ performerId }))),
   ].flatMap((rows) => rows.map((r) => r.performerId)));
   const performerRows =
     performerIds.length === 0
@@ -465,6 +482,7 @@ export async function buildAccountExport(userId: string) {
     ...(scheduleChanges.length > 0 ? { scheduleChanges } : {}),
     ...(showDetails.length > 0 ? { showDetails } : {}),
     ...(privateCalendar ? { privateCalendar } : {}),
+    ...(showAlerts.length > 0 ? { showAlerts } : {}),
     emailForwarding: forwarding
       ? {
           address: inbound ? forwardingAddress(forwarding.token, inbound) : null,

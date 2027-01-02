@@ -45,7 +45,7 @@ test.describe('Discover one feed', () => {
     for (const name of [/^Venue/, /^Artist/, /^Region/]) {
       await expect(panel.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false');
     }
-    await expect(page.getByText(/daily digest · 08:00 ET/).first()).toBeAttached();
+    await expect(page.getByText(/daily email · every morning/).first()).toBeAttached();
     await expect(page.getByText(/weekly Monday digest/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Followed venues/i })).toHaveCount(0);
   });

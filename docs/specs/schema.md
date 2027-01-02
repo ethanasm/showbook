@@ -333,6 +333,12 @@ Written only with `SCHEDULE_CHANGES=on` (`packages/api/src/schedule/`).
 
 A show is followed when it is the only performance of that listing on its day, or when its start time says which one it is. Festivals aren't followed, since a day pass and the festival are separate listings. `recordPerformance` changes the saved shows in the transaction that stores the performance, and an older answer than the one stored changes nothing. Watched shows it couldn't match are moved after it (`moveLeftBehind`), so that none is left on a date that has passed. An edit sends the date and venue the form was opened with, and keeps a change that arrived since. An announcement stays past its date while a saved show from it is postponed, because the new date is found through it. A cancelled show gets `shows.ticket_status = 'cancelled'`, keeps its ticket details, and gives a free pass back once; a cancellation known only from an email doesn't, because nobody checked it. In the feed an entry keeps its UID, and its SEQUENCE goes up when it says something else.
 
+### Notice
+
+`show_notices` has a row for each piece of news for one person: a night added at a place, a run that goes on longer, a new show, or a followed artist on a support bill or a festival. `notices/find` writes them while `SHOW_ALERTS=on` ([how](push-notifications.md#news-about-what-somebody-follows)). `reasons` says what they follow that it is about, and `subject` is the act at the venue: one row per person for the same nights, however many follows it matches, and one more for each artist who joins the bill later (`performer_ids`). The words are made when it is read. It is deleted 30 days after its last night. `user_preferences.last_digest_day` is the day the last daily email was for, where its reader was.
+
+`announcement_supports` notes when each support act was first on a bill, because the listing doesn't say. `notices/find` keeps it up also while `SHOW_ALERTS` is off. Those on a bill at the first look have no time and are never news.
+
 ## User
 
 | Field | Type | Nullable | Notes |

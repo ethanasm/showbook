@@ -128,19 +128,23 @@ export function storedPlans(showId) {
  * sales it announces.
  *
  * @param {{ artist: string, venue: string, day: string, time?: string,
- *   sales?: { name?: string, startsAt: Date, endsAt?: Date }[] }} concert
+ *   sales?: { name?: string, startsAt: Date, endsAt?: Date }[],
+ *   seenDaysAgo?: number }} concert `seenDaysAgo`: when it was first read.
  */
-export async function listConcert({ artist, venue, day, time = '20:00', sales = [] }) {
-  const [{ id: venueId }] = await sql`
-    INSERT INTO venues (name, city, state_region, country) VALUES (${venue}, 'San Francisco', 'CA', 'US')
-    ON CONFLICT DO NOTHING RETURNING id`.then((rows) => (rows.length ? rows : sql`SELECT id FROM venues WHERE name = ${venue}`));
+export async function listConcert({ artist, venue, day, time = '20:00', sales = [], seenDaysAgo = 0 }) {
+  const seenAt = new Date(Date.now() - seenDaysAgo * 86_400_000);
+  const place = await sql`SELECT id FROM venues WHERE name = ${venue}`;
+  const [{ id: venueId }] = place.length ? place : await sql`
+    INSERT INTO venues (name, city, state_region, country) VALUES (${venue}, 'San Francisco', 'CA', 'US') RETURNING id`;
   const ticketUrl = `https://tickets.example/${crypto.randomUUID()}`;
+  const known = await sql`SELECT id FROM performers WHERE name = ${artist}`;
+  const [{ id: performerId }] = known.length ? known : await sql`INSERT INTO performers (name) VALUES (${artist}) RETURNING id`;
   const [{ id: announcementId }] = await sql`
-    INSERT INTO announcements (venue_id, kind, headliner, show_date, on_sale_status, source, ticket_url)
-    VALUES (${venueId}, 'concert', ${artist}, ${day}, 'announced', 'ticketmaster', ${ticketUrl}) RETURNING id`;
+    INSERT INTO announcements (venue_id, kind, headliner, headliner_performer_id, show_date, on_sale_status, source, ticket_url, discovered_at)
+    VALUES (${venueId}, 'concert', ${artist}, ${performerId}, ${day}, 'announced', 'ticketmaster', ${ticketUrl}, ${seenAt}) RETURNING id`;
   const [{ id: performanceId }] = await sql`
-    INSERT INTO performances (announcement_id, venue_id, local_date, local_time, time_zone, starts_at, source, source_id, ticket_url)
-    VALUES (${announcementId}, ${venueId}, ${day}, ${time}, 'America/Los_Angeles',
+    INSERT INTO performances (first_seen_at, announcement_id, venue_id, local_date, local_time, time_zone, starts_at, source, source_id, ticket_url)
+    VALUES (${seenAt}, ${announcementId}, ${venueId}, ${day}, ${time}, 'America/Los_Angeles',
       (${`${day} ${time}`}::timestamp AT TIME ZONE 'America/Los_Angeles'), 'ticketmaster', ${crypto.randomUUID()}, ${ticketUrl})
     RETURNING id`;
   for (const { name = null, startsAt, endsAt = null } of sales) {
@@ -148,7 +152,17 @@ export async function listConcert({ artist, venue, day, time = '20:00', sales = 
       INSERT INTO performance_sales (performance_id, kind, name, starts_at, ends_at, first_seen_at, last_seen_at)
       VALUES (${performanceId}, ${name ? 'presale' : 'public'}, ${name}, ${startsAt}, ${endsAt}, now(), now())`;
   }
-  return { venueId, announcementId, performanceId };
+  return { venueId, performerId, announcementId, performanceId };
+}
+
+/** As if they had followed all of it for a month. */
+export async function followedForAMonth(persona) {
+  await sql`UPDATE user_venue_follows SET followed_at = now() - interval '30 days' WHERE user_id = ${persona.id}`;
+  await sql`UPDATE user_performer_follows SET followed_at = now() - interval '30 days' WHERE user_id = ${persona.id}`;
+}
+
+export function noticesFor(persona, title) {
+  return sql`SELECT id, kind, reasons, dates::text[] AS dates FROM show_notices WHERE user_id = ${persona.id} AND title = ${title}`;
 }
 
 /** The source now gives this sale another time. */

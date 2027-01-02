@@ -93,6 +93,7 @@ export { default as RefreshCw } from 'lucide-react-native/icons/refresh-cw';
 export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
 export { default as ScanLine } from 'lucide-react-native/icons/scan-line';
 export { default as Search } from 'lucide-react-native/icons/search';
+export { default as Settings } from 'lucide-react-native/icons/settings';
 export { default as Shield } from 'lucide-react-native/icons/shield';
 export { default as ShieldCheck } from 'lucide-react-native/icons/shield-check';
 export { default as SlidersHorizontal } from 'lucide-react-native/icons/sliders-horizontal';

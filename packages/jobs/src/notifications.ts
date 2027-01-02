@@ -24,11 +24,16 @@ import {
   loadPerformerNameOverrides,
   recordEmailsSent,
   canUseApp,
+  noticesSince,
   paidWork,
+  showAlertsOn,
 } from '@showbook/api';
 import { child, withTrace } from '@showbook/observability';
 import {
+  addDays,
   isPointInAnyRegion,
+  isTimeZone,
+  todayInTimeZone,
   type RegionBbox,
 } from '@showbook/shared';
 
@@ -133,17 +138,15 @@ function formatDate(dateStr: string): string {
   });
 }
 
-/**
- * Calendar date a Date falls on in the America/New_York timezone, formatted
- * YYYY-MM-DD. Used by the per-user idempotency guard so a pg-boss retry of a
- * partially-failed digest run doesn't re-email users who already received
- * today's digest before the failure.
- */
-function etDateString(d: Date): string {
-  const local = new Date(
-    d.toLocaleString('en-US', { timeZone: 'America/New_York' }),
-  );
-  return local.toISOString().split('T')[0]!;
+const ET = 'America/New_York';
+const DAY_MS = 24 * 3_600_000;
+
+/** Sent at 8 in the morning by the reader's own clock. A run that was missed is made up for until noon. */
+const MORNING = { from: 8, to: 12 } as const;
+
+function isMorning(now: Date, timeZone: string): boolean {
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(now));
+  return hour >= MORNING.from && hour < MORNING.to;
 }
 
 export function whenLabel(row: {
@@ -386,6 +389,12 @@ export interface RunDailyDigestOptions {
    *  constructs one from `RESEND_API_KEY`; when null is supplied, email
    *  sending falls back to the dry-run branch. */
   resend?: ResendDigestClient | null;
+  now?: Date;
+  /** With the alerts on it runs every hour, for those whose morning it is, and
+   *  leads with what is new about who they follow. */
+  alerts?: boolean;
+  /** For tests, which share a database. */
+  userIds?: string[];
 }
 
 export async function runDailyDigest(
@@ -399,14 +408,14 @@ export async function runDailyDigest(
   let sent = 0;
   let skipped = 0;
 
-  const now = new Date();
-  const etNow = new Date(
-    now.toLocaleString('en-US', { timeZone: 'America/New_York' }),
-  );
-  const todayStr = etNow.toISOString().split('T')[0]!;
-  const nextWeekDate = new Date(etNow);
-  nextWeekDate.setDate(nextWeekDate.getDate() + 7);
-  const nextWeekStr = nextWeekDate.toISOString().split('T')[0]!;
+  const now = opts.now ?? new Date();
+  const alerts = opts.alerts ?? showAlertsOn();
+
+  // Nothing to read in the hours that are nobody's morning.
+  if (alerts) {
+    const zones = await db.selectDistinct({ timeZone: userPreferences.timeZone }).from(userPreferences);
+    if (!zones.some(({ timeZone }) => isMorning(now, isTimeZone(timeZone) ? timeZone : ET))) return { sent, skipped };
+  }
 
   // Fetch all current announcements once; per-user filtering happens in memory.
   // This stays cheap because the daily ingest caps inserts and old rows are pruned.
@@ -442,11 +451,14 @@ export async function runDailyDigest(
       displayName: users.name,
       emailNotifications: userPreferences.emailNotifications,
       lastDigestSentAt: userPreferences.lastDigestSentAt,
+      lastDigestDay: userPreferences.lastDigestDay,
       lastDigestComputedAt: userPreferences.lastDigestComputedAt,
       // Phase 11 §15o — spoiler-blur preference applied to the
       // PredictedSetlistTile in the "Tonight" section.
       setlistSpoilers: userPreferences.setlistSpoilers,
       acceptedAiAt: userPreferences.acceptedAiAt,
+      timeZone: userPreferences.timeZone,
+      followAlerts: userPreferences.followAlerts,
     })
     .from(userPreferences)
     .innerJoin(users, eq(userPreferences.userId, users.id))
@@ -454,7 +466,12 @@ export async function runDailyDigest(
     .where(paid ? inArray(users.id, paid.userIds) : undefined);
 
   for (const user of allUsers) {
+    if (opts.userIds && !opts.userIds.includes(user.userId)) continue;
+    const timeZone = alerts && isTimeZone(user.timeZone) ? user.timeZone : ET;
+    if (alerts && !isMorning(now, timeZone)) continue;
     try {
+      const todayStr = todayInTimeZone(timeZone, now);
+      const nextWeekStr = addDays(todayStr, 7);
       // Snapshot idempotency: a pg-boss retry must not re-clear a snapshot
       // that was already built today (the cutoff would have advanced, so the
       // recompute would find nothing and DELETE a good snapshot). Guard on
@@ -462,7 +479,7 @@ export async function runDailyDigest(
       // snapshot persists below.
       const computedToday =
         user.lastDigestComputedAt != null &&
-        etDateString(user.lastDigestComputedAt) === todayStr;
+        todayInTimeZone(timeZone, user.lastDigestComputedAt) === todayStr;
 
       // "New since the user last received their digest." Prefer
       // `lastDigestSentAt` over `lastDigestComputedAt` so the window survives a
@@ -475,11 +492,13 @@ export async function runDailyDigest(
       // `lastDigestSentAt` (which only advances after a successful send) keeps
       // the retry's email == the persisted snapshot. Email-off users have no
       // `lastDigestSentAt`, so they fall back to `lastDigestComputedAt` (their
-      // per-everyone anchor); brand-new users fall back to a fixed window.
+      // per-everyone anchor); brand-new users fall back to a fixed window. If
+      // that anchor moved today, a first email that failed is being tried
+      // again, and a day back is what it was about.
       const cutoff =
         user.lastDigestSentAt ??
-        user.lastDigestComputedAt ??
-        new Date(Date.now() - FALLBACK_CUTOFF_DAYS * 24 * 60 * 60 * 1000);
+        (computedToday ? new Date(now.getTime() - DAY_MS) : user.lastDigestComputedAt) ??
+        new Date(now.getTime() - FALLBACK_CUTOFF_DAYS * 24 * 60 * 60 * 1000);
 
       // ── New announcements bucketed for this user ──────────────────────
       // Drives BOTH the persisted "New for you" snapshot and the email body.
@@ -598,7 +617,7 @@ export async function runDailyDigest(
           }
           await tx
             .update(userPreferences)
-            .set({ lastDigestComputedAt: new Date() })
+            .set({ lastDigestComputedAt: now })
             .where(eq(userPreferences.userId, user.userId));
         });
         log.info(
@@ -619,7 +638,9 @@ export async function runDailyDigest(
       // above is already persisted, so an early skip here only forgoes email.
       const alreadySentToday =
         user.lastDigestSentAt != null &&
-        etDateString(user.lastDigestSentAt) === todayStr;
+        (todayInTimeZone(timeZone, user.lastDigestSentAt) === todayStr ||
+          // Somebody who flew west has the same morning twice.
+          (user.lastDigestDay != null && user.lastDigestDay >= todayStr));
       // Narrows `user.email` to string for the send below.
       if (user.emailNotifications !== true || user.email == null) {
         skipped++;
@@ -749,12 +770,30 @@ export async function runDailyDigest(
         };
       });
 
+      const { notices, more: moreNotices } = alerts
+        ? await noticesSince(db, user.userId, cutoff, now)
+        : { notices: undefined, more: false };
+      // A notice can be about several listings of the same act.
+      const inNotices = new Set(
+        allRecentAnnouncements
+          .filter((a) => notices?.some((notice) =>
+            notice.announcementId === a.id ||
+            (notice.venueId === a.venueId && notice.title === a.headliner &&
+              (a.performanceDates?.length ? a.performanceDates : [a.showDate]).every((date) => notice.dates.includes(date)))))
+          .map((a) => a.id),
+      );
+      // Said once, and not at all to somebody who turned it off.
+      const emailAnnouncements = newAnnouncements.filter((a) =>
+        !inNotices.has(a.announcementId) && (!alerts || user.followAlerts || a.reason === 'region'),
+      );
+
       // Email needs at least one section to be worth sending. The snapshot
       // (above) is already persisted, so this only gates the email.
       if (
         todayShows.length === 0 &&
         upcomingShows.length === 0 &&
-        newAnnouncements.length === 0
+        !notices?.length &&
+        emailAnnouncements.length === 0
       ) {
         skipped++;
         continue;
@@ -766,11 +805,12 @@ export async function runDailyDigest(
         // The opening lines are written by the AI service from the user's name
         // and shows, so only for someone who agreed to that. Everyone else
         // gets the plain greeting.
-        if (user.acceptedAiAt != null) {
+        // News that leads the email has its own words.
+        if (user.acceptedAiAt != null && !(notices?.length && todayShows.length === 0)) {
           // Its own trace, so the AI record can be found by the person it's about.
           preamble = await withTrace(
             'notifications.digest.preamble',
-            () => generateDigestPreamble({ displayName, todayShows, upcomingShows, newAnnouncements }),
+            () => generateDigestPreamble({ displayName, todayShows, upcomingShows, newAnnouncements: emailAnnouncements }),
             { userId: user.userId, tags: ['llm'] },
           );
         }
@@ -792,7 +832,10 @@ export async function runDailyDigest(
         displayName,
         todayShows,
         upcomingShows,
-        newAnnouncements,
+        newAnnouncements: emailAnnouncements,
+        notices: notices?.map(({ id, words }) => ({ id, title: words!.title, where: words!.where, action: words!.action, ...words!.email })),
+        moreNotices,
+        today: todayStr,
         preamble,
         appUrl,
         noRegionNudge: activeRegionRows.length === 0,
@@ -803,8 +846,10 @@ export async function runDailyDigest(
       const subject =
         todayShows.length > 0
           ? `Show day! ${todayShows.map((s) => s.headliner).join(', ')}`
-          : newAnnouncements.length > 0
-            ? `${newAnnouncements.length} new show${newAnnouncements.length === 1 ? '' : 's'} you might want`
+          : notices?.length
+          ? notices[0]!.words!.title
+          : emailAnnouncements.length > 0
+            ? `${emailAnnouncements.length} new show${emailAnnouncements.length === 1 ? '' : 's'} you might want`
             : 'Your Showbook digest';
 
       const idempotencyKey = createHash('sha256')
@@ -819,7 +864,8 @@ export async function runDailyDigest(
             userId: user.userId,
             todayShows: todayShows.length,
             upcomingShows: upcomingShows.length,
-            newAnnouncements: newAnnouncements.length,
+            newAnnouncements: emailAnnouncements.length,
+            notices: notices?.length,
           },
           'Would send digest (no Resend key)',
         );
@@ -873,7 +919,7 @@ export async function runDailyDigest(
 
       await db
         .update(userPreferences)
-        .set({ lastDigestSentAt: new Date() })
+        .set({ lastDigestSentAt: now, lastDigestDay: todayStr })
         .where(eq(userPreferences.userId, user.userId));
 
       await recordEmailsSent(1);
@@ -884,7 +930,8 @@ export async function runDailyDigest(
           userId: user.userId,
           todayShows: todayShows.length,
           upcomingShows: upcomingShows.length,
-          newAnnouncements: newAnnouncements.length,
+          newAnnouncements: emailAnnouncements.length,
+          notices: notices?.length,
           resendId: sendResult.data?.id ?? null,
         },
         'Digest sent',

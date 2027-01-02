@@ -118,7 +118,7 @@ export default function PreferencesView() {
         {alertsOn ? (
           <SettingsLinkLine href="/preferences/alerts" icon={Bell} label={ALERT_WORDS.title} detail={ALERT_WORDS.rowDetail} />
         ) : (
-          <SettingsLine icon={Mail} label="Daily email" detail="Sent at 8 AM ET">
+          <SettingsLine icon={Mail} label="Daily email" detail="Sent every morning">
             <Toggle
               ariaLabel="Daily email"
               checked={prefs?.emailNotifications ?? false}

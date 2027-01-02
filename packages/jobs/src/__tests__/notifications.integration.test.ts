@@ -319,7 +319,7 @@ async function resetDigestState(): Promise<void> {
   await db.delete(userDigestEntries).where(like(userDigestEntries.userId, `${PREFIX}%`));
   await db
     .update(userPreferences)
-    .set({ lastDigestComputedAt: null, lastDigestSentAt: null })
+    .set({ lastDigestComputedAt: null, lastDigestSentAt: null, lastDigestDay: null })
     .where(like(userPreferences.userId, `${PREFIX}%`));
   await db
     .update(userPreferences)

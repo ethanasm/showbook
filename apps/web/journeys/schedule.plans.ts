@@ -135,6 +135,11 @@ test('04B one of two tickets that look the same moves, and takes its pass along'
   await apple.listen();
   try {
     const sent = () => apple.received.filter((item) => item.token === phone);
+    // In the daytime: quiet hours follow the browser's clock, and would hold the news back at night.
+    const noon = new Date();
+    noon.setUTCHours(18, 0, 0, 0);
+    if (noon.getTime() < Date.now()) noon.setUTCDate(noon.getUTCDate() + 1);
+    await setClock(`${noon.getTime() - Date.now()}ms`);
     for (const _again of [1, 2]) expect((await runJob('push/deliver')).state).toBe('completed');
     expect(await pushesFor(evening)).toMatchObject([{ kind: 'show_changed', status: 'done' }]);
     expect(sent()).toHaveLength(1);

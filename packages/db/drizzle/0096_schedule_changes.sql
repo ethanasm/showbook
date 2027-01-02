@@ -48,4 +48,4 @@ CREATE TABLE "calendar_feeds" (
 REVOKE ALL ON "calendar_feeds" FROM showbook_query;--> statement-breakpoint
 ALTER TABLE "performances" ADD COLUMN "source_venue_id" text;--> statement-breakpoint
 ALTER TABLE "push_notifications" DROP CONSTRAINT "push_notifications_kind_check";--> statement-breakpoint
-ALTER TABLE "push_notifications" ADD CONSTRAINT "push_notifications_kind_check" CHECK ("kind" IN ('sale_soon', 'show_changed', 'show_cancelled', 'refund_soon', 'delivery_check'));
+ALTER TABLE "push_notifications" ADD CONSTRAINT "push_notifications_kind_check" CHECK ("kind" IN ('sale_soon', 'show_changed', 'show_cancelled', 'notice', 'notices', 'refund_soon', 'delivery_check'));

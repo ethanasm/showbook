@@ -57,6 +57,7 @@ import {
 } from "./types";
 import { IngestStatusPoller } from "./IngestStatusPoller";
 import { AnnouncementRow } from "./AnnouncementRow";
+import { FromAlert } from "./FromAlert";
 import {
   FollowingPanel,
   type FollowingPresentation,
@@ -69,7 +70,7 @@ import { Filters, type FilterOption } from "./Filters";
 import { openGlobalSearch, focusHeaderSearch, setPageSearch } from "@/components/GlobalSearch";
 import "./discover.css";
 
-const DIGEST_COPY = "daily digest · 08:00 ET";
+const DIGEST_COPY = "daily email · every morning";
 
 /** "2027-01-20" → "Jan 20, 2027", read as a calendar date (no timezone shift). */
 function formatCutoff(date: string): string {
@@ -110,7 +111,7 @@ function pinnedHeight(bar: HTMLElement): number {
   return height;
 }
 
-const NEXT_DIGEST_COPY = "New shows appear after the next daily digest at 08:00 ET.";
+const NEXT_DIGEST_COPY = "New shows are added every morning.";
 
 /** Every sort the old column headers offered, as one menu. */
 const SORT_OPTIONS: { value: string; label: string; sort: DiscoverSortConfig }[] = [
@@ -822,7 +823,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     if (followsLoaded && followingCount === 0) {
       return {
         title: "Or follow a venue or artist",
-        body: "Discover lists their upcoming shows, and the daily digest emails you what's new at 08:00 ET.",
+        body: "Discover lists their upcoming shows, and the daily email tells you what's new every morning.",
         action: (
           <div className="discover-empty__actions">
             {openPanelButton("Follow a venue")}
@@ -876,7 +877,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       const onlyNew = isEmptySelection({ ...selection, newOnly: false });
       return {
         title: "Nothing new today",
-        body: `Today's daily digest had nothing new ${onlyNew ? "for you" : describeSelection(selection, nameOf)}. ${NEXT_DIGEST_COPY}`,
+        body: `Today had nothing new ${onlyNew ? "for you" : describeSelection(selection, nameOf)}. ${NEXT_DIGEST_COPY}`,
         action: onlyNew ? null : clearButton("Clear filters"),
       };
     }
@@ -1022,7 +1023,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
             {cutoffNote(cutoff, formatCutoff) ??
               "Past shows drop off after their date. No dismiss needed."}
           </span>
-          <span className="discover-footer__right">{DIGEST_COPY} &middot; email</span>
+          <span className="discover-footer__right">{DIGEST_COPY}</span>
         </footer>
       </>
     );
@@ -1183,6 +1184,23 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
           {selection.artists !== null && access.appleMusic && (
             <AppleMusicFollowRail onImport={() => setImportFrom("appleMusic")} />
           )}
+
+          <FromAlert
+            id={searchParams.get("show")}
+            row={(item) => (
+              <AnnouncementRow
+                announcement={item}
+                reasons={[]}
+                isNew={false}
+                isWatching={watchedIds.has(item.id)}
+                savedShow={savedById.get(item.id)}
+                onToggleWatch={handleToggleWatch}
+                today={today}
+                showDate
+                tapForDetails={tapForDetails}
+              />
+            )}
+          />
 
           <div className="discover-feed" ref={feedRef}>
             {body}

@@ -9,6 +9,7 @@ export * from './schedule';
 export * from './show-plans';
 export * from './listings';
 export * from './show-passes';
+export * from './notices';
 export * from './push';
 export * from './follows';
 export * from './user-venue-names';
