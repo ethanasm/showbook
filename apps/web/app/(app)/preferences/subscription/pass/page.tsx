@@ -10,9 +10,9 @@ export const metadata: Metadata = { title: "Free Pro Show Pass" };
 export default async function PassPage({
   searchParams,
 }: {
-  searchParams: Promise<{ show?: string | string[]; check?: string | string[] }>;
+  searchParams: Promise<{ show?: string | string[]; check?: string | string[]; from?: string }>;
 }) {
-  const { show, check } = await searchParams;
+  const { show, check, from } = await searchParams;
   const caller = await getServerCaller();
   const plan = await caller.pass.status();
   // Switched off, or doesn't apply to this account.
@@ -25,6 +25,7 @@ export default async function PassPage({
       <ShowPass
         show={typeof show === "string" ? show : undefined}
         check={typeof check === "string" ? check : undefined}
+        fromShow={from === "show"}
       />
     </Hydrate>
   );

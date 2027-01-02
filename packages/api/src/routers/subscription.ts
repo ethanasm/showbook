@@ -237,11 +237,13 @@ export const subscriptionRouter = router({
     .input(z.object({ buying: z.boolean() }).optional())
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const billing = await requireStripe(ctx.db, userId);
-      await refreshAccount(ctx.db, userId);
-      const access = await getSubscriptionAccess(ctx.db, userId);
+      // A pretend subscription has no store to ask.
+      const pretend = billingMode() === 'test' && webBilling() === null;
+      const billing = pretend ? null : await requireStripe(ctx.db, userId);
+      if (billing) await refreshAccount(ctx.db, userId);
+      const access = await requireSubscriptions(ctx.db, userId);
       const open = !needsSubscription(access);
-      if (!input?.buying || open) return { open };
+      if (!input?.buying || open || !billing) return { open };
       refuseUnpaid(access);
       const customer = await customerOf(ctx.db, userId);
       if (customer) {

@@ -22,6 +22,7 @@ import { hasUsedTrial } from './billing/trials';
 import {
   isDemoUserId,
   needsSubscription,
+  type PlanStatus,
   type SubscriptionCurrency,
   type SubscriptionOffer,
   type SubscriptionPeriod,
@@ -413,5 +414,22 @@ export async function readSubscriptionStatus(
     endsAt: live ? live.expiresAt.toISOString() : null,
     email,
     offer: trialUsed ? { ...offer, trialDays: 0 } : offer,
+  };
+}
+
+/** Each store on its own, for the page that tells two subscriptions apart. */
+export async function readStorePlans(
+  db: Db,
+  userId: string,
+  now: Date = new Date(),
+): Promise<Pick<PlanStatus, 'stores' | 'webRefunded'>> {
+  const subscriptions = (await getSubscriptionAccess(db, userId, now))?.subscriptions ?? [];
+  return {
+    stores: subscriptions
+      .map((sub) => ({ store: sub.store, state: subscriptionState(sub, now), endsAt: sub.expiresAt.toISOString() }))
+      .filter(({ state }) => state !== 'ended'),
+    webRefunded: subscriptions.some(
+      (sub) => sub.store === 'stripe' && sub.refundedIds.length > 0 && hasEnded(sub, now),
+    ),
   };
 }

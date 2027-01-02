@@ -10,18 +10,23 @@ function allowed(userId: string): boolean {
 }
 
 /**
- * Record the payment behind the page Stripe returned to. True while it is paid,
- * or can't be ruled out, and isn't recorded yet. The page asks again until then,
- * and Stripe's webhook does the same job if nobody waits.
+ * Record the payment behind the page Stripe returned to. `confirming` while it is
+ * paid, or can't be ruled out, and isn't recorded yet: the page asks again until
+ * then, and Stripe's webhook does the same job if nobody waits. `not_paid`: the
+ * payment was refused, so nothing was bought.
  */
-export async function finishCheckout(userId: string, checkoutId: string): Promise<boolean> {
-  if (!webBilling() || !/^cs_\w{1,200}$/.test(checkoutId)) return false;
-  if (!allowed(userId)) return true;
+export async function finishCheckout(
+  userId: string,
+  checkoutId: string,
+): Promise<'done' | 'confirming' | 'not_paid'> {
+  if (!webBilling() || !/^cs_\w{1,200}$/.test(checkoutId)) return 'done';
+  if (!allowed(userId)) return 'confirming';
   try {
-    return (await completeCheckout(db, checkoutId, userId)) === 'pending';
+    const recorded = await completeCheckout(db, checkoutId, userId);
+    return recorded === 'pending' ? 'confirming' : recorded === 'not_paid' ? 'not_paid' : 'done';
   } catch (err) {
     log.error({ event: 'billing.return.failed', userId, err }, 'Could not record a checkout');
-    return true;
+    return 'confirming';
   }
 }
 

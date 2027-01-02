@@ -27,7 +27,10 @@ const active: SubscriptionStatus = {
   endsAt: '2027-01-30T12:00:00.000Z',
 };
 
-const plan: PlanStatus = { tier: 'free', passAvailable: true, pass: null, passEmails: 0, emailImport: true, subscription: fresh };
+interface Follow { id: string; name: string; active: boolean }
+interface FollowList { artists: Follow[]; venues: Follow[]; limits: { artists: number; venues: number } | null }
+
+const plan: PlanStatus = { tier: 'free', passAvailable: true, pass: null, passEmails: 0, emailImport: true, subscription: fresh, stores: [], webRefunded: false, followsOver: 0 };
 const wilco: PassShow = {
   id: 'wilco',
   title: 'Wilco',
@@ -54,6 +57,9 @@ const state: {
   went: string[];
   showsFailed?: boolean;
   ticket?: PassTicket | null;
+  /** Whether looking for a purchase finds one. */
+  found?: boolean;
+  follows?: FollowList;
   claimError?: { message: string; data?: { code: string } };
   error?: { message: string; data?: { code: string } };
   withdrawal: { until: string; refund: { amount: number; currency: string } | null } | null;
@@ -68,14 +74,14 @@ const state: {
   went: [],
 };
 const mutation = (name: string) => ({
-  useMutation: (opts: { onSuccess?: (data: { url: string }) => void; onSettled?: () => void }) => ({
+  useMutation: (opts: { onSuccess?: (data: { url: string; open: boolean }) => void; onSettled?: () => void }) => ({
     isPending: false,
     isSuccess: false,
     variables: (state.calls as [string, unknown][]).filter(([called]) => called === name).at(-1)?.[1],
     error: (name === 'checkout' ? state.error : name === 'claim' ? state.claimError : null) ?? null,
     mutate: (input: unknown) => {
       state.calls.push([name, input]);
-      opts.onSuccess?.({ url: '#stripe' });
+      opts.onSuccess?.({ url: '#stripe', open: state.found === true });
       opts.onSettled?.();
     },
   }),
@@ -84,6 +90,7 @@ mock.module('@/lib/trpc', {
   namedExports: {
     trpc: {
       useUtils: () => ({
+        invalidate: async () => {},
         subscription: { status: { invalidate: async () => {} } },
         pass: { status: { invalidate: async () => {} }, shows: { invalidate: async () => {} }, invalidate: async () => {} },
         shows: { invalidate: async () => {} },
@@ -106,12 +113,14 @@ mock.module('@/lib/trpc', {
         confirmStart: mutation('confirm'),
         claim: mutation('claim'),
       },
+      follows: { list: { useQuery: () => ({ data: state.follows, error: null }) }, setActive: mutation('active') },
       subscription: {
         status: { useQuery: () => ({ data: state.status }) },
         testSubscribe: mutation('subscribe'),
         testEvent: mutation('event'),
         checkout: mutation('checkout'),
         manage: mutation('manage'),
+        refresh: mutation('refresh'),
         withdrawal: {
           useQuery: (_: undefined, { enabled }: { enabled: boolean }) => ({
             data: enabled ? state.withdrawal : undefined,
@@ -151,12 +160,19 @@ mock.module('@/components/preferences/DeleteModals', {
 let SubscriptionView: typeof import('../SubscriptionView').SubscriptionView;
 let SubscriptionReview: typeof import('../SubscriptionReview').SubscriptionReview;
 let ShowPass: typeof import('../ShowPass').ShowPass;
+let ShowPassCard: typeof import('../ShowPassCard').ShowPassCard;
+let ActiveFollows: typeof import('../ActiveFollows').ActiveFollows;
+let ConfirmingPurchase: typeof import('../PlanSubscription').ConfirmingPurchase;
+let RestorePurchases: typeof import('../PlanSubscription').RestorePurchases;
 let ThanksForSubscribing: typeof import('../ThanksForSubscribing').ThanksForSubscribing;
 before(async () => {
   ({ ThanksForSubscribing } = await import('../ThanksForSubscribing'));
   ({ SubscriptionView } = await import('../SubscriptionView'));
   ({ SubscriptionReview } = await import('../SubscriptionReview'));
   ({ ShowPass } = await import('../ShowPass'));
+  ({ ShowPassCard } = await import('../ShowPassCard'));
+  ({ ActiveFollows } = await import('../ActiveFollows'));
+  ({ ConfirmingPurchase, RestorePurchases } = await import('../PlanSubscription'));
 });
 beforeEach(() => {
   cleanup();
@@ -173,6 +189,8 @@ beforeEach(() => {
   state.error = undefined;
   state.withdrawal = null;
   state.withdrawn = undefined;
+  state.found = false;
+  state.follows = undefined;
 });
 
 describe('the subscribe page', () => {
@@ -478,7 +496,7 @@ describe('the Pro screen', () => {
     const page = render(<SubscriptionReview period="yearly" />);
     assert.match(page.getByTestId('pro-review').textContent!, /Due todayNothingDue .*\$24\.99 plus taxRenewsEvery year/);
     assert.match(page.getByTestId('subscription-terms').textContent!, /\$24\.99 a year/);
-    assert.equal(page.getByText('Cancel checkout').getAttribute('href'), '/preferences/subscription');
+    assert.equal(page.getByText('Cancel checkout').getAttribute('href'), '/preferences/subscription?checkout=cancelled');
     fireEvent.click(page.getByText('Start free trial, then $24.99 a year'));
     assert.deepEqual(state.calls, [['subscribe', { period: 'yearly', store: 'stripe' }]]);
     page.unmount();
@@ -636,8 +654,13 @@ describe('the Pro screen', () => {
     withPlan({ subscription: { ...active, state: 'unpaid', stores: ['stripe'], pretend: false } });
     const unpaid = render(<SubscriptionView />);
     assert.equal(unpaid.queryByTestId('pro-paywall'), null);
-    assert.ok(unpaid.getByText(/get Pro back\. Free Logbook keeps working/));
+    assert.ok(unpaid.getByText(/Compare plans/));
     unpaid.unmount();
+    // Comparing sells nothing while that payment is open.
+    const compared = render(<SubscriptionView compare />);
+    assert.ok(compared.getByTestId('pro-paywall'));
+    assert.equal(compared.queryByText(/^Review \$/), null);
+    compared.unmount();
 
     withPlan();
     const confirming = render(<SubscriptionView paywall confirming />);
@@ -649,5 +672,122 @@ describe('the Pro screen', () => {
     const withdrawn = render(<SubscriptionView />);
     assert.ok(withdrawn.getByText(/on its way back to you/));
     assert.equal(withdrawn.queryByTestId('pro-paywall'), null);
+  });
+});
+
+describe('the subscription while plans apply', () => {
+  beforeEach(() => {
+    state.status = null;
+    state.withdrawn = undefined;
+  });
+  const pro = { tier: 'pro', passAvailable: false } as const;
+
+  it('keeps two stores apart, each with its own way to manage it', () => {
+    state.plan = {
+      ...plan,
+      ...pro,
+      subscription: { ...active, stores: ['app_store', 'stripe'], pretend: false },
+      stores: (['app_store', 'stripe'] as const).map((store) => ({ store, state: 'active', endsAt: active.endsAt! })),
+    };
+    const page = render(<SubscriptionView />);
+    assert.ok(page.getByText(/overlapping renewals/));
+    assert.match(page.getByText('Manage Apple subscription').closest('a')!.href, /apple\.com/);
+    fireEvent.click(page.getByText('Manage web subscription'));
+    assert.deepEqual(state.calls, [['manage', undefined]]);
+  });
+
+  it('has only the test buttons for a pretend one', () => {
+    state.plan = {
+      ...plan,
+      ...pro,
+      subscription: active,
+      stores: [{ store: 'app_store', state: 'active', endsAt: active.endsAt! }],
+    };
+    const page = render(<SubscriptionView />);
+    assert.equal(page.getByText('Manage billing').closest('a, button'), null);
+    fireEvent.click(page.getByRole('button', { name: /cancel/i }));
+    assert.deepEqual(state.calls, [['event', { event: 'cancel' }]]);
+  });
+
+  it('says how the payment page was left, unless Pro came all the same', () => {
+    state.plan = plan;
+    const cancelled = render(<SubscriptionView left="cancelled" />);
+    assert.ok(cancelled.getByText('No purchase was made. Your saved shows are here.'));
+    cancelled.unmount();
+    const interrupted = render(<SubscriptionView left="interrupted" />);
+    assert.ok(interrupted.getByText('Pro is still off'));
+    interrupted.unmount();
+    state.plan = { ...plan, ...pro, subscription: active };
+    assert.ok(render(<SubscriptionView left="interrupted" />).getByTestId('plan-subscription'));
+  });
+
+  it('asks again while a payment is confirmed, by itself and when told to', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const page = render(<ConfirmingPurchase />);
+    fireEvent.click(page.getByRole('button', { name: 'Check purchase' }));
+    assert.deepEqual(state.went, ['refresh']);
+    assert.ok(page.getByText(/Not confirmed yet/));
+    act(() => t.mock.timers.tick(15_000));
+    assert.deepEqual(state.went, ['refresh', 'refresh']);
+  });
+
+  it('looks for a purchase, and helps when there is none', async () => {
+    state.plan = plan;
+    const page = render(<RestorePurchases />);
+    fireEvent.click(page.getByRole('button', { name: 'Check purchases' }));
+    await act(async () => {});
+    assert.deepEqual(state.calls, [['refresh', undefined]]);
+    assert.ok(page.getByText('Check your account'));
+    fireEvent.click(page.getByRole('button', { name: 'Try again' }));
+    state.found = true;
+    fireEvent.click(page.getByRole('button', { name: 'Check purchases' }));
+    await act(async () => {});
+    assert.deepEqual(state.went, ['/preferences/subscription']);
+  });
+});
+
+describe('choosing active follows', () => {
+  const follow = (id: string, active: boolean) => ({ id, name: id.toUpperCase(), active });
+  beforeEach(() => {
+    state.follows = {
+      artists: [follow('a', true), follow('b', true), follow('c', true), follow('d', false)],
+      venues: [follow('v', true), follow('w', false)],
+      limits: { artists: 3, venues: 1 },
+    };
+  });
+
+  it('starts with what counts now, and keeps only what fits', async () => {
+    const page = render(<ActiveFollows />);
+    const keep = () => page.getByRole('button', { name: 'Keep my selection' }) as HTMLButtonElement;
+    assert.equal(page.getByRole('button', { name: 'D' }).getAttribute('aria-pressed'), 'false');
+    fireEvent.click(page.getByRole('button', { name: 'D' }));
+    fireEvent.click(page.getByRole('button', { name: 'W' }));
+    assert.equal(page.getByRole('alert').textContent, 'Choose up to 3 artists and 1 venue.');
+    assert.equal(keep().disabled, true);
+    fireEvent.click(page.getByRole('button', { name: 'A' }));
+    fireEvent.click(page.getByRole('button', { name: 'V' }));
+    fireEvent.click(keep());
+    await act(async () => {});
+    assert.deepEqual(state.calls, [['active', { artistIds: ['b', 'c', 'd'], venueIds: ['w'] }]]);
+    assert.deepEqual(state.went, ['/preferences/subscription']);
+  });
+
+  it('has nothing to choose with Pro', () => {
+    state.follows!.limits = null;
+    const page = render(<ActiveFollows />);
+    assert.ok(page.getByText(/everything you follow is active/));
+    assert.equal(page.queryByRole('button'), null);
+  });
+});
+
+describe('the pass on a show page', () => {
+  it('leads to the coverage of that show and back, and is hidden while plans are off', () => {
+    state.status = null;
+    state.plan = plan;
+    const page = render(<ShowPassCard showId="wilco" date="2027-02-20" over={false} />);
+    assert.match(page.getByText('Preview coverage').closest('a')!.href, /pass\?show=wilco&from=show$/);
+    page.unmount();
+    state.plan = null;
+    assert.equal(render(<ShowPassCard showId="wilco" date="2027-02-20" over={false} />).queryByTestId('show-pass-card'), null);
   });
 });

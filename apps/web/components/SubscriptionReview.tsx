@@ -91,7 +91,7 @@ export function SubscriptionReview({ period: asked }: { period: SubscriptionPeri
       >
         {subscribeLabel(offer, period)}
       </Button>
-      <Button variant="soft" className="pro-wide" href={PRO}>
+      <Button variant="soft" className="pro-wide" href={`${PRO}?checkout=cancelled`}>
         Cancel checkout
       </Button>
       <p className="pro-small">
