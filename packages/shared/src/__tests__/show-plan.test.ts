@@ -74,6 +74,14 @@ describe('unsavedPlan', () => {
     const form = unsavedPlan([{ ...was, doors: '17:00', forDate: '2027-02-20' }], newer, '2027-03-01');
     assert.deepEqual([form.draft.entrance, form.changed, form.moved], ['North gate', { entrance: 'South gate' }, false]);
     assert.equal(form.draft.doors, newer.doors);
+
+    // For the same date its times are asked about too, and its note is ready to save.
+    const late = { ...was, entryNotes: 'Bring photo ID', forDate: '2027-02-20' };
+    const same = unsavedPlan([late], newer, '2027-02-20');
+    assert.deepEqual([same.draft, same.changed.doors, same.changed.entrance], [{ ...was, entryNotes: 'Bring photo ID' }, '18:30', 'South gate']);
+    // Opened on the phone's own copy, which shows it as saved: the server asks.
+    const early = unsavedPlan([late], { ...was, entryNotes: 'Bring photo ID' }, '2027-02-20');
+    assert.deepEqual(mergePlan(newer, early.draft, early.was).conflicts, ['doors', 'entrance', 'entryNotes']);
   });
 
   it('asks about times typed for another date', () => {

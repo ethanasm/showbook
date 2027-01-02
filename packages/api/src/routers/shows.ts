@@ -58,8 +58,10 @@ import {
   mergePlan,
   editsTimes,
   PLAN_MOVED_ERROR,
+  PLAN_OLDER_APP_ERROR,
   planConflict,
   planProblem,
+  replacesPlan,
   InputMaxCount,
   InputMaxLength,
   SHOW_DATE_MAX_YEAR,
@@ -1193,7 +1195,7 @@ export const showsRouter = router({
         ends: planTimeSchema.nullable(),
         entrance: z.string().trim().max(InputMaxLength.entrance).nullable(),
         entryNotes: z.string().trim().max(InputMaxLength.entryNotes).nullable(),
-        /** Missing from older apps, which then replace everything. */
+        /** Missing from older apps, which can save a first plan but not change what is stored. */
         was: z
           .object({
             start: planTimeSchema.nullable(),
@@ -1231,25 +1233,25 @@ export const showsRouter = router({
           : null;
         // Times saved for another date count as none.
         const own = saved?.forDate === show.date ? saved : null;
-        // An older app's late save from before the show moved doesn't say what
-        // was edited. Once the plan was saved again for the new date, it is
-        // turned down instead of undoing that.
-        const was = input.was ?? (!isCurrent && own ? { entrance: null, entryNotes: null } : undefined);
-        const { values, conflicts } = mergePlan(
-          {
-            start: storedStart,
-            doors: clockTime(own?.doorsTime),
-            ends: clockTime(own?.endsTime),
-            entrance: saved?.entrance ?? null,
-            entryNotes: saved?.entryNotes ?? null,
-          },
-          {
-            ...(isCurrent && { start: input.start, doors: input.doors, ends: input.ends }),
-            entrance: input.entrance || null,
-            entryNotes: input.entryNotes || null,
-          },
-          was,
-        );
+        const stored = {
+          start: storedStart,
+          doors: clockTime(own?.doorsTime),
+          ends: clockTime(own?.endsTime),
+          entrance: saved?.entrance ?? null,
+          entryNotes: saved?.entryNotes ?? null,
+        };
+        const sent = {
+          ...(isCurrent && { start: input.start, doors: input.doors, ends: input.ends }),
+          entrance: input.entrance || null,
+          entryNotes: input.entryNotes || null,
+        };
+        // An older app sends its whole form without saying what was edited, so
+        // an old gate in it can't be told from a new one.
+        // Without a plan, the only thing it could undo is the start.
+        if (!input.was && (saved || stored.start) && replacesPlan(stored, saved ? sent : { start: sent.start })) {
+          throw new TRPCError({ code: 'CONFLICT', message: PLAN_OLDER_APP_ERROR });
+        }
+        const { values, conflicts } = mergePlan(stored, sent, input.was);
         if (conflicts.length > 0) throw new TRPCError({ code: 'CONFLICT', message: planConflict(conflicts) });
         // Where a listing has the start, none is sent and ours isn't in use.
         const problem = isCurrent ? planProblem({ ...values, start: input.start === undefined ? null : values.start }) : null;

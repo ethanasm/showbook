@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
 const TRY_AGAIN_MS = 15_000;
 
@@ -9,6 +9,34 @@ export type CopyState = 'current' | 'offline' | 'checking' | 'refused';
 function isRefusal(error: unknown): boolean {
   const status = (error as { data?: { httpStatus?: number } | null } | null)?.data?.httpStatus;
   return status !== undefined && status >= 400 && status < 500 && ![408, 425, 429].includes(status);
+}
+
+type Refetch = (options: { cancelRefetch: boolean }) => Promise<{ isSuccess: boolean; dataUpdatedAt: number }>;
+
+interface Read {
+  dataUpdatedAt: number;
+  error: unknown;
+  refetch: Refetch;
+}
+
+/**
+ * A page made of two reads, as one for `useCatchUp`: as old as the older one,
+ * and only read again once both are. `second` may still be on its way.
+ */
+export function useReadTogether(first: Read, second: Read): { savedAt: number; error: unknown; refetch: Refetch } {
+  const [readFirst, readSecond] = [first.refetch, second.refetch];
+  const refetch = useCallback<Refetch>(
+    async (options) => {
+      const [a, b] = await Promise.all([readFirst(options), readSecond(options)]);
+      return { isSuccess: a.isSuccess && b.isSuccess, dataUpdatedAt: Math.min(a.dataUpdatedAt, b.dataUpdatedAt) };
+    },
+    [readFirst, readSecond],
+  );
+  return {
+    savedAt: first.dataUpdatedAt && Math.min(first.dataUpdatedAt, second.dataUpdatedAt || Infinity),
+    error: first.error ?? second.error,
+    refetch,
+  };
 }
 
 /**
@@ -32,7 +60,7 @@ export function useCatchUp({
   /** `dataUpdatedAt`, 0 until there is something to show. */
   savedAt: number;
   error: unknown;
-  refetch: (options: { cancelRefetch: boolean }) => Promise<{ isSuccess: boolean; dataUpdatedAt: number }>;
+  refetch: Refetch;
 }): CopyState {
   const [wasOffline, setWasOffline] = useState(!online);
   const [backAt, setBackAt] = useState(0);
