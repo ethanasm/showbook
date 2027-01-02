@@ -149,7 +149,8 @@ describe('a reminder', () => {
     const real = new Date('2031-08-11T02:00:00Z');
     const t = await setUp('midnight', [sale(null, late)]);
     await t.remind(null);
-    await db.execute(sql.raw(readFileSync(new URL('../../../db/drizzle/0102_sale_dates_by_venue_clock.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')[1]!));
+    const migration = readFileSync(new URL('../../../db/drizzle/0102_sale_dates_by_venue_clock.sql', import.meta.url), 'utf8');
+    for (const statement of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
     assert.deepEqual((await t.sales()).map((s) => [s.state, s.startsAt]), [['unknown', null]]);
     assert.equal(await t.minute(new Date(late.getTime() - 30 * 60_000)), 0);
     await t.list(t.performance.id, [sale(null, real)]);

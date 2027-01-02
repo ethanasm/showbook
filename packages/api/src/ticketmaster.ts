@@ -4,6 +4,7 @@
 import { recordLimitUse } from './limit-usage';
 import type { SaleInput } from './performance-sales';
 import { takeTicketmasterCall } from './spend';
+import { timeZoneAt } from './venue-time-zone';
 import { child } from '@showbook/observability';
 import { addDays, instantInZone, isTimeZone, LAST_ZONE_ON_EARTH } from '@showbook/shared';
 
@@ -682,9 +683,14 @@ export function determineOnSaleStatus(event: TMEvent): OnSaleStatus {
 /** Longest believable gap between a sale opening and the show: 3 years. */
 const MAX_ON_SALE_LEAD_MS = 3 * 365 * 24 * 60 * 60 * 1000;
 
-/** The zone an event is played in, if its answer gives one. */
+/** The zone an event is played in, if its answer gives one or says where that is. */
 export function eventTimeZone(event: TMEvent): string | null {
-  return [event.dates?.timezone, event._embedded?.venues?.[0]?.timezone].find(isTimeZone) ?? null;
+  const venue = event._embedded?.venues?.[0];
+  const named = [event.dates?.timezone, venue?.timezone].find(isTimeZone);
+  if (named) return named;
+  const [latitude, longitude] = [Number(venue?.location?.latitude), Number(venue?.location?.longitude)];
+  // 0, 0 stands for no coordinates.
+  return latitude || longitude ? timeZoneAt(latitude, longitude) : null;
 }
 
 /** The instant a settled date is over on the venue's own clock, or everywhere when its zone isn't known. */

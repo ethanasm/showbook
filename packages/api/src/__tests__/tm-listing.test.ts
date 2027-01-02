@@ -73,11 +73,11 @@ describe('readTmListing', () => {
 
   it("ends the show's day at the venue's midnight, for a sale and a presale", () => {
     /** Whether a sale at that time is believed, by both readers. */
-    const taken = (localDate: string, startDateTime: string, timezone?: string, venueZone?: string, code = 'onsale') => {
+    const taken = (localDate: string, startDateTime: string, timezone?: string, venueZone?: string, code = 'onsale', location?: { latitude: string; longitude: string }) => {
       const read = event({
         dates: { start: { localDate }, timezone, status: { code } },
         sales: { public: { startDateTime }, presales: [{ name: 'Fans', startDateTime }] },
-        _embedded: { venues: [{ id: 'v', name: 'Hall', timezone: venueZone }] },
+        _embedded: { venues: [{ id: 'v', name: 'Hall', timezone: venueZone, location }] },
       });
       const [first, presale] = readTmListing(read)!.sales!;
       const answers = [first!.startsAt, presale!.startsAt, parseOnSaleDate(read)].map((time) => time !== null);
@@ -91,6 +91,8 @@ describe('readTmListing', () => {
     assert.deepEqual(['2027-03-15T06:59:00Z', '2027-03-15T07:01:00Z'].map((t) => taken('2027-03-14', t, LA)), [true, false]);
     assert.deepEqual(['2027-01-18T12:59:00Z', '2027-01-18T13:01:00Z'].map((t) => taken('2027-01-18', t, 'Australia/Sydney')), [true, false]);
     assert.equal(taken('2027-01-18', '2027-01-19T08:01:00Z', undefined, LA), false, "the venue's zone does too");
+    const offZone = (latitude: string, longitude: string) => taken('2027-01-18', '2027-01-19T08:01:00Z', undefined, undefined, 'onsale', { latitude, longitude });
+    assert.deepEqual([offZone('37.77', '-122.42'), offZone('0', '0'), offZone('north', '999')], [false, true, true], 'or where it is');
     assert.deepEqual(['2027-01-19T11:59:00Z', '2027-01-19T12:01:00Z'].map((t) => taken('2027-01-18', t, 'Nowhere/Here')), [true, false], 'over everywhere, without a zone');
     assert.equal(taken('2027-01-18', '2027-01-19T08:01:00Z', LA, undefined, 'postponed'), true);
   });

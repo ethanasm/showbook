@@ -2,7 +2,7 @@
 -- show's day is over on the venue's clock. 0101 allowed 36 hours, which is into
 -- the next morning in most of the world. Without a zone it still does.
 WITH "known" AS MATERIALIZED (SELECT "name" FROM pg_timezone_names),
-"listed" AS (
+"listed" AS MATERIALIZED (
   SELECT "announcements"."id",
     COALESCE("announcements"."run_end_date", "announcements"."show_date") AS "last_day",
     COALESCE(
@@ -20,7 +20,7 @@ WHERE "announcements"."id" = "listed"."id"
   AND "announcements"."on_sale_date" AT TIME ZONE 'UTC' >= ("listed"."last_day" + 1)::timestamp AT TIME ZONE "known"."name";
 --> statement-breakpoint
 WITH "known" AS MATERIALIZED (SELECT "name" FROM pg_timezone_names),
-"listed" AS (
+"listed" AS MATERIALIZED (
   SELECT "performances"."id", "performances"."local_date", COALESCE("performances"."time_zone", "venues"."time_zone") AS "zone"
   FROM "performances"
   JOIN "venues" ON "venues"."id" = "performances"."venue_id"

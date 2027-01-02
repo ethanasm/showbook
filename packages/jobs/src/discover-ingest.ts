@@ -802,17 +802,22 @@ async function refreshExistingFromTmEvent(
  * the day a show is over, and with it which sale times are believable, is the
  * venue's.
  */
-async function addKnownTimeZones(events: TMEvent[]): Promise<void> {
+async function addKnownTimeZones(events: TMEvent[], resolvedVenueId?: string): Promise<void> {
   const without = events.filter((event) => event.dates && !eventTimeZone(event));
   const venueOf = (event: TMEvent) => event._embedded?.venues?.[0]?.id;
   const ids = [...new Set(without.flatMap((event) => venueOf(event) ?? []))];
-  if (ids.length === 0) return;
+  if (without.length === 0) return;
   const known = await db
-    .select({ id: venues.ticketmasterVenueId, timeZone: venues.timeZone })
+    .select({ id: venues.id, tmId: venues.ticketmasterVenueId, timeZone: venues.timeZone })
     .from(venues)
-    .where(and(inArray(venues.ticketmasterVenueId, ids), isNotNull(venues.timeZone)));
-  const zones = new Map(known.map(({ id, timeZone }) => [id, timeZone]));
-  for (const event of without) event.dates.timezone = zones.get(venueOf(event) ?? '') ?? undefined;
+    .where(and(
+      // Ticketmaster has several ids for the rooms of one place.
+      resolvedVenueId ? eq(venues.id, resolvedVenueId) : inArray(venues.ticketmasterVenueId, ids),
+      isNotNull(venues.timeZone),
+    ));
+  for (const event of without) {
+    event.dates.timezone = known.find((venue) => venue.id === resolvedVenueId || venue.tmId === venueOf(event))?.timeZone ?? undefined;
+  }
 }
 
 /**
@@ -827,7 +832,7 @@ async function ingestTmEvents(
   sales: TicketSales,
   resolvedVenueId?: string,
 ): Promise<number> {
-  await addKnownTimeZones(events);
+  await addKnownTimeZones(events, resolvedVenueId);
   sales.read(events);
   const movedDates = new MovedDates(sales.left);
   const normalized: NormalizedEvent[] = [];

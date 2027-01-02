@@ -233,7 +233,9 @@ describe('ticket sale times from Ticketmaster', () => {
       await ingest(late(tooLate, 'none'));
       assert.deepEqual(await opens(), [tooLate, tooLate, tooLate], 'its day may not be over');
       await db.update(venues).set({ timeZone: LA }).where(eq(venues.id, VENUE));
-      await ingest(late(tooLate, 'none'));
+      const otherRoom = late(tooLate, 'none');
+      otherRoom._embedded!.venues![0]!.id = `${P}-room`;
+      await ingest(otherRoom);
       assert.deepEqual(await opens(), [null, null, null]);
     });
 

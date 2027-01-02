@@ -1,5 +1,5 @@
-import { isNull } from 'drizzle-orm';
-import { and, db, eq, performances, performanceSales } from '@showbook/db';
+import { isNull, sql } from 'drizzle-orm';
+import { and, db, eq, performances, performanceSales, venues } from '@showbook/db';
 import { eventsToRecheck, eventTimeZone, getEvent, readTmListing, TM_INTERACTIVE, type TMEvent } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { storeTmListing } from './collect-ticket-sales';
@@ -43,8 +43,13 @@ export async function recheckSales(
         const event = await ask(eventId);
         if (event) {
           const [performance] = await db
-            .select({ id: performances.announcementId, venueId: performances.venueId, timeZone: performances.timeZone })
+            .select({
+              id: performances.announcementId,
+              venueId: performances.venueId,
+              timeZone: sql<string | null>`coalesce(${performances.timeZone}, ${venues.timeZone})`,
+            })
             .from(performances)
+            .innerJoin(venues, eq(venues.id, performances.venueId))
             .where(eq(performances.id, performanceId));
           if (!performance) return;
           // Without one, a sale is judged by where the day ends last.
