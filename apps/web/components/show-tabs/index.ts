@@ -10,7 +10,6 @@ export {
 } from "./SetlistTab";
 export { MediaTab } from "./MediaTab";
 export { NotesTab } from "./NotesTab";
-export { StatRow, type StatCell } from "./StatRow";
 export { SectionFrame } from "./SectionFrame";
 export { SpoilerCurtain } from "./SpoilerCurtain";
 export { HypePlaylistCardPlaceholder } from "./HypePlaylistCardPlaceholder";
@@ -24,8 +23,6 @@ export { PrimingStat } from "./PrimingStat";
 export { useTrackTabView } from "./use-track-tab-view";
 export {
   parseShowTab,
-  computeShowTabBadges,
   SHOW_TAB_KEYS,
   type ShowTabKey,
-  type ShowTabBadges,
 } from "./types";

@@ -18,6 +18,7 @@ import {
   EXTRACT_SHOW_FROM_EMAIL_PROMPT,
   EXTRACT_SHOW_FROM_PDF_PROMPT,
   FESTIVAL_LINEUP_INSTRUCTIONS,
+  FLYER_INSTRUCTIONS,
   PARSE_SHOW_INPUT_BASE_PROMPT,
   PARSE_SHOW_INPUT_CONTEXT_PREFIX,
   PARSE_SHOW_INPUT_CONTEXT_SUFFIX,
@@ -985,4 +986,60 @@ export async function extractFestivalLineupFromPdfText(
       schema: festivalLineupSchema,
     }),
   );
+}
+
+// ---------------------------------------------------------------------------
+// readFlyerImage: a flyer's title and its stops, as printed
+// ---------------------------------------------------------------------------
+
+const flyerSchema = z.object({
+  title: optionalString,
+  kind: kindHintSchema.catch(null).default(null),
+  link: optionalString.default(null),
+  stops: z
+    .array(
+      z.object({
+        month_day: optionalString,
+        year: optionalString,
+        time: optionalString,
+        venue: optionalString,
+        city: optionalString,
+      }),
+    )
+    .default([]),
+});
+export type FlyerAnswer = z.infer<typeof flyerSchema>;
+
+/**
+ * An answer that can't be used reads as an empty flyer, which the screen says
+ * it couldn't read. A call that failed throws, so it can be tried again.
+ */
+export async function readFlyerImage(imageBase64: string): Promise<FlyerAnswer> {
+  const url = toImageDataUrl(imageBase64);
+  const mime = detectImageMime(imageBase64.replace(/^data:[^;]+;base64,/, ''));
+  const instructions = { type: 'text' as const, text: FLYER_INSTRUCTIONS };
+  try {
+    return await withLlmRetry({
+      name: 'groq.readFlyer',
+      model: MODEL_VISION,
+      tracedInput: [{ role: 'user', content: [{ type: 'image_marker', mime }, instructions] }],
+      modelParameters: { response_format: 'json_object' },
+      metadata: { imageMime: mime, imageBytes: imageBase64.length },
+      run: () =>
+        groq().chat.completions.create({
+          model: MODEL_VISION,
+          messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url } }, instructions] }],
+          response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUT_CAST,
+        }),
+      maxOutputTokens: MAX_OUT_CAST,
+      schema: flyerSchema,
+    });
+  } catch (err) {
+    if (err instanceof LlmEmptyResponseError || err instanceof LlmParseError || err instanceof LlmValidationError) {
+      log.warn({ event: 'flyer.read.llm_failed', model: MODEL_VISION, err }, 'Flyer answer unusable');
+      return { title: null, kind: null, link: null, stops: [] };
+    }
+    throw err;
+  }
 }

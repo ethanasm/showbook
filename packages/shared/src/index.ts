@@ -29,3 +29,4 @@ export * from './news-review';
 export * from './sale-words';
 export * from './alert-words';
 export * from './notice-words';
+export * from './flyer-review';

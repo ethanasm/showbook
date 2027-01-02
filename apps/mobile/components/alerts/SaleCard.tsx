@@ -1,13 +1,13 @@
 /**
  * When tickets for a watched show go on sale, and a reminder for it. Renders
- * nothing while the alert screens are off (`SHOW_ALERTS` on the server) or
+ * `children` while the alert screens are off (`SHOW_ALERTS` on the server) or
  * when there is nothing to say. Website twin:
  * `apps/web/components/alerts/SaleCard.tsx`; the words are shared.
  */
 
 import React from 'react';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { remindableSales, saleCard, saleCardStaysFor } from '@showbook/shared';
+import { remindableSales, saleCard, saleCardStaysFor, WATCH_TITLE } from '@showbook/shared';
 
 import { Button } from '../design-system';
 import { AlertCard, AlertHeading, AlertLink, AlertNote, AlertSmall } from './AlertParts';
@@ -20,7 +20,16 @@ import { trpc } from '@/lib/trpc';
 
 const ICONS = { moved: CalendarSync, delayed: ClockAlert, silent: BellOff };
 
-export function SaleCard({ showId }: { showId: string }): React.JSX.Element | null {
+export function SaleCard({
+  showId,
+  lead,
+  children = null,
+}: {
+  showId: string;
+  /** How far off the show is, where the card has no sale date to lead with. */
+  lead?: string;
+  children?: React.ReactNode;
+}): React.ReactNode {
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
   const [editing, setEditing] = React.useState(false);
@@ -36,7 +45,8 @@ export function SaleCard({ showId }: { showId: string }): React.JSX.Element | nu
     return () => back.remove();
   }, [refetch]);
   const card = data ? saleCard(data) : null;
-  if (!data || !card) return null;
+  if (!data || !card) return children;
+  const lines = lead && card.title === WATCH_TITLE ? [lead, ...card.lines] : card.lines;
 
   const remind = card.main === 'remind' || card.main === 'edit';
   const openOfficial = () => {
@@ -46,7 +56,7 @@ export function SaleCard({ showId }: { showId: string }): React.JSX.Element | nu
   };
 
   return (
-    <AlertCard testID="sale-card" style={styles.card}>
+    <AlertCard testID="sale-card">
       <AlertHeading>{card.title}</AlertHeading>
       {card.notes.map((note) => (
         <AlertNote
@@ -57,7 +67,7 @@ export function SaleCard({ showId }: { showId: string }): React.JSX.Element | nu
         />
       ))}
       {card.when ? <Text style={[styles.when, { color: colors.ink }]}>{card.when}</Text> : null}
-      {card.lines.map((line, i) =>
+      {lines.map((line, i) =>
         i === 0 ? (
           <Text key={line} style={[styles.line, { color: colors.muted }]}>
             {line}
@@ -134,7 +144,6 @@ export function SaleCard({ showId }: { showId: string }): React.JSX.Element | nu
 }
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 16, marginBottom: 16 },
   pressed: { opacity: 0.7 },
   when: {
     fontFamily: 'Figtree 800',

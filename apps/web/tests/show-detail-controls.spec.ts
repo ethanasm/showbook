@@ -2,8 +2,7 @@
  * Datebook Task 2.4: every control on the show page and the song page is
  * reachable at 390, 820, 1024 and 1366 wide (one width per class), and
  * nothing scrolls sideways.
- * Under 600 the show actions sit in a bottom bar, with the secondary ones
- * behind "More".
+ * What there is to do with a show sits behind "Show options".
  */
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, workerShowId } from './helpers/auth';
@@ -62,7 +61,7 @@ for (const width of WIDTHS) {
       await loginAndSeedAsWorker(page);
     });
 
-    test('overview: ticket header, stats, lineup and every action', async ({ page }) => {
+    test('overview: ticket, lineup and every show option', async ({ page }) => {
       await gotoShow(page, TICKETED_SWIFT);
       const main = page.locator('main');
 
@@ -72,71 +71,52 @@ for (const width of WIDTHS) {
       for (const tab of ['overview', 'setlist', 'media', 'notes']) {
         await expect(page.getByTestId(`show-tab-${tab}`)).toBeVisible();
       }
-      await expect(
-        page.getByTestId('show-stat-row').getByRole('link', { name: /Madison Square Garden/ }),
-      ).toBeVisible();
+      await expect(page.getByTestId('show-hero').getByRole('link', { name: /Madison Square Garden/ })).toBeVisible();
+      await expect(page.getByTestId('venue-row')).toBeVisible();
       await expect(main.getByRole('link', { name: /Taylor Swift/ }).first()).toBeVisible();
 
-      // Not offered before the day of the show.
-      await expect(page.getByRole('button', { name: 'I went' })).toHaveCount(0);
-      await expect(page.getByTestId('action-edit-show')).toBeVisible();
-
-      if (width < 600) {
-        await expect(page.getByTestId('show-action-bar')).toBeVisible();
+      const options = page.getByRole('dialog', { name: 'Show options' });
+      const option = async (testId: string) => {
         await page.getByTestId('show-actions-more').click();
-        const sheet = page.getByRole('dialog', { name: 'Show actions' });
-        await expect(sheet).toBeVisible();
-        await expect(sheet.getByTestId('add-to-calendar')).toBeVisible();
-        await expect(sheet.getByTestId('action-mark-sold-out')).toBeVisible();
-        await expect(sheet.getByTestId('action-mark-cancelled')).toBeVisible();
-        await sheet.getByTestId('action-delete-show').click();
-      } else {
-        await expect(page.getByTestId('show-action-bar')).toHaveCount(0);
-        await expect(page.getByTestId('add-to-calendar')).toBeVisible();
-        await expect(page.getByTestId('action-mark-sold-out')).toBeVisible();
-        await expect(page.getByTestId('action-mark-cancelled')).toBeVisible();
-        await page.getByTestId('action-delete-show').click();
-      }
+        return options.getByTestId(testId);
+      };
 
-      // Delete opens the confirm; Cancel leaves the show alone.
-      await expect(page.getByTestId('delete-show-modal')).toBeVisible();
+      await expect(await option('action-edit-show')).toBeVisible();
+      // Not offered before the day of the show.
+      await expect(options.getByTestId('action-mark-went')).toHaveCount(0);
+      await expect(options.getByText('Add to calendar')).toBeVisible();
+      for (const id of ['plan', 'mark-cancelled', 'delete-show']) {
+        await expect(options.getByTestId(`action-${id}`)).toBeVisible();
+      }
+      await page.keyboard.press('Escape');
+      await expect(options).toHaveCount(0);
+
+      // Delete asks first, with focus on Cancel; Cancel and Escape leave the show alone.
+      await (await option('action-delete-show')).click();
       await expect(page.getByTestId('delete-show-confirm')).toBeVisible();
       await page.getByTestId('delete-show-cancel').click();
       await expect(page.getByTestId('delete-show-modal')).toHaveCount(0);
-      await expect(main.locator('h1')).toContainText('Taylor Swift');
-
-      // A secondary action: inline from 600 up, behind More under 600.
-      const secondary = async (testId: string) => {
-        if (width < 600) {
-          await page.getByTestId('show-actions-more').click();
-          return page.getByRole('dialog', { name: 'Show actions' }).getByTestId(testId);
-        }
-        return page.getByTestId(testId);
-      };
-
-      // The confirm opens with focus on Cancel, and Escape dismisses it.
-      await (await secondary('action-delete-show')).click();
+      await (await option('action-delete-show')).click();
       await expect(page.getByTestId('delete-show-cancel')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('delete-show-modal')).toHaveCount(0);
+      await expect(page.getByTestId('show-actions-more')).toBeFocused();
+      await (await option('action-plan')).click();
+      await expect(page.getByTestId('plan-form')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('show-actions-more')).toBeFocused();
+      await expect(main.locator('h1')).toContainText('Taylor Swift');
 
-      // Sold out round trip: the ticket gains a tag and the action flips.
-      const markSoldOut = await secondary('action-mark-sold-out');
-      await expect(markSoldOut).toHaveText('Mark sold out');
-      await markSoldOut.click();
-      await expect(page.getByTestId('ticket-status-sold_out')).toBeVisible({ timeout: 10000 });
-      const clearSoldOut = await secondary('action-mark-sold-out');
-      await expect(clearSoldOut).toHaveText('Clear sold out');
-      await clearSoldOut.click();
-      await expect(page.getByTestId('ticket-status-sold_out')).toHaveCount(0, { timeout: 10000 });
-
-      if (width < 600) {
-        // Escape dismisses the sheet too.
-        await page.getByTestId('show-actions-more').click();
-        await expect(page.getByRole('dialog', { name: 'Show actions' })).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(page.getByRole('dialog', { name: 'Show actions' })).toHaveCount(0);
-      }
+      // Cancelled round trip: the ticket says so and the option flips.
+      const status = page.getByTestId('show-status');
+      const cancelled = await option('action-mark-cancelled');
+      await expect(cancelled).toHaveText('Mark cancelled');
+      await cancelled.click();
+      await expect(status).toHaveText('Cancelled', { timeout: 10000 });
+      const clear = await option('action-mark-cancelled');
+      await expect(clear).toHaveText('Clear cancelled');
+      await clear.click();
+      await expect(status).toHaveText('Have tickets', { timeout: 10000 });
 
       await expectNoSideScroll(page);
     });

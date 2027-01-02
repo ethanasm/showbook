@@ -5,6 +5,7 @@ export * from './shows';
 export * from './announcements';
 export * from './performances';
 export * from './sale-reminders';
+export * from './show-plans';
 export * from './listings';
 export * from './show-passes';
 export * from './notices';

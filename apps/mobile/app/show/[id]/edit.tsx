@@ -36,7 +36,7 @@ import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { priceError } from '@/lib/price';
-import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists, savedCopy } from '@/lib/cache';
 import {
   buildShowFormFromDetail,
   serializeShowFormForKind,
@@ -196,6 +196,7 @@ export default function EditShowScreen(): React.JSX.Element {
     // Mirror what tRPC's useQuery uses internally so optimistic
     // setQueryData hits the same cache slot as the screen's read.
     const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
+    const saved = savedCopy(queryClient, detailKey);
     try {
       const outcome = await saveOrQueue({
         mutation: 'shows.update',
@@ -203,9 +204,9 @@ export default function EditShowScreen(): React.JSX.Element {
         outbox: getCacheOutbox(),
         call: (i) => utils.client.shows.update.mutate(i),
         optimistic: {
-          snapshot: () => queryClient.getQueryData(detailKey),
+          snapshot: saved.snapshot,
           apply: () => {
-            queryClient.setQueryData(detailKey, (prev: unknown) => {
+            saved.change((prev) => {
               if (!prev || typeof prev !== 'object') return prev;
               return {
                 ...prev,
@@ -224,9 +225,7 @@ export default function EditShowScreen(): React.JSX.Element {
               };
             });
           },
-          rollback: (snap) => {
-            queryClient.setQueryData(detailKey, snap);
-          },
+          rollback: saved.rollback,
         },
         reconcile: () => {
           void utils.shows.detail.invalidate({ showId });

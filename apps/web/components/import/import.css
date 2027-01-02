@@ -394,6 +394,113 @@
   font-weight: 600;
 }
 
+/* The private address, to send an email to again. */
+.imp-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 18px;
+  padding: 12px 16px;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+}
+.imp-address strong {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* A flyer scan: the photo, and the ways to choose one. */
+.imp-flyer {
+  display: block;
+  width: 100%;
+  max-height: 560px;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+  object-fit: contain;
+}
+.imp-flyer--empty {
+  display: grid;
+  min-height: 300px;
+  place-items: center;
+  color: var(--muted);
+}
+.imp-flyer--reading {
+  animation: imp-reading 1.4s ease-in-out infinite alternate;
+}
+@keyframes imp-reading {
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .imp-flyer--reading {
+    animation: none;
+  }
+}
+.imp-rows > * + * {
+  border-top: 1px solid var(--rule-strong);
+}
+.imp-row {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  width: 100%;
+  padding: 15px 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.imp-row > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.imp-row strong {
+  display: block;
+  font-size: 17px;
+}
+.imp-row span > span {
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+/* A computer has no camera to hold up to a poster. */
+.imp-row--touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .imp-row--touch {
+    display: flex;
+  }
+}
+.imp-small {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+.imp-rule {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--rule-strong);
+}
+.imp-more {
+  display: flex;
+  justify-content: center;
+}
+
+/* A tablet held upright: the card on the right needs more of the width. */
+@media (max-width: 899px) {
+  .imp-cols {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+    gap: 24px;
+  }
+  .imp-box {
+    padding: 22px;
+  }
+}
 @media (max-width: 599px) {
   .imp-page {
     padding-top: 6px;
@@ -402,6 +509,7 @@
     margin-bottom: 18px;
   }
   .imp-cols {
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
   .imp-side {
@@ -411,6 +519,12 @@
     padding: 0;
     border: 0;
     background: none;
+  }
+  .imp-flyer {
+    max-height: 300px;
+  }
+  .imp-flyer--empty {
+    min-height: 150px;
   }
   .imp-ticket {
     --notch: 8px;

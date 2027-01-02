@@ -64,14 +64,9 @@ tags:
 - tapOn:
     id: "show-tab-setlist"
 
-# NB: we do NOT assert `show-tab-setlist-badge` here. That pill
-# (ShowTabBar.tsx renders `show-tab-${key}-badge` only when
-# `badge != null`) is data-dependent — it shows a confidence % pre-show
-# or a song count post-show, both of which need seeded setlist-corpus
-# data. The e2e backend is keyless (no setlist.fm), so the add-show
-# fixture has no corpus and the badge legitimately doesn't render.
-# The assertion below is the real proof the V2 setlist tab mounted and
-# it already tolerates the cold/empty state our fixture produces.
+# The e2e backend is keyless (no setlist.fm), so the add-show fixture has
+# no corpus. The assertion below is the real proof the setlist tab mounted
+# and it tolerates the cold/empty state our fixture produces.
 
 # Pre-show stable: the confidence banner mounts as
 # `setlist-confidence-banner-stable`. Post-show: the actual-setlist

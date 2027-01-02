@@ -165,9 +165,20 @@ test('04A the pass is previewed and used from the show itself, and ends by the c
   const card = page.getByTestId('show-pass-card');
   await page.goto(`/shows/${show.id}`);
   await expect(card).toContainText('Try Pro on this show. No card required.');
-  await card.getByRole('link', { name: 'Preview coverage' }).click();
-  await page.getByRole('link', { name: 'Back' }).click();
-  await expect(card).toBeVisible();
+  // Back before the preview has loaded, then from the preview itself.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/api\/trpc\/[^?]*pass\.shows/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  for (const screen of ['pass-loading', 'pass-preview']) {
+    await card.getByRole('link', { name: 'Preview coverage' }).click();
+    await page.getByTestId(screen).getByRole('link', { name: 'Back' }).click();
+    await expect(page).toHaveURL(new RegExp(`/shows/${show.id}$`));
+    await expect(card).toBeVisible();
+    answer();
+  }
   await card.getByRole('link', { name: 'Preview coverage' }).click();
   await page.getByRole('button', { name: 'Activate for this show' }).click();
   await expect(page.getByTestId('pass-active')).toBeVisible();
