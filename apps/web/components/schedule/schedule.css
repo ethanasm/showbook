@@ -232,3 +232,7 @@
     padding-top: 12px;
   }
 }
+/* The browser draws the date picker's icon. */
+[data-theme="dark"] .sch-form input {
+  color-scheme: dark;
+}
