@@ -6,12 +6,12 @@ import { nextShow, showActivity } from '@/lib/native-preview-countdown';
 const title = 'Test show';
 
 /** iOS can take very long to answer, or never does, on a busy Mac. */
-function inTime<T>(answer: Promise<T>): Promise<T> {
+function inTime<T>(answer: Promise<T>, seconds: number): Promise<T> {
   let limit: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     answer,
     new Promise<never>((_, reject) => {
-      limit = setTimeout(() => reject(new Error('no answer in 20 seconds')), 20_000);
+      limit = setTimeout(() => reject(new Error(`no answer in ${seconds} seconds`)), seconds * 1000);
     }),
   ]).finally(() => clearTimeout(limit));
 }
@@ -20,7 +20,7 @@ export default function NativePreview(): React.JSX.Element {
   const [result, setResult] = React.useState('nothing yet');
   const act = (name: string, status: string, run: () => Promise<unknown> | void) => async () => {
     try {
-      await inTime(Promise.resolve(run()));
+      await inTime(Promise.resolve(run()), 60);
     } catch (err) {
       return setResult(`${name} failed: ${String(err)}`);
     }
@@ -28,7 +28,7 @@ export default function NativePreview(): React.JSX.Element {
     for (let tries = 1; tries <= 5; tries++) {
       try {
         nextShow.updateSnapshot({ title, status });
-        const [entry] = await inTime(nextShow.getTimeline());
+        const [entry] = await inTime(nextShow.getTimeline(), 20);
         return setResult(`${name}: ${showActivity.getInstances().length} running, widget ${entry?.props.status ?? 'empty'}`);
       } catch (err) {
         setResult(`${name}, try ${tries} failed: ${String(err)}`);
