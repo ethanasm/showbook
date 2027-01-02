@@ -105,8 +105,14 @@ async function showTonight() {
     id, kind: 'concert', headliner: { name: 'Golden Hour' }, venue: { name: 'Greek Theatre', city: 'Berkeley', country: 'US', lat, lng },
     date, hasTickets: true, seat: 'Sec C · Row 9 · 14-15', ticketUrl: 'https://tickets.example/1',
   });
-  const plan = (start, doors, ends) =>
-    call(a, 'shows.setPlan', { showId: id, forDate: date, start: at(timeZone, start)[1], doors: at(timeZone, doors)[1], ends: at(timeZone, ends)[1], entrance: null, entryNotes: null });
+  // The app says what the plan was, or the server refuses a second one.
+  let was = {};
+  const plan = async (...minutes) => {
+    const [start, doors, ends] = minutes.map((later) => at(timeZone, later)[1]);
+    const next = { start, doors, ends, entrance: null, entryNotes: null };
+    await call(a, 'shows.setPlan', { showId: id, forDate: date, ...next, was });
+    was = next;
+  };
   await plan(75, 45, 220);
   return { id, ended: () => plan(-120, -150, -5) };
 }
