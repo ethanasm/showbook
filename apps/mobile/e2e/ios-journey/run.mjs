@@ -197,7 +197,7 @@ try {
     if (!phones[0].token) {
       await call(a, 'push.register', { installationId: phones[0].installation_id, token: 'ab'.repeat(32), sandbox: true });
     }
-    // The home screen names the act too, but only the show's page has the seat.
+    // The home screen names the act too. It shows only the next show's seat, and the evening above comes before this one.
     const opening = maestro('3-notification.yaml', { LANDS_ON: `.*${seat}.*`, SHOT: '5-opened' });
     await new Promise((resolve) => setTimeout(resolve, 25_000));
     const id = await queuePushFor(a, show.id);

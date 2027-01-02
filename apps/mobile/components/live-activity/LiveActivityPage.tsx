@@ -12,7 +12,7 @@ import { formatWait, type LivePlan } from '@showbook/shared';
 import { reportClientEvent } from '@/lib/telemetry';
 import { ArrowUpRight, Lock, Ticket } from '@/lib/icons';
 import { liveSession, useLiveActivity } from '@/lib/live-activity';
-import { useMinuteClock } from '@/lib/useMinuteClock';
+import { useNow } from '@showbook/shared/hooks';
 import { BrandMark } from '../BrandMark';
 import { Card, CardButton, CardText, CardTitle, SmallPage, TextAction } from '../schedule/parts';
 
@@ -21,7 +21,7 @@ const KEPT = 'Your plan stays in Showbook. Open Overview for the latest saved de
 export function LiveActivityPage({ showId }: { showId: string }): React.JSX.Element {
   const router = useRouter();
   const { state, plan, hidden } = useLiveActivity();
-  const now = useMinuteClock();
+  const now = useNow(60_000);
   const mine = plan?.showId === showId ? plan.plan : null;
   const overview = () => (router.canGoBack() ? router.back() : router.replace(`/show/${showId}`));
   const attempt = (run: Promise<unknown> | undefined) =>

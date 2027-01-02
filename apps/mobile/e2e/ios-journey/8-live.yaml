@@ -36,8 +36,9 @@ name: ios-journey-live
 - takeScreenshot: 13-live-locked
 - launchApp:
     stopApp: false
-- extendedWaitUntil:
-    visible: "Live Activity, iPhone.*"
+- scrollUntilVisible:
+    element:
+      id: "live-activity-row"
     timeout: 180000
 # The row moves up when the offline line goes away, so a tap can miss it.
 - repeat:
@@ -45,6 +46,11 @@ name: ios-journey-live
     while:
       notVisible: "Hide while locked"
     commands:
+      - scrollUntilVisible:
+          element:
+            id: "live-activity-row"
+          timeout: 20000
+          optional: true
       - tapOn:
           id: "live-activity-row"
           optional: true

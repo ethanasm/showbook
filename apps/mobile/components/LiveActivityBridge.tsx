@@ -6,16 +6,15 @@
  */
 import React from 'react';
 import { AppState } from 'react-native';
-import { needsSubscription, nextLivePlan } from '@showbook/shared';
+import { getHeadliner, needsSubscription, nextLivePlan } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
 import { useCachedQuery } from '@/lib/cache';
-import { homeHeadliner } from '@/lib/home-format';
 import { liveSession, useLiveActivity } from '@/lib/live-activity';
 import type { LiveSession } from '@/lib/live-activity/session';
 import { useNetwork } from '@/lib/network';
 import { reportClientEvent } from '@/lib/telemetry';
 import { trpc } from '@/lib/trpc';
-import { useMinuteClock } from '@/lib/useMinuteClock';
+import { useNow } from '@showbook/shared/hooks';
 import { useSubscription } from '@/lib/useSubscription';
 
 const failed = (err: unknown) =>
@@ -42,7 +41,7 @@ function ForShow({ session }: { session: LiveSession }): null {
   const { client } = trpc.useUtils();
   const { online } = useNetwork();
   const { hidden } = useLiveActivity();
-  const minute = useMinuteClock();
+  const minute = useNow(60_000);
   const [opened, setOpened] = React.useState(0);
   React.useEffect(() => {
     const change = AppState.addEventListener('change', (state) => {
@@ -66,7 +65,7 @@ function ForShow({ session }: { session: LiveSession }): null {
     // Everything while nothing is sold, every show with Pro, and the pass's own.
     const mine = data.filter((show) => !held && (!plan || plan.tier === 'pro' || plan.pass?.id === show.id));
     const next = nextLivePlan(
-      mine.map((show) => ({ ...show, title: homeHeadliner(show) })),
+      mine.map((show) => ({ ...show, title: getHeadliner(show) })),
       { now: Math.max(minute, opened), hidden, offline: !online },
     );
     session.sync(next).catch(failed);
