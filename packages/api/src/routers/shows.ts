@@ -36,7 +36,7 @@ import { extendPass } from '../show-pass';
 import { backfillVenuePlace } from '../venue-places';
 import { addToSavedShow, savedShows, type LineupAct } from '../saved-show-tickets';
 import { assertUnderShowCap } from '../show-cap';
-import { awaitsDate } from '../schedule/night';
+import { awaitsDate, scheduleChangesOn } from '../schedule/night';
 import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
@@ -1154,11 +1154,20 @@ export const showsRouter = router({
         const isCurrent = forDate === show.date;
         const { startTime, startTimeTyped: _typed, ...rest } = (show.sourceRefs ?? {}) as Record<string, unknown>;
         const [saved] = await tx.select().from(showPlans).where(eq(showPlans.showId, input.showId));
+        const [change] = scheduleChangesOn()
+          ? await tx.select().from(showSchedules).where(eq(showSchedules.showId, input.showId))
+          : [];
+        // The start on the show's page: a change of plans comes before the one typed or on the ticket.
+        const storedStart = (change?.forDate === show.date ? clockTime(change?.startTime) : null) ?? clockTime(startTime);
         // Times saved for another date count as none.
         const own = saved?.forDate === show.date ? saved : null;
+        // An older app's late save from before the show moved doesn't say what
+        // was edited. Once the plan was saved again for the new date, it is
+        // turned down instead of undoing that.
+        const was = input.was ?? (!isCurrent && own ? { entrance: null, entryNotes: null } : undefined);
         const { values, conflicts } = mergePlan(
           {
-            start: clockTime(startTime),
+            start: storedStart,
             doors: clockTime(own?.doorsTime),
             ends: clockTime(own?.endsTime),
             entrance: saved?.entrance ?? null,
@@ -1169,7 +1178,7 @@ export const showsRouter = router({
             entrance: input.entrance || null,
             entryNotes: input.entryNotes || null,
           },
-          input.was,
+          was,
         );
         if (conflicts.length > 0) throw new TRPCError({ code: 'CONFLICT', message: planConflict(conflicts) });
         // Where a listing has the start, none is sent and ours isn't in use.
@@ -1188,7 +1197,7 @@ export const showsRouter = router({
           .insert(showPlans)
           .values({ showId: input.showId, ...times, ...entry })
           .onConflictDoUpdate({ target: showPlans.showId, set: isCurrent ? { ...times, ...entry } : entry });
-        if (input.start !== undefined && isCurrent && values.start !== clockTime(startTime)) {
+        if (values.start !== storedStart) {
           await tx
             .update(shows)
             .set({
@@ -1197,13 +1206,13 @@ export const showsRouter = router({
               updatedAt: new Date(),
             })
             .where(eq(shows.id, input.showId));
-        }
-        // A change of plans gave it a start, which its owner has corrected.
-        if (input.start !== undefined && isCurrent && show.date) {
-          await tx
-            .update(showSchedules)
-            .set({ startTime: input.start })
-            .where(and(eq(showSchedules.showId, input.showId), eq(showSchedules.forDate, show.date)));
+          // A change of plans gave it a start, which its owner has corrected.
+          if (show.date) {
+            await tx
+              .update(showSchedules)
+              .set({ startTime: values.start })
+              .where(and(eq(showSchedules.showId, input.showId), eq(showSchedules.forDate, show.date)));
+          }
         }
       });
       const [show] = await ctx.db.query.shows.findMany({
