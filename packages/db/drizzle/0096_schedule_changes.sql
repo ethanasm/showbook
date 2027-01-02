@@ -44,8 +44,15 @@ CREATE TABLE "calendar_feeds" (
   "token" text NOT NULL UNIQUE,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );--> statement-breakpoint
--- Whoever has a token can read that person's calendar.
-REVOKE ALL ON "calendar_feeds" FROM showbook_query;--> statement-breakpoint
+-- Whoever has a token can read that person's calendar. Migration 0027 made this
+-- role, but a server restored from a dump doesn't have it: a dump has no roles.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'showbook_query') THEN
+    REVOKE ALL ON "calendar_feeds" FROM showbook_query;
+  END IF;
+END
+$$;--> statement-breakpoint
 ALTER TABLE "performances" ADD COLUMN "source_venue_id" text;--> statement-breakpoint
 ALTER TABLE "push_notifications" DROP CONSTRAINT "push_notifications_kind_check";--> statement-breakpoint
 ALTER TABLE "push_notifications" ADD CONSTRAINT "push_notifications_kind_check" CHECK ("kind" IN ('sale_soon', 'show_changed', 'show_cancelled', 'notice', 'notices', 'refund_soon', 'delivery_check'));
