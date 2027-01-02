@@ -21,8 +21,9 @@ const app = path.dirname(here);
 
 // expo-widgets 58.0.30 is the last that takes the @expo/ui this Expo release has.
 const packages = ['expo-notifications@58.1.12', 'expo-widgets@58.0.30', 'expo-application@58.1.2'];
-const added = spawnSync('pnpm', ['add', '--save-exact', ...packages], { cwd: app, stdio: 'inherit', env: { ...process.env, CI: '' } });
-if (added.status !== 0) process.exit(1);
+const add = () => spawnSync('pnpm', ['add', '--save-exact', ...packages], { cwd: app, stdio: 'inherit', env: { ...process.env, CI: '' } }).status === 0;
+// On the Macs pnpm can fail to open a package it is just linking (EINVAL). Adding again finishes it.
+if (!add() && !add()) process.exit(1);
 
 const configPath = path.join(app, 'app.config.ts');
 const config = readFileSync(configPath, 'utf8');
