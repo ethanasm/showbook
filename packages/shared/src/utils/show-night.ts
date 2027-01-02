@@ -284,6 +284,14 @@ export function directionsUrl(venue: {
   return `https://www.google.com/maps/dir/?${query}`;
 }
 
+/**
+ * Where a show really is. A company that plays in somebody else's room has an
+ * address of its own, which is the wrong place to send anyone.
+ */
+export function placeOf<V extends { city?: string | null; name: string }>(venue: V, room: string | null | undefined): V | { name: string; city: string | null } {
+  return room && room !== venue.name ? { name: room, city: venue.city ?? null } : venue;
+}
+
 const SOURCE_NAMES: Record<string, string> = { ticketmaster: 'Ticketmaster' };
 
 /** Where the times on a show's evening came from: two lines, and every source behind them. */

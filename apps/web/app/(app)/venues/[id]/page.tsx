@@ -7,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import { useIsDemo } from "@/lib/demo-context";
 import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
+import { VenueCoverageCard, VenueCoverageRows } from "@/components/alerts/VenueCoverage";
 import { FollowButton } from "@/components/FollowButton";
 import { ScrapeConfigSection } from "@/components/ScrapeConfigSection";
 import { stateTransition } from "@/lib/show-state";
@@ -69,6 +70,8 @@ export default function VenueDetailPage() {
     { venueId },
     { enabled: Boolean(venueId) },
   );
+  // Null while the new screens are off; then the page is as it was.
+  const { data: coverage } = trpc.venues.coverage.useQuery({ venueId }, { enabled: Boolean(venueId) });
   const announcementsQuery = trpc.venues.upcomingAnnouncements.useQuery(
     { venueId, limit: 100 },
     { enabled: Boolean(venueId) },
@@ -93,6 +96,7 @@ export default function VenueDetailPage() {
     },
     onSettled: () => {
       utils.venues.detail.invalidate({ venueId });
+      utils.venues.coverage.invalidate();
       utils.venues.followed.invalidate();
       utils.venues.list.invalidate();
       utils.discover.followedFeed.invalidate();
@@ -118,6 +122,7 @@ export default function VenueDetailPage() {
     },
     onSettled: () => {
       utils.venues.detail.invalidate({ venueId });
+      utils.venues.coverage.invalidate();
       utils.venues.followed.invalidate();
       utils.venues.list.invalidate();
       utils.discover.followedFeed.invalidate();
@@ -266,11 +271,13 @@ export default function VenueDetailPage() {
               onRename={(name) => renameMutation.mutate({ venueId: venue.id, name })}
               actions={
                 <>
-                  <FollowButton
-                    isFollowed={venue.isFollowed}
-                    isLoading={followBusy}
-                    onToggle={toggleFollow}
-                  />
+                  {!coverage && (
+                    <FollowButton
+                      isFollowed={venue.isFollowed}
+                      isLoading={followBusy}
+                      onToggle={toggleFollow}
+                    />
+                  )}
                   {venue.latitude != null && venue.longitude != null && (
                     <Button
                       variant="soft"
@@ -315,6 +322,14 @@ export default function VenueDetailPage() {
 
             <div className="cat-detail">
               <div className="cat-detail__main">
+                {coverage && (
+                  <VenueCoverageCard
+                    venue={venue}
+                    coverage={coverage}
+                    isLoading={followBusy}
+                    onToggleFollow={toggleFollow}
+                  />
+                )}
                 <DetailSection title="Upcoming" count={upcoming.length} note="Soonest first">
                   {announcementsQuery.isLoading ? (
                     <EmptyNote>Loading announcements…</EmptyNote>
@@ -332,6 +347,8 @@ export default function VenueDetailPage() {
                     />
                   )}
                 </DetailSection>
+
+                {coverage && <VenueCoverageRows venue={venue} coverage={coverage} />}
 
                 <DetailSection
                   title="Your shows"

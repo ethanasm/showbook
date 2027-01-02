@@ -28,6 +28,10 @@ import { RADII } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useNetwork } from '@/lib/network';
 import { useFeedback } from '@/lib/feedback';
+import { toUserMessage } from '@/lib/errors';
+import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
+import { askFollowLimit } from '@/lib/follow-limit';
+import { isTerminal } from '@/lib/write-errors';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { cacheSession, getCacheOutbox, invalidateDiscoverFeeds } from '@/lib/cache';
 import { useVenueSearch } from '@/lib/useVenueSearch';
@@ -122,11 +126,18 @@ export function FollowVenueSheetBody({
         showToast({ kind: 'success', text: `Following ${displayName}` });
         onFollowed(venueId);
       } catch (err) {
-        showToast({
-          kind: 'info',
-          text: "We'll follow when you're back online.",
-        });
-        throw err;
+        const asked = await askFollowLimit(err, (replacing) =>
+          utils.client.venues.follow.mutate({ venueId, replacing }),
+        );
+        if (asked) {
+          onFollowed(venueId);
+        } else if (asked === null) {
+          showToast(
+            isTerminal(err)
+              ? { kind: 'error', text: toUserMessage(err, `Couldn't follow ${displayName}. Try again.`) }
+              : { kind: 'info', text: "We'll follow when you're back online." },
+          );
+        }
       }
     },
     [queryClient, utils, showToast, onFollowed],
@@ -180,6 +191,7 @@ export function FollowVenueSheetBody({
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.ink }]}>Follow a venue</Text>
       </View>
+      <FollowLimitSheet />
 
       {atCap ? (
         <Text

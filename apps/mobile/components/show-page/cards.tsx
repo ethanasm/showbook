@@ -51,7 +51,7 @@ export function CardLines({ lines }: { lines: readonly (readonly [label: string,
           accessible
           style={[styles.line, i > 0 && { borderTopWidth: 1, borderTopColor: colors.rule }, i === 0 && styles.first, i === shown.length - 1 && styles.last]}
         >
-          <Text style={[styles.small, { color: colors.muted }]}>{label}</Text>
+          <Text style={[styles.small, styles.label, { color: colors.muted }]}>{label}</Text>
           <Text style={[styles.value, { color: colors.ink }]}>{value}</Text>
         </View>
       ))}
@@ -139,6 +139,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, paddingVertical: 13 },
   first: { paddingTop: 2 },
   last: { paddingBottom: 2 },
+  label: { flexShrink: 0 },
   value: { flexShrink: 1, textAlign: 'right', fontFamily: 'Figtree 700', fontSize: 16, lineHeight: 21, fontVariant: ['tabular-nums'] },
   link: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: 44, minWidth: 44, paddingHorizontal: 4 },
   linkText: { fontFamily: 'Figtree 700', fontSize: 14, lineHeight: 19 },

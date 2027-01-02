@@ -66,7 +66,8 @@ export default function PrivacyPage() {
         <li>
           <strong>Follows and preferences</strong> — venues and artists
           you follow, your region(s) for nearby-show discovery, your own
-          names for venues and artists, theme settings, notification toggles,
+          names for venues and artists, a web page you suggest for a
+          venue&apos;s listings (we don&apos;t open it), theme settings, notification toggles,
           and, for alerts and the daily email, the time zone of the phone or
           browser you used last.
         </li>

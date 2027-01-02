@@ -28,6 +28,7 @@ export { default as Bookmark } from 'lucide-react-native/icons/bookmark';
 export { default as BookmarkCheck } from 'lucide-react-native/icons/bookmark-check';
 export { default as BookmarkPlus } from 'lucide-react-native/icons/bookmark-plus';
 export { default as Calendar } from 'lucide-react-native/icons/calendar';
+export { default as CalendarDays } from 'lucide-react-native/icons/calendar-days';
 export { default as CalendarSync } from 'lucide-react-native/icons/calendar-sync';
 export { default as Camera } from 'lucide-react-native/icons/camera';
 export { default as Check } from 'lucide-react-native/icons/check';

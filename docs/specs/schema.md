@@ -383,7 +383,7 @@ phone): [push-notifications.md](push-notifications.md). Empty while push is off.
 
 ## Listed production and performance
 
-`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. With `VENUE_SHOWS=on` the same job copies them into `announcements` (with the production's id) and `performances` (`source_id` is the listed performance's id), which is what Discover reads. They point at no venue, artist or person. `listing_reads` holds when each website was last read with no page failing, which the morning check looks at. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
+`listed_productions` and `listed_performances` are what a venue's own website says, as read every night by `venues/read-listings`. With `VENUE_SHOWS=on` the same job copies them into `announcements` (with the production's id) and `performances` (`source_id` is the listed performance's id), which is what Discover reads. They point at no venue, artist or person. `listing_reads` holds when each website was last read with no page failing, which the morning check and a venue's coverage card look at; its `venue_id` (empty while `VENUE_SHOWS` is off), `official_url` and `level` are for that card. [How they are read, and what the two ticket times mean](data-sources.md#venue-listings). Nothing prunes them.
 
 ---
 
@@ -437,6 +437,18 @@ Defines geographic areas for the Discover region feed and its Region filter. A u
 | `active` | boolean | Default true. Which follows count on Free Logbook, as they chose; ignored with Pro and while plans are off. Read it through `activeFollowIds` (`packages/api/src/active-follows.ts`), never directly |
 
 **Composite PK:** `(user_id, venue_id)`
+
+### venue_listing_suggestions
+
+An official page somebody noted for a venue. Only they see it, and nothing ever fetches it. One per person and venue, 50 per person (`suggestListing` in `packages/api/src/venue-coverage.ts`).
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `user_id` | FK → User | ON DELETE CASCADE |
+| `venue_id` | FK → Venue | ON DELETE SET NULL |
+| `venue_name` | text | As it was called then, for "Download your data" |
+| `url` | text | https only |
+| `created_at` | timestamp | |
 
 ### user_performer_follows
 

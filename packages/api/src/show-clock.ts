@@ -1,5 +1,5 @@
-import { inArray } from 'drizzle-orm';
-import { performances, showPlans, type Database } from '@showbook/db';
+import { inArray, sql } from 'drizzle-orm';
+import { listedPerformances, performances, showPlans, type Database } from '@showbook/db';
 import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock } from '@showbook/shared';
 import { timeZoneAt } from './venue-time-zone';
 
@@ -84,8 +84,8 @@ export interface ShowPlan {
 export interface ShowEvening {
   clock: ShowClock | null;
   plan: ShowPlan | null;
-  /** Where the listed start came from, and when it was last seen there. */
-  listing: { source: string; checkedAt: string } | null;
+  /** Where the listed start came from, when it was last seen there, and the room it names. */
+  listing: { source: string; checkedAt: string; room: string | null } | null;
 }
 
 /** The evening of each show, by its id. */
@@ -103,8 +103,10 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
             endsAt: performances.endsAt,
             source: performances.source,
             lastSeenAt: performances.lastSeenAt,
+            room: listedPerformances.room,
           })
           .from(performances)
+          .leftJoin(listedPerformances, sql`${listedPerformances.id}::text = ${performances.sourceId}`)
           .where(inArray(performances.id, performanceIds))
       : [],
     db.select().from(showPlans).where(inArray(showPlans.showId, shows.map((s) => s.id))),
@@ -129,7 +131,7 @@ export async function loadEvenings(db: Database, shows: readonly ClockedShow[]):
           },
           listing:
             performance && performance.localDate === show.date && performance.localTime
-              ? { source: performance.source, checkedAt: performance.lastSeenAt.toISOString() }
+              ? { source: performance.source, checkedAt: performance.lastSeenAt.toISOString(), room: performance.room }
               : null,
         },
       ];

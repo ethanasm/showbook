@@ -3,10 +3,13 @@
 import { useState } from 'react';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createTRPCReact } from '@trpc/react-query';
+import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { DEMO_READ_ONLY_MESSAGE, isDemoReadOnly, isSubscriptionRequired } from '@showbook/shared';
+import { DEMO_READ_ONLY_MESSAGE, followLimitOf, isDemoReadOnly, isSubscriptionRequired } from '@showbook/shared';
 import type { AppRouter } from '@showbook/api';
+import { FollowLimitDialog } from '@/components/alerts/FollowLimitDialog';
+import { askFollowLimit } from './follow-limit';
 import { buildTrpcHttpLink } from './trpc-links';
 import {
   createDailyLimitToastGate,
@@ -16,6 +19,8 @@ import {
 } from './daily-limit';
 
 export const trpc = createTRPCReact<AppRouter>();
+export type RouterInputs = inferRouterInputs<AppRouter>;
+export type RouterOutputs = inferRouterOutputs<AppRouter>;
 
 function getBaseUrl() {
   if (typeof window !== 'undefined') return '';
@@ -43,6 +48,9 @@ declare module '@tanstack/react-query' {
 // mutations land in that window.
 const allowDailyLimitToast = createDailyLimitToastGate();
 
+/** A follow sent again with the one it takes the place of. */
+const isReplacing = (vars: unknown): boolean => typeof vars === 'object' && vars !== null && 'replacing' in vars && !!vars.replacing;
+
 function defaultErrorMessage(err: unknown): string {
   if (err && typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string') {
     const m = (err as { message: string }).message;
@@ -64,13 +72,22 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
           },
         }),
         mutationCache: new MutationCache({
-          onSuccess: (_data, _vars, _ctx, mutation) => {
+          onSuccess: (_data, vars, _ctx, mutation) => {
+            // The dialog that asked which one gives way says so itself.
+            if (isReplacing(vars)) return;
             const msg = mutation.meta?.successToast;
             if (typeof msg === 'string' && msg.length > 0) {
               toast.success(msg);
             }
           },
-          onError: (err, _vars, _ctx, mutation) => {
+          onError: (err, vars, _ctx, mutation) => {
+            // The dialog is up already and says what went wrong.
+            if (isReplacing(vars)) return;
+            const limit = followLimitOf(err);
+            if (limit) {
+              askFollowLimit({ limit, retry: (replacing) => mutation.execute({ ...(vars as object), replacing }) });
+              return;
+            }
             // Every write in the shared demo account is refused the same way,
             // so say that instead of each screen's own failure message.
             if (isDemoReadOnly(err)) {
@@ -123,7 +140,10 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        {children}
+        <FollowLimitDialog />
+      </QueryClientProvider>
     </trpc.Provider>
   );
 }

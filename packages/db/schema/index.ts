@@ -7,6 +7,7 @@ export * from './performances';
 export * from './sale-reminders';
 export * from './show-plans';
 export * from './listings';
+export * from './listing-suggestions';
 export * from './show-passes';
 export * from './notices';
 export * from './push';

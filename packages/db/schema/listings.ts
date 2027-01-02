@@ -1,4 +1,5 @@
 import { date, index, pgTable, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { venues } from './venues';
 
 /**
  * What a venue's own website says is on, as read: one row per production.
@@ -66,7 +67,17 @@ export const listedPerformances = pgTable(
 );
 
 /** When each venue's website was last read with no page failing. */
-export const listingReads = pgTable('listing_reads', {
-  source: text('source').primaryKey(),
-  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull(),
-});
+export const listingReads = pgTable(
+  'listing_reads',
+  {
+    source: text('source').primaryKey(),
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull(),
+    /** The venue it is, while its shows are in Discover (`VENUE_SHOWS`). */
+    venueId: uuid('venue_id').references(() => venues.id, { onDelete: 'set null' }),
+    /** The venue's own page with everything that is on. */
+    officialUrl: text('official_url'),
+    /** Whether the site names each performance or only when a production runs. */
+    level: text('level', { enum: ['performances', 'productions'] }).notNull().default('performances'),
+  },
+  (table) => [index('listing_reads_venue_idx').on(table.venueId)],
+);

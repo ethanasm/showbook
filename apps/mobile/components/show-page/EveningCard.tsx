@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { directionsUrl, eveningSource, isVenuePlaceholder, venueTime, type ShowClock } from '@showbook/shared';
+import { directionsUrl, eveningSource, isVenuePlaceholder, placeOf, venueTime, type ShowClock } from '@showbook/shared';
 
 import { ChevronDown, ChevronRight, Navigation, Pencil, Plus } from '@/lib/icons';
 import { useFeedback } from '@/lib/feedback';
@@ -22,7 +22,7 @@ export interface ShowEvening {
     entryNotes: string | null;
     updatedAt: string;
   } | null;
-  listing?: { source: string; checkedAt: string } | null;
+  listing?: { source: string; checkedAt: string; room?: string | null } | null;
   venue: {
     id: string;
     name: string;
@@ -54,7 +54,7 @@ export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: num
           label="Directions"
           testID="directions"
           onPress={() => {
-            Linking.openURL(directionsUrl(venue)).catch(() => showToast({ kind: 'error', text: "Couldn't open maps." }));
+            Linking.openURL(directionsUrl(placeOf(venue, listing?.room))).catch(() => showToast({ kind: 'error', text: "Couldn't open maps." }));
           }}
         />
       }
@@ -62,6 +62,7 @@ export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: num
       <CardText>{[venue.name, place].filter(Boolean).join(' · ')}</CardText>
       <CardLines
         lines={[
+          ['Room', listing?.room === venue.name ? null : listing?.room],
           ['Doors', venueTime(clock?.doors, clock?.zone)],
           ['Entrance', plan?.entrance],
           ['Ends', venueTime(clock?.ends, clock?.zone)],

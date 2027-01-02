@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Navigation, Pencil, Plus } from "lucide-react";
-import { directionsUrl, eveningSource, isVenuePlaceholder, venueTime } from "@showbook/shared";
+import { directionsUrl, eveningSource, isVenuePlaceholder, placeOf, venueTime } from "@showbook/shared";
 import { Button } from "@/components/design-system";
 import { CardLine, CardLink, ShowCard } from "./cards";
 import type { ShowEvening } from "./types";
@@ -10,7 +10,9 @@ import type { ShowEvening } from "./types";
 export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: number; onEdit: () => void }) {
   const { venue, clock, plan } = show;
   const source = eveningSource(show, now);
+  const room = show.listing?.room;
   const lines = [
+    ["Room", room === venue.name ? null : room],
     ["Doors", venueTime(clock?.doors, clock?.zone)],
     ["Entrance", plan?.entrance],
     ["Ends", venueTime(clock?.ends, clock?.zone)],
@@ -23,7 +25,7 @@ export function EveningCard({ show, now, onEdit }: { show: ShowEvening; now: num
       title="Venue & evening"
       testId="evening-card"
       action={
-        <CardLink href={directionsUrl(venue)} external icon={<Navigation aria-hidden="true" />} testId="directions">
+        <CardLink href={directionsUrl(placeOf(venue, show.listing?.room))} external icon={<Navigation aria-hidden="true" />} testId="directions">
           Directions
         </CardLink>
       }

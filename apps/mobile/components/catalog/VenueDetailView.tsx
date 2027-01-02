@@ -37,6 +37,7 @@ import { announcementStatusText } from '@/lib/sheet-headers';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
+import { VenueCoverageCard, VenueCoverageRows, type Coverage } from '../alerts/VenueCoverage';
 import { BackPill, CatalogSection, HeroImage, HeroPill, TitlePill } from './CatalogParts';
 import { CatalogPhotoGrid, toCatalogPhoto, useMeasuredWidth } from './CatalogLayout';
 import { CatalogShowList, useShowSheets } from './CatalogShowList';
@@ -54,6 +55,9 @@ import { useCachedQuery } from '@/lib/cache';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
+import { askFollowLimit } from '@/lib/follow-limit';
+import { isTerminal } from '@/lib/write-errors';
+import { toUserMessage } from '@/lib/errors';
 import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
 import { venueImageSource } from '@/lib/images';
 import {
@@ -146,6 +150,15 @@ export function VenueDetailView({
     enabled: Boolean(token) && venueId.length > 0,
   });
 
+  // Null while the new screens are off; then the page is as it was.
+  const coverageQuery = useCachedQuery<Coverage>({
+    queryKey: ['mobile', 'venue', venueId, 'coverage'],
+    queryFn: () => utils.client.venues.coverage.query({ venueId }),
+    enabled: Boolean(token) && venueId.length > 0,
+  });
+  const coverage = coverageQuery.data ?? null;
+  const follow = useVenueFollow(venueId, detailQuery.data?.isFollowed ?? false);
+
   const upcomingQuery = useCachedQuery<UpcomingAnnouncement[]>({
     queryKey: ['mobile', 'venue', venueId, 'upcoming'],
     queryFn: () => utils.client.venues.upcomingAnnouncements.query({ venueId, limit: 25 }),
@@ -234,6 +247,7 @@ export function VenueDetailView({
     () =>
       Promise.all([
         detailQuery.refetch(),
+        coverageQuery.refetch(),
         upcomingQuery.refetch(),
         showsQuery.refetch(),
         mediaQuery.refetch(),
@@ -274,6 +288,12 @@ export function VenueDetailView({
       >
         {(venue) => {
           const sections = {
+            coverage: coverage ? (
+              <VenueCoverageCard venue={venue} coverage={coverage} pending={follow.pending} onToggleFollow={follow.toggle} />
+            ) : null,
+            ways: coverage ? (
+              <VenueCoverageRows venue={venue} coverage={coverage} onSuggested={() => coverageQuery.refetch()} />
+            ) : null,
             upcoming: (
               <Upcoming
                 items={upcoming}
@@ -320,14 +340,16 @@ export function VenueDetailView({
                   <>
                     <Hero
                       venue={venue}
-                      venueId={venueId}
+                      follow={coverage ? null : follow}
                       onRename={() => setRenameOpen(true)}
                       layout="banner"
                       onBack={embedded ? undefined : goBack}
                       topInset={embedded ? 0 : insets.top}
                     />
                     <View style={styles.singleColumn}>
+                      {sections.coverage}
                       {sections.upcoming}
+                      {sections.ways}
                       {sections.shows}
                       {sections.photos}
                     </View>
@@ -337,14 +359,16 @@ export function VenueDetailView({
                     {embedded ? null : <BackPill onPress={goBack} />}
                     <Hero
                       venue={venue}
-                      venueId={venueId}
+                      follow={coverage ? null : follow}
                       onRename={() => setRenameOpen(true)}
                       layout="tile"
                       topInset={0}
                     />
                     <View style={styles.columns}>
                       <View style={styles.mainColumn}>
+                        {sections.coverage}
                         {sections.upcoming}
+                        {sections.ways}
                         {sections.shows}
                       </View>
                       <View style={styles.sideColumn}>{sections.photos}</View>
@@ -379,14 +403,15 @@ function useAmIAdmin(): boolean {
 
 function Hero({
   venue,
-  venueId,
+  follow,
   onRename,
   layout,
   onBack,
   topInset,
 }: {
   venue: VenueDetail;
-  venueId: string;
+  /** Null while the coverage card has the button, and its rows the way there. */
+  follow: { pending: boolean; toggle: () => void } | null;
   /** Opens the rename sheet, which the view renders at its root. */
   onRename: () => void;
   layout: 'banner' | 'tile';
@@ -475,10 +500,12 @@ function Hero({
         </View>
       ) : null}
       {summary ? <Text style={[styles.summary, { color: colors.muted }]}>{summary}</Text> : null}
-      <View style={styles.actions}>
-        <FollowVenueButton venueId={venueId} isFollowed={venue.isFollowed} flex={banner} />
-        <OpenInGoogleMapsButton venue={venue} flex={banner} />
-      </View>
+      {follow ? (
+        <View style={styles.actions}>
+          <FollowVenueButton isFollowed={venue.isFollowed} follow={follow} flex={banner} />
+          <OpenInGoogleMapsButton venue={venue} flex={banner} />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -542,17 +569,7 @@ function AdminLocationLink({
   );
 }
 
-function FollowVenueButton({
-  venueId,
-  isFollowed,
-  flex,
-}: {
-  venueId: string;
-  isFollowed: boolean;
-  flex: boolean;
-}): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
+function useVenueFollow(venueId: string, isFollowed: boolean): { pending: boolean; toggle: () => void } {
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { showToast } = useFeedback();
@@ -605,13 +622,21 @@ function FollowVenueButton({
         },
         reconcile: () => {
           void utils.venues.detail.invalidate({ venueId });
+          void queryClient.invalidateQueries({ queryKey: ['mobile', 'venue', venueId, 'coverage'] });
           void utils.venues.followed.invalidate();
           void utils.venues.list.invalidate();
         },
       });
-    } catch {
-      // The outbox now owns the row; the offline-sync provider surfaces it
-      // in the drawer. The change isn't lost.
+    } catch (err) {
+      const asked = await askFollowLimit(err, (replacing) =>
+        utils.client.venues.follow.mutate({ venueId, replacing }),
+      );
+      if (asked !== null) return;
+      if (isTerminal(err)) {
+        showToast({ kind: 'error', text: toUserMessage(err, `Couldn't ${wasFollowed ? 'unfollow' : 'follow'}. Try again.`) });
+        return;
+      }
+      // The outbox has it, and sends it when there is a connection.
       showToast({
         kind: 'info',
         text: wasFollowed
@@ -623,6 +648,19 @@ function FollowVenueButton({
     }
   }, [pending, isFollowed, venueId, utils, queryClient, showToast]);
 
+  return { pending, toggle: () => void toggle() };
+}
+
+function FollowVenueButton({
+  isFollowed,
+  follow,
+  flex,
+}: {
+  isFollowed: boolean;
+  follow: { pending: boolean; toggle: () => void };
+  flex: boolean;
+}): React.JSX.Element {
+  const { colors } = useTheme().tokens;
   return (
     <HeroPill
       label={isFollowed ? 'Following' : 'Follow'}
@@ -634,12 +672,10 @@ function FollowVenueButton({
           <Plus size={18} color={colors.accentText} strokeWidth={2.4} />
         )
       }
-      onPress={() => {
-        void toggle();
-      }}
+      onPress={follow.toggle}
       accessibilityLabel={isFollowed ? 'Unfollow venue' : 'Follow venue'}
       testID="venue-follow-button"
-      disabled={pending}
+      disabled={follow.pending}
       flex={flex}
     />
   );

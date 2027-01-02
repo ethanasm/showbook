@@ -5,6 +5,7 @@ import {
   db,
   listedPerformances,
   listedProductions,
+  listingReads,
   performances,
   showAnnouncementLinks,
   shows,
@@ -155,6 +156,14 @@ async function publishSource(source: ListingSource, now: Date, result: Published
     result.productions++;
     result.performances += ahead.length;
   }
+  // The venue's page says where its shows come from, and nothing while they aren't in Discover.
+  const [used] = on
+    ? await db.select({ id: performances.venueId }).from(performances).where(eq(performances.source, source.id)).limit(1)
+    : [];
+  await db
+    .update(listingReads)
+    .set({ venueId: used?.id ?? null, officialUrl: source.indexUrl })
+    .where(eq(listingReads.source, source.id));
 }
 
 /** Shows saved from it go with the row that takes its place, if there is one. */

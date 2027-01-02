@@ -59,6 +59,7 @@ import { AddChatDock } from './AddChatDock';
 import { TabBarSafeArea, usesNativeTabBar } from '../TabBarSafeArea';
 import { AddTimingSection } from './AddTimingSection';
 import { SavedShowCard } from './SavedShowCard';
+import { FollowLimitSheet } from '../alerts/FollowLimitSheet';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
 import { Ticket, useTicketInk } from '../design-system/Ticket';
 import { ContentColumn } from '../design-system/ContentColumn';
@@ -459,6 +460,7 @@ export function AddShowScreen({
       onLayout={onRootLayout}
       testID="add-screen"
     >
+      <FollowLimitSheet />
       <View
         onLayout={keyboard.onHeaderLayout}
         style={[

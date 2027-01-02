@@ -187,3 +187,26 @@ export async function listPerformance(title, venue, start) {
 export async function forgetDate(persona, showId) {
   await sql`UPDATE shows SET date = NULL WHERE id = ${showId} AND user_id = ${persona.id}`;
 }
+
+/** A venue's website last answered this long ago. It can't be asked from here. */
+export async function siteAnswered(source, venueId, hoursAgo = 0) {
+  const at = new Date(Date.now() - hoursAgo * 3_600_000);
+  await sql`
+    INSERT INTO listing_reads (source, last_read_at, venue_id, official_url)
+    VALUES (${source}, ${at}, ${venueId}, 'https://berkeleyplayhouse.org/shows/')
+    ON CONFLICT (source) DO UPDATE SET last_read_at = ${at}, venue_id = ${venueId}, official_url = excluded.official_url`;
+}
+
+export async function suggestionsBy(persona) {
+  const rows = await sql`SELECT venue_name, url FROM venue_listing_suggestions WHERE user_id = ${persona.id} ORDER BY created_at`;
+  return rows.map((row) => ({ ...row }));
+}
+
+/** The names of what an account follows and gets news about. */
+export async function activeFollows(persona) {
+  const rows = await sql`
+    SELECT v.name FROM user_venue_follows f JOIN venues v ON v.id = f.venue_id WHERE f.user_id = ${persona.id} AND f.active
+    UNION ALL SELECT p.name FROM user_performer_follows f JOIN performers p ON p.id = f.performer_id WHERE f.user_id = ${persona.id} AND f.active
+    ORDER BY 1`;
+  return rows.map((row) => row.name);
+}

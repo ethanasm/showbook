@@ -12,6 +12,24 @@ export const PRESALE_ID = '22222222-2222-4222-8222-222222222222';
 const PUBLIC_ID = '33333333-3333-4333-8333-333333333333';
 const PT = 'America/Los_Angeles';
 
+export const VENUE_ID = '66666666-6666-4666-8666-666666666666';
+const VENUE = {
+  id: VENUE_ID, name: 'San Francisco Playhouse', canonicalName: 'San Francisco Playhouse', city: 'San Francisco', stateRegion: 'CA', country: 'US',
+  latitude: null, longitude: null, googlePlaceId: null, photoUrl: null, ticketmasterVenueId: null, isFollowed: false, upcomingCount: 0, userShowCount: 0, photoAttribution: null,
+};
+export const COVERAGE = {
+  level: 'productions', source: 'official', checkedAt: '2027-03-01T16:00:00Z', delayed: false, timeZone: PT, room: 'San Francisco Playhouse',
+  officialUrl: 'https://playhouse.example/season', places: null, suggestion: null as string | null,
+};
+export const FULL = { kind: 'venues', max: 1, active: [{ id: 'v1', name: 'The Independent' }], wanted: 'San Francisco Playhouse' };
+export const PERFORMANCE_ID = '77777777-7777-4777-8777-777777777777';
+/** Listed only as a run, as some venues do. */
+export const RUN = { runStart: '2027-02-11', runEnd: '2027-04-06', zone: 'PT', officialUrl: 'https://playhouse.example/rent', choices: [] as object[] };
+export const CHOICES = [
+  { id: PERFORMANCE_ID, localDate: '2027-04-02', localTime: '19:00', room: null },
+  { id: '88888888-8888-4888-8888-888888888888', localDate: '2027-04-03', localTime: '13:00', room: null },
+];
+
 const SHOW = {
   id: SHOW_ID, userId: 'u1', kind: 'concert', state: 'watching', date: '2027-04-10', endDate: null, coverImageUrl: null,
   rating: null, source: 'ticketmaster', ticketmasterId: null, ticketStatus: null, seat: null, pricePaid: null, ticketCount: 1,
@@ -67,6 +85,12 @@ export interface AlertServer {
   sales: unknown;
   settings: unknown;
   notice: unknown;
+  coverage: unknown;
+  following: boolean;
+  /** What a follow is refused with while it names nothing to replace. */
+  full: unknown;
+  /** Set for a show saved without a date. */
+  undated: unknown;
   /** This procedure fails until it is cleared. */
   refuse: string | null;
   /** How often each procedure was answered. */
@@ -80,7 +104,7 @@ export async function alertServer(
   page: Page,
   { sales = SALES, settings = SETTINGS }: { sales?: unknown; settings?: unknown } = {},
 ): Promise<AlertServer> {
-  const server: AlertServer = { sales, settings, notice: NOTICE, refuse: null, asked: {}, hold: null, writes: [] };
+  const server: AlertServer = { sales, settings, notice: NOTICE, coverage: COVERAGE, following: false, full: null, undated: null, refuse: null, asked: {}, hold: null, writes: [] };
   await page.clock.setFixedTime(NOW);
   await page.addInitScript((user) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'alerts-token');
@@ -101,7 +125,14 @@ export async function alertServer(
   }
   const answer = (path: string, input: Record<string, unknown>): unknown => {
     switch (path) {
-      case 'shows.detail': return SHOW;
+      case 'shows.detail': return server.undated ? { ...SHOW, kind: 'theatre', productionName: 'Rent', date: null } : SHOW;
+      case 'sales.undated': return server.undated;
+      case 'sales.setDate': server.undated = null; return null;
+      case 'venues.detail': return { ...VENUE, isFollowed: server.following };
+      case 'venues.coverage': return server.coverage;
+      case 'venues.follow': server.following = true; return { success: true };
+      case 'venues.unfollow': server.following = false; return { success: true };
+      case 'venues.suggestListing': server.coverage = { ...(server.coverage as object), suggestion: input.url }; return null;
       case 'sales.forShow': return server.sales;
       case 'alerts.get': return server.settings;
       case 'notices.get': return server.notice;
@@ -122,7 +153,7 @@ export async function alertServer(
       }
       case 'preferences.get': return { preferences: { emailNotifications: true, compactMode: false, setlistSpoilers: 'hide' }, regions: [] };
       case 'shows.list': case 'performers.list': case 'venues.list': case 'performers.followed': case 'venues.followed':
-      case 'media.listForShow': case 'discover.watchedAnnouncementIds': case 'discover.savedShows':
+      case 'media.listForShow': case 'venues.userShows': case 'venues.upcomingAnnouncements': case 'media.listForVenue': case 'discover.watchedAnnouncementIds': case 'discover.savedShows':
         return [];
       case 'discover.ingestStatus': return { venueIds: [], performerIds: [], regionIds: [] };
       case 'setlistIntel.predictedSetlist': return { style: 'cold', reason: 'no_corpus' };
@@ -142,13 +173,16 @@ export async function alertServer(
       if (path === server.refuse) {
         return { error: { json: { message: 'Something went wrong', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, path } } } };
       }
-      if (/^(sales|alerts)\./.test(path) && request.method() === 'POST') server.writes.push({ path, input });
+      if (path === 'venues.follow' && server.full && !input.replacing) {
+        return { error: { json: { message: 'Full', code: -32603, data: { code: 'FORBIDDEN', httpStatus: 403, path, followLimit: server.full } } } };
+      }
+      if (/^(sales|alerts|venues)\./.test(path) && request.method() === 'POST') server.writes.push({ path, input });
       return { result: { data: { json: answer(path, input) } } };
     });
     for (const path of (url.pathname.split('/api/trpc/')[1] ?? '').split(',')) server.asked[path] = (server.asked[path] ?? 0) + 1;
     if (request.method() === 'POST') await server.hold;
     await route.fulfill({
-      status: server.refuse && !batch && 'error' in answers[0]! ? 500 : 200,
+      status: !batch && 'error' in answers[0]! ? answers[0]!.error!.json.data.httpStatus : 200,
       contentType: 'application/json',
       body: JSON.stringify(batch ? answers : answers[0]),
     });

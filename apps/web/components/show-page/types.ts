@@ -12,7 +12,7 @@ export interface ShowEvening {
     entryNotes: string | null;
     updatedAt: string;
   } | null;
-  listing: { source: string; checkedAt: string } | null;
+  listing: { source: string; checkedAt: string; room?: string | null } | null;
   venue: {
     id: string;
     name: string;

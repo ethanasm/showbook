@@ -15,6 +15,7 @@ import { RADII } from '@/lib/theme-utils';
 import { dollars, initialsFor } from '@/lib/show-detail-layout';
 import { ShowPassCard } from '../ShowPassCard';
 import { SaleCard } from '../alerts/SaleCard';
+import { UndatedCard } from '../alerts/UndatedCard';
 import { Button, RemoteImage } from '../design-system';
 import { CardLines, CardLink, CardText, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from '../show-page';
 
@@ -162,6 +163,8 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
       {show.state === 'watching' ? (
         stopped ? (
           watch
+        ) : !show.date ? (
+          <UndatedCard showId={show.id}>{watch}</UndatedCard>
         ) : (
           <SaleCard showId={show.id} lead={night.lead}>{watch}</SaleCard>
         )
