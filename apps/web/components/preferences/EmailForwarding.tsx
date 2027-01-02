@@ -232,8 +232,9 @@ export function TicketEmailsRow() {
           <p className="set-note">
             Forward your ticket emails and they show up here to add. Turning this on gives you a
             private address. Mail you forward to it is sent to{" "}
-            <strong>Groq</strong>, a third-party AI provider, to pull out the ticket details.
-            Showbook keeps the details it finds, not the email. See the{" "}
+            <strong>Groq</strong>, a third-party AI provider, to pull out ticket details,
+            presale times and codes, and news from the venue. Showbook keeps what it finds, not the
+            email. See the{" "}
             <a href="/privacy" target="_blank" rel="noreferrer">
               privacy policy
             </a>
