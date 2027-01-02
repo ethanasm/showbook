@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  closedCopy,
   draftErrors,
   draftOf,
   editsOf,
   emailSays,
+  movesShow,
   parseClockTime,
   reviewCopy,
   reviewDetails,
@@ -80,7 +82,7 @@ describe('import review words', () => {
     assert.equal(reviewCopy(review('adds', { shows: [{ ...SHOW, pricePaid: '48' }], adds: { seat: 'F 12' } })).save, 'Add details');
     assert.equal(reviewCopy(review('differs', { shows: [SHOW] })).save, 'Keep my details');
     const gap = reviewCopy(review('differs', { shows: [SHOW], adds: { price: '48' } }));
-    assert.deepEqual([gap.save, gap.notice?.text], ['Add price', '$48.00 is added to your spending. To change them, edit the show.']);
+    assert.deepEqual([gap.save, gap.notice?.text], ['Add price', '$48.00 is added to your spending. The rest stays as you saved it.']);
     assert.equal(reviewCopy(review('differs', { shows: [SHOW], adds: { seat: 'F 12' } })).save, 'Add details');
     assert.equal(reviewCopy(review('same', { shows: [SHOW] })).save, 'Done');
     assert.equal(reviewCopy(review('new')).save, 'Add to my shows');
@@ -96,11 +98,13 @@ describe('import review words', () => {
     const { ticket } = review('time');
     const times = { ticket, shows: [SHOW], others: [{ ...SHOW, state: 'ticketed' as const, time: '14:00' }] };
     assert.deepEqual(
-      ['19:00', '14:00', '20:00'].map((t) => timeDetail(times, t)),
+      ['19:00', '14:00', '21:00'].map((t) => timeDetail(times, t)),
       ['The show you’re watching', 'Already in your shows', 'A separate show'],
     );
     assert.equal(timeDetail({ ticket, shows: [{ ...SHOW, time: null }], others: [] }, '19:00'), 'Could be the show you saved');
-    assert.equal(timeDetail({ ticket, shows: [{ ...SHOW, date: null, time: null }], others: [] }, '19:00'), 'A separate show');
+    assert.equal(timeDetail({ ticket, shows: [{ ...SHOW, date: null, time: null }], others: [] }, '19:00'), 'Could be the show you saved');
+    assert.equal(timeDetail({ ticket, shows: [], others: [SHOW] }, '20:30'), 'Could be the show you saved');
+    assert.equal(timeDetail({ ticket, shows: [], others: [SHOW] }, '20:31'), 'A separate show');
   });
 
   it('sends only what was changed', () => {
@@ -109,9 +113,15 @@ describe('import review words', () => {
     assert.deepEqual(editsOf(r, draft), {});
     assert.deepEqual(editsOf(r, { ...draft, time: '7 PM' }), {});
     assert.deepEqual(editsOf(r, { ...draft, time: ' ' }), { time: '' });
+    assert.deepEqual([{ price: '5' }, { time: '' }, { date: '2027-02-21' }].map(movesShow), [false, true, true]);
     assert.deepEqual(editsOf(r, { date: '2027-02-21', time: '2 PM', seat: ' ', ticketCount: '2', price: '' }), {
       date: '2027-02-21', time: '14:00', seat: '', ticketCount: 2, price: '',
     });
+  });
+
+  it('says what became of a ticket that is not waiting any more', () => {
+    assert.equal(closedCopy('imported').title, 'This ticket is in your shows');
+    assert.equal(closedCopy('dismissed').title, closedCopy(undefined).title);
   });
 
   it('says what is wrong, field by field', () => {

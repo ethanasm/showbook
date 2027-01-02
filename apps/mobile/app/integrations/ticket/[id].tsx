@@ -13,6 +13,7 @@ import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleShe
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  closedCopy,
   draftErrors,
   draftOf,
   editsOf,
@@ -21,6 +22,7 @@ import {
   hasAdds,
   IMPORT_WORDS,
   localIsoDate,
+  movesShow,
   reviewCopy,
   reviewDetails,
   reviewHeader,
@@ -134,7 +136,8 @@ export default function TicketReviewScreen(): React.JSX.Element {
   };
   const change = (next: TicketDraftEdits) => {
     setEdits({ ...edits, ...next });
-    decide(null);
+    save.reset();
+    if (movesShow(next)) setChoice(null);
     setMode('review');
   };
   // The server saves this only if it is still what the page shows.
@@ -189,10 +192,11 @@ export default function TicketReviewScreen(): React.JSX.Element {
     }
     if (query.isPending) return frame(IMPORT_WORDS.review, 'Opening your ticket…', null);
     const showId = query.data && !query.data.open ? query.data.showId : null;
+    const closed = closedCopy(query.data?.open === false ? query.data.status : undefined);
     const broken = query.error !== null && query.error.data?.code !== 'NOT_FOUND';
     return frame(
-      broken ? 'We couldn’t open this ticket' : IMPORT_WORDS.closed,
-      'Your saved shows are unchanged.',
+      broken ? 'We couldn’t open this ticket' : closed.title,
+      broken ? 'It is still waiting, and your shows are unchanged.' : closed.intro,
       <View style={styles.actions}>
         <Button label="Ticket emails" variant="secondary" onPress={() => router.replace(FORWARDING_ROUTE)} />
         {showId ? (
@@ -204,7 +208,7 @@ export default function TicketReviewScreen(): React.JSX.Element {
     );
   }
 
-  const picking = mode === 'time' || review.step === 'time';
+  const picking = mode === 'time' || (review.step === 'time' && mode !== 'edit');
   const copy = picking
     ? {
         title: 'Which performance?',
@@ -215,19 +219,20 @@ export default function TicketReviewScreen(): React.JSX.Element {
     : mode === 'edit'
       ? {
           title: 'Edit ticket details',
-          intro: 'Only what Showbook saves changes. Your ticket stays as issued.',
+          intro: IMPORT_WORDS.editIntro,
           notice: null,
           save: null,
         }
       : reviewCopy(review);
   const fills = hasAdds(review);
-  // Nothing in it goes on the show, so what is saved is what there is to edit.
+  // Nothing in it goes on the show, so what is saved is what there is to edit,
+  // unless a correction to the ticket led here.
   const settled = review.step === 'same' || (review.step === 'differs' && !fills);
   // The saved show has its ticket, so this one can be turned down for good.
   const optional = fills && (review.step === 'adds' || review.step === 'differs');
   const saved =
     review.shows.length === 1 && !picking && review.step !== 'which' ? review.shows[0]! : null;
-  const otherTime = review.times.length > 1 && !settled;
+  const otherTime = review.times.length > 1;
   const problem =
     save.error || dismiss.error
       ? IMPORT_WORDS.unsure
@@ -253,10 +258,10 @@ export default function TicketReviewScreen(): React.JSX.Element {
           title={settled ? IMPORT_WORDS.saved : IMPORT_WORDS.details}
           rows={reviewDetails(review.result)}
           disabled={query.isPlaceholderData}
-          onEdit={() => (settled && saved ? router.push(`/show/${saved.id}/edit`) : setMode('edit'))}
+          onEdit={() => (settled && saved && Object.keys(edits).length === 0 ? router.push(`/show/${saved.id}/edit`) : setMode('edit'))}
         />
         {review.conflicts ? (
-          <ImportNote Icon={Mail} title="In the email" text={emailSays(review.ticket)} />
+          <ImportNote Icon={Mail} title={IMPORT_WORDS.inEmail} text={emailSays(review.ticket)} />
         ) : null}
         {otherTime ? (
           <ImportLink
@@ -267,7 +272,7 @@ export default function TicketReviewScreen(): React.JSX.Element {
             testID="import-other-time"
           />
         ) : null}
-        {saved && !(otherTime && saved.time) ? (
+        {saved && (settled || !(otherTime && saved.time)) ? (
           <ImportLink
             Icon={CirclePlus}
             label={IMPORT_WORDS.different}

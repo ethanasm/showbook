@@ -59,6 +59,8 @@ export const IMPORT_WORDS = {
   unlistedTime: 'Another time',
   different: 'This is a different show',
   source: 'Email you forwarded',
+  inEmail: 'This ticket says',
+  editIntro: 'Only what Showbook saves changes. Your ticket stays as issued.',
   closed: 'This ticket was already taken care of',
   badTime: 'Enter the whole time, or clear it.',
   failed: 'That didn’t save. Nothing changed. Try again.',
@@ -195,7 +197,7 @@ export function reviewCopy(review: TicketReview): {
       return {
         title: 'Keep what you saved?',
         intro: 'This email differs from the ticket in your shows.',
-        notice: { tone: 'check', title: 'Your saved details stay', text: `${gap}To change them, edit the show.` },
+        notice: { tone: 'check', title: 'Your saved details stay', text: `${gap}${gap ? 'The rest stays as you saved it.' : 'To change them, edit the show.'}` },
         save: adds.price ? 'Add price' : hasAdds(review) ? 'Add details' : 'Keep my details',
       };
     case 'same':
@@ -287,15 +289,29 @@ export function emailSays({ seat, ticketCount, price }: TicketReview['ticket']):
     .join(', ');
 }
 
+const minutes = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/** As `fitTime` has it in `ticket-match.ts`: doors and curtain are often mixed up. */
+const maybe = (show: ReviewedShow, time: string): boolean =>
+  !show.date || !show.time || Math.abs(minutes(show.time) - minutes(time)) <= 90;
+
 /** What is known about a start the person could pick. */
 export function timeDetail(review: Pick<TicketReview, 'ticket' | 'shows' | 'others'>, time: string): string {
   const saved = [...review.shows, ...review.others];
   const show = saved.find((s) => s.time === time);
-  if (!show) {
-    return saved.some((s) => s.date === review.ticket.date && !s.time) ? 'Could be the show you saved' : 'A separate show';
-  }
+  if (!show) return saved.some((s) => maybe(s, time)) ? 'Could be the show you saved' : 'A separate show';
   return show.state === 'watching' ? 'The show you’re watching' : 'Already in your shows';
 }
+
+/** For a ticket that isn't waiting any more. After a save whose answer got lost, this is that answer. */
+export function closedCopy(status: string | undefined): { title: string; intro: string } {
+  return status === 'imported'
+    ? { title: 'This ticket is in your shows', intro: 'It was added, here or on another device.' }
+    : { title: IMPORT_WORDS.closed, intro: 'It isn’t waiting any more.' };
+}
+
+/** A start or a day decides which shows it can be for, so the answer to that is asked again. */
+export const movesShow = (edits: TicketDraftEdits): boolean => edits.date !== undefined || edits.time !== undefined;
 
 /** What of the form differs from the review it was opened with. Only that is sent. */
 export function editsOf(review: Pick<TicketReview, 'ticket'>, draft: TicketDraft): TicketDraftEdits {

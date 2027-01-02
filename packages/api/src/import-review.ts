@@ -20,7 +20,7 @@ import {
 } from '@showbook/db';
 import { InputMaxLength, isRealCalendarDate, TICKET_COUNT_MAX, TICKET_COUNT_MIN } from '@showbook/shared';
 import { savedShows, ticketValues } from './saved-show-tickets';
-import { cleanTime, fitVenue, matchTicket, nameKey, ticketAdds, type SavedShow } from './ticket-match';
+import { cleanTime, fitVenue, matchTicket, nameKey, ticketAdds, type SavedShow, type TicketMatch } from './ticket-match';
 
 /** What the person filled in or changed during the review. It wins over the email. */
 export const ticketEditsSchema = z.object({
@@ -104,6 +104,21 @@ async function listedTimes(db: Database, ticket: EmailImportTicket): Promise<{ t
   return [...times].map(([time, timeZone]) => ({ time, timeZone })).sort((a, b) => a.time.localeCompare(b.time));
 }
 
+/**
+ * `matchTicket`, except that it also asks when two showings are listed and
+ * nothing says which one the saved show is.
+ */
+export async function matchOrAsk(
+  db: Database,
+  ticket: EmailImportTicket,
+  saved: SavedShow[],
+  times?: { time: string }[],
+): Promise<TicketMatch> {
+  const match = matchTicket(ticket, saved);
+  if (match.kind !== 'match' || match.show.time || match.show.endDate) return match;
+  return (times ?? (await listedTimes(db, ticket))).length > 1 ? { kind: 'ask', shows: [match.show] } : match;
+}
+
 async function showDetails(db: Database, saved: SavedShow[]): Promise<ReviewShow[]> {
   if (saved.length === 0) return [];
   const ids = saved.map((s) => s.id);
@@ -167,13 +182,12 @@ export async function reviewTicket(db: Database, userId: string, id: string, edi
   const ticket = applyEdits(row.ticket, edits);
   const values = ticketValues(ticket);
   const saved = await savedShows(db, userId, ticket.date ? [ticket.date] : []);
-  const [match, times] = [matchTicket(ticket, saved), await listedTimes(db, ticket)];
+  const times = await listedTimes(db, ticket);
+  const match = await matchOrAsk(db, ticket, saved, times);
   const possible = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
   const chosen = possible.find((show) => show.id === choice);
   const target = chosen ?? (match.kind === 'match' ? match.show : null);
-  const unclear =
-    !chosen && (match.kind === 'ask' || (target !== null && !target.time && !target.endDate && times.length > 1));
-  const fits = choice === 'new' ? [] : unclear || !target ? possible : [target];
+  const fits = choice === 'new' ? [] : target ? [target] : possible;
   // The day's other showing, when the person has it saved: it stays as it is.
   const title = (show: SavedShow) => [show.production, ...show.headliners].map(nameKey);
   const others = saved.filter(
@@ -189,7 +203,7 @@ export async function reviewTicket(db: Database, userId: string, id: string, edi
   if (!ticket.date) step = 'date';
   else if (!ticket.time && times.length > 1) step = 'time';
   else if (fits.length === 0) step = 'new';
-  else if (unclear || !target) step = 'which';
+  else if (!target) step = 'which';
   else if (target.state === 'watching') step = 'watch';
   else if (conflicts) step = 'differs';
   else step = Object.keys(adds).length > 0 ? 'adds' : 'same';

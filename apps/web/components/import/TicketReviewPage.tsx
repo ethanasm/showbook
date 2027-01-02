@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, CircleCheck, CirclePlus, Clock3, Info, Mail, Pencil, StickyNote, X } from "lucide-react";
 import {
+  closedCopy,
   draftErrors,
   draftOf,
   editsOf,
@@ -11,6 +12,7 @@ import {
   hasAdds,
   IMPORT_WORDS,
   localIsoDate,
+  movesShow,
   reviewCopy,
   reviewDetails,
   reviewHeader,
@@ -88,16 +90,18 @@ export function TicketReviewPage({ id }: { id: string }) {
   if (query.isPending) return <CenteredMessage>Opening your ticket…</CenteredMessage>;
   if (!review) {
     const showId = query.data && !query.data.open ? query.data.showId : null;
+    const closed = closedCopy(query.data?.open === false ? query.data.status : undefined);
+    const broken = query.error !== null && query.error.data?.code !== "NOT_FOUND";
     return (
       <div className="imp-page">
         <div className="imp-head">
-          <h1>{query.error && query.error.data?.code !== "NOT_FOUND" ? "We couldn’t open this ticket" : IMPORT_WORDS.closed}</h1>
-          <p>Your saved shows are unchanged.</p>
+          <h1>{broken ? "We couldn’t open this ticket" : closed.title}</h1>
+          <p>{broken ? "It is still waiting, and your shows are unchanged." : closed.intro}</p>
         </div>
         <div className="imp-actions">
           {showId ? (
             <Button href={`/shows/${showId}`}>View show</Button>
-          ) : query.error && query.error.data?.code !== "NOT_FOUND" ? (
+          ) : broken ? (
             <Button onClick={() => void query.refetch()}>Try again</Button>
           ) : null}
           <Button variant="soft" href={IMPORT_HOME}>
@@ -114,14 +118,15 @@ export function TicketReviewPage({ id }: { id: string }) {
   };
   const change = (next: TicketDraftEdits) => {
     setEdits({ ...edits, ...next });
-    decide(null);
+    save.reset();
+    if (movesShow(next)) setChoice(null);
     setMode("review");
   };
-  const picking = mode === "time" || review.step === "time";
+  const picking = mode === "time" || (review.step === "time" && mode !== "edit");
   const copy = picking
     ? { title: "Which performance?", intro: mode === "time" ? "Check the start on your ticket." : reviewCopy(review).intro, notice: null, save: null }
     : mode === "edit"
-      ? { title: "Edit ticket details", intro: "Only what Showbook saves changes. Your ticket stays as issued.", notice: null, save: null }
+      ? { title: "Edit ticket details", intro: IMPORT_WORDS.editIntro, notice: null, save: null }
       : reviewCopy(review);
   // The server saves this only if it is still what the page shows.
   const add = () =>
@@ -133,13 +138,14 @@ export function TicketReviewPage({ id }: { id: string }) {
       clientToday: localIsoDate(),
     });
   const fills = hasAdds(review);
-  // Nothing in it goes on the show, so what is saved is what there is to edit.
+  // Nothing in it goes on the show, so what is saved is what there is to edit,
+  // unless a correction to the ticket led here.
   const settled = review.step === "same" || (review.step === "differs" && !fills);
   // The saved show has its ticket, so this one can be turned down for good.
   const optional = fills && (review.step === "adds" || review.step === "differs");
   const saved = review.shows.length === 1 && !picking && review.step !== "which" ? review.shows[0]! : null;
   const note = saved?.notes ?? null;
-  const otherTime = review.times.length > 1 && !settled;
+  const otherTime = review.times.length > 1;
   const problem =
     save.error || dismiss.error
       ? IMPORT_WORDS.unsure
@@ -219,12 +225,12 @@ export function TicketReviewPage({ id }: { id: string }) {
               <Details
                 title={settled ? IMPORT_WORDS.saved : IMPORT_WORDS.details}
                 result={review.result}
-                editHref={settled && saved ? `/add?editId=${saved.id}` : undefined}
+                editHref={settled && saved && Object.keys(edits).length === 0 ? `/add?editId=${saved.id}` : undefined}
                 disabled={query.isPlaceholderData}
                 onEdit={() => setMode("edit")}
               />
               {review.conflicts && (
-                <Note icon={<Mail size={19} aria-hidden="true" />} title="In the email">
+                <Note icon={<Mail size={19} aria-hidden="true" />} title={IMPORT_WORDS.inEmail}>
                   {emailSays(review.ticket)}
                 </Note>
               )}
@@ -234,7 +240,7 @@ export function TicketReviewPage({ id }: { id: string }) {
                   {IMPORT_WORDS.otherTime}
                 </button>
               )}
-              {saved && !(otherTime && saved.time) && (
+              {saved && (settled || !(otherTime && saved.time)) && (
                 <button type="button" className="imp-link" disabled={busy} onClick={() => decide("new")}>
                   <CirclePlus size={18} aria-hidden="true" />
                   {IMPORT_WORDS.different}

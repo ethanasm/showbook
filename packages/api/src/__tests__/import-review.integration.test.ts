@@ -244,11 +244,14 @@ describe('reviewing a forwarded ticket', () => {
   });
 
   it('asks when the saved show could be either showing, and can add a second one', async () => {
-    const { open, watch, forwarded, save, saved } = await setUp('unknown-start');
+    const { api, open, watch, forwarded, save, saved } = await setUp('unknown-start');
     const showId = await watch({ performanceId: null, state: 'ticketed', seat: 'Box 1', pricePaid: '20.00' });
     const id = await forwarded({ time: '13:00', seat: null });
     const review = await open(id);
     assert.deepEqual([review.step, review.shows.map((s) => s.id)], ['which', [showId]]);
+    // The list asks too, so a tick there can't put it on the wrong showing.
+    const [listed] = (await api.emailForwarding.pending()).tickets;
+    assert.deepEqual([listed?.match, listed?.unsure, listed?.possible.map((s) => s.id)], [null, true, [showId]]);
     assert.equal((await open(id, {}, showId)).step, 'differs');
     const separate = await open(id, {}, 'new');
     assert.deepEqual([separate.step, separate.shows, separate.others.map((s) => s.id)], ['new', [], [showId]]);

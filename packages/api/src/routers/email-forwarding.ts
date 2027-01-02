@@ -16,10 +16,10 @@ import {
   inboundEmailConfig,
   inboundEmailsPerDay,
 } from '../inbound-email/config';
-import { applyEdits, reviewTicket, ticketEditsSchema } from '../import-review';
+import { applyEdits, matchOrAsk, reviewTicket, ticketEditsSchema } from '../import-review';
 import { isIsoDate } from '../inbound-email/process';
 import { addToSavedShow, savedShows, ticketValues } from '../saved-show-tickets';
-import { cleanTime, matchTicket, ticketStatus, type SavedShow } from '../ticket-match';
+import { cleanTime, ticketStatus, type SavedShow } from '../ticket-match';
 import { showsRouter } from './shows';
 
 const log = child({ component: 'api.email_forwarding' });
@@ -224,6 +224,7 @@ export const emailForwardingRouter = router({
     );
     const dates = [...new Set(ticketRows.map((r) => r.ticket.date).filter(isIsoDate))];
     const saved = await savedShows(ctx.db, userId, dates);
+    const matches = await Promise.all(ticketRows.map((r) => matchOrAsk(ctx.db, matchable(r.ticket), saved)));
 
     const cutoff = Date.now() - CONFIRMATION_TTL_MS;
     const confirmationRow = rows.find(
@@ -231,8 +232,8 @@ export const emailForwardingRouter = router({
     );
 
     return {
-      tickets: ticketRows.map((r) => {
-        const { match, duplicate, unsure } = ticketStatus(matchable(r.ticket), ticketValues(r.ticket), saved);
+      tickets: ticketRows.map((r, i) => {
+        const { match, duplicate, unsure } = ticketStatus(matchable(r.ticket), ticketValues(r.ticket), saved, matches[i]);
         const option = ({ id, state, date, time, venueName }: SavedShow) => ({ id, state, date, time, venueName });
         return {
           id: r.id,
@@ -355,7 +356,7 @@ export const emailForwardingRouter = router({
           const ticket = edits ? applyEdits(claimed.ticket, edits) : claimed.ticket;
           const showInput = { ...ticketToShowInput(ticket, row.id, date), clientToday: input.clientToday };
           // Read again for each ticket: the one before may have made the show.
-          const match = matchTicket({ ...ticket, date }, await savedShows(ctx.db, userId, [date]));
+          const match = await matchOrAsk(ctx.db, { ...ticket, date }, await savedShows(ctx.db, userId, [date]));
           const fits = match.kind === 'match' ? [match.show] : match.kind === 'ask' ? match.shows : [];
           const target = choice ? fits.find((s) => s.id === choice) : match.kind === 'match' ? match.show : undefined;
           if (choice && choice !== 'new' && !target) {

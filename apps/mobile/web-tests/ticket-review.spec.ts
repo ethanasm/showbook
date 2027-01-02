@@ -264,8 +264,39 @@ test('a saved ticket can still turn out to be for another show', async ({ page }
     }),
   });
   await openReview(page);
-  await expect(page.getByText('In the email')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('This ticket says')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('import-different').click();
+  await expect(page.getByText('Add a separate show?')).toBeVisible();
+  // Another price says nothing about which show it is for.
+  await page.getByTestId('import-edit').click();
+  await page.getByTestId('import-edit-price').fill('60');
+  await page.getByTestId('import-edit-save').click();
+  await expect(page.getByText('Add a separate show?')).toBeVisible();
+});
+
+test('a save whose answer never arrives ends on what really happened', async ({ page }) => {
+  let saved = false;
+  await start(page, { review: () => (saved ? { open: false, status: 'imported', showId: SHOW.id } : receipt({ time: '19:00' })) });
+  await page.route('**/api/trpc/emailForwarding.importTickets**', (route) => {
+    saved = true;
+    return route.abort('connectionreset');
+  });
+  await openReview(page);
+  await page.getByTestId('import-save').click();
+  await expect(page.getByText('This ticket is in your shows')).toBeVisible();
+});
+
+test('a wrong pick of the start can be taken back after it lands on a saved ticket', async ({ page }) => {
+  await start(page, {
+    review: (edits) => (edits.time === '19:00' ? { ...receipt(edits), step: 'same', adds: {}, shows: [{ ...SHOW, state: 'ticketed' }] } : receipt(edits)),
+  });
+  await openReview(page);
+  await page.getByTestId('import-time-19:00').click();
+  await page.getByTestId('import-continue').click();
+  await expect(page.getByText('Already in your shows')).toBeVisible();
+  await page.getByTestId('import-other-time').click();
+  await page.getByTestId('import-time-13:00').click();
+  await page.getByTestId('import-continue').click();
   await expect(page.getByText('Add a separate show?')).toBeVisible();
 });
 
@@ -292,7 +323,7 @@ test('going offline with a review open stops the save and says so', async ({ pag
 test('a ticket handled on another device points to its show', async ({ page }) => {
   await start(page, { review: () => ({ open: false, status: 'imported', showId: SHOW.id }) });
   await openReview(page);
-  await expect(page.getByText('This ticket was already taken care of')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('This ticket is in your shows')).toBeVisible({ timeout: 20_000 });
   await page.getByText('View show').click();
   await page.waitForURL(`**/show/${SHOW.id}`);
 });
