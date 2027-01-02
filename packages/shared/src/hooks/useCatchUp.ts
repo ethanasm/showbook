@@ -32,7 +32,7 @@ export function useCatchUp({
   /** `dataUpdatedAt`, 0 until there is something to show. */
   savedAt: number;
   error: unknown;
-  refetch: (options: { cancelRefetch: boolean }) => Promise<{ isSuccess: boolean }>;
+  refetch: (options: { cancelRefetch: boolean }) => Promise<{ isSuccess: boolean; dataUpdatedAt: number }>;
 }): CopyState {
   const [wasOffline, setWasOffline] = useState(!online);
   const [backAt, setBackAt] = useState(0);
@@ -54,11 +54,14 @@ export function useCatchUp({
   useEffect(() => {
     if (!ask) return;
     let over = false;
-    const read = (first: boolean) =>
-      // The first one replaces a read from before the connection went.
-      void refetch({ cancelRefetch: first }).then(({ isSuccess }) => {
-        if (isSuccess && !over) setDue(null);
+    const read = (first: boolean) => {
+      const asked = Date.now();
+      // The first one replaces a read from before the connection went. One that
+      // a save cancelled also ends in success, with the copy there was.
+      void refetch({ cancelRefetch: first }).then(({ isSuccess, dataUpdatedAt }) => {
+        if (isSuccess && dataUpdatedAt >= asked && !over) setDue(null);
       });
+    };
     read(true);
     const again = setInterval(() => read(false), TRY_AGAIN_MS);
     return () => {

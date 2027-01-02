@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useCatchUp } from '@showbook/shared/hooks';
 
 let works = false;
-const refetch = mock.fn(async (_: { cancelRefetch: boolean }) => ({ isSuccess: works }));
+const refetch = mock.fn(async (_: { cancelRefetch: boolean }) => ({ isSuccess: works, dataUpdatedAt: Date.now() }));
 const page = { id: 'a', online: true, savedAt: 1_000, error: null as unknown, refetch };
 const run = (over: Partial<typeof page> = {}) =>
   renderHook((props: typeof page) => useCatchUp(props), { initialProps: { ...page, ...over } });
@@ -73,6 +74,37 @@ describe('useCatchUp', () => {
     assert.equal(hook.result.current, 'checking');
     await wait(0);
     assert.equal(reads(), 2);
+  });
+
+  it('a save that cancels the read does not count as the read', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+    client.setQueryData(['show'], { gate: 'North' }, { updatedAt: 1_000 });
+    const answers: ((value: { gate: string; note?: string }) => void)[] = [];
+    const hook = renderHook(
+      ({ online }) => {
+        const query = useQuery({
+          queryKey: ['show'],
+          queryFn: () => new Promise<{ gate: string; note?: string }>((resolve) => answers.push(resolve)),
+        });
+        return [useCatchUp({ id: 'a', online, savedAt: query.dataUpdatedAt, error: query.error, refetch: query.refetch }), query.data?.gate];
+      },
+      {
+        initialProps: { online: false },
+        wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+      },
+    );
+    hook.rerender({ online: true });
+    await wait(1_000);
+    assert.equal(answers.length, 1);
+    await act(async () => {
+      void client.cancelQueries({ queryKey: ['show'] });
+      client.setQueryData(['show'], { gate: 'North', note: 'mine' }, { updatedAt: 1_000 });
+    });
+    assert.deepEqual(hook.result.current, ['checking', 'North']);
+    await wait(15_000);
+    assert.equal(answers.length, 2);
+    await act(async () => answers[1]!({ gate: 'South' }));
+    assert.deepEqual(hook.result.current, ['current', 'South']);
   });
 
   it('keeps trying after a failure that can pass, and stops at a refusal', async () => {

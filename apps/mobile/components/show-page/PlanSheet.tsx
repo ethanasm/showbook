@@ -14,7 +14,7 @@ import { Button } from '../design-system';
 import { toUserMessage } from '@/lib/errors';
 import { useFeedback } from '@/lib/feedback';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
-import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists, readAt } from '@/lib/cache';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
@@ -108,9 +108,9 @@ export function PlanSheet({ open, onClose, show }: { open: boolean; onClose: () 
           snapshot: () => queryClient.getQueryData<ShowEvening>(detailKey),
           apply: () => {
             void queryClient.cancelQueries({ queryKey: detailKey });
-            queryClient.setQueryData<ShowEvening>(detailKey, (prev) => (prev ? withPlan(prev, plan) : prev));
+            queryClient.setQueryData<ShowEvening>(detailKey, (prev) => (prev ? withPlan(prev, plan) : prev), readAt(queryClient, detailKey));
           },
-          rollback: (snap) => queryClient.setQueryData(detailKey, snap),
+          rollback: (snap) => queryClient.setQueryData(detailKey, snap, readAt(queryClient, detailKey)),
         },
         reconcile: () => {
           invalidateAllShowsLists(queryClient, utils);
