@@ -96,7 +96,7 @@ pnpm screenshots:store  # Take the App Store and Google Play pictures, into /tmp
 - **Background Jobs:** pg-boss
 - **LLM:** Groq (chat-mode Add, ticket emails and PDFs, playbill casts, festival posters, flyers, venue calendar pages, daily digest intro)
 - **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places (Nominatim as the geocoding fallback), Wikidata, iTunes song previews, venue calendar pages and websites
-- **Imports:** Apple Music (library artists), Gmail bulk scan, ticket emails forwarded to a private address, PDF tickets, Apple Wallet tickets (iPhone), Ticketmaster links, setlist.fm attended (past shows)
+- **Imports:** Apple Music (library artists), Gmail bulk scan, ticket emails forwarded to a private address, PDF tickets (website), Apple Wallet tickets (iPhone), Ticketmaster links, setlist.fm attended (past shows)
 - **Playlists:** Apple Music
 - **Auth:** Google and Apple sign-in (Auth.js)
 - **Media:** Cloudflare R2

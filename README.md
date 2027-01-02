@@ -20,7 +20,7 @@ Plans change, so if Ticketmaster moves, postpones or cancels the show, its page 
 
 ## On the night
 
-On the day of the show, its page tells you what you need to get in: how long until doors, which entrance, your seat, and how to get there.
+On the day of the show, its page has your seat, the start time and directions. Add when doors open and which entrance to use, and it counts down to doors for you.
 
 ![The page for a Wet Leg show tonight at Brooklyn Paramount, with 42 minutes until doors](docs/screenshots/web-show-night-dark.webp)
 
@@ -30,7 +30,7 @@ The page then becomes your record of it. The real setlist arrives once someone p
 
 ![The page for a Fontaines D.C. show at Brooklyn Paramount, open on the photos from that night](docs/screenshots/web-show-media-dark.webp)
 
-Couldn't make it after all? Mark the show as missed or sold, and it stays out of your stats.
+Couldn't make it after all? Mark the show as missed or sold, and it won't count as one you've been to.
 
 Keep it up for a while and you get to find out how many shows you really go to, which room you can't stay away from, and what it has all cost you.
 

@@ -537,10 +537,11 @@ test.describe('README screenshots (web)', () => {
     });
     try {
       await trpcMutation(page.request, 'shows.setPlan', { showId: show.id, ...TONIGHT_PLAN });
-      await page.clock.setSystemTime(TONIGHT_NOW);
+      await page.clock.setFixedTime(TONIGHT_NOW);
       await shoot(page, 'web-show-night-dark', async () => {
         await openAs(page, 'dark', `/shows/${show.id}`);
         await expect(page.getByTestId('evening-card')).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText('42m')).toBeVisible();
         await expect(page.getByText('Until doors')).toBeVisible();
       });
     } finally {
