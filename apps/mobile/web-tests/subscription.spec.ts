@@ -602,6 +602,13 @@ test('subscribing says thank you once, with the plans too', async ({ page }) => 
   await expect(thanks).toBeHidden();
 });
 
+test('a subscriber without an email is not thanked for opening the app', async ({ page }) => {
+  await start(page, null, { plan: { ...WITH_PLANS, tier: 'pro', subscription: { ...PAYS_APPLE, email: null } } });
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('plan-subscription')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('subscription-thanks')).toBeHidden();
+});
+
 test('restoring without a purchase helps to find it, and can be tried again', async ({ page }) => {
   await start(page, null, { plan: WITH_PLANS });
   await page.goto('/subscribe');

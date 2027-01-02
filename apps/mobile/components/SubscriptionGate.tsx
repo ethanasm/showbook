@@ -62,12 +62,13 @@ export function SubscriptionGate(): React.JSX.Element {
 
   // With Free, Pass and Pro nothing is held, so the change itself is what shows
   // it. Not from an answer kept from an earlier launch: that may be days old.
-  const couldBuy = React.useRef<string | null>(null);
+  // An account may have no email, so the answer is kept, not the address alone.
+  const couldBuy = React.useRef<{ email: string | null } | null>(null);
   const [openedAt] = React.useState(Date.now);
   React.useEffect(() => {
     if (!signedIn || !plan) couldBuy.current = null;
-    else if (canSubscribe(plan.subscription)) couldBuy.current = planAsOf > openedAt ? plan.subscription.email : null;
-    else if (couldBuy.current === plan.subscription.email) {
+    else if (canSubscribe(plan.subscription)) couldBuy.current = planAsOf > openedAt ? plan.subscription : null;
+    else if (couldBuy.current && couldBuy.current.email === plan.subscription.email) {
       couldBuy.current = null;
       setThanking(subscriptionThanks(plan.subscription, 'Me') !== null);
     }
