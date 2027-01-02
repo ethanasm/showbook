@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { readLegalSettings } from "@/lib/legal";
+import { accessPolicyOn } from "@showbook/api/src/billing/mode";
 import { subscriptionsOpen } from "@/lib/subscriptions-open";
 import { ContactEmail } from "../contact-email";
 
@@ -159,6 +160,13 @@ export default function AccountDeletionPage() {
           trial, so there is one per person, for as long as we offer
           trials.{open ? "" : " There are none today."}
         </li>
+        {accessPolicyOn() && (
+          <li>
+            <strong>Free show passes</strong> — the same kind of fingerprints if
+            you used your free pass, so there is one per person, for as long as
+            we offer it.
+          </li>
+        )}
         <li>
           <strong>Email send records</strong> — Resend (our email
           provider) keeps its own send / bounce records of the daily

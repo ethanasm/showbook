@@ -128,7 +128,10 @@ async function start(
     const names = (url.pathname.split('/api/trpc/')[1] ?? '').split(',');
     if (names.includes('subscription.testSubscribe')) status = TRIAL;
     if (names.includes('fake.paid')) paid = true;
-    if (names.includes('subscription.refresh') && paid && listed) status = PAYS_APPLE;
+    if (names.includes('subscription.refresh') && paid && listed) {
+      if (!plan) status = PAYS_APPLE;
+      else plan = { ...plan, tier: 'pro', subscription: PAYS_APPLE, stores: [{ store: 'app_store', state: 'trial', endsAt: TRIAL.endsAt }] };
+    }
     if (names.includes('subscription.testEvent')) {
       status = { ...FRESH, state: 'ended', offer: { ...FRESH.offer, trialDays: 0 } };
     }
@@ -169,6 +172,7 @@ async function start(
         'follows.list': follows,
         'pass.shows': shows,
         'shows.detail': { ...UPCOMING_SHOW, id: PLAY.id },
+        'setlistIntel.predictedSetlist': { style: 'cold', reason: 'needs_pro', performerName: 'Artist' },
       };
       if (name === 'pass.ticket') {
         const { showId } = input(name);
@@ -446,7 +450,15 @@ test('with plans, the app stays open, and the free pass goes on the show that wa
 test('another show can be chosen from a preview opened on a show', async ({ page }) => {
   await start(page, null, { plan: WITH_PLANS });
   await page.goto('/show/play');
-  await page.getByTestId('show-pass-link').click({ timeout: 20_000 });
+  await expect(page.getByTestId('show-pass-link')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('show-tab-setlist').click();
+  await expect(page.getByTestId('setlist-tab-cold-needs_pro')).toContainText('Predicted setlists come with Pro');
+  if (process.env.PLAN_SHOTS) await page.screenshot({ path: `${process.env.PLAN_SHOTS}/phone-setlist-free.png` });
+  await page.getByTestId('setlist-pro-link').click();
+  await expect(page.getByTestId('pro-paywall')).toBeVisible();
+  await page.goBack();
+  await page.getByTestId('show-tab-overview').click();
+  await page.getByTestId('show-pass-link').click();
   await page.getByTestId('pass-another').click();
   const list = page.getByTestId('pass-picker');
   await list.getByTestId('pass-show-wilco').click();
@@ -570,6 +582,31 @@ test('a closed or failed Apple sheet says so on a screen of its own, and Pro sta
     await page.getByTestId('pro-back').click();
     await expect(page.getByTestId('pro-paywall')).toBeVisible();
   }
+});
+
+test('subscribing says thank you once, with the plans too', async ({ page }) => {
+  await fakeAppStore(page);
+  await start(page, null, { plan: { ...WITH_PLANS, subscription: WITH_APPLE } });
+  await page.goto('/subscribe');
+  await page.getByTestId('pro-review-button').click({ timeout: 20_000 });
+  await expect(page.getByTestId('subscription-thanks')).toBeHidden();
+  await page.getByTestId('subscribe-button').click();
+  const thanks = page.getByTestId('subscription-thanks');
+  await expect(thanks).toContainText('The first charge is on Jan 13, 2027', { timeout: 15_000 });
+  await page.getByTestId('subscription-thanks-done').click();
+  await expect(thanks).toBeHidden();
+  await expect(page.getByTestId('plan-subscription')).toContainText('Showbook Pro');
+  // Opening the app again isn't subscribing.
+  await page.reload();
+  await expect(page.getByTestId('plan-subscription')).toBeVisible({ timeout: 20_000 });
+  await expect(thanks).toBeHidden();
+});
+
+test('a subscriber without an email is not thanked for opening the app', async ({ page }) => {
+  await start(page, null, { plan: { ...WITH_PLANS, tier: 'pro', subscription: { ...PAYS_APPLE, email: null } } });
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('plan-subscription')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('subscription-thanks')).toBeHidden();
 });
 
 test('restoring without a purchase helps to find it, and can be tried again', async ({ page }) => {

@@ -68,6 +68,7 @@ mock.module('../../lib/trpc', {
         primingStat: { useQuery: queryStub },
         fanLoyalty: { useQuery: queryStub },
       },
+      schedule: { forShow: { useQuery: queryStub }, setDeliveryReminder: { useMutation: () => ({ mutate: () => {} }) } },
       preferences: {
         get: { useQuery: queryStub },
       },

@@ -26,6 +26,7 @@ import {
   MUSIC_SERVICE_NAME,
   type MusicService,
 } from '../account-access';
+import { PLAN_WORDS } from '@showbook/shared';
 import { isUnauthorizedError } from '../refresh-failure';
 import { isTransientTrpcError } from '../trpc-retry';
 
@@ -74,6 +75,9 @@ export function describePlaylistExportFailure(
       message: `We couldn't find any of these songs on ${name}.`,
       keepQueued: false,
     };
+  }
+  if (msg.includes('needs_pro')) {
+    return { message: `${PLAN_WORDS.predictionTitle}.`, keepQueued: false };
   }
   if (msg.includes('prediction_cold') || msg.includes('prediction_empty')) {
     return {

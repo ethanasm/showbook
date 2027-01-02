@@ -15,6 +15,7 @@
 
 export type { LucideIcon, LucideProps } from 'lucide-react-native';
 
+export { default as AlarmClock } from 'lucide-react-native/icons/alarm-clock';
 export { default as AlertCircle } from 'lucide-react-native/icons/circle-exclamation-point';
 export { default as AlertTriangle } from 'lucide-react-native/icons/triangle-exclamation-point';
 export { default as ArrowLeft } from 'lucide-react-native/icons/arrow-left';
@@ -28,7 +29,9 @@ export { default as Bookmark } from 'lucide-react-native/icons/bookmark';
 export { default as BookmarkCheck } from 'lucide-react-native/icons/bookmark-check';
 export { default as BookmarkPlus } from 'lucide-react-native/icons/bookmark-plus';
 export { default as Calendar } from 'lucide-react-native/icons/calendar';
+export { default as CalendarCheck } from 'lucide-react-native/icons/calendar-check';
 export { default as CalendarDays } from 'lucide-react-native/icons/calendar-days';
+export { default as CalendarPlus } from 'lucide-react-native/icons/calendar-plus';
 export { default as CalendarSync } from 'lucide-react-native/icons/calendar-sync';
 export { default as Camera } from 'lucide-react-native/icons/camera';
 export { default as Check } from 'lucide-react-native/icons/check';
@@ -45,15 +48,15 @@ export { default as Circle } from 'lucide-react-native/icons/circle';
 export { default as CircleSlash } from 'lucide-react-native/icons/circle-slash';
 export { default as CircleMinus } from 'lucide-react-native/icons/circle-minus';
 export { default as Clock } from 'lucide-react-native/icons/clock';
-export { default as ClockAlert } from 'lucide-react-native/icons/clock-alert';
 export { default as Clock3 } from 'lucide-react-native/icons/clock-3';
+export { default as ClockAlert } from 'lucide-react-native/icons/clock-alert';
 export { default as Compass } from 'lucide-react-native/icons/compass';
+export { default as Copy } from 'lucide-react-native/icons/copy';
 export { default as CreditCard } from 'lucide-react-native/icons/credit-card';
 export { default as Database } from 'lucide-react-native/icons/database';
 export { default as Disc3 } from 'lucide-react-native/icons/disc-3';
 export { default as Download } from 'lucide-react-native/icons/download';
 export { default as Drama } from 'lucide-react-native/icons/drama';
-export { default as Copy } from 'lucide-react-native/icons/copy';
 export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
 export { default as Eye } from 'lucide-react-native/icons/eye';
 export { default as EyeOff } from 'lucide-react-native/icons/eye-off';

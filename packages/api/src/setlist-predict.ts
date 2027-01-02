@@ -104,6 +104,8 @@ export interface ColdPrediction {
 }
 
 export type ColdReason =
+  /** Free, Pass and Pro apply, and the plan doesn't include this show. */
+  | 'needs_pro'
   | 'no_mbid'
   | 'no_corpus'
   | 'no_headliner'

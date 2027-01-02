@@ -178,10 +178,19 @@ test('04A the pass is previewed and used from the show itself, and ends by the c
   await inDatabase((sql) => sql`UPDATE user_subscriptions SET expires_at = now() - interval '5 days', will_renew = false WHERE user_id = ${persona.id}`);
   const show = await saveShow(request, persona, 'Pass Band', inDays(20));
   const other = await saveShow(request, persona, 'Other Band', inDays(25));
+  // Matched with setlist.fm, which a prediction needs.
+  await inDatabase((sql) => sql`UPDATE performers SET musicbrainz_id = gen_random_uuid()::text WHERE name IN ('Pass Band', 'Other Band')`);
   await signIn(page, persona, baseURL);
   const card = page.getByTestId('show-pass-card');
   await page.goto(`/shows/${show.id}`);
   await expect(card).toContainText('Try Pro on this show. No card required.');
+  const songs = page.getByTestId('setlist-tab-cold-needs_pro');
+  await page.getByRole('tab', { name: 'Setlist' }).click();
+  await expect(songs).toContainText('Predicted setlists come with Pro');
+  if (process.env.PLAN_SHOTS) await page.screenshot({ path: `${process.env.PLAN_SHOTS}/web-setlist-free.png`, animations: 'disabled' });
+  await songs.getByRole('link', { name: 'See Showbook Pro' }).click();
+  await expect(page.getByTestId('pro-paywall')).toBeVisible();
+  await page.goto(`/shows/${show.id}`);
   // Back before the preview has loaded, then from the preview itself.
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
@@ -201,8 +210,13 @@ test('04A the pass is previewed and used from the show itself, and ends by the c
   await expect(page.getByTestId('pass-active')).toBeVisible();
   await page.goto(`/shows/${show.id}`);
   await expect(card).toContainText('Active through');
+  await page.getByRole('tab', { name: 'Setlist' }).click();
+  await expect(page.getByTestId(/^setlist-tab-cold-/)).toBeVisible();
+  await expect(songs).toBeHidden();
   await page.goto(`/shows/${other.id}`);
   await expect(card).toContainText('Your pass covers Pass Band.');
+  await page.getByRole('tab', { name: 'Setlist' }).click();
+  await expect(songs).toBeVisible();
 
   await setClock('+23d');
   await page.goto(`/shows/${other.id}`);

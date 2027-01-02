@@ -55,6 +55,7 @@ import {
 } from './FestivalSetlistTab';
 import { MediaTab } from './MediaTab';
 import { NotesTab } from './NotesTab';
+import { useShowSchedule } from '../schedule';
 import { MediaGrid, type MediaGridItem } from '../MediaGrid';
 import { ContentColumn } from '../design-system/ContentColumn';
 import { parseShowTab, type ShowTabKey } from '@/lib/setlist-intel';
@@ -123,6 +124,7 @@ export interface ShowDetail {
   showPerformers: ShowPerformerEntry[];
   setlists: Record<string, PerformerSetlist> | null;
   clock?: ShowEvening['clock'];
+  schedule?: 'postponed' | 'cancelled' | null;
   plan?: ShowEvening['plan'];
   listing?: ShowEvening['listing'];
 }
@@ -171,7 +173,8 @@ export function ShowDetailTabsView({
   const show: ShowDetail = pendingPlan ? withPlan(saved, planOf(pendingPlan.payload), pendingPlan.createdAt) : saved;
   const notes = pendingNote ? (pendingNote.payload as { notes: string | null }).notes : show.notes;
 
-  const night = showNight(show, now);
+  const schedule = useShowSchedule(saved.id)?.status ?? show.schedule;
+  const night = showNight({ ...show, schedule }, now);
   // Over by its venue's clock, without waiting for the nightly job. Uploads
   // open earlier, all day from the first day.
   const isPast = night.phase === 'past';

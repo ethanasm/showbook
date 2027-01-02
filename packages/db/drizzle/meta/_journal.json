@@ -675,6 +675,13 @@
       "breakpoints": true
     },
     {
+      "idx": 96,
+      "version": "7",
+      "when": 1798902000000,
+      "tag": "0096_schedule_changes",
+      "breakpoints": true
+    },
+    {
       "idx": 98,
       "version": "7",
       "when": 1798912800000,

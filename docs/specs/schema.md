@@ -323,6 +323,16 @@ Rows more than a week old go in `prune/nightly`, unless a saved show or an annou
 
 `sale_reminders` has a row for each sale somebody wants to hear about: the show, the sale and `minutes_before` (15, 60 or 1440). It goes when either does. It has no `revision` on purpose: it follows the sale to a new time, and to a later presale of the same name. See [push notifications](push-notifications.md#sale-reminders).
 
+### Schedule changes
+
+Written only with `SCHEDULE_CHANGES=on` (`packages/api/src/schedule/`).
+
+- `show_changes`: each time a saved show's date, time, venue or status was changed by its seller's listing, or by an email its owner forwarded and confirmed: what it was, what it became, when the source was asked and whether the free pass came back. The page shows the newest one until its owner presses "Got it" (`seen_at`). Editing a show by hand writes nothing here. It keeps the old venue's name too, because a venue nothing uses any more is deleted.
+- `show_schedules`: one row per show for what the show itself has no column for: the start time and status a change gave it (`for_date` says for which date, so a date set by hand leaves them behind), the refund deadline, the two reminders, and the calendar entry's sequence.
+- `calendar_feeds`: one private address per account. Revoking deletes the row, and the next address is another. `showbook_query` can't read it.
+
+A show is followed when it is the only performance of that listing on its day, or when its start time says which one it is. Festivals aren't followed, since a day pass and the festival are separate listings. `recordPerformance` changes the saved shows in the transaction that stores the performance, and an older answer than the one stored changes nothing. Watched shows it couldn't match are moved after it (`moveLeftBehind`), so that none is left on a date that has passed. An edit sends the date and venue the form was opened with, and keeps a change that arrived since. A performance that was postponed or cancelled before the switch was turned on is told once. One that had already moved isn't: nothing ties it to the saved show any more, so look for those by hand when switching on (shows with tickets whose listing has no performance on their date). An announcement stays past its date while a saved show from it is postponed, because the new date is found through it. A cancelled show gets `shows.ticket_status = 'cancelled'`, keeps its ticket details, and gives a free pass back once; a cancellation known only from an email doesn't, because nobody checked it. In the feed an entry keeps its UID, and its SEQUENCE goes up when it says something else.
+
 ### Notice
 
 `show_notices` has a row for each piece of news for one person: a night added at a place, a run that goes on longer, a new show, or a followed artist on a support bill or a festival. `notices/find` writes them while `SHOW_ALERTS=on` ([how](push-notifications.md#news-about-what-somebody-follows)). `reasons` says what they follow that it is about, and `subject` is the act at the venue: one row per person for the same nights, however many follows it matches, and one more for each artist who joins the bill later (`performer_ids`). The words are made when it is read. It is deleted 30 days after its last night. `user_preferences.last_digest_day` is the day the last daily email was for, where its reader was.
@@ -369,7 +379,7 @@ Migration 0077 added `users.stripe_customer_id`, made by the first checkout,
 `users.checkout_started_at` and `users.billing_checked_at` for the scheduled check,
 `users.checkout_busy_until` while a payment page is being opened, and
 `used_trials` (`identity_hash`, `used_at`), which has no link to an account and
-outlives it.
+outlives it. It also keeps who used a free show pass, hashed with another key.
 Migration 0086 added `show_passes`, at most one row per account: the free pass
 for one show (`show_id`, null once that show is deleted; `claimed_at`, null while
 the pass can be used; `last_day`; `ticketed_at`; `restored_for`, the cancellation

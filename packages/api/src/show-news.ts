@@ -1,7 +1,8 @@
 /**
  * News from a forwarded email (`inbound-email/update.ts`) and the saved show
  * it is about: what the person is asked, and what is kept on the show once
- * they say so. It never touches the show's own date, start, seat or price.
+ * they say so. Only a change of plans touches the show's own date, start or
+ * venue, and only with `SCHEDULE_CHANGES=on` (`schedule/email.ts`).
  *
  * A code is private to the account. It is left out of every list and review
  * and only comes back from `revealCode`, which nothing caches.
@@ -13,6 +14,8 @@ import { z } from 'zod';
 import { emailImports, shows, type Database, type EmailUpdate } from '@showbook/db';
 import { instantInZone, isTimeZone, parseClockTime } from '@showbook/shared';
 import { withoutCode } from './inbound-email/update';
+import { applyEmailChange, saysWhatChanged } from './schedule/email';
+import { scheduleChangesOn } from './schedule/night';
 import { showDetails, type ReviewShow } from './import-review';
 import { savedShows } from './saved-show-tickets';
 import { matchTicket, nameKey, type SavedShow } from './ticket-match';
@@ -137,6 +140,7 @@ export async function reviewNews(db: Database, userId: string, id: string, chose
     update: shown(update),
     show,
     choices: show ? [] : details,
+    applies: step === 'save' && show?.state !== 'past' && update.kind === 'change' && scheduleChangesOn() && saysWhatChanged(update),
     /** What an earlier email, or the person, put on the show. */
     current: show && update.kind === 'info' ? await savedInfo(db, userId, show.id, id) : { doors: null, entrance: null, instructions: [] as string[] },
   };
@@ -171,6 +175,12 @@ export async function saveNews(
   now: Date = new Date(),
 ): Promise<void> {
   const conflict = (message: string) => new TRPCError({ code: 'CONFLICT', message });
+  const waiting = await reviewNews(db, userId, input.id, input.showId, now);
+  if (waiting.open && waiting.applies && waiting.show?.id === input.showId) {
+    const result = await applyEmailChange(db, userId, input.id, { showId: input.showId, now });
+    if (result !== 'applied' && result !== 'already') throw conflict('This does not fit that show any more.');
+    return;
+  }
   await db.transaction(async (transaction) => {
     const tx = transaction as unknown as Database;
     // Two emails saved at once take turns, so the second one sees the first.

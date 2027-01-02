@@ -46,6 +46,7 @@ const stateDir = path.join(webDir, 'test-results', 'journey-stack');
 export const ledgerPath = path.join(stateDir, 'outside-calls.jsonl');
 const clockPath = path.join(stateDir, 'clock-offset');
 const modelPath = path.join(stateDir, 'model-answer.json');
+const sellerPath = path.join(stateDir, 'seller-listings.json');
 const MAIL_SECRET = 'journey-mail-secret-0123456789abcdef';
 
 function step(command, args, extra = {}) {
@@ -117,6 +118,7 @@ export async function startStack() {
   writeFileSync(ledgerPath, '');
   writeFileSync(clockPath, '0');
   writeFileSync(modelPath, '');
+  writeFileSync(sellerPath, '');
   await resetDatabase();
   await seedPersonas();
 
@@ -155,11 +157,13 @@ export async function startStack() {
       WIKIDATA_ENRICHMENT_DISABLED: '1',
       // Off on the live site until it is switched on there.
       VENUE_SHOWS: 'on',
+      SCHEDULE_CHANGES: 'on',
       SHOW_ALERTS: 'on',
       NODE_OPTIONS: `--require ${path.join(here, 'preload.cjs')}`,
       JOURNEY_LEDGER: ledgerPath,
       JOURNEY_CLOCK: clockPath,
       JOURNEY_MODEL: modelPath,
+      JOURNEY_SELLER: sellerPath,
       INBOUND_EMAIL_DOMAIN: 'in.journey.test',
       INBOUND_EMAIL_SECRET: MAIL_SECRET,
       EMAIL_UPDATES: 'on',
@@ -233,6 +237,11 @@ export function outsideCalls() {
 /** What the AI model answers from now on, or `down`. Null: it refuses, as it does at the start. */
 export function modelAnswers(answer) {
   writeFileSync(modelPath, answer === 'down' ? answer : answer ? JSON.stringify(answer) : '');
+}
+
+/** What Ticketmaster lists from now on, as its own events. */
+export function sellerLists(events) {
+  writeFileSync(sellerPath, JSON.stringify(events));
 }
 
 /** An email arriving at the server, signed the way the mail Worker signs it. */

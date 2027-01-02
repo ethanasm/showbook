@@ -15,6 +15,7 @@ import { inboundEmailConfig } from '../inbound-email/config';
 import { claimPass, confirmStart, lookAtTicket, passEmails, passShows, prepareSetlist } from '../show-pass';
 import { readStorePlans, readSubscriptionStatus } from '../subscription';
 import { protectedProcedure, router } from '../trpc';
+import { usedPassBefore } from '../used-passes';
 
 const planProcedure = protectedProcedure.use(({ next }) => {
   if (!accessPolicyOn()) throw new TRPCError({ code: 'NOT_FOUND', message: 'Not available' });
@@ -35,7 +36,7 @@ export const passRouter = router({
     const [pass] = access.tier === 'pass' ? await passShows(ctx.db, userId, { showId: access.showId }) : [];
     return {
       tier: access.tier,
-      passAvailable: access.tier === 'free' && !held?.claimedAt,
+      passAvailable: access.tier === 'free' && !held?.claimedAt && !(await usedPassBefore(ctx.db, userId)),
       pass: pass ?? null,
       passEmails: pass ? await passEmails(ctx.db, userId) : 0,
       emailImport: inboundEmailConfig() !== null,

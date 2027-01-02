@@ -54,7 +54,7 @@ export {
   type StoredAnnouncementForShaping,
   type VenueForShaping,
 } from './performer-upcoming';
-export { covers, getAccess, paidWork, type Access, type PaidWork } from './access-policy';
+export { covers, getAccess, paidWork, planIncludesShow, type Access, type PaidWork } from './access-policy';
 export { openApns, pushConfigured } from './push/apns';
 export { deliverDuePushes, forgetOldPushes, queueNoticePush, queuePush } from './push/deliver';
 export { showAlertsOn } from './show-alerts';
@@ -528,3 +528,8 @@ export {
   RECIPIENT_HEADER,
 } from './inbound-email/signature';
 export { startAppMetrics } from './app-metrics';
+export { scheduleChangesOn } from './schedule/night';
+export { changeSchedule, followsChanges, holdShow } from './schedule/changes';
+export { applyEmailChange, type EmailChangeResult } from './schedule/email';
+export { queueDueScheduleReminders } from './schedule/reminders';
+export { FeedBusyError, readFeed } from './schedule/calendar';
