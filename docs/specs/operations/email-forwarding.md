@@ -235,8 +235,8 @@ Fallback, in order of preference:
 
 ## News about a show
 
-Off unless `EMAIL_UPDATES=on` is set, and it shouldn't be yet: no screen shows
-what it finds.
+Off unless `EMAIL_UPDATES=on` is set, and it shouldn't be yet (see the end of
+this section).
 
 `packages/api/src/inbound-email/update.ts` reads forwarded mail that isn't a
 ticket: a presale or sale with its code, a venue's instructions, or a
@@ -259,9 +259,30 @@ without its date, which the person then types.
 - **A code is private.** It is on that account's row only, never in a log line,
   Langfuse or a shared table. It is part of "Download your data".
 
-Before switching it on: a screen to see, correct and delete these, a limit on
-how long a code is kept after its sale, and a line in the privacy page and in
-the words people agree to when they turn forwarding on.
+### Reviewing it
+
+The message waits under "News about your shows" in Settings, and opens on a page
+of its own (`/add/news/<id>`, `/integrations/news/<id>` on the phone). The rules
+are in `packages/api/src/show-news.ts`:
+
+- It goes on a saved show only when the person says so. If it could be for
+  several, the page asks which; if the show isn't saved, or there is already a
+  ticket, a presale has nothing to save.
+- Saving marks the row `update_saved` with that `show_id`, and the newest of its
+  kind takes the earlier one's place. Doors, entrance and instructions that only
+  the earlier message had come along. The show's own date, start, seat, price
+  and notes never change. `emailForwarding.newsOfShow` reads what is kept.
+- When new doors differ from the saved ones, nothing is picked for the person:
+  the email's time, the saved time, or one they type.
+- A change of plans is shown as a notice, with a link to edit the show.
+- No list or review carries a code, only that there is one. `revealCode` is a
+  mutation so that nothing caches the answer.
+- Skip deletes what the message said. `prune/nightly` deletes a code the day
+  after its sale ends (or after the show, or after 180 days), and news whose
+  show is gone.
+
+Before switching it on: a line in the privacy page and in the words people agree
+to when they turn forwarding on, and a run with the real model.
 
 ## Which show a ticket goes on
 

@@ -2,8 +2,8 @@
  * Forwarded mail about a show that isn't a ticket: when tickets go on sale and
  * the code for it, a venue's instructions, or a change of plans.
  *
- * Off unless `EMAIL_UPDATES=on`: no screen shows these yet. What is found is
- * kept on the message's own row and changes no show.
+ * Off unless `EMAIL_UPDATES=on`. What is found is kept on the message's own
+ * row and changes no show; the person reviews it (`../show-news.ts`).
  *
  * A wrong deadline or code is worse than none, so everything the model says
  * has to be in the message too. A date has to be written there, with its year
@@ -79,6 +79,8 @@ const answerSchema = z.object({
   new_venue: text,
   refund_by_date: text,
   refund_by_time: text,
+  doors_time: text,
+  entrance: text,
   instructions: z.array(z.string()).nullish().transform((value) => value ?? null),
   confidence: z.enum(['high', 'medium', 'low']),
 });
@@ -261,7 +263,10 @@ export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: 
       .map((line) => line.replace(/\s+/g, ' ').trim())
       .filter((line) => whole.has(line))
       .slice(0, MAX_INSTRUCTIONS);
-    return instructions.length > 0 ? { kind: 'info', ...about, instructions } : null;
+    const doors = saidTime(said, answer.doors_time);
+    const where = phrase(answer.entrance, 80);
+    const entrance = where && where[0]!.toUpperCase() + where.slice(1);
+    return instructions.length > 0 || doors || entrance ? { kind: 'info', ...about, instructions, doors, entrance } : null;
   }
   if (!answer.change) return null;
   // That it moved is worth knowing even when where to can't be trusted.

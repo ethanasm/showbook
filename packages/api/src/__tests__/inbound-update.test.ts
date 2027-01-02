@@ -35,7 +35,7 @@ const NOTHING: UpdateAnswer = {
   kind: 'none', headliner: null, production_name: null, venue_name: null, venue_city: null, date: null, time: null,
   program: null, code: null, opens_date: null, opens_time: null, closes_date: null, closes_time: null, time_zone: null,
   link: null, change: null, new_date: null, new_time: null, new_venue: null, refund_by_date: null, refund_by_time: null,
-  instructions: null, confidence: 'high',
+  instructions: null, doors_time: null, entrance: null, confidence: 'high',
 };
 const SALE: UpdateAnswer = {
   ...NOTHING,
@@ -133,6 +133,10 @@ describe('checkUpdate', () => {
     const info = { ...SALE, kind: 'info' as const, instructions: ['Bags must be clear.', 'Bring a photo ID.'] };
     const kept = checkUpdate(info, email, []);
     assert.deepEqual(kept?.kind === 'info' && kept.instructions, ['Bags must be clear.']);
+    const entry = checkUpdate({ ...info, doors_time: '19:00', entrance: 'South Lobby' }, { ...email, body: `${email.body} Use the south lobby.` }, []);
+    assert.deepEqual(entry?.kind === 'info' && [entry.doors, entry.entrance], ['19:00', 'South lobby']);
+    const invented = checkUpdate({ ...info, doors_time: '18:00', entrance: 'Gate 4' }, email, []);
+    assert.deepEqual(invented?.kind === 'info' && [invented.doors, invented.entrance], [null, null]);
     const strict = { ...email, body: 'Wilco on April 17. No re-entry is allowed. Bags up to 20 inches.\nNo\nRe-entry after 9\nCameras are allowed\nonly if they are small.' };
     const cut = ['Re-entry is allowed.', 're-entry is allowed.', 'Bags up to $20 inches.', 'Cameras are allowed', 'No re-entry is allowed.'];
     const whole = checkUpdate({ ...info, instructions: cut }, strict, []);
