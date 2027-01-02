@@ -127,6 +127,7 @@ export async function changeSchedule(
     .set({
       date,
       venueId,
+      ...(!sameVenue && { listedProductionId: null }),
       ticketStatus: to.status === 'cancelled' ? 'cancelled' : show.ticketStatus === 'cancelled' ? null : show.ticketStatus,
       // A run or a festival keeps its length.
       ...(show.endDate && show.date && date && { endDate: addDays(show.endDate, (Date.parse(date) - Date.parse(show.date)) / 86_400_000) }),

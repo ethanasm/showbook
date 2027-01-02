@@ -5,9 +5,9 @@
  */
 import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { eq, inArray, like } from 'drizzle-orm';
+import { eq, inArray, isNotNull, like } from 'drizzle-orm';
 import {
-  announcements, db, listedProductions, listingReads, performances, performers, showNotices, shows, userPerformerFollows, userVenueFollows, users, venues,
+  announcements, db, listedPerformances, listedProductions, listingReads, performances, performers, showNotices, shows, userPerformerFollows, userRegions, userVenueFollows, users, venues,
 } from '@showbook/db';
 import { appRouter, createContext, getNotice, readFeed } from '@showbook/api';
 import { runListings, type ListingSource } from '@showbook/scrapers';
@@ -153,10 +153,12 @@ describe('a theatre that names only its runs', () => {
     const calendar = (await readFeed(db, /([a-z2-7]{24})\.ics$/.exec(url)![1]!, NOW))!.replace(/\r\n /g, '');
     assert.match(calendar, /^LOCATION:Creativity Theater\\, 221 4th Street\\, San Francisco\\, CA/m);
 
-    const { venueId: home } = evening;
-    await db.update(shows).set({ venueId: (await venueOf(CLUB)).id }).where(eq(shows.id, show.id));
-    assert.equal((await api().shows.detail({ showId: show.id })).place, null, 'it moved to another venue');
-    await db.update(shows).set({ venueId: home }).where(eq(shows.id, show.id));
+    await api().shows.update({
+      showId: show.id, kind: 'theatre', headliner: { name: 'Pilot Daughter' }, productionName: 'Pilot Daughter', date: '2027-03-06',
+      venue: { name: CLUB.venue.name, city: 'San Francisco', stateRegion: 'CA', country: 'US' },
+    });
+    const moved = await api().shows.detail({ showId: show.id });
+    assert.deepEqual([moved.venueId, moved.place], [(await venueOf(CLUB)).id, null], 'its owner moved it to another venue');
 
     // Once Rent is over everything left is there.
     delete runs['2026-2027-season/rent'];
@@ -192,6 +194,16 @@ describe('a theatre that names only its runs', () => {
 });
 
 describe('a club with one page of nights', () => {
+  it('takes nothing for gone when an entry can’t be told', async () => {
+    await night(NOW);
+    await follow(CLUB);
+    nights.a!.title = '';
+    await night(later(1));
+    const gone = await db.$count(listedPerformances, isNotNull(listedPerformances.missingSince));
+    assert.equal(gone, 0);
+    assert.ok(await listing('Pilot Act'));
+  });
+
   it('lists each night, and watching one saves that performance without a question', async () => {
     const [act, opener] = await db.insert(performers).values([{ name: 'Pilot Act' }, { name: 'Pilot Opener' }]).returning();
     await night(NOW);
@@ -238,6 +250,81 @@ describe('a club with one page of nights', () => {
     await db.insert(performances).values({ source: 'ticketmaster', sourceId: `${P}-tm`, venueId, announcementId: theirs!.id, localDate: '2027-01-17', localTime: '20:00' });
     assert.partialDeepStrictEqual(await night(later(1)), { duplicates: 1, removed: 1 });
     assert.deepEqual((await feed()).filter((item) => item.venueId === venueId).map((item) => item.headliner).sort(), ['Pilot Act: The Tour', 'Pilot Full']);
+  });
+});
+
+describe('a saved show whose listing leaves Discover', () => {
+  const place = { name: 'Creativity Theater', address: '221 4th Street' };
+  const save = async () => {
+    await night(NOW);
+    const venueId = await follow(THEATRE);
+    const item = (await listing('Pilot Daughter'))!;
+    const show = await api().discover.watchlist({ announcementId: item.id });
+    await api().sales.setDate({ showId: show.id, choice: { date: '2027-03-06', time: '19:30' } });
+    const placeNow = async () => (await api().shows.detail({ showId: show.id })).place;
+    assert.deepEqual(await placeNow(), place);
+    return { venueId, item, show, placeNow };
+  };
+
+  it('keeps its stage while they are off, and is the same show when they are back', async () => {
+    const { item, show, placeNow } = await save();
+    await night(later(1), false);
+    assert.equal(await listing('Pilot Daughter'), undefined);
+    assert.deepEqual(await placeNow(), place);
+    await night(later(2));
+    assert.deepEqual(await placeNow(), place);
+    assert.equal((await api().discover.watchlist({ announcementId: item.id })).id, show.id);
+  });
+
+  it('keeps its stage when Ticketmaster lists the run', async () => {
+    const { venueId, placeNow } = await save();
+    await db.insert(announcements).values({
+      venueId, kind: 'theatre', headliner: 'Pilot Daughter', productionName: 'Pilot Daughter', showDate: '2027-02-25', runStartDate: '2027-02-25', runEndDate: '2027-04-03',
+      onSaleStatus: 'on_sale', source: 'ticketmaster', sourceEventId: `${P}-run`,
+    });
+    assert.partialDeepStrictEqual(await night(later(1)), { duplicates: 1, removed: 1 });
+    assert.deepEqual(await placeNow(), place);
+  });
+});
+
+describe('a night that Ticketmaster lists after the club did', () => {
+  const ticketmaster = async (venueId: string, performerIds: { act: string; opener: string }, date: string, at: Date) => {
+    const [row] = await db.insert(announcements).values({
+      venueId, kind: 'concert', headliner: 'Pilot Act: The Tour', headlinerPerformerId: performerIds.act, support: ['Pilot Opener'], supportPerformerIds: [performerIds.opener],
+      showDate: date, onSaleStatus: 'on_sale', source: 'ticketmaster', sourceEventId: `${P}-${date}`, discoveredAt: at,
+    }).returning();
+    await db.insert(performances).values({ source: 'ticketmaster', sourceId: `${P}-${date}`, venueId, announcementId: row!.id, localDate: date, localTime: '20:00', firstSeenAt: at });
+  };
+  const notices = () => db.select().from(showNotices).where(eq(showNotices.userId, USER));
+
+  it('isn’t news again, whether it was there all along or told the day before', async () => {
+    const opener = (await db.insert(performers).values({ name: 'Pilot Opener' }).returning())[0]!.id;
+    await db.insert(userRegions).values({ userId: USER, cityName: 'San Francisco', latitude: 37.78, longitude: -122.44, radiusMiles: 30, active: true });
+    await db.insert(userPerformerFollows).values({ userId: USER, performerId: opener, followedAt: new Date('2026-12-01T00:00:00Z') });
+    await night(NOW);
+    const venueId = await follow(CLUB);
+    const tell = (at: Date) => findNotices(new Date(at.getTime() + 600_000), true, { userIds: [USER], venueIds: [venueId] });
+    await tell(NOW);
+    nights.c = { title: 'Pilot New', day: 'Wed 2.10', acts: ['Pilot Opener'] };
+    await night(later(1));
+    await tell(later(1));
+    assert.deepEqual((await notices()).map((row) => row.title), ['Pilot New']);
+
+    const act = (await db.insert(performers).values({ name: 'Pilot Act' }).returning())[0]!.id;
+    await ticketmaster(venueId, { act, opener }, '2027-01-17', later(2));
+    assert.partialDeepStrictEqual(await night(later(2)), { duplicates: 1, removed: 1 });
+    await tell(later(2));
+    assert.deepEqual((await notices()).map((row) => row.title), ['Pilot New'], 'nor is who opens');
+    await ticketmaster(venueId, { act, opener }, '2027-02-10', later(2));
+    assert.partialDeepStrictEqual(await night(later(2)), { duplicates: 2, removed: 1 });
+    await tell(later(2));
+    assert.deepEqual((await notices()).map((row) => row.title), ['Pilot New']);
+
+    // One that the club doesn't have is.
+    await ticketmaster(venueId, { act, opener }, '2027-03-10', later(3));
+    await night(later(3));
+    await tell(later(3));
+    assert.deepEqual((await notices()).flatMap((row) => row.dates).sort(), ['2027-02-10', '2027-03-10']);
   });
 });
 

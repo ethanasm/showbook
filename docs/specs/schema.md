@@ -18,6 +18,7 @@ The core entity. A live event as it relates to the user — both objective event
 | `date` | date | no | user input or enrichment | Start date. For festivals, this is day 1 |
 | `end_date` | date | yes | user input | Only used for multi-day festivals. Null for single-day shows |
 | `performance_id` | uuid | yes | system | The Performance this is for, when it is known |
+| `listed_production_id` | uuid | yes | system | What it was saved from on a venue's own website. Names its stage, also once the listing has left Discover. Cleared when the show moves to another venue |
 | `seat` | string | yes | user input | e.g. "ORCH L · 14", "GA FLOOR". Null for `watching` |
 | `price_paid` | decimal | yes | user input | What the user actually paid. Null for `watching` |
 | `tour_name` | string | yes | enrichment (setlist.fm) | |

@@ -5,8 +5,11 @@ import { linkOf, textIn, withClass } from './dom';
 import type { ListedProduction } from './read';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const TIME = /\bshow:? *(\d{1,2})(?::(\d{2}))? *([ap])\.?m/i;
-const key = (name: string) => name.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const TIME = /\bshow:? *(1[0-2]|0?[1-9])(?::([0-5]\d))? *([ap])\.?m/i;
+/** To another venue. "Moved to February 11" is the same one. */
+const ELSEWHERE = /\bmoved to (?!the \d|\d|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b)/i;
+/** " com truise ", so that only whole words match. */
+const words = (name: string) => ` ${name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 
 /**
  * The list gives "Sat" and "1.2" and no year. The weekday settles which year
@@ -56,13 +59,13 @@ export function parseTicketWebList(html: string, pageUrl: string, timeZone: stri
     const button = withClass(item, 'tw-buy-tix-btn')[0];
     const label = textIn(button) ?? '';
     const ticketUrl = linkOf(button, pageUrl);
-    if (/\bmoved to\b/i.test(`${title} ${label}`)) {
+    if (ELSEWHERE.test(`${title} ${label}`)) {
       // It goes on, somewhere else.
       productions.set(url, { url, title: title.replace(/\s*[-–—(]*\s*\bmoved to\b.*$/i, '') || title, performances: [], saleState: 'moved' });
       continue;
     }
     const time = TIME.exec(textIn(withClass(item, 'tw-event-time')[0]) ?? '');
-    const localTime = time && Number(time[1]) <= 12
+    const localTime = time
       ? `${String((Number(time[1]) % 12) + (time[3]!.toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0')}:${time[2] ?? '00'}`
       : null;
     const soldOut = /^sold[ -]?out\b/i.test(label);
@@ -71,7 +74,7 @@ export function parseTicketWebList(html: string, pageUrl: string, timeZone: stri
       .flatMap((el) => DomUtils.getElementsByTagName('span', el))
       .flatMap((el) => textIn(el) ?? [])
       // "with Com Truise, Matthew Dear" under "Com Truise b2b Matthew Dear".
-      .filter((act) => !key(title).includes(key(act)) && !/\b(tbd|tba|special guests?)\b/i.test(act));
+      .filter((act) => !(words(act).trim() && words(title).includes(words(act))) && !/\b(tbd|tba|special guests?)\b/i.test(act));
     const heading = `${title} ${label}`;
     productions.set(url, {
       url,

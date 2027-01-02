@@ -95,6 +95,7 @@ export async function withListings<T extends { id: string; performanceDates: str
   return items.map((item) => {
     const listing = found.get(item.id);
     if (listing && (listing.performances > 1 || item.performanceDates?.length !== 1)) return { ...item, listing };
-    return rooms.has(item.id) ? { ...item, room: rooms.get(item.id) } : item;
+    const room = listing?.room ?? rooms.get(item.id);
+    return room ? { ...item, room } : item;
   });
 }

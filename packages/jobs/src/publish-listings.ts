@@ -193,8 +193,9 @@ async function takeOut(tx: Tx, id: string, replacement?: string): Promise<number
  * Taking a row out of Discover drops its links to the shows people saved.
  * When it comes back they are theirs again, or saving would make a second
  * show. One saved without a date has no performance to go by, so the title
- * and the place decide. One with a day but no performance may have been added by
- * hand, and "Remove from Saved" deletes what is linked, so it is left alone.
+ * and the place decide. One with a day but no performance that doesn't say it
+ * was saved from this may have been added by hand, and "Remove from Saved"
+ * deletes what is linked, so it is left alone.
  * One show each, for the same reason.
  */
 async function linkSavedShows(
@@ -213,6 +214,7 @@ async function linkSavedShows(
         isNull(showAnnouncementLinks.showId),
         hasNoShowFor(tx, production.id),
         or(
+          eq(shows.listedProductionId, production.id),
           eq(performances.announcementId, production.id),
           and(
             isNull(shows.performanceId),
@@ -222,8 +224,17 @@ async function linkSavedShows(
         ),
       ),
     )
-    .orderBy(shows.userId, sql`${shows.performanceId} is null`, shows.createdAt, shows.id);
+    .orderBy(shows.userId, sql`${shows.listedProductionId} is distinct from ${production.id}`, sql`${shows.performanceId} is null`, shows.createdAt, shows.id);
   await link(tx, unlinked, production.id);
+  // Kept with the show, for when this leaves Discover. One that moved to another venue has left it.
+  await tx
+    .update(shows)
+    .set({ listedProductionId: production.id })
+    .where(and(
+      eq(shows.venueId, venueId),
+      isNull(shows.listedProductionId),
+      inArray(shows.id, tx.select({ id: showAnnouncementLinks.showId }).from(showAnnouncementLinks).where(eq(showAnnouncementLinks.announcementId, production.id))),
+    ));
 }
 
 async function link(tx: Tx, saved: { showId: string }[], announcementId: string): Promise<void> {

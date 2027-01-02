@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
-import { announcements, listedPerformances, listedProductions, performances, showAnnouncementLinks, showPlans, shows as savedShows, showSchedules, type Database } from '@showbook/db';
+import { listedPerformances, listedProductions, performances, showPlans, shows as savedShows, showSchedules, type Database } from '@showbook/db';
 import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock, type StagePlace } from '@showbook/shared';
 import { nightOf, scheduleChangesOn } from './schedule/night';
 import { showAlertsOn } from './show-alerts';
@@ -105,14 +105,10 @@ export interface ShowEvening {
 export async function placesOf(db: Pick<Database, 'select'>, showIds: string[]): Promise<Map<string, StagePlace>> {
   if (!showAlertsOn() || showIds.length === 0) return new Map();
   const rows = await db
-    .select({ showId: showAnnouncementLinks.showId, name: listedProductions.room, address: listedProductions.roomAddress })
-    .from(showAnnouncementLinks)
-    // A production has the same id in Discover.
-    .innerJoin(listedProductions, eq(listedProductions.id, showAnnouncementLinks.announcementId))
-    // One that moved to another venue isn't on that stage.
-    .innerJoin(announcements, eq(announcements.id, listedProductions.id))
-    .innerJoin(savedShows, and(eq(savedShows.id, showAnnouncementLinks.showId), eq(savedShows.venueId, announcements.venueId)))
-    .where(and(inArray(showAnnouncementLinks.showId, showIds), isNotNull(listedProductions.room), isNotNull(listedProductions.roomAddress)));
+    .select({ showId: savedShows.id, name: listedProductions.room, address: listedProductions.roomAddress })
+    .from(savedShows)
+    .innerJoin(listedProductions, eq(listedProductions.id, savedShows.listedProductionId))
+    .where(and(inArray(savedShows.id, showIds), isNotNull(listedProductions.room), isNotNull(listedProductions.roomAddress)));
   return new Map(rows.map(({ showId, name, address }) => [showId, { name: name!, address: address! }]));
 }
 

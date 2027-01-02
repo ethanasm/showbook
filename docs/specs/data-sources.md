@@ -566,6 +566,10 @@ Results go to `listed_productions` and `listed_performances`. With `VENUE_SHOWS=
 - Saving one asks which performance. The saved show points at that performance, so a 7 PM on a day that also has a 1 PM stays a 7 PM. "Save without a date" saves the run with no date.
 - Someone who already has tickets is not moved to another performance. "I have tickets" still asks for the day only.
 - A performance the site moves does not yet change the date of a show someone saved.
+- The same goes for a night a club moves to another venue ("moved to" a day or date is still here): it leaves Discover, a saved show keeps the old place and date, and nobody is told yet.
+- A run the site extends doesn't send an "extension" notice; the new last day just shows.
+- A saved show remembers the production it came from (`shows.listed_production_id`), so it keeps its stage when the listing leaves Discover and is found again when it returns.
+- A night that Ticketmaster lists after the venue's own site did isn't news a second time, and neither is a support act the site had named.
 
 **When tickets open:**
 

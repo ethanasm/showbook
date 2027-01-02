@@ -29,7 +29,7 @@ const same = (a: Date | null, b: Date | null) => a?.getTime() === b?.getTime();
  * whether the page or our reading of it broke.
  */
 export async function storeRead(
-  { id: source, timeZone, site }: ListingSource,
+  { id: source, timeZone, site, indexUrl: listUrl }: ListingSource,
   read: SourceRead,
   readAt: Date,
 ): Promise<StoredRead> {
@@ -120,13 +120,15 @@ export async function storeRead(
     }
 
     const notRead = new Set([...read.failed, ...read.skipped]);
-    const checked = before.filter((b) => !b.missingSince && !notRead.has(b.url));
+    // One on the list that couldn't be told which it is may be any of them.
+    const unnamed = notRead.has(listUrl);
+    const checked = before.filter((b) => !b.missingSince && !unnamed && !notRead.has(b.url));
     const gone = checked.filter((b) => !seen.has(b.id)).map((b) => b.id);
     if (gone.length > 0) {
       await tx.update(listedPerformances).set({ missingSince: readAt }).where(inArray(listedPerformances.id, gone));
     }
     const listed = new Set(read.productions.map((p) => p.url));
-    const runsChecked = runsBefore.filter((b) => !b.missingSince && !notRead.has(b.url));
+    const runsChecked = runsBefore.filter((b) => !b.missingSince && !unnamed && !notRead.has(b.url));
     const runsGone = runsChecked.filter((b) => !listed.has(b.url)).map((b) => b.id);
     if (runsGone.length > 0) {
       await tx.update(listedProductions).set({ missingSince: readAt }).where(inArray(listedProductions.id, runsGone));

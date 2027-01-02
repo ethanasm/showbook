@@ -38,7 +38,8 @@ export const isSiteProblem = (err: unknown): err is Error =>
 export async function readSource(source: ListingSource, now: Date): Promise<SourceRead> {
   if (source.site === 'ticketweb') {
     const page = await fetchHtml(source.indexUrl);
-    return { ...parseTicketWebList(page.html, page.url, source.timeZone, now), skipped: [] };
+    const { productions, failed } = parseTicketWebList(page.html, page.url, source.timeZone, now);
+    return { productions, failed: failed.map((url) => (url === page.url ? source.indexUrl : url)), skipped: [] };
   }
   const index = await fetchPage(source.indexUrl);
   const urls = new Set<string>();

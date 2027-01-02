@@ -30,6 +30,8 @@ interface Night {
   /** Who else plays that night. */
   supportIds: string[];
   seenAt: Date;
+  /** What the venue's own website calls it, where Ticketmaster's listing took its place. */
+  onSiteAs?: string;
 }
 
 interface Listing {
@@ -91,6 +93,45 @@ const fromFirstRead = (id: SQL | AnyColumn) => sql<boolean>`EXISTS (
   SELECT 1 FROM listed_productions p
   WHERE p.id = ${id} AND p.first_seen_at < (SELECT min(f.first_seen_at) FROM listed_productions f WHERE f.source = p.source) + interval '1 hour')`;
 
+/**
+ * A listing of Ticketmaster's that the venue's own website has too, which then
+ * leaves Discover: a concert at that time, or the same title. The night isn't
+ * news for being listed a second time.
+ */
+const sameNight = sql`q.venue_id = t.venue_id AND q.local_date = t.local_date AND q.local_time = t.local_time
+  AND t.source = 'ticketmaster' AND lp.status = 'scheduled' AND lp.missing_since IS NULL
+  AND (ta.kind = 'concert' OR lower(coalesce(ta.production_name, ta.headliner)) = lower(pr.title))`;
+
+/** That the venue's website had them on the bill of \`a\` already. */
+const onSiteBill = sql`EXISTS (
+  SELECT 1 FROM performances t
+  JOIN announcements ta ON ta.id = t.announcement_id
+  JOIN performances q ON q.venue_id = t.venue_id
+  JOIN listed_performances lp ON lp.id::text = q.source_id
+  JOIN listed_productions pr ON pr.id = lp.production_id
+  WHERE t.announcement_id = a.id AND ${sameNight}
+    AND lower(p.name) IN (SELECT lower(name) FROM unnest(pr.support) AS name))`;
+
+/** The nights of these venues that Ticketmaster and the venue's website both have, by Ticketmaster's performance. */
+async function nightsOnSite(venueIds: string[]): Promise<Map<string, { title: string; seenAt: Date }>> {
+  if (venueIds.length === 0) return new Map();
+  const rows = await db.execute<{ id: string; title: string; seen_at: Date | string; started_at: Date | string }>(sql`
+    SELECT DISTINCT ON (t.id) t.id, pr.title, lp.first_seen_at AS seen_at,
+      (SELECT min(f.first_seen_at) FROM listed_productions f WHERE f.source = pr.source) AS started_at
+    FROM performances t
+    JOIN announcements ta ON ta.id = t.announcement_id
+    JOIN performances q ON q.venue_id = t.venue_id
+    JOIN listed_performances lp ON lp.id::text = q.source_id
+    JOIN listed_productions pr ON pr.id = lp.production_id
+    WHERE ${inArray(sql`t.venue_id`, venueIds)} AND ${sameNight}
+    ORDER BY t.id, lp.first_seen_at`);
+  return new Map([...rows].map((row) => [row.id, { title: row.title, seenAt: sinceFirstRead(new Date(row.seen_at), new Date(row.started_at)) }]));
+}
+
+/** All that a venue's first read found had been there all along. */
+const sinceFirstRead = (seenAt: Date, startedAt: Date | null): Date =>
+  startedAt !== null && seenAt.getTime() - startedAt.getTime() < 3_600_000 ? new Date(0) : seenAt;
+
 /** Notes who is new on each bill. The first time everyone counts as known. */
 async function recordSupports(now: Date, since: Date, venueIds?: string[]): Promise<Map<string, Map<string, Date>>> {
   const [started] = await db
@@ -102,6 +143,7 @@ async function recordSupports(now: Date, since: Date, venueIds?: string[]): Prom
   // One who was on the bill when it was listed has been there since then, and not since this run.
   const seenAt = sql`CASE
     WHEN ${!started} THEN NULL
+    WHEN ${onSiteBill} THEN NULL
     WHEN ${fromFirstRead(sql`a.id`)} AND NOT EXISTS (SELECT 1 FROM announcement_supports known WHERE known.announcement_id = a.id) THEN NULL
     WHEN a.discovered_at > ${since.toISOString()}::timestamptz
       AND NOT EXISTS (SELECT 1 FROM announcement_supports known WHERE known.announcement_id = a.id) THEN a.discovered_at
@@ -231,7 +273,6 @@ async function readListings(venueIds: string[], ids: string[], today: string, no
       performance: performances,
       // A venue's own website was read before its shows were put in Discover.
       listedAt: listedPerformances.firstSeenAt,
-      // All that its first read found had been there all along.
       startedAt: sql<Date | null>`(SELECT min(l.first_seen_at) FROM listed_productions l WHERE l.source = ${listedProductions.source})`.mapWith(listedProductions.firstSeenAt),
     })
     .from(performances)
@@ -239,13 +280,15 @@ async function readListings(venueIds: string[], ids: string[], today: string, no
     .leftJoin(listedPerformances, sql`${listedPerformances.id}::text = ${performances.sourceId}`)
     .leftJoin(listedProductions, eq(listedProductions.id, listedPerformances.productionId))
     .where(wanted);
+  const onSite = await nightsOnSite([...new Set(rows.map((row) => row.announcement.venueId))]);
   const nights = new Map<string, Night[]>();
   for (const { performance: p, listedAt, startedAt } of played) {
-    const seenAt = listedAt ?? p.firstSeenAt;
-    const baseline = startedAt !== null && seenAt.getTime() - startedAt.getTime() < 3_600_000;
+    const site = onSite.get(p.id);
+    const seenAt = sinceFirstRead(listedAt ?? p.firstSeenAt, startedAt);
     const night: Night = {
       date: p.localDate, time: p.localTime?.slice(0, 5) ?? null, performanceId: p.id, announcementId: p.announcementId!, supportIds: [],
-      seenAt: baseline ? new Date(0) : seenAt,
+      seenAt: site && site.seenAt < seenAt ? site.seenAt : seenAt,
+      ...(site && { onSiteAs: site.title }),
     };
     const others = nights.get(night.announcementId) ?? [];
     // A listing whose nights were all called off has none left, and its dates don't stand in for them.
@@ -364,10 +407,12 @@ async function noticesFor(tx: Tx, userId: string, news: News[], now: Date, { art
     if (!onlyBill && close && !reasons.includes('artist') && wasThere(seen, listing.performerId, at)) reasons.push('seen');
 
     // Who else of theirs is on the bill, and on one we knew, whether any of them is new.
-    const before = await tx
-      .select({ dates: showNotices.dates, performerIds: showNotices.performerIds })
+    // Also under the name the venue's website gave it.
+    const before = (await tx
+      .select({ subject: showNotices.subject, title: showNotices.title, dates: showNotices.dates, performerIds: showNotices.performerIds })
       .from(showNotices)
-      .where(and(eq(showNotices.userId, userId), eq(showNotices.subject, item.subject)));
+      .where(and(eq(showNotices.userId, userId), eq(showNotices.venueId, listing.venueId))))
+      .filter((row) => row.subject === item.subject || item.nights.some((night) => night.onSiteAs === row.title && row.dates.includes(night.date)));
     const told = before.flatMap((row) => row.performerIds);
     const bill = (follows: Map<string, Date | null>) => {
       if (!close) return [];

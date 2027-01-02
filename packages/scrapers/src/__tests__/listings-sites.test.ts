@@ -71,6 +71,7 @@ describe('a club’s list', () => {
 
   it('leaves the headliner out of the support', () => {
     assert.deepEqual(one({ title: 'Com Truise b2b Matthew Dear', acts: ['Com Truise', 'Matthew Dear', 'Third'] }).support, ['Third']);
+    assert.deepEqual(one({ title: 'Yesterday', acts: ['Yes', '!!!'] }).support, ['Yes', '!!!'], 'other names');
   });
 
   it('tells sold out, not on sale, called off, put off and moved away apart', () => {
@@ -80,13 +81,15 @@ describe('a club’s list', () => {
     assert.equal(one({ title: 'POSTPONED: STS9' }).performances[0]!.status, 'postponed');
     assert.partialDeepStrictEqual(one({ title: 'strongboi - MOVED TO CASTRO THEATRE' }), { title: 'strongboi', saleState: 'moved', performances: [] });
     assert.partialDeepStrictEqual(one({ label: 'SHOW MOVED TO CASTRO' }), { saleState: 'moved', performances: [] });
+    for (const label of ['MOVED TO FEBRUARY 11', 'Moved to 2/11', 'moved to Sunday']) assert.partialDeepStrictEqual(one({ label }), { saleState: null, performances: [{ status: 'scheduled' }] });
+    assert.equal(one({ label: 'Moved to Sunset Hall' }).saleState, 'moved');
     assert.deepEqual(parse({ title: 'Lotus Two-Day Pass' }).productions, []);
   });
 
   it('reads noon, midnight and half hours, and no time at all', () => {
     assert.deepEqual(
-      ['Show: 12:00 PM', 'Show: 12:30 AM', 'Doors: 1:00 PM | Show: 2:30 PM', 'Show 7pm', 'Show: 13:00 PM', ''].map((time) => one({ time }).performances[0]!.localTime),
-      ['12:00', '00:30', '14:30', '19:00', null, null],
+      ['Show: 12:00 PM', 'Show: 12:30 AM', 'Doors: 1:00 PM | Show: 2:30 PM', 'Show 7pm', 'Show: 13:00 PM', 'Show: 7:75 PM', 'Show: 0:30 PM', ''].map((time) => one({ time }).performances[0]!.localTime),
+      ['12:00', '00:30', '14:30', '19:00', null, null, null, null],
     );
   });
 

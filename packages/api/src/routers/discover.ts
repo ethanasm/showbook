@@ -1055,6 +1055,8 @@ export const discoverRouter = router({
             venueId: announcement.venueId,
             date: showDate,
             performanceId: chosen?.id ?? null,
+            // A venue's own listing has the id of its production.
+            listedProductionId: announcement.sourceEventId?.startsWith(LISTING_PREFIX) ? announcement.id : null,
             endDate: showEndDate,
             productionName:
               isRun || isProduction || announcement.kind === 'festival'
