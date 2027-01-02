@@ -17,7 +17,7 @@ import { IPAD_11_LANDSCAPE, IPAD_11_PORTRAIT } from './viewports';
 // A screen that adopts a split or two-column layout (Tasks 4.1, 4.3, 4.4,
 // 4.8, and 4.2's Shows) adds one line to ROTATION_CASES:
 //
-//   rotationCase('rotation-home-action-sheet', 'home', openSheet('More actions for The Midnight')),
+//   rotationCase('rotation-show-action-sheet', 'shows', openSheet('More actions for The Midnight')),
 //
 // The route comes from SIZE_CLASS_ROUTES (its task labels the test), and
 // `open` is whatever opens the sheet on that screen. A sheet that holds
@@ -60,7 +60,14 @@ export const openSheet = (buttonName: string) => async (page: Page) => {
 
 export const ROTATION_CASES: RotationCase[] = [
   rotationCase('rotation-show-action-sheet', 'shows', openSheet('More actions for The Midnight')),
-  rotationCase('rotation-home-action-sheet', 'home', openSheet('More actions for The Midnight')),
+  rotationCase('rotation-home-action-sheet', 'home', async (page) => {
+    // Home's rows have no More button; a long press opens their actions.
+    const box = (await page.getByTestId(/^home-row-/).first().boundingBox())!;
+    await page.mouse.move(box.x + 90, box.y + 30);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+  }),
   rotationCase('rotation-show-detail-sheet', 'show-detail', openSheet('Show options')),
   // Show detail swaps its tree at 900 (ticket column + tabs vs stacked).
   // Mark ticketed is a form: what the user typed must survive the turn.

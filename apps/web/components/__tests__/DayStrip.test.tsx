@@ -1,45 +1,40 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { DayStrip, addDays } from '../../app/(app)/discover/DayStrip';
+import { DayStrip } from '../../app/(app)/discover/DayStrip';
 
 beforeEach(() => cleanup());
 
-describe('addDays', () => {
-  it('adds calendar days across month and year ends', () => {
-    assert.equal(addDays('2026-12-10', 0), '2026-12-10');
-    assert.equal(addDays('2026-12-31', 1), '2027-01-01');
-    assert.equal(addDays('2027-02-28', 1), '2027-03-01');
-  });
-});
+const DAYS = ['2026-12-10', '2026-12-12', '2027-01-04'];
 
 describe('DayStrip', () => {
-  it('names each day starting with its visible text', () => {
+  it('starts with all dates, then the days with shows, and says which is picked', () => {
     const { getAllByRole } = render(
-      <DayStrip today="2026-12-10" selected="2026-12-11" onJump={() => {}} />,
+      <DayStrip today="2026-12-10" days={DAYS} selected="2026-12-12" onPick={() => {}} />,
     );
-    const group = getAllByRole('group', { name: 'Jump to a day' })[0];
-    const days = Array.from(group.querySelectorAll('button.discover-day'));
-    assert.equal(days.length, 7);
-    assert.match(days[0].textContent ?? '', /^Today 10, Thursday, December 10$/);
-    assert.match(days[1].textContent ?? '', /^Fri 11 December$/);
-    assert.equal(days[1].getAttribute('aria-pressed'), 'true');
-    assert.equal(days[0].getAttribute('aria-label'), null);
+    const buttons = Array.from(
+      getAllByRole('group', { name: 'Filter by date' })[0].querySelectorAll('button.discover-day'),
+    );
+    assert.deepEqual(buttons.map((b) => b.textContent), ['All dates', 'Today10', 'Sat12', 'Mon4']);
+    assert.deepEqual(buttons.map((b) => b.getAttribute('aria-pressed')), ['false', 'false', 'true', 'false']);
+    // The name starts with the visible text (WCAG 2.5.3), then says the whole date.
+    assert.equal(buttons[3].getAttribute('aria-label'), 'Mon 4, Monday, January 4');
   });
 
-  it('jumps on a day button', () => {
-    const jumps: string[] = [];
+  it('picks a day, and all dates again', () => {
+    const picked: (string | null)[] = [];
     const { getByRole } = render(
-      <DayStrip today="2026-12-10" selected={null} onJump={(d) => jumps.push(d)} />,
+      <DayStrip today="2026-12-10" days={DAYS} selected={null} onPick={(d) => picked.push(d)} />,
     );
     fireEvent.click(getByRole('button', { name: /^Sat 12/ }));
-    assert.deepEqual(jumps, ['2026-12-12']);
+    fireEvent.click(getByRole('button', { name: 'All dates' }));
+    assert.deepEqual(picked, ['2026-12-12', null]);
   });
 
-  it('falls back to a visible date input without showPicker, and jumps on the same date twice', () => {
-    const jumps: string[] = [];
+  it('falls back to a visible date input without showPicker, and takes the same date twice, but no day that has passed', () => {
+    const picked: (string | null)[] = [];
     const { getByRole, getByTestId, queryByRole } = render(
-      <DayStrip today="2026-12-10" selected={null} onJump={(d) => jumps.push(d)} />,
+      <DayStrip today="2026-12-10" days={DAYS} selected={null} onPick={(d) => picked.push(d)} />,
     );
     const input = getByTestId('discover-day-picker') as HTMLInputElement;
     (input as unknown as { showPicker?: unknown }).showPicker = undefined;
@@ -51,17 +46,19 @@ describe('DayStrip', () => {
     assert.equal(input.tabIndex, 0);
     assert.equal(input.getAttribute('aria-hidden'), null);
 
+    fireEvent.change(input, { target: { value: '2026-12-09' } });
+    assert.deepEqual(picked, []);
     fireEvent.change(input, { target: { value: '2027-01-04' } });
-    assert.deepEqual(jumps, ['2027-01-04']);
+    assert.deepEqual(picked, ['2027-01-04']);
     assert.equal(input.value, '');
     fireEvent.change(input, { target: { value: '2027-01-04' } });
-    assert.deepEqual(jumps, ['2027-01-04', '2027-01-04']);
+    assert.deepEqual(picked, ['2027-01-04', '2027-01-04']);
   });
 
   it('uses showPicker when the browser has it', () => {
     let opened = 0;
     const { getByRole, getByTestId } = render(
-      <DayStrip today="2026-12-10" selected={null} onJump={() => {}} />,
+      <DayStrip today="2026-12-10" days={DAYS} selected={null} onPick={() => {}} />,
     );
     const input = getByTestId('discover-day-picker') as HTMLInputElement;
     (input as unknown as { showPicker: () => void }).showPicker = () => { opened += 1; };
@@ -72,7 +69,7 @@ describe('DayStrip', () => {
 
   it('falls back when showPicker throws', () => {
     const { getByRole, getByTestId, queryByRole } = render(
-      <DayStrip today="2026-12-10" selected={null} onJump={() => {}} />,
+      <DayStrip today="2026-12-10" days={DAYS} selected={null} onPick={() => {}} />,
     );
     const input = getByTestId('discover-day-picker') as HTMLInputElement;
     (input as unknown as { showPicker: () => void }).showPicker = () => {

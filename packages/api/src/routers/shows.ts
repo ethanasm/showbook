@@ -462,12 +462,17 @@ export const showsRouter = router({
         orderBy: [desc(shows.date)],
         with: showsWithRelationsShape,
       });
-      // Only for shows still to come, or that may still be going on.
+      // Only for shows still to come, or that may still be going on. A
+      // postponed one waits for its new date past the old one.
       const recent = addDays(new Date().toISOString().slice(0, 10), -3);
-      const evenings = await loadEvenings(ctx.db, rows.filter((s) => s.date !== null && (s.endDate ?? s.date) >= recent));
+      const evenings = await loadEvenings(ctx.db, rows.filter((s) => s.date !== null && (s.state !== 'past' || (s.endDate ?? s.date) >= recent)));
       const named = await applyNestedVenueNameOverrides(ctx.db, userId, rows, (s) => s.venue);
       const listed = await withoutOldDates(ctx.db, userId, named);
-      return listed.map((s) => ({ ...s, clock: s.date === null ? null : (evenings.get(s.id)?.clock ?? null) }));
+      return listed.map((s) => ({
+        ...s,
+        clock: s.date === null ? null : (evenings.get(s.id)?.clock ?? null),
+        schedule: evenings.get(s.id)?.schedule ?? null,
+      }));
     }),
 
   /**

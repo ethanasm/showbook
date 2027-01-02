@@ -29,12 +29,11 @@ describe('onSaleParts', () => {
     assert.equal(onSaleParts(input, TODAY).detail, 'since Aug 7');
   });
 
-  it('uses the UTC calendar day, whatever the local timezone', () => {
-    // 01:00 UTC on Dec 11 is still Dec 10 in New York; the row says Dec 11.
-    assert.equal(
-      onSaleParts({ onSaleStatus: 'announced', onSaleDate: '2026-12-11T01:00:00.000Z' }, TODAY).detail,
-      'on sale Dec 11',
-    );
+  it("uses the venue's calendar day, whatever the local timezone", () => {
+    // 5 PM in Los Angeles on Dec 10.
+    const input = { onSaleStatus: 'announced', onSaleDate: '2026-12-11T01:00:00.000Z' } as const;
+    assert.equal(onSaleParts({ ...input, venue: { timeZone: 'America/Los_Angeles' } }, TODAY).detail, 'on sale today');
+    assert.equal(onSaleParts({ ...input, timeZone: 'Europe/London' }, TODAY).detail, 'on sale Dec 11');
   });
 
   it('has no date detail when sold out, cancelled, or with no date', () => {

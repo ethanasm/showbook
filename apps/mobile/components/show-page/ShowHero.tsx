@@ -19,7 +19,7 @@ import {
   type ShowNight,
 } from '@showbook/shared';
 
-import { ArrowUpRight, Eye, TicketCheck } from '@/lib/icons';
+import { ArrowUpRight, ChevronRight, Eye, TicketCheck } from '@/lib/icons';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 
@@ -55,6 +55,8 @@ export interface HeroAction {
   onPress: () => void;
   /** Leaves the app. */
   external?: boolean;
+  /** Opens another screen: an arrow onwards. */
+  onward?: boolean;
   testID?: string;
 }
 
@@ -64,14 +66,20 @@ export interface ShowHeroProps {
   title: string;
   /** Opens the artist, for a show that is one artist's. */
   onTitle?: () => void;
+  /** What VoiceOver says the title does. */
+  titleHint?: string;
+  /** For a ticket that has its actions on a long press. */
+  onLongPress?: () => void;
   onVenue?: () => void;
   photo: ImageSource | null;
   offline?: boolean;
   /** The one main button, on the stub. */
   action?: HeroAction | null;
+  /** A show that is only watched has nothing for a stub. Home gives it one, for its button. */
+  watchStub?: boolean;
 }
 
-export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline = false, action }: ShowHeroProps): React.JSX.Element {
+export function ShowHero({ show, night, title, onTitle, titleHint = 'Opens the artist', onLongPress, onVenue, photo, offline = false, action, watchStub = false }: ShowHeroProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const window = useWindowDimensions();
@@ -92,7 +100,9 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
     (show.ticketStatus === 'sold_out' && !held ? 'Sold out' : SHOW_STATE_LABELS[night.phase === 'past' ? 'past' : show.state]);
   // Without a connection the seat is worth more than a button that can't open.
   const saved = offline && night.look === 'night';
-  const stub = held && (ahead || night.look === 'night' || night.phase === 'wrap');
+  const stub = held
+    ? ahead || night.look === 'night' || night.phase === 'wrap'
+    : watchStub && show.state === 'watching';
   const seatFirst = Boolean(seat) && (saved || ahead);
   const big = seatFirst ? seat : night.lead;
   const small = ahead ? (seat ? night.lead : 'Ticketed') : seatFirst ? 'Saved seat' : night.hint;
@@ -151,11 +161,12 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
           <View style={styles.between}>
             <View style={styles.names}>
               {/* Still read as the page's heading; the room around it is only for fingers. */}
-              <Pressable onPress={onTitle} disabled={!onTitle} accessible={false} hitSlop={{ top: 12, bottom: 2 }}>
+              <Pressable onPress={onTitle} onLongPress={onLongPress} disabled={!onTitle} accessible={false} hitSlop={{ top: 12, bottom: 2 }}>
                 <Text
                   accessibilityRole="header"
-                  accessibilityHint={onTitle ? 'Opens the artist' : undefined}
+                  accessibilityHint={onTitle ? titleHint : undefined}
                   onPress={onTitle}
+                  onLongPress={onLongPress}
                   style={[styles.title, wide && styles.titleWide, { color: ink }]}
                 >
                   {title}
@@ -163,6 +174,7 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
               </Pressable>
               <Pressable
                 onPress={onVenue}
+                onLongPress={onLongPress}
                 accessibilityRole="link"
                 accessibilityLabel={`${show.venue.name}${city ? `, ${city}` : ''}`}
                 hitSlop={{ top: 6, bottom: 16 }}
@@ -201,12 +213,14 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
               >
                 {big}
               </Text>
-              <Text
-                testID="show-countdown"
-                style={[styles.hint, wide && styles.centred, { color: archive ? colors.muted : GOLD_INK }]}
-              >
-                {small}
-              </Text>
+              {small ? (
+                <Text
+                  testID="show-countdown"
+                  style={[styles.hint, wide && styles.centred, { color: archive ? colors.muted : GOLD_INK }]}
+                >
+                  {small}
+                </Text>
+              ) : null}
             </View>
             {saved ? (
               <Text style={[styles.bring, wide && styles.centred, { color: stubInk }]}>Bring your official ticket for entry.</Text>
@@ -223,6 +237,7 @@ export function ShowHero({ show, night, title, onTitle, onVenue, photo, offline 
               >
                 <Text style={[styles.buttonText, { color: archive ? colors.bg : ON_DARK }]}>{action.label}</Text>
                 {action.external ? <ArrowUpRight size={18} color={archive ? colors.bg : ON_DARK} strokeWidth={2} /> : null}
+                {action.onward ? <ChevronRight size={18} color={archive ? colors.bg : ON_DARK} strokeWidth={2} /> : null}
               </Pressable>
             ) : null}
           </View>
@@ -263,9 +278,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(22,22,24,0.08)',
     transform: [{ rotate: '3deg' }],
   },
-  stub: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 18, paddingVertical: 13 },
-  stubWide: { flexDirection: 'column', alignItems: 'stretch', justifyContent: 'center', gap: 16, width: 220, padding: 20 },
-  stubText: { flex: 1, minWidth: 0 },
+  // Large text has no room for the two side by side, so the button wraps under.
+  stub: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 18, paddingVertical: 13 },
+  stubWide: { flexDirection: 'column', alignItems: 'stretch', justifyContent: 'center', gap: 16, flexWrap: 'nowrap', width: 220, padding: 20 },
+  stubText: { flexGrow: 1, flexShrink: 1, flexBasis: 90 },
   stubTextWide: { minWidth: 0 },
   centred: { textAlign: 'center', maxWidth: undefined },
   lead: { fontFamily: 'Figtree 800', fontSize: 18, lineHeight: 21, letterSpacing: -0.45 },

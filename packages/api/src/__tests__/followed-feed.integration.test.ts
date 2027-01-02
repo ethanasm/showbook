@@ -13,6 +13,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, announcements, userVenueFollows, userVenueNames } from '@showbook/db';
+import { recordPerformance } from '../performances';
 import {
   callerFor,
   cleanupByPrefix,
@@ -74,6 +75,36 @@ describe('discover.followedFeed', () => {
 
   after(async () => {
     await cleanupByPrefix(PREFIX);
+  });
+
+  it('says when a show starts only when its source does, and every night agrees', async () => {
+    const startsAt = async () => {
+      const { items } = await callerFor(USER_ID).discover.followedFeed({});
+      const { startTime, timeZone } = items.find((item) => item.id === ANN_FUTURE)!;
+      return [startTime, timeZone];
+    };
+    const night = (sourceId: string, localTime: string | null, days = 7) =>
+      recordPerformance(db, {
+        source: 'ticketmaster',
+        sourceId: `${PREFIX}-${sourceId}`,
+        venueId: VENUE,
+        announcementId: ANN_FUTURE,
+        localDate: dateInFuture(days),
+        localTime,
+        timeZone: 'America/New_York',
+        seenAt: new Date(),
+      });
+    assert.deepEqual(await startsAt(), [undefined, undefined]);
+    await night('one', null);
+    assert.deepEqual(await startsAt(), [undefined, undefined], 'only the date is known');
+    await night('one', '20:00');
+    assert.deepEqual(await startsAt(), ['20:00', 'America/New_York']);
+    await night('two', '14:00', 8);
+    assert.deepEqual(await startsAt(), [undefined, undefined], 'two nights, two times');
+    await night('two', '14:00', -1);
+    assert.deepEqual(await startsAt(), ['20:00', 'America/New_York'], 'a matinee that is over says nothing');
+    const alert = await callerFor(USER_ID).discover.one({ announcementId: ANN_FUTURE });
+    assert.equal(alert?.startTime, '20:00', 'the same on the page an alert opens');
   });
 
   it('filters out announcements whose showDate is in the past', async () => {

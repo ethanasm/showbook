@@ -19,7 +19,7 @@
  *   time hadn't been rebuilt with `RNCMaskedView` linked, so the fallback path
  *   ran instead. Once the user installed a fresh native binary with MaskedView
  *   registered, the show-detail / song-detail / artist-detail / venue-detail /
- *   GetStartedHub heros all crashed on mount.
+ *   get-started heros all crashed on mount.
  *
  *   Web's `background-clip: text` is a paint-time effect on the existing text
  *   node — no nested view. RN has no equivalent that's safe under a parent

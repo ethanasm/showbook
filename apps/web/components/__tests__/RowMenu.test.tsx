@@ -510,3 +510,33 @@ describe('RowMenu on touch (no hover)', () => {
     assert.equal(rowClicks, 0);
   });
 });
+
+describe('a quiet RowMenu', () => {
+  const quiet = (calls: string[] = []) =>
+    render(
+      <RowMenu label="Phoebe" quiet items={items(calls)}>
+        <a href="#row">row</a>
+      </RowMenu>,
+    );
+
+  it('leaves hover alone and opens from right-click and ArrowDown', () => {
+    stubInput(true);
+    const calls: string[] = [];
+    const { container, getByRole, getByText, queryByRole } = quiet(calls);
+    fireEvent.mouseEnter(container.firstElementChild!);
+    assert.ok(!queryByRole('menu'));
+    fireEvent.contextMenu(getByText('row'), { clientX: 20, clientY: 20 });
+    fireEvent.click(getByText('Delete'));
+    assert.deepEqual(calls, ['delete']);
+    fireEvent.keyDown(getByText('row'), { key: 'ArrowDown' });
+    assert.ok(getByRole('menu'));
+  });
+
+  it('has no touch button, and a long press still opens the sheet', () => {
+    stubInput(false);
+    const { getByRole, getByText, queryByRole } = quiet();
+    assert.ok(!queryByRole('button', { name: /More actions/ }));
+    fireEvent.contextMenu(getByText('row'));
+    assert.ok(within(getByRole('dialog')).getByText('Edit'));
+  });
+});

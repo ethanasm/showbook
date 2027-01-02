@@ -34,6 +34,12 @@ export interface RowMenuProps {
   /** Names the row. The touch button is "More actions for {label}". */
   label: string;
   items: RowMenuItem[];
+  /**
+   * Leaves the row as it is: no hover strip and no touch button. The menu
+   * opens from right-click, the context-menu key and ArrowDown only, for
+   * rows whose actions are one tap away on the page they open.
+   */
+  quiet?: boolean;
   /** The row. The menu opens from hover, focus, right-click and the context-menu key. */
   children?: ReactNode;
 }
@@ -60,7 +66,7 @@ type Anchor = { x: number; y: number } | null;
  * hover and focus-within, or at the cursor on right-click. On touch it is
  * a "More actions" button that opens a sheet.
  */
-export function RowMenu({ label, items, children }: RowMenuProps) {
+export function RowMenu({ label, items, quiet = false, children }: RowMenuProps) {
   const hoverCapable = useHoverCapable();
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -73,7 +79,8 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
   const [sheet, setSheet] = useState(false);
 
   const popoverOpen =
-    hoverCapable && (hovered || focused || keyboard || context !== null);
+    hoverCapable &&
+    ((!quiet && (hovered || focused)) || keyboard || context !== null);
 
   /** The row's own focus target, outside the menu and the More button. */
   function rowTarget(): HTMLElement | null {
@@ -267,7 +274,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
   return (
     <div
       ref={rootRef}
-      className={`dbk-rm${hoverCapable ? "" : " dbk-rm--more"}`}
+      className={`dbk-rm${hoverCapable || quiet ? "" : " dbk-rm--more"}`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={(e) => {
@@ -293,7 +300,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
           {renderItems(true)}
         </div>
       )}
-      {!hoverCapable && (
+      {!hoverCapable && !quiet && (
         <button
           ref={moreRef}
           type="button"

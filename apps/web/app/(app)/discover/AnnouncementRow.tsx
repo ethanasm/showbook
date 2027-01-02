@@ -13,7 +13,15 @@ import {
   isRun,
 } from "./types";
 import { formatRunRange } from "@/lib/catalog-format";
-import { FEED_REASON_LABELS, isTicketmasterUrl, performanceCount, type FeedReason } from "@showbook/shared";
+import {
+  FEED_REASON_LABELS,
+  feedRowWords,
+  isTicketmasterUrl,
+  performanceCount,
+  unsaidDates,
+  onSaleDay,
+  type FeedReason,
+} from "@showbook/shared";
 import { WatchButton, type SavedShow } from "./WatchButton";
 
 /** "2027-01-20" or an ISO timestamp → "Jan 20", or "Jan 20, 2027" outside
@@ -44,11 +52,6 @@ function longDay(date: string): string {
   });
 }
 
-/** Calendar-day key of an on-sale timestamp, for "before / after today". */
-function dayKey(value: string | Date): string {
-  return isoString(value).slice(0, 10);
-}
-
 /** tRPC's transformer can hand timestamps over as Date objects (the server
  *  render does), although the type says string. */
 function isoString(value: string | Date): string {
@@ -62,7 +65,9 @@ function isoString(value: string | Date): string {
  *   no sale date                → "Announced" / "sale date not announced"
  */
 export function onSaleParts(
-  a: Pick<Announcement, "onSaleStatus" | "onSaleDate">,
+  a: Pick<Announcement, "onSaleStatus" | "onSaleDate" | "timeZone"> & {
+    venue?: { timeZone?: string | null };
+  },
   today: string,
 ): { status: string; detail: string | null } {
   const status = ON_SALE_STATUS_LABELS[a.onSaleStatus] ?? a.onSaleStatus;
@@ -75,10 +80,11 @@ export function onSaleParts(
       detail: a.onSaleStatus === "announced" ? "sale date not announced" : null,
     };
   }
-  const when = shortDate(a.onSaleDate, today);
-  if (!when) return { status, detail: null };
-  if (dayKey(a.onSaleDate) === today && a.onSaleStatus !== "on_sale") return { status, detail: "on sale today" };
-  const past = dayKey(a.onSaleDate) <= today;
+  const day = onSaleDay(a.onSaleDate, a.timeZone ?? a.venue?.timeZone);
+  if (day === null) return { status, detail: null };
+  const when = shortDate(day, today);
+  if (day === today && a.onSaleStatus !== "on_sale") return { status, detail: "on sale today" };
+  const past = day <= today;
   return { status, detail: past ? `since ${when}` : `on sale ${when}` };
 }
 
@@ -115,8 +121,8 @@ function downloadCalendar(announcementId: string) {
  * Below that (`tapForDetails`) the whole row opens a sheet with the full
  * details and those same actions, so no row needs a second button.
  *
- * `reasons` arrive in display order (venue, artist, region). A wide row shows
- * the first. `isNew` marks rows that are in today's digest snapshot.
+ * `reasons` arrive in display order (venue, artist, region); the details list
+ * them. `isNew` marks rows that are in today's digest snapshot.
  */
 export const AnnouncementRow = memo(function AnnouncementRow({
   announcement,
@@ -144,16 +150,10 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const isSoldOut = a.onSaleStatus === "sold_out";
   const isCancelled = a.onSaleStatus === "cancelled";
-  const isOnSale = a.onSaleStatus === "on_sale" || a.onSaleStatus === "presale";
   const runMode = isRun(a);
   const primaryReason = reasons[0];
-  const reasonTitle =
-    reasons.length > 1
-      ? reasons.map((r) => FEED_REASON_LABELS[r]).join(" · ")
-      : undefined;
   const title = a.productionName ?? a.headliner;
   const sale = onSaleParts(a, today);
-  const statusTone = isOnSale ? "positive" : isSoldOut || isCancelled ? "danger" : "neutral";
   // The company's row names the room it plays in, when that has its own name.
   const named = a.listing?.room ?? a.room;
   const room = named === a.venue.name ? null : named;
@@ -161,9 +161,8 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   const count = dateCount(a);
   const range = runRange(a);
   const support = a.support && a.support.length > 0 ? `with ${a.support.join(", ")}` : null;
-  // "since Aug 7" is history, so it waits in the details. A sale still to
-  // come is something to act on.
-  const saleAhead = sale.detail?.startsWith("on sale") ? sale.detail : null;
+  const words = feedRowWords(a, today);
+  const dates = showDate ? unsaidDates(a, today) : null;
   const watchable = !isNonWatchableKind(a.kind);
 
   const menuItems: RowMenuItem[] = [];
@@ -192,8 +191,6 @@ export const AnnouncementRow = memo(function AnnouncementRow({
     "discover-row",
     `discover-row--${a.kind}`,
     isWatching && "discover-row--watched",
-    runMode && "discover-row--run",
-    a.listing && "discover-row--listed",
     isSoldOut && "discover-row--sold-out",
     isCancelled && "discover-row--cancelled",
     tapForDetails && "discover-row--tap",
@@ -203,7 +200,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
 
   const row = (
     <div className={classes} data-testid="discover-row">
-      <div className="discover-row__headliner-cell">
+      <div className="discover-row__main">
         <div className="discover-row__headliner">
           {tapForDetails ? (
             <button
@@ -234,32 +231,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
             </span>
           )}
         </div>
-        <div className="discover-row__meta">
-          {showDate && (
-            <span data-testid="discover-row-date">{`${range ?? shortDate(a.showDate, today)} · `}</span>
-          )}
-          {/* The on-sale column only shows from 900 of list width, so the
-              status leads this line below that. */}
-          <span className={`discover-row__meta-status discover-row__tone--${statusTone}`}>
-            {saleAhead
-              ? a.onSaleStatus === "announced"
-                ? saleAhead.replace("on", "On")
-                : `${sale.status}, ${saleAhead}`
-              : sale.status}
-          </span>
-          <span className="discover-row__meta-dot">{" · "}</span>
-          {/* A run that doesn't say how many dates it has would look like one night. */}
-          {[KIND_LABELS[a.kind], count ?? (showDate ? null : range)].filter(Boolean).join(" · ")}
-          {((range && count && !showDate) || support) && (
-            <span className="discover-row__meta-more">
-              {[showDate || !count ? null : range, support].filter(Boolean).map((part) => ` · ${part}`)}
-            </span>
-          )}
-        </div>
-      </div>
-
-      <div className="discover-row__venue-cell">
-        <div className="discover-row__venue-name">
+        <div className="discover-row__venue">
           {tapForDetails ? (
             <span>{a.venue.name}</span>
           ) : (
@@ -267,34 +239,23 @@ export const AnnouncementRow = memo(function AnnouncementRow({
               {a.venue.name}
             </Link>
           )}
-          {/* An artist on tour can play a room of the same name elsewhere. */}
-          {a.venue.city && !reasons.includes("region") && (
-            <span className="discover-row__venue-city">, {a.venue.city}</span>
-          )}
-        </div>
-        <div className="discover-row__venue-sub">
-          {place}
-          {place && primaryReason && <span aria-hidden="true"> · </span>}
-          {primaryReason && (
-            <span
-              className={`discover-row__reason discover-row__reason--${primaryReason}`}
-              title={reasonTitle}
-              data-testid="discover-row-reason"
-            >
-              {FEED_REASON_LABELS[primaryReason]}
-              {reasons.length > 1 && (
-                <span className="discover-row__reason-more"> +{reasons.length - 1}</span>
-              )}
-            </span>
-          )}
+          {/* A company's room, or the city: an artist on tour can play a room
+              of the same name elsewhere. */}
+          {room ? ` · ${room}` : a.venue.city && !reasons.includes("region") ? `, ${a.venue.city}` : ""}
         </div>
       </div>
 
-      <div className="discover-row__onsale-cell">
-        <div className={`discover-row__status discover-row__tone--${statusTone}`}>
-          {sale.status}
-        </div>
-        {saleAhead && <div className="discover-row__onsale-detail">{saleAhead}</div>}
+      <div className="discover-row__meta">
+        {/* No day heading above it, and the words after this don't say when. */}
+        {dates && (
+          <span data-testid="discover-row-date">{`${dates.start === dates.end ? shortDate(dates.start, today) : formatRunRange(dates.start, dates.end)} · `}</span>
+        )}
+        <span className={`discover-row__tone--${words.tone}`} data-testid="discover-row-status">
+          {words.unsaid && <span className="sr-only">{words.unsaid}, </span>}
+          {words.lead}
+        </span>
+        {/* "12 dates" stays in one piece when the line wraps. */}
+        {` · ${words.rest.replace(/ (?=\w+$)/, "\u00a0")}`}
       </div>
 
       <div className="discover-row__actions">

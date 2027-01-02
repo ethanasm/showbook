@@ -26,7 +26,7 @@ import { showAlertsOn } from '../show-alerts';
 import { activeFollowIds } from '../active-follows';
 import { leavePerformance } from '../schedule/leave';
 import { applyNestedVenueNameOverrides } from '../venue-names';
-import { LISTING_PREFIX, listedChoices, withListings } from '../venue-listings';
+import { LISTING_PREFIX, listedChoices, withFeedFacts, withListings } from '../venue-listings';
 import {
   enqueueIngestVenue,
   enqueueIngestPerformer,
@@ -69,6 +69,7 @@ function feedColumns() {
       country: venues.country,
       latitude: venues.latitude,
       longitude: venues.longitude,
+      timeZone: venues.timeZone,
     },
   };
 }
@@ -281,7 +282,7 @@ export const discoverRouter = router({
       return {
         // Resolve the user's per-venue name aliases so a renamed venue
         // reads consistently across the feed rows and the Discover pills.
-        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
+        items: await withFeedFacts(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursor,
       };
     }),
@@ -295,7 +296,7 @@ export const discoverRouter = router({
       .leftJoin(performers, eq(announcements.headlinerPerformerId, performers.id))
       .where(and(eq(announcements.id, input.announcementId), stillUpcoming(requestToday(ctx))));
     const items = rows.map((r) => ({ ...r.announcement, headlinerImageUrl: r.headlinerImageUrl, venue: r.venue }));
-    const [item] = await withListings(db, await applyNestedVenueNameOverrides(db, ctx.session.user.id, items, (it) => it.venue));
+    const [item] = await withFeedFacts(db, await applyNestedVenueNameOverrides(db, ctx.session.user.id, items, (it) => it.venue));
     return item ?? null;
   }),
 
@@ -380,7 +381,7 @@ export const discoverRouter = router({
     }));
 
     return {
-      items: await withListings(
+      items: await withFeedFacts(
         db,
         await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue),
       ),
@@ -459,7 +460,7 @@ export const discoverRouter = router({
       }));
 
       return {
-        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
+        items: await withFeedFacts(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursor,
       };
     }),
@@ -650,7 +651,7 @@ export const discoverRouter = router({
       }
 
       return {
-        items: await withListings(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
+        items: await withFeedFacts(db, await applyNestedVenueNameOverrides(db, userId, items, (it) => it.venue)),
         nextCursors,
         hasRegions: true,
       };

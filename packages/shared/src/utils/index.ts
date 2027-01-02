@@ -18,7 +18,6 @@ export {
   isShowEffectivelyPast,
   parseLocalDate,
   isOnToday,
-  pickShowOnToday,
   SHOW_DAY_ROLLOVER_HOUR,
   showDaysAway,
   showDayWord,
@@ -26,6 +25,7 @@ export {
   type DateParts,
 } from './dates';
 export { formatClockTime, formatPerformanceDay, groupByMonth, performanceCount } from './performance-label';
+export { homeRowDate, homeRowDetail, homeSections, type HomeSections, type HomeShow } from './home';
 export { addDays, instantInZone, isShowOver, isTimeZone, showOverAt, type ShowSpan } from './venue-time';
 export {
   directionsUrl,

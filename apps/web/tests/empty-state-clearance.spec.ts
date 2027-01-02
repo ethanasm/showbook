@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { loginAsEmptyWorker } from './helpers/auth';
 
-// Routes whose empty state renders an action region. /home falls through to a
-// different surface (GetStartedHub) so we exercise it separately below.
+// Routes whose empty state renders an action region. /home has its own first
+// visit, exercised separately below.
 const EMPTY_STATE_ROUTES = ['/shows?view=upcoming', '/shows?view=past', '/discover', '/artists', '/venues', '/map'];
 
 test('empty-state action buttons clear the mobile bottom nav after scrolling', async ({
@@ -55,37 +55,11 @@ test('empty-state action buttons clear the mobile bottom nav after scrolling', a
     ).toBe(true);
   }
 
-  // Home renders GetStartedHub (expanded variant), which is its own
-  // surface — assert the last "door" is reachable above the bottom nav.
+  // Home's first visit fits above the bottom bar without scrolling.
   await page.goto('/home');
-  await page.waitForLoadState('domcontentloaded');
-  await page.locator('[data-testid="get-started-hub"]').first().waitFor({ state: 'attached', timeout: 15_000 });
-
-  const homeMeasurements = await page.evaluate(() => {
-    let cursor: HTMLElement | null = document.querySelector('[data-testid="get-started-hub"]');
-    while (cursor) {
-      const cs = getComputedStyle(cursor);
-      if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') {
-        cursor.scrollTop = cursor.scrollHeight;
-      }
-      cursor = cursor.parentElement;
-    }
-    const doors = Array.from(
-      document.querySelectorAll('[data-testid^="get-started-door-"]'),
-    ) as HTMLElement[];
-    const lastDoorBottom = doors.length
-      ? Math.max(...doors.map((d) => d.getBoundingClientRect().bottom))
-      : null;
-    const bottomBar = document.querySelector('.app-shell__bottom-bar') as HTMLElement | null;
-    return {
-      lastDoorBottom,
-      bottomBarTop: bottomBar?.getBoundingClientRect().top ?? null,
-    };
-  });
-
-  expect(homeMeasurements.lastDoorBottom).not.toBeNull();
-  expect(
-    homeMeasurements.lastDoorBottom! <= homeMeasurements.bottomBarTop!,
-    `/home: last door bottom (${homeMeasurements.lastDoorBottom}) overlaps bottom nav top (${homeMeasurements.bottomBarTop})`,
-  ).toBe(true);
+  const last = page.getByRole('main').getByTestId('home-empty-state').getByRole('link', { name: 'Explore shows' });
+  await expect(last).toBeVisible({ timeout: 15_000 });
+  const link = (await last.boundingBox())!;
+  const bar = (await page.locator('.app-shell__bottom-bar').boundingBox())!;
+  expect(link.y + link.height, '/home: Explore shows').toBeLessThanOrEqual(bar.y);
 });

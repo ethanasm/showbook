@@ -155,6 +155,14 @@ describe('ShowHero', () => {
     assert.equal(view.queryByTestId('show-stub'), null);
     assert.equal(view.getByTestId('show-status').textContent, 'Sold out');
   });
+
+  it('gives a watched show a stub where the page asks for one', () => {
+    const watched = { ...show, state: 'watching' as const, seat: null };
+    const view = render(
+      <ShowHero show={watched} night={showNight(watched, weekBefore)} title="Golden Hour" photo={null} watchStub action={<button>Show details</button>} />,
+    );
+    assert.match(view.getByTestId('show-stub').textContent!, /Show details/);
+  });
 });
 
 describe('OverviewTab', () => {

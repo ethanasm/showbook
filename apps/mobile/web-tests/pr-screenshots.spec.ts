@@ -51,10 +51,9 @@ const ROUTES: RouteSpec[] = [
     skipAuthSeed: true,
   },
   // Empty-state coverage (carries over from PR #250 visual review).
-  { name: '01-home', path: '/', ready: /Build your\s*showbook/i },
-  // Populated Home — exercises the hero show card, avatar-bearing rows,
-  // and the personalised greeting + stat strip. Photo URLs are set so
-  // the hero card and avatars try a fetch; the screenshot sandbox has
+  { name: '01-home', path: '/', ready: /Remember every show/ },
+  // Populated Home: the ticket and the lists. Photo URLs are set so
+  // the ticket tries a fetch; the screenshot sandbox has
   // no outbound, so RemoteImage's kind-coloured monogram fallback
   // takes over visually. That's the same code path real users hit when
   // performer.imageUrl is missing, so the screenshot is representative.
