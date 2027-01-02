@@ -28,7 +28,7 @@ export interface AlertSettings {
   /** HH:MM by the clock in `timeZone`. The same time twice: no quiet hours. */
   quietStart: string;
   quietEnd: string;
-  /** The clock quiet hours go by. What a phone says wins; a browser only fills it in. */
+  /** The clock quiet hours go by: that of the phone or browser they used last. */
   timeZone: string | null;
 }
 
@@ -88,7 +88,7 @@ export async function getAlertSettings(
     presalePrograms: prefs?.presalePrograms ?? [],
     quietStart: (prefs?.quietStart ?? '22:00').slice(0, 5),
     quietEnd: (prefs?.quietEnd ?? '08:00').slice(0, 5),
-    timeZone: prefs?.timeZone ?? (isTimeZone(hereZone) ? hereZone : null),
+    timeZone: isTimeZone(hereZone) ? hereZone : (prefs?.timeZone ?? null),
     pushAvailable: pushConfigured(),
     hasPhone: phone !== undefined,
     tier: access.tier,
@@ -116,8 +116,7 @@ export async function saveAlertSettings(db: Database, userId: string, input: Par
     .values({ userId, ...values, timeZone })
     .onConflictDoUpdate({
       target: userPreferences.userId,
-      // The screen showed the stored one, so the hours were meant by it.
-      set: { ...values, timeZone: timeZone && sql`coalesce(${userPreferences.timeZone}, ${timeZone})` },
+      set: { ...values, timeZone },
     });
 }
 

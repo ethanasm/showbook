@@ -620,6 +620,8 @@ describe('runDailyDigest', () => {
       .set({
         lastDigestComputedAt: new Date(),
         lastDigestSentAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+        // An earlier test sent today's. The two are only ever written together.
+        lastDigestDay: null,
       })
       .where(eq(userPreferences.userId, USER_WITH_ANNOUNCEMENT));
 

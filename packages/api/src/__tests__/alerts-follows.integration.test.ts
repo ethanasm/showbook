@@ -124,14 +124,17 @@ describe('alert settings', () => {
     assert.equal(row!.emailNotifications, false);
   });
 
-  it('quiet hours go by the stored clock, which a browser only fills in', async () => {
+  it('quiet hours go by the clock of the phone or browser used last', async () => {
     const { id } = await user('zones');
     process.env.SHOW_ALERTS = 'on';
     const from = (timeZone: string) => appRouter.createCaller(createContext({ session: { user: { id } }, timeZone }));
     assert.equal((await from('America/Denver').alerts.get())!.timeZone, 'America/Denver');
     await from('America/Denver').alerts.save({ quietStart: '21:00' });
     await from('Europe/Paris').alerts.save({ quietStart: '20:00' });
-    assert.equal((await from('Europe/Paris').alerts.get())!.timeZone, 'America/Denver');
+    const stored = async () => (await db.select().from(userPreferences).where(eq(userPreferences.userId, id)))[0]!.timeZone;
+    assert.equal(await stored(), 'Europe/Paris');
+    assert.equal((await from('not a place').alerts.get())!.timeZone, 'Europe/Paris');
+    assert.equal((await from('Asia/Tokyo').alerts.get())!.timeZone, 'Asia/Tokyo', 'before it is stored');
   });
 
   it('say what a plan covers', async () => {
