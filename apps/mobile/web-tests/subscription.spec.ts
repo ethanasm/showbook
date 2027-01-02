@@ -77,20 +77,33 @@ const PAYS_APPLE = { ...WITH_APPLE, ...TRIAL, pretend: false, appStoreKey: 'appl
 const WILCO = {
   id: 'wilco',
   title: 'Wilco',
-  day: 'Sat, Feb 20',
-  detail: '7 PM',
-  venue: 'Fox Theater',
+  day: 'Sat, Feb 20, 2027',
+  start: '7 PM PT' as string | null,
+  seat: null as string | null,
+  place: 'Fox Theater · Oakland',
   setlist: true,
-  until: '7 PM PST on Sat, Feb 20',
-  untilWithTicket: 'noon PST on Sun, Feb 21',
+  lookalike: false,
+  typed: false,
+  note: null as string | null,
+  until: 'Sat, Feb 20, 2027 · 7 PM PT',
+  ticketed: false,
 };
 const PLAY = { ...WILCO, id: 'play', title: 'The Play', setlist: false };
-const MATINEE = { ...PLAY, id: 'matinee', detail: '1 PM' };
+const MATINEE = { ...PLAY, id: 'matinee', start: '1 PM PT' };
+const TWINS = ['twin-1', 'twin-2'].map((id) => ({
+  ...PLAY, id, title: 'Summer Sky', start: null, seat: 'GA', lookalike: true,
+  note: id === 'twin-1' ? 'Matinee with Sam' : 'Evening with Alex',
+}));
 
 async function start(
   page: Page,
   first: typeof FRESH | null,
-  { listed = true, plan = null }: { listed?: boolean; plan?: object | null } = {},
+  {
+    listed = true,
+    plan = null,
+    shows = [WILCO, MATINEE, PLAY],
+    claimedElsewhere = false,
+  }: { listed?: boolean; plan?: object | null; shows?: (typeof WILCO)[]; claimedElsewhere?: boolean } = {},
 ): Promise<void> {
   let status = first;
   let paid = false;
@@ -110,20 +123,45 @@ async function start(
     if (names.includes('subscription.testEvent')) {
       status = { ...FRESH, state: 'ended', offer: { ...FRESH.offer, trialDays: 0 } };
     }
-    if (names.includes('pass.claim')) pass = WILCO;
+    if (names.includes('pass.claim')) pass = claimedElsewhere ? MATINEE : WILCO;
+    // A batch keys its inputs by position; the phone asks for these alone or together.
+    const input = (name: string) => {
+      const sent = route.request().postDataJSON() ?? JSON.parse(url.searchParams.get('input') ?? '{}');
+      const mine = url.searchParams.get('batch') === '1' ? sent[String(names.indexOf(name))] : sent;
+      return (mine?.json ?? {}) as { showId: string; time: string };
+    };
+    if (names.includes('pass.confirmStart')) {
+      const { showId, time } = input('pass.confirmStart');
+      const said = time === '19:00' ? '7 PM PT' : time;
+      shows = shows.map((show) => ({
+        ...show, lookalike: false, ...(show.id === showId && { start: said, typed: true }),
+      }));
+    }
     const locked = status !== null && ['none', 'unpaid', 'ended'].includes(status.state);
     const results = names.map((name) => {
       if (locked && !OPEN.some((prefix) => name.startsWith(prefix))) {
         const data = { code: 'FORBIDDEN', httpStatus: 403, path: name, subscriptionRequired: true };
         return { error: { json: { message: 'Needs a subscription', code: -32003, data } } };
       }
+      if (name === 'pass.claim' && claimedElsewhere) {
+        const data = { code: 'CONFLICT', httpStatus: 409, path: name };
+        return { error: { json: { message: 'Your pass is already used on another show.', code: -32009, data } } };
+      }
       const open = { open: plan ? paid && listed : !locked };
       const answers: Record<string, unknown> = {
         'subscription.status': status,
         'subscription.refresh': open,
         'pass.status': plan && { ...plan, tier: pass ? 'pass' : 'free', passAvailable: !pass, pass },
-        'pass.shows': [WILCO, MATINEE, PLAY, { ...PLAY, id: 'twin' }],
+        'pass.shows': shows,
       };
+      if (name === 'pass.ticket') {
+        const { showId } = input(name);
+        const show = shows.find(({ id }) => id === showId);
+        const other = show?.lookalike ? shows.find(({ id }) => id !== showId)?.id : null;
+        answers[name] = show?.lookalike || show?.typed
+          ? { show, zone: 'Pacific Time', time: show.typed ? '19:00' : null, other }
+          : null;
+      }
       const json = answers[name] ?? null;
       return { result: { data: { json } } };
     });
@@ -363,56 +401,122 @@ test('nothing mentions it while it is off', async ({ page }) => {
   await expect(page.getByTestId('me-subscription-row')).toHaveCount(0);
 });
 
-test('with plans, the app stays open and the Pro screen previews and uses the free pass', async ({ page }) => {
-  await start(page, null, { plan: { emailImport: true, subscription: FRESH } });
+const WITH_PLANS = { emailImport: true, passEmails: 0, subscription: FRESH };
+
+test('with plans, the app stays open, and the free pass goes on the show that was previewed', async ({ page }) => {
+  await start(page, null, { plan: WITH_PLANS });
   await page.goto('/me');
   const row = page.getByTestId('me-subscription-row');
   await expect(row).toContainText('Free Logbook', { timeout: 20_000 });
   await row.click();
   await expect(page.getByTestId('pro-paywall')).toBeVisible();
-  const terms = page.getByTestId('subscription-terms');
-  await expect(terms).toContainText('$24.99 a year');
-  await page.getByTestId('pro-monthly').click();
-  await expect(terms).toContainText('$2.99 a month');
 
   await page.getByTestId('pro-pass-preview').click();
-  await expect(page.getByTestId('pro-pass-cutoff')).toContainText('until 7 PM PST on Sat, Feb 20');
-  await page.getByTestId('pro-pass-pick').click();
-  await expect(page.getByTestId('pro-pass-show-matinee')).toContainText('Sat, Feb 20, 1 PM: The Play');
-  await page.getByRole('button', { name: 'Sat, Feb 20, 7 PM: The Play, Fox Theater' }).first().click();
-  await expect(page.getByTestId('pro-pass')).toContainText('another show that looks the same');
-  await expect(page.getByTestId('pro-pass')).toContainText('Sat, Feb 20, 7 PM: The Play, Fox Theater');
-  await expect(page.getByTestId('pro-pass')).not.toContainText('A predicted setlist');
-  await page.getByTestId('pro-pass-pick').click();
-  await page.getByTestId('pro-pass-show-wilco').click();
-  await page.getByTestId('pro-pass-use').click();
-  await expect(page.getByTestId('pro-pass-running')).toContainText('Your free pass is on Wilco');
-  await expect(page.getByTestId('pro-pass-running')).toContainText('Sat, Feb 20, 7 PM, Fox Theater');
-  await expect(page.getByTestId('pro-pass')).toHaveCount(0);
-  await page.getByTestId('pro-stay').click();
-  await expect(row).toContainText('Free pass on Wilco');
+  await expect(page.getByTestId('pass-show-matinee')).toContainText('1 PM PT · Sat, Feb 20, 2027');
+  await page.getByTestId('pass-show-play').click();
+  const preview = page.getByTestId('pass-preview');
+  await expect(preview).toContainText('Would cover through Sat, Feb 20, 2027 · 7 PM PT');
+  await expect(preview).not.toContainText('Predicted setlist');
+  await page.getByTestId('pass-another').click();
+  await page.getByTestId('pass-show-wilco').click();
+  await expect(preview.last()).toContainText('Predicted setlist');
+  await page.getByTestId('pass-activate').click();
+  await expect(page.getByTestId('pass-active').last()).toContainText('Active through');
+  await expect(page.getByTestId('pass-active').last()).toContainText('Wilco');
+  await page.goto('/me');
+  await expect(row).toBeVisible({ timeout: 20_000 });
+});
+
+test('the plans lead to a review of what is charged, which can be cancelled', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page, null, { plan: WITH_PLANS });
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('pro-review-button')).toBeVisible({ timeout: 20_000 });
+  // Both prices, the review and the way out fit an iPhone without scrolling.
+  for (const id of ['pro-yearly', 'pro-monthly', 'pro-review-button', 'pro-stay']) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.y + box.height, id).toBeLessThanOrEqual(844);
+  }
+  await page.getByTestId('pro-monthly').click();
+  await page.getByTestId('pro-review-button').click();
+  const terms = page.getByTestId('subscription-terms');
+  await expect(terms).toContainText('$2.99 a month');
+  await page.getByTestId('pro-cancel-checkout').click();
+  await page.getByTestId('pro-yearly').click();
+  await page.getByTestId('pro-review-button').click();
+  await expect(terms).toContainText('$24.99 a year');
+  await expect(page.getByTestId('subscribe-button')).toContainText('then $24.99 a year');
+});
+
+test('two tickets that look the same are opened, and keep the pass until a start is known', async ({ page }) => {
+  await start(page, null, { plan: WITH_PLANS, shows: TWINS });
+  await page.goto('/pass');
+  const picker = page.getByTestId('pass-picker');
+  await expect(picker).toContainText('Your pass is safe', { timeout: 20_000 });
+  await expect(picker).not.toContainText('with Alex');
+  await page.getByTestId('pass-show-twin-1').click();
+  const ticket = page.getByTestId('pass-check');
+  await expect(ticket).toContainText('Matinee with Sam');
+  await page.getByTestId('pass-other').click();
+  await expect(ticket).toContainText('Evening with Alex');
+  await page.getByTestId('pass-save-time').click();
+  await expect(ticket).toContainText('Check the start on your ticket.');
+  await page.getByTestId('pass-start').fill('7');
+  await page.getByTestId('pass-save-time').click();
+  await expect(picker).not.toContainText('Your pass is safe');
+  await expect(page.getByTestId('pass-show-twin-2')).toContainText('7 PM PT');
+  await page.getByTestId('pass-show-twin-2').click();
+  await expect(page.getByTestId('pass-activate')).toBeVisible();
+  // Typed on the wrong one? The note shows it, and the time can be changed.
+  await expect(page.getByTestId('pass-preview')).toContainText('Evening with Alex');
+  await page.getByTestId('pass-change-time').click();
+  await expect(page.getByTestId('pass-start')).toHaveValue('7:00');
+});
+
+test('a pass used on another phone stays where it is', async ({ page }) => {
+  await start(page, null, { plan: WITH_PLANS, claimedElsewhere: true });
+  await page.goto('/pass?show=play');
+  await page.getByTestId('pass-activate').click({ timeout: 20_000 });
+  await expect(page.getByTestId('pass-taken')).toContainText('Activated on another device');
+  await expect(page.getByTestId('pass-taken')).toContainText('1 PM PT');
 });
 
 test("the Pro screen shows Apple's prices and can restore a purchase", async ({ page }) => {
   await fakeAppStore(page);
-  await start(page, null, { plan: { emailImport: false, subscription: WITH_APPLE } });
+  await start(page, null, { plan: { ...WITH_PLANS, emailImport: false, subscription: WITH_APPLE } });
   await page.goto('/subscribe');
-  await expect(page.getByTestId('subscribe-button')).toContainText('then CA$34.99 a year', { timeout: 20_000 });
+  await expect(page.getByTestId('pro-review-button')).toContainText('Review CA$34.99 yearly', { timeout: 20_000 });
   await expect(page.getByTestId('subscription-restore')).toBeEnabled();
-  await expect(page.getByTestId('pro-paywall')).not.toContainText('emails you forward');
+  await expect(page.getByTestId('pro-paywall')).not.toContainText('by email');
+  await page.getByTestId('pro-review-button').click();
+  await expect(page.getByTestId('subscribe-button')).toContainText('then CA$34.99 a year');
+  await page.getByTestId('pro-back').click();
   await page.getByTestId('pro-close').click();
   await expect(page).not.toHaveURL(/\/subscribe$/);
 });
 
+test('giving up on a purchase that waits for approval leads to the plans, not to paying', async ({ page }) => {
+  await fakeAppStore(page, { buy: '20' });
+  await start(page, null, { plan: { ...WITH_PLANS, subscription: WITH_APPLE } });
+  await page.goto('/subscribe');
+  await page.getByTestId('pro-review-button').click({ timeout: 20_000 });
+  await page.getByTestId('subscribe-button').click();
+  await expect(page.getByTestId('subscription-waiting')).toContainText('once the purchase is approved');
+  await page.getByTestId('subscription-stop-waiting').click();
+  await expect(page.getByTestId('pro-review-button')).toBeVisible();
+  await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
+});
+
 test('leaving the Pro screen does not hide a purchase that is still going through', async ({ page }) => {
   await fakeAppStore(page);
-  await start(page, null, { listed: false, plan: { emailImport: false, subscription: WITH_APPLE } });
+  await start(page, null, { listed: false, plan: { ...WITH_PLANS, subscription: WITH_APPLE } });
   await page.goto('/me');
   await page.getByTestId('me-subscription-row').click({ timeout: 20_000 });
+  await page.getByTestId('pro-review-button').click();
   await page.getByTestId('subscribe-button').click();
   await expect(page.getByTestId('subscription-waiting')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('pro-close').click();
   await page.getByTestId('me-subscription-row').click();
-  await expect(page.getByTestId('subscription-waiting')).toContainText("Don't subscribe again");
+  await expect(page.getByTestId('subscription-waiting')).toContainText('without buying twice');
   await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
 });
