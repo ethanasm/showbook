@@ -390,6 +390,9 @@ describe('the pass and the private calendar', () => {
     const cancelled = (await read())!;
     assert.deepEqual([cancelled.SEQUENCE, cancelled.STATUS, cancelled.DTSTART], ['2', 'CANCELLED', '20310321T020000Z']);
     assert.equal((await t.page(now)).change!.passRestored, true);
+    for (const key of Object.keys(PLANS)) delete process.env[key];
+    assert.equal((await t.page(now)).change!.passRestored, false, 'nobody offers a pass where everything is open already');
+    Object.assign(process.env, PLANS);
     assert.equal((await t.show()).pricePaid, '120.00');
 
     await claimPass(db, t.userId, fakeUuid(PREFIX, 'unrelated'), now);

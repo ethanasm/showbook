@@ -163,8 +163,8 @@ export async function scheduleOfShow(db: Database, userId: string, showId: strin
         shown.source === 'seller'
           ? `Official seller · Checked ${momentLabel(shown.checkedAt, zone ?? venue.timeZone, now)}`
           : `From an email you forwarded ${momentLabel(shown.checkedAt, zone ?? venue.timeZone, now)}`,
-      /** Given back for this, and still there to use. */
-      passRestored: shown.passRestored && !pass?.claimedAt,
+      /** Given back for this, and still there to use. Pro has no use for one. */
+      passRestored: shown.passRestored && access.tier === 'free' && !pass?.claimedAt,
       passUsedSince: shown.passRestored && Boolean(pass?.claimedAt),
       canAcknowledge: shown.kind === 'moved' || shown.kind === 'venue',
     };
