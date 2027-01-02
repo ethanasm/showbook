@@ -4,7 +4,7 @@ import { todayInTimeZone } from '../../../packages/shared/src/utils/add-show-tim
 import { addDays } from '../../../packages/shared/src/utils/venue-time';
 import { activeFollows, listConcert, storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
-import { baseUrl, setFault } from './stack.mjs';
+import { baseUrl, openPage, setFault } from './stack.mjs';
 
 /**
  * 01D on the free plan: one venue and three artists are followed at a time.
@@ -51,7 +51,7 @@ test('01D one more venue or artist than the plan keeps takes the place of anothe
   const shows = (await storedShows(user)).length;
 
   const page = await signIn(browser);
-  await page.goto(`/venues/${listed[1]!.venueId}`);
+  await openPage(page, `/venues/${listed[1]!.venueId}`);
   await expect(page.getByTestId('venue-coverage')).toContainText('1 of 1 venue in use');
   await page.getByTestId('coverage-follow').click();
   const limit = page.getByRole('dialog', { name: 'Venue limit reached' });
@@ -72,7 +72,7 @@ test('01D one more venue or artist than the plan keeps takes the place of anothe
   await expect(page.getByTestId('coverage-follow')).toHaveText('Following · Manage');
   expect((await activeFollows(user)).sort()).toEqual([...names.slice(0, 3), rooms[1]!].sort());
 
-  await page.goto(`/artists/${listed[3]!.performerId}`);
+  await openPage(page, `/artists/${listed[3]!.performerId}`);
   await page.getByRole('button', { name: /^follow/i }).first().click();
   const artists = page.getByRole('dialog', { name: 'Artist limit reached' });
   await expect(artists.getByRole('radio')).toHaveCount(3);
@@ -83,7 +83,7 @@ test('01D one more venue or artist than the plan keeps takes the place of anothe
   await expect(artists).toHaveCount(0);
 
   const fresh = await signIn(browser);
-  await fresh.goto(`/venues/${listed[1]!.venueId}`);
+  await openPage(fresh, `/venues/${listed[1]!.venueId}`);
   await expect(fresh.getByTestId('coverage-follow')).toHaveText('Following · Manage');
   expect((await activeFollows(user)).sort()).toEqual([names[0]!, names[2]!, names[3]!, rooms[1]!].sort());
   expect(await storedShows(user)).toHaveLength(shows);

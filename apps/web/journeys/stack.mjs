@@ -216,6 +216,15 @@ export async function setClock(offset) {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 
+/**
+ * Opens a page and waits until React has put its late parts in place. Until
+ * then a part is there twice, once hidden, and a locator finds both.
+ */
+export async function openPage(page, path) {
+  await page.goto(path);
+  await page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'));
+}
+
 /** Outside calls the server tried, oldest first. */
 export function outsideCalls() {
   return readFileSync(ledgerPath, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));

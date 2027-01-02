@@ -4,7 +4,7 @@ import { todayInTimeZone } from '../../../packages/shared/src/utils/add-show-tim
 import { addDays } from '../../../packages/shared/src/utils/venue-time';
 import { forgetDate, listProduction, savedPerformances, siteAnswered, storedShows, suggestionsBy, venueIdOf } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
-import { baseUrl, runJob, setFault } from './stack.mjs';
+import { baseUrl, openPage, runJob, setFault } from './stack.mjs';
 
 /**
  * 01D: a venue's page says where its shows come from and since when, and keeps
@@ -51,7 +51,7 @@ test('01D a venue says where its shows come from, and a suggestion stays private
   await siteAnswered('berkeley-playhouse', venueId);
 
   const page = await signIn(browser);
-  await page.goto(`/venues/${venueId}`);
+  await openPage(page, `/venues/${venueId}`);
   const card = page.getByTestId('venue-coverage');
   await expect(card).toContainText('Automatic updates');
   await expect(card).toContainText(/Official listing · Checked today at/);
@@ -82,7 +82,7 @@ test('01D a venue says where its shows come from, and a suggestion stays private
   // The site stops answering: what was listed stays, and the page says how old it is.
   await siteAnswered('berkeley-playhouse', venueId, 72);
   const fresh = await signIn(browser);
-  await fresh.goto(`/venues/${venueId}`);
+  await openPage(fresh, `/venues/${venueId}`);
   await expect(fresh.getByTestId('venue-coverage')).toContainText('Updates delayed');
   await expect(fresh.getByTestId('venue-coverage')).toContainText('Last good check');
   await expect(fresh.getByTestId('coverage-follow')).toHaveText('Following · Manage');
@@ -105,7 +105,7 @@ test('01B a run without a date gets the performance that is picked, and no other
   expect((await runJob('venues/read-listings')).state).toBe('completed');
   await call(request, 'venues.follow', { venueId: await venueIdOf('Berkeley Playhouse') });
   const page = await signIn(browser);
-  await page.goto('/discover');
+  await openPage(page, '/discover');
   const row = page.locator('.discover-row:visible', { hasText: title });
   await row.getByRole('button', { name: /watch/i }).click();
   await page.getByTestId(`performance-${night}-19:00`).click();
@@ -115,7 +115,7 @@ test('01B a run without a date gets the performance that is picked, and no other
   await page.getByTestId('performance-undecided').click();
   await expect.poll(() => savedPerformances(user, title)).toMatchObject([{ date: null, day: null }]);
 
-  await page.goto(`/shows/${id}`);
+  await openPage(page, `/shows/${id}`);
   const card = page.getByTestId('undated-card');
   await expect(card).toContainText('No performance selected');
   await expect(page.getByTestId('watch-card')).toHaveCount(0);
@@ -135,7 +135,7 @@ test('01B a run without a date gets the performance that is picked, and no other
     { id, state: 'watching', date: addDays(night, 1), day: addDays(night, 1), time: '13:00' },
   ]);
   const fresh = await signIn(browser);
-  await fresh.goto(`/shows/${id}`);
+  await openPage(fresh, `/shows/${id}`);
   await expect(fresh.getByTestId('show-hero')).toContainText('1 PM');
   await expect(fresh.getByTestId('undated-card')).toHaveCount(0);
 });
@@ -150,7 +150,7 @@ test('01B a date typed from a ticket is kept', async ({ browser, request }) => {
   await forgetDate(user, id);
   const stored = async () => (await storedShows(user)).find((s) => s.id === id);
   const page = await signIn(browser);
-  await page.goto(`/shows/${id}`);
+  await openPage(page, `/shows/${id}`);
   await page.getByTestId('pick-performance').click();
   const form = page.getByTestId('undated-form');
   await expect(form).toContainText('No dates are published.');
@@ -171,6 +171,6 @@ test('01B a date typed from a ticket is kept', async ({ browser, request }) => {
   await expect(form).toHaveCount(0);
   expect(await stored()).toMatchObject({ date: night, state: 'watching' });
   const fresh = await signIn(browser);
-  await fresh.goto(`/shows/${id}`);
+  await openPage(fresh, `/shows/${id}`);
   await expect(fresh.getByTestId('show-hero')).toContainText('7:30 PM');
 });
