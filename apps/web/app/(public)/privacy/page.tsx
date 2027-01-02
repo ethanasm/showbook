@@ -99,6 +99,15 @@ export default function PrivacyPage() {
           off deletes the address.
         </li>
         <li>
+          <strong>Private calendar (optional)</strong> — if you turn on
+          the calendar link, we create a private address and store it.
+          Anyone who has the address can read the shows you have tickets
+          for, and those of about the last year: the name, date, time,
+          venue, city, whether the show was postponed or cancelled, and a
+          link that only opens for you. Your seats, prices, notes and name
+          are never in it. We don&apos;t read your own calendar.
+        </li>
+        <li>
           <strong>Days you use Showbook</strong> — the dates (in UTC)
           you used your account, one entry per day, so we can count how
           many people use Showbook. Not what you did or when in the day.
@@ -285,6 +294,12 @@ export default function PrivacyPage() {
         <li>
           <strong>Resend (email)</strong> — sends the optional daily
           digest. Every digest includes a one-click unsubscribe.
+        </li>
+        <li>
+          <strong>Your calendar app</strong> — if you add your private
+          calendar to one, such as Apple Calendar or Google Calendar, its
+          provider gets the address and the shows in it, and checks it for
+          changes.
         </li>
         <li>
           <strong>Cloudflare</strong> — fronts the app via Cloudflare
@@ -492,6 +507,11 @@ export default function PrivacyPage() {
           outcome) is kept until you delete your account.
         </li>
         <li>
+          <strong>Private calendar</strong> — the address stops working
+          and is deleted when you revoke it or delete your account. Your
+          calendar app can keep copies it already made.
+        </li>
+        <li>
           <strong>Completed background jobs</strong> — deleted after 7
           days.
         </li>
@@ -507,7 +527,8 @@ export default function PrivacyPage() {
           <strong>Access / portability</strong> — &quot;Download your
           data&quot; gives you a JSON file of what our database holds
           about you. It lists your photos and videos but doesn&apos;t
-          include the files, and it leaves out sign-in tokens, logs, AI
+          include the files, and it leaves out sign-in tokens, the address
+          of your private calendar, logs, AI
           request records, usage counters, background job records and
           the fingerprints of forwarded emails and free trials. Email us
           if you want any of those.
@@ -523,8 +544,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Integration revoke</strong> — disconnect a
-          music service, Gmail, or any connected AI assistant, or turn off email
-          forwarding, any time from Settings.
+          music service, Gmail, or any connected AI assistant, turn off email
+          forwarding, or revoke your calendar link, any time from Settings.
         </li>
       </ul>
       <p>
