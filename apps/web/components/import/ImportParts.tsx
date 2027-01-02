@@ -76,12 +76,12 @@ export function PickRow({
   );
 }
 
-/** Where a control is between the page's top edge and the phone's tabs. */
+/** Where a control is between the page's top edge and the phone's tabs. In a low window both scroll with the page. */
 function placeOf(control: Element) {
   const { top, bottom } = control.getBoundingClientRect();
-  const from = control.closest(".app-shell__content")?.getBoundingClientRect().top ?? 0;
+  const from = Math.max(0, control.closest(".app-shell__content")?.getBoundingClientRect().top ?? 0);
   const tabs = document.querySelector(".app-shell__bottom-bar")?.getBoundingClientRect();
-  const to = tabs?.height ? tabs.top : window.innerHeight;
+  const to = Math.min(window.innerHeight, tabs?.height ? tabs.top : Infinity);
   const middle = (top + bottom) / 2;
   return { top, seen: middle > from && middle < to, whole: top >= from && bottom <= to };
 }

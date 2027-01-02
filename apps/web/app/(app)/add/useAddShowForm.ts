@@ -633,13 +633,21 @@ export function useAddShowForm() {
     if (open) setImportedFrom(null);
   }, []);
 
+  /** The same for the link, whose field can be closed while the list stays. */
+  const linksLeft = useRef(0);
+  const showImportUrl = useCallback((open: boolean) => {
+    setImportUrlOpen(open);
+    if (!open) linksLeft.current++;
+  }, []);
+
   const handleImportFromUrl = useCallback(async () => {
     if (!importUrlValue.trim()) return;
-    const sent = importsLeft.current;
+    const sent = importsLeft.current + linksLeft.current;
+    const isLate = () => importsLeft.current + linksLeft.current !== sent;
     try {
       const result = await fetchLinkedEvent.mutateAsync({ url: importUrlValue.trim() });
-      if (importsLeft.current !== sent) {
-        toast("Your Ticketmaster link wasn't used, because you left Import tickets.");
+      if (isLate()) {
+        toast("Your Ticketmaster link wasn't used, because you closed it while it loaded.");
         return;
       }
       handleSelectTmResult(result);
@@ -647,7 +655,9 @@ export function useAddShowForm() {
       setImportUrlValue("");
       finishImport("Ticketmaster");
     } catch (err) {
-      if (importsLeft.current === sent) return;
+      if (!isLate()) return;
+      // Said here, so the list doesn't say it again when it is opened next.
+      fetchLinkedEvent.reset();
       const reason = getDailyLimit(err) && err instanceof Error ? err.message : linkProblem(err);
       toast.error(`Your Ticketmaster link wasn't used. ${reason}`);
     }
@@ -714,11 +724,9 @@ export function useAddShowForm() {
     } catch (err) {
       const limit = getDailyLimit(err);
       const reason = err instanceof Error ? err.message : "Failed to extract from PDF";
-      setPdfLimit(limit);
       if (importsLeft.current !== sent) toast.error(`Your PDF ticket wasn't read. ${reason}`);
-      if (!limit) {
-        setPdfError(reason);
-      }
+      else if (limit) setPdfLimit(limit);
+      else setPdfError(reason);
     } finally {
       setPdfImporting(false);
       if (pdfInputRef.current) pdfInputRef.current.value = "";
@@ -1477,7 +1485,7 @@ export function useAddShowForm() {
     tmEnriched,
     selectedTmEvent,
     importOpen, showImport, importedFrom,
-    importUrlOpen, setImportUrlOpen,
+    importUrlOpen, showImportUrl,
     importUrlValue, setImportUrlValue,
     pdfImporting, pdfError, pdfLimit, pdfInputRef,
 
