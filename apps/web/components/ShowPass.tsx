@@ -55,19 +55,19 @@ export function ShowPass({
     if (elsewhere) router.replace(PRO);
   }, [elsewhere, router]);
   if (!plan || elsewhere) return null;
-  const away = fromShow && showId ? `/shows/${showId}` : undefined;
+  const away = fromShow && showId ? `/shows/${encodeURIComponent(showId)}` : undefined;
 
   if (plan.pass) {
     return !showId || plan.pass.id === showId ? (
       <Coverage plan={plan} show={plan.pass} active back={away} />
     ) : (
-      <Taken show={plan.pass} elsewhere={claim.error?.data?.code === "CONFLICT"} />
+      <Taken show={plan.pass} elsewhere={claim.error?.data?.code === "CONFLICT"} back={away} />
     );
   }
-  if (!choosing) return <Ended />;
+  if (!choosing) return <Ended back={away} />;
   if (!shows.data) {
     return (
-      <ProPage title={PLAN_WORDS.pickTitle} back={PRO} testId="pass-loading">
+      <ProPage title={PLAN_WORDS.pickTitle} back={away ?? PRO} testId="pass-loading">
         {shows.error ? (
           <button type="button" className="pro-link" onClick={() => void shows.refetch()}>
             Couldn&apos;t load your shows. Try again
@@ -82,7 +82,7 @@ export function ShowPass({
   }
   if (check) return <CheckTicket key={check} showId={check} />;
   const show = shows.data.find(({ id, lookalike }) => id === showId && !lookalike);
-  if (!show) return <Picker shows={shows.data} />;
+  if (!show) return <Picker shows={shows.data} back={away} />;
   return (
     <Coverage
       plan={plan}
@@ -95,10 +95,10 @@ export function ShowPass({
   );
 }
 
-function Picker({ shows }: { shows: PassShow[] }) {
+function Picker({ shows, back = PRO }: { shows: PassShow[]; back?: string }) {
   const same = shows.filter(({ lookalike }) => lookalike);
   return (
-    <ProPage title={PLAN_WORDS.pickTitle} intro={PLAN_WORDS.pickIntro} back={PRO} testId="pass-picker">
+    <ProPage title={PLAN_WORDS.pickTitle} intro={PLAN_WORDS.pickIntro} back={back} testId="pass-picker">
       {same.length > 0 && (
         <ProNote icon={ShieldCheck} title={PLAN_WORDS.lookalikeTitle} gold>
           {PLAN_WORDS.lookalike}
@@ -343,9 +343,9 @@ function Coverage({
 }
 
 /** The pass is on another show. `elsewhere` when this one was just tried. */
-function Taken({ show, elsewhere }: { show: PassShow; elsewhere: boolean }) {
+function Taken({ show, elsewhere, back = PRO }: { show: PassShow; elsewhere: boolean; back?: string }) {
   return (
-    <ProPage title={PLAN_WORDS.takenTitle} back={PRO} testId="pass-taken">
+    <ProPage title={PLAN_WORDS.takenTitle} back={back} testId="pass-taken">
       <section className="pro-card">
         <h2 className="pro-card__title">{elsewhere ? PLAN_WORDS.takenElsewhere : show.title}</h2>
         <p className="pro-card__lead">
@@ -364,9 +364,9 @@ function Taken({ show, elsewhere }: { show: PassShow; elsewhere: boolean }) {
   );
 }
 
-function Ended() {
+function Ended({ back = "/preferences" }: { back?: string }) {
   return (
-    <ProPage title={PLAN_WORDS.endedTitle} back="/preferences" testId="pass-ended">
+    <ProPage title={PLAN_WORDS.endedTitle} back={back} testId="pass-ended">
       <section className="pro-card">
         <h2 className="pro-card__title">{PLAN_WORDS.endedLead}</h2>
         <p className="pro-card__lead">{PLAN_WORDS.ended}</p>
