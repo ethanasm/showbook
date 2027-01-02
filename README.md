@@ -62,6 +62,8 @@ Search for the show and pick it, or type something like "Hozier at Madison Squar
 
 No ticket yet? Press Watch to keep an eye on a show until you decide. Its page tells you when tickets go on sale, if the seller has said.
 
+Spotted a poster or flyer? Give Showbook a photo of it. It reads what it can, and you check the details before you watch the show.
+
 ## The code
 
 Showbook is TypeScript throughout: Next.js, Expo, tRPC and Postgres. The [development guide](docs/development.md) has a tour of the code, the commands and the tests.
