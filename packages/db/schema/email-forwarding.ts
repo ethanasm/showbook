@@ -55,6 +55,7 @@ export const emailForwardingAddresses = pgTable('email_forwarding_addresses', {
  *   details were folded into that row.
  * - `update`: no ticket, but news about a show (`update`), on `show_id` when it
  *   fits one the user saved. Only with `EMAIL_UPDATES=on`.
+ * - `update_saved`: the user kept that news on `show_id`. The latest of each kind.
  * - `not_ticket`: the pre-filter or the model found no ticket in it.
  * - `confirmation`: Gmail's forwarding-confirmation mail, waiting for the
  *   user to act on the code.
@@ -67,6 +68,7 @@ export type EmailImportStatus =
   | 'dismissed'
   | 'merged'
   | 'update'
+  | 'update_saved'
   | 'not_ticket'
   | 'confirmation'
   | 'confirmation_done'
@@ -115,7 +117,13 @@ export type EmailUpdate = EmailUpdateAbout &
         opens: EmailMoment | null;
         closes: EmailMoment | null;
       }
-    | { kind: 'info'; instructions: string[] }
+    | {
+        kind: 'info';
+        instructions: string[];
+        /** HH:MM. Missing on rows from before it was read. */
+        doors?: string | null;
+        entrance?: string | null;
+      }
     | {
         kind: 'change';
         change: 'cancelled' | 'postponed' | 'date' | 'time' | 'venue';

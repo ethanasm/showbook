@@ -1,9 +1,10 @@
 "use client";
 
 import { Fragment, useRef, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Copy, Ticket } from "lucide-react";
-import { EMAIL_IMPORT_BATCH_SIZE, chunk, localIsoDate } from "@showbook/shared";
+import { EMAIL_IMPORT_BATCH_SIZE, chunk, localIsoDate, newsLabel } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Button } from "@/components/design-system";
@@ -140,8 +141,9 @@ export function TicketEmailsRow() {
   if (!status.data) return null;
 
   const tickets = pending.data?.tickets ?? [];
+  const news = pending.data?.updates ?? [];
   const confirmation = configured ? (pending.data?.confirmation ?? null) : null;
-  if (!configured && tickets.length === 0) return null;
+  if (!configured && tickets.length + news.length === 0) return null;
   const isSelected = (t: { id: string; duplicate: boolean; date: string | null }) =>
     overrides[t.id] ?? (!t.duplicate && Boolean(t.date ?? typedDates[t.id]));
   const selectedIds = tickets.filter(isSelected).map((t) => t.id);
@@ -185,6 +187,8 @@ export function TicketEmailsRow() {
       detail={
         confirmation
           ? "Gmail is asking to confirm"
+          : news.length > 0
+            ? `${tickets.length + news.length} to review`
           : tickets.length > 0
             ? `${tickets.length} ticket${tickets.length === 1 ? "" : "s"} to review`
             : address
@@ -272,6 +276,31 @@ export function TicketEmailsRow() {
             >
               Done
             </Button>
+          </div>
+        </div>
+      )}
+
+      {news.length > 0 && (
+        <div data-testid="forwarding-news">
+          <p className="set-group-label">News about your shows</p>
+          <div className="sl-imp__list" role="list" aria-label="Emails about your shows">
+            {news.map((item) => (
+              <div key={item.id} className="sl-imp__line" role="listitem">
+                <span className="sl-imp__row">
+                  <span className="sl-imp__main">
+                    <span className="sl-imp__name">{item.production_name ?? item.headliner}</span>
+                    <span className="sl-imp__meta">{[newsLabel(item), item.venue_name].filter(Boolean).join(", ")}</span>
+                  </span>
+                </span>
+                <Link
+                  href={`/add/news/${item.id}`}
+                  className="sl-imp__review"
+                  aria-label={`Review ${newsLabel(item).toLowerCase()} for ${item.production_name ?? item.headliner}`}
+                >
+                  Review
+                </Link>
+              </div>
+            ))}
           </div>
         </div>
       )}

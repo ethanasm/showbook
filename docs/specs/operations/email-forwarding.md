@@ -235,8 +235,8 @@ Fallback, in order of preference:
 
 ## News about a show
 
-Off unless `EMAIL_UPDATES=on` is set, and it shouldn't be yet: no screen shows
-what it finds.
+Off unless `EMAIL_UPDATES=on` is set, and it shouldn't be yet (see the end of
+this section).
 
 `packages/api/src/inbound-email/update.ts` reads forwarded mail that isn't a
 ticket: a presale or sale with its code, a venue's instructions, or a
@@ -259,9 +259,34 @@ without its date, which the person then types.
 - **A code is private.** It is on that account's row only, never in a log line,
   Langfuse or a shared table. It is part of "Download your data".
 
-Before switching it on: a screen to see, correct and delete these, a limit on
-how long a code is kept after its sale, and a line in the privacy page and in
-the words people agree to when they turn forwarding on.
+### Reviewing it
+
+The message waits under "News about your shows" in Settings, and opens on a page
+of its own (`/add/news/<id>`, `/integrations/news/<id>` on the phone). The rules
+are in `packages/api/src/show-news.ts`:
+
+- It goes on a saved show only when the person says so. If it could be for
+  several, the page asks which; if the show isn't saved, or there is already a
+  ticket, a presale has nothing to save.
+- Saving marks the row `update_saved` with that `show_id`. A venue's message
+  takes the earlier one's place, and doors, entrance and instructions that only
+  the earlier one had come along. A sale only replaces the same sale (program and
+  opening day), and one without a code never replaces one with a code. The show's own date, start, seat, price
+  and notes never change. `emailForwarding.newsOfShow` reads what is kept.
+- When new doors differ from the saved ones, nothing is picked for the person:
+  the email's time, the saved time, or one they type.
+- A change of plans is shown as a notice, with a link to edit the show.
+- No list or review carries a code, only that there is one. A link or program
+  name that contains it is cut before it is stored (`withoutCode`). `revealCode` is a
+  mutation so that nothing caches the answer.
+- Skip deletes what the message said. `prune/nightly` deletes a code on
+  its second run after the sale ends, so that no time zone loses one early. With
+  no end given it goes by the day of the show, and with neither by 180 days from
+  when the mail came. News whose show is gone goes too.
+
+Before switching it on: saved news on the show page itself (`newsOfShow`; until
+then only its review page shows it), a line in the privacy page and in the words people agree
+to when they turn forwarding on, and a run with the real model.
 
 ## Which show a ticket goes on
 
