@@ -268,7 +268,7 @@ export const UNREAD_WORDS = {
   title: 'Still waiting for details',
   intro: 'The email arrived, but we couldn’t read it yet.',
   again: 'Send the same email again',
-  againText: 'Most mail services try again by themselves. You can also forward it once more.',
+  againText: 'Forward it once more. Your mail service may also try again by itself.',
   unchanged: 'Your shows are unchanged',
   unchangedText: 'No purchase or spending has been recorded.',
   check: 'Check again',

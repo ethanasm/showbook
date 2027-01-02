@@ -165,9 +165,14 @@ prod. If prod ever runs more than one, move it to Postgres.
 The app answers 503. The Worker raises, Cloudflare reports a temporary failure
 to the sending server, and that server delivers the message again later (Gmail
 keeps trying for days). Meanwhile the person sees "Still waiting for details"
-under Ticket emails: a row with `status = 'failed'` and no `resolved_at`, keyed
-by a SHA-256 of what the message says. The next copy to arrive, redelivered or
-forwarded again by hand, fills that row in and is read as a first attempt. It
+under Ticket emails: a row with `status = 'failed'` and no `resolved_at`. Its `message_key`
+is a SHA-256 of what the message says (subject, words and PDFs, not the sender
+or the date, which a mail app quotes its own way), then one of each delivery.
+The next copy to arrive, redelivered or forwarded again by hand, fills that row
+in and is read as a first attempt. Once the row is read or dismissed, any
+delivery it knows is a duplicate, while forwarding the email once more by hand
+is a new message. A hand forward whose text the mail app rewrote is not
+recognised and gets a row of its own. It
 counts once against the daily cap and once against a free pass. A message Groq
 refuses waits the same way, but is answered with a 200, so only the person can
 send it again. Rows older than 7 days are no longer shown. In Axiom an outage is `inbound_email.extract_retry`; in the Worker's logs,

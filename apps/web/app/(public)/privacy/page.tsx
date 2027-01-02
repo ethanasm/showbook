@@ -31,7 +31,7 @@ export default function PrivacyPage() {
   const open = subscriptionsOpen();
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-31</p>
+      <p className="legal-doc__updated">Last updated: 2027-01-02</p>
       <h1>Privacy policy</h1>
       <p>
         Showbook is a personal tracker for live shows. It only collects
@@ -89,8 +89,7 @@ export default function PrivacyPage() {
           store it. When mail arrives there we keep the ticket details
           found in it (artist, venue, date, seat, price) until you add
           or dismiss them, and a record that the message was handled:
-          a one-way fingerprint of its ID (of its contents while we
-          couldn’t read it yet), the time, and the outcome, so a repeat is skipped and the daily limit can be counted. If
+          one-way fingerprints of its ID and its contents, the time, and the outcome, so a repeat is skipped and the daily limit can be counted. If
           Gmail sends a forwarding confirmation to the address, we keep
           its code and link until you dismiss them. We do not keep the
           email itself, its subject, or its sender. Turning forwarding
@@ -213,6 +212,10 @@ export default function PrivacyPage() {
               image or text, to pull out the cast or lineup.
             </li>
             <li>
+              Photos of flyers: the image, to read the show&apos;s name,
+              kind, dates, times, venues, cities and link.
+            </li>
+            <li>
               PDF tickets you upload: the text, to extract ticket
               details.
             </li>
@@ -235,7 +238,8 @@ export default function PrivacyPage() {
           worked: the email or ticket text and the extracted details
           are not sent to Langfuse. For playbills and posters, the cast
           or lineup we read is recorded, and the text of a PDF, but not
-          the photo. For typed or chat messages and generated messages,
+          the photo. For flyers, the show details we read are recorded,
+          but not the photo. For typed or chat messages and generated messages,
           the content sent and the response are recorded. Most records
           carry your account ID. Langfuse is not used for anything else.
         </li>
@@ -474,7 +478,7 @@ export default function PrivacyPage() {
         <li>
           <strong>Email forwarding</strong> — ticket details wait
           until you add or dismiss them, then they are cleared. The
-          record that a message was handled (fingerprint, time,
+          record that a message was handled (fingerprints, time,
           outcome) is kept until you delete your account.
         </li>
         <li>

@@ -9,7 +9,7 @@
 
 import { createHash } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { announcements, performances, shows, venues, type Database } from '@showbook/db';
 import { InputMaxLength, isHttpsLink, isRealCalendarDate, todayInTimeZone } from '@showbook/shared';
@@ -36,13 +36,15 @@ export interface Flyer {
   kind: 'concert' | 'theatre' | 'comedy' | 'festival' | null;
   link: string | null;
   stops: FlyerStop[];
+  /** Read on a free show pass, which can read this same picture again but no other. */
+  onPass: boolean;
 }
 
 const MAX_STOPS = 30;
 const text = (value: string | null, max: number): string | null => value?.trim().replace(/\s+/g, ' ').slice(0, max) || null;
 
 /** The model's answer with everything that can't be right left out. */
-export function cleanFlyer(answer: FlyerAnswer): Flyer {
+export function cleanFlyer(answer: FlyerAnswer, onPass = false): Flyer {
   const stops = new Map<string, FlyerStop>();
   for (const stop of answer.stops) {
     const monthDay = stop.month_day?.trim() ?? '';
@@ -60,6 +62,7 @@ export function cleanFlyer(answer: FlyerAnswer): Flyer {
   }
   const link = answer.link?.trim() ?? null;
   return {
+    onPass,
     title: text(answer.title, InputMaxLength.performerName),
     kind: answer.kind,
     link: link && isHttpsLink(link) ? link : null,
@@ -78,10 +81,10 @@ export async function readFlyer(
   read: (image: string) => Promise<FlyerAnswer> = readFlyerImage,
 ): Promise<Flyer> {
   const access = accessPolicyOn() ? await getAccess(db, userId) : null;
-  if (access?.tier !== 'pass') return cleanFlyer(await read(imageBase64));
+  if (access?.tier !== 'pass') return cleanFlyer(await read(imageBase64), false);
   const key = createHash('sha256').update(imageBase64).digest('hex');
   if (!(await admitPassUse(db, userId, access.showId, 'flyer', key))) throw new PlanRequiredError('ai');
-  return cleanFlyer(await runForTarget({ showId: access.showId }, () => read(imageBase64)));
+  return cleanFlyer(await runForTarget({ showId: access.showId }, () => read(imageBase64)), true);
 }
 
 export const flyerChoiceSchema = z.object({
@@ -146,7 +149,7 @@ export async function reviewFlyer(db: Database, userId: string, choice: FlyerCho
     step,
     /** Nothing about it is in doubt, so a second show would only be a copy. */
     certain: match.kind === 'match',
-    shows: await showDetails(db, dated.length > 0 ? dated : fits),
+    shows: await showDetails(db, (dated.length > 0 ? dated : fits).sort((a, b) => a.id.localeCompare(b.id))),
     listings: step === 'run' ? await listings(db, choice) : [],
   };
 }
@@ -181,7 +184,8 @@ export async function linkFlyer(
       performanceId: id,
       venueId,
       updatedAt: new Date(),
-      ...(input.link || ticketUrl ? { ticketUrl: input.link || ticketUrl } : {}),
+      // The flyer's link is the one just checked. A saved one stays over the listing's.
+      ticketUrl: input.link || sql`coalesce(${shows.ticketUrl}, ${ticketUrl})`,
     })
     .where(and(eq(shows.id, input.showId), eq(shows.userId, userId), eq(shows.state, 'watching'), isNull(shows.date)))
     .returning({ id: shows.id });

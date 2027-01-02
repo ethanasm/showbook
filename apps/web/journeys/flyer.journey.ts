@@ -60,6 +60,9 @@ test('R3 a flyer asks for what it leaves out, and a listing goes on the saved ru
 
   await page.goto('/add/flyer');
   await shoot('scan');
+  // A file that is no picture is refused here, before anything is asked or sent.
+  await page.getByTestId('flyer-file').setInputFiles({ name: 'poster.heic', mimeType: 'image/heic', buffer: Buffer.from('no picture') });
+  await expect(page.getByText('This photo can’t be used.', { exact: false })).toBeVisible();
   // The reader is down: the photo stays, and by hand is always there.
   modelAnswers('down');
   await scan();
@@ -145,5 +148,51 @@ test('R3 a flyer asks for what it leaves out, and a listing goes on the saved ru
     ['Brava Theater Center', 'watching', 'Ask Jules about the run.'],
     ['Oakland Theater', 'watching', null],
   ]);
+  await context.close();
+});
+
+test('R3 with two saved runs, the person says which one the listing is for', async ({ browser, baseURL, request }) => {
+  const title = `Hair ${randomUUID().slice(0, 8)}`;
+  const day = addDays(todayInTimeZone('America/Los_Angeles'), 70);
+  const headers = { authorization: `Bearer ${await mintSession(fan)}`, cookie: `${SESSION_COOKIE}=` };
+  const ids = [randomUUID(), randomUUID()];
+  for (const [i, id] of ids.entries()) {
+    const made = await request.post('/api/trpc/shows.create', {
+      headers,
+      data: {
+        json: {
+          id, kind: 'theatre', headliner: { name: title }, productionName: title, hasTickets: false, date: addDays(day, i),
+          venue: { name: 'SF Playhouse', city: 'San Francisco' }, notes: `Run ${i + 1}`,
+        },
+      },
+    });
+    expect(made.status(), await made.text()).toBe(200);
+    await forgetDate(fan, id);
+  }
+  await listPerformance(title, 'Brava Theater Center', `${day} 19:30`);
+  modelAnswers({
+    title, kind: 'concert', link: null,
+    stops: [{ month_day: day.slice(5), year: day.slice(0, 4), time: null, venue: 'Brava Theater Center', city: 'San Francisco' }],
+  });
+  const context = await browser.newContext({ baseURL });
+  await context.addCookies([{ name: SESSION_COOKIE, value: await mintSession(fan), url: baseURL!, httpOnly: true, sameSite: 'Lax' }]);
+  const page = await context.newPage();
+  await page.goto('/add/flyer');
+  await page.getByTestId('flyer-file').setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: await page.screenshot() });
+  const check = page.getByRole('heading', { name: 'Check the flyer' });
+  const yes = page.getByRole('button', { name: 'Yes, use AI' });
+  await expect(check.or(yes)).toBeVisible();
+  if (await yes.isVisible()) await yes.click();
+  // What was read wrong can be put right.
+  await expect(check).toBeVisible();
+  await page.getByLabel('Kind').selectOption('theatre');
+  await page.getByRole('button', { name: 'Review watch', exact: true }).click();
+  const link = page.getByRole('button', { name: 'Link to saved run', exact: true });
+  await expect(link).toBeDisabled();
+  await page.getByText('Run 2', { exact: false }).click();
+  await link.click();
+  await page.waitForURL(`**/shows/${ids[1]}`);
+  const rows = await savedPerformances(fan, title);
+  expect(rows.map((row) => [row.id, row.date]).sort()).toEqual([[ids[0], null], [ids[1], day]].sort());
   await context.close();
 });

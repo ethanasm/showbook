@@ -1,21 +1,19 @@
 /** The long side sent to be read. Small print on a poster is still clear at this size. */
 const MAX_SIDE = 2200;
 
-const dataUrl = (file: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error ?? new Error("Could not read the file"));
-    reader.readAsDataURL(file);
-  });
+/** An iPhone's HEIC, which most browsers can't draw, as a JPEG. */
+async function converted(file: File): Promise<ImageBitmap> {
+  const { heicTo } = await import("heic-to");
+  return createImageBitmap(await heicTo({ blob: file, type: "image/jpeg", quality: 0.9 }));
+}
 
 /**
  * A photo as a smaller JPEG data URL, which also leaves its location behind.
- * One the browser can't draw goes as it is: the server takes the location out.
+ * Null for a file that is no picture this browser can use.
  */
-export async function flyerPhoto(file: File): Promise<string> {
+export async function flyerPhoto(file: File): Promise<string | null> {
   try {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await createImageBitmap(file).catch(() => converted(file));
     const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * scale);
@@ -24,6 +22,6 @@ export async function flyerPhoto(file: File): Promise<string> {
     bitmap.close();
     return canvas.toDataURL("image/jpeg", 0.85);
   } catch {
-    return dataUrl(file);
+    return null;
   }
 }

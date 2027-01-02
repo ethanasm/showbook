@@ -22,6 +22,7 @@ import {
   flyerWatch,
   IMPORT_WORDS,
   localIsoDate,
+  moveToStop,
   reviewDay,
   reviewTime,
   showWhen,
@@ -81,6 +82,7 @@ export default function FlyerScreen(): React.JSX.Element {
   const [problems, setProblems] = React.useState<FlyerProblems>({});
   const [checked, setChecked] = React.useState<CheckedFlyer | null>(null);
   const [picked, setPicked] = React.useState<string | null>(null);
+  const [pickedShow, setPickedShow] = React.useState<string | null>(null);
   // One id for the watch, so a second try after a lost answer makes one show.
   const [watchId, setWatchId] = React.useState('');
   // An answer that comes after Cancel belongs to no screen.
@@ -158,6 +160,7 @@ export default function FlyerScreen(): React.JSX.Element {
     create.reset();
     link.reset();
     setPicked(null);
+    setPickedShow(null);
     setWatchId(newId());
     setChecked(result.ok);
   };
@@ -240,6 +243,7 @@ export default function FlyerScreen(): React.JSX.Element {
     const limit = getDailyLimit(read.error);
     const used = read.error?.data?.planRequired;
     const unread = read.isSuccess && photo;
+    const onlyThisPhoto = unread && read.data?.onPass;
     return frame(
       FLYER_WORDS.scanTitle,
       FLYER_WORDS.scanIntro,
@@ -252,7 +256,7 @@ export default function FlyerScreen(): React.JSX.Element {
         <View>
           <ImportHeading>{unread ? FLYER_WORDS.unread : FLYER_WORDS.chooseTitle}</ImportHeading>
           <Text style={[styles.intro, { color: colors.muted }]}>
-            {unread ? FLYER_WORDS.unreadText : FLYER_WORDS.chooseText}
+            {onlyThisPhoto ? FLYER_WORDS.passUnreadText : unread ? FLYER_WORDS.unreadText : FLYER_WORDS.chooseText}
           </Text>
         </View>
         {limit ? (
@@ -266,10 +270,12 @@ export default function FlyerScreen(): React.JSX.Element {
         ) : null}
         {network.online ? (
           <View>
-            {read.error && photo && !limit && !used ? (
+            {photo && (unread || read.error) && !limit && !used ? (
               <PickRow Icon={RefreshCcw} title="Try again" detail="The same photo" onPress={() => void again()} testID="flyer-again" />
             ) : null}
-            <PickRow Icon={ImageIcon} title={FLYER_WORDS.choose} detail="A poster, flyer or playbill" onPress={() => void choose()} testID="flyer-choose" />
+            {onlyThisPhoto ? null : (
+              <PickRow Icon={ImageIcon} title={FLYER_WORDS.choose} detail="A poster, flyer or playbill" onPress={() => void choose()} testID="flyer-choose" />
+            )}
           </View>
         ) : (
           <OfflineEmptyState title="Reading a flyer needs a connection" subtitle="You can still enter the details by hand." />
@@ -319,21 +325,17 @@ export default function FlyerScreen(): React.JSX.Element {
                 onPick={() => {
                   setStop(i);
                   setProblems({});
-                  // The name and the year typed so far hold for every stop.
-                  const chosen = flyerForm({ title: form.title, kind: form.kind || null, link: form.link }, option);
-                  setForm({ ...chosen, year: chosen.year || form.year });
+                  setForm(moveToStop(form, stop === null ? undefined : stops[stop], option));
                 }}
               />
             ))}
           </View>
         ) : null}
         {input('title', 'Show', { maxLength: 200 })}
-        {!flyer?.kind ? (
-          <FormField label="Kind" error={problems.kind}>
-            <SegmentedControl<FlyerKind | ''> options={KINDS} value={form.kind} onChange={set('kind')} testID="flyer-kind" />
-            {problems.kind ? <Text style={[styles.small, { color: colors.danger }]}>{problems.kind}</Text> : null}
-          </FormField>
-        ) : null}
+        <FormField label="Kind" error={problems.kind}>
+          <SegmentedControl<FlyerKind | ''> options={KINDS} value={form.kind} onChange={set('kind')} testID="flyer-kind" />
+          {problems.kind ? <Text style={[styles.small, { color: colors.danger }]}>{problems.kind}</Text> : null}
+        </FormField>
         <View style={styles.pair}>
           {input('monthDay', 'Month / day', { flex: 1, placeholder: 'MM/DD', maxLength: 5, keyboardType: 'numbers-and-punctuation' })}
           {input('year', 'Year', { flex: 1, placeholder: 'YYYY', maxLength: 4, keyboardType: 'number-pad' })}
@@ -376,8 +378,9 @@ export default function FlyerScreen(): React.JSX.Element {
   }
 
   const found = review.data;
-  const show = found.shows[0];
-  const copy = flyerCopy(found, show);
+  const many = found.step !== 'new' && found.shows.length > 1;
+  const show = many ? found.shows.find((s) => s.id === pickedShow) : found.shows[0];
+  const copy = flyerCopy(found, show ?? found.shows[0]);
   const listing = found.listings.length === 1 ? found.listings[0] : found.listings.find((l) => l.id === picked);
   const failed = link.error
     ? link.error.data?.code === 'CONFLICT'
@@ -389,12 +392,12 @@ export default function FlyerScreen(): React.JSX.Element {
         : FLYER_WORDS.unsure
       : null;
   const save = () => create.mutate(flyerWatch(checked, watchId, localIsoDate()));
-  const keep = show ? (
+  const keep = copy.keep ? (
     <Button
-      label={copy.keep ?? ''}
+      label={copy.keep}
       variant={copy.link ? 'secondary' : 'primary'}
-      disabled={busy}
-      onPress={() => void open(show.id)}
+      disabled={busy || !show}
+      onPress={() => show && void open(show.id)}
       testID="flyer-keep"
       style={copy.link ? undefined : styles.main}
     />
@@ -412,7 +415,22 @@ export default function FlyerScreen(): React.JSX.Element {
       )}
     </>,
     <>
-      {show && found.step !== 'new' ? (
+      {many ? (
+        <View accessibilityRole="radiogroup" accessibilityLabel={FLYER_WORDS.which} style={styles.choices}>
+          <ImportHeading>{FLYER_WORDS.which}</ImportHeading>
+          {found.shows.map((s) => (
+            <ImportChoice
+              key={s.id}
+              testID={`flyer-show-${s.id}`}
+              checked={pickedShow === s.id}
+              onPick={() => setPickedShow(s.id)}
+              label={s.title}
+              detail={[s.venueName, showWhen(s), s.notes].filter(Boolean).join(', ')}
+            />
+          ))}
+        </View>
+      ) : null}
+      {show && !many && found.step !== 'new' ? (
         <>
           <View>
             <ImportHeading>{found.step === 'run' ? `Saved run, ${show.title}` : show.title}</ImportHeading>
@@ -448,14 +466,14 @@ export default function FlyerScreen(): React.JSX.Element {
       ) : null}
       {copy.link ? <ImportNote Icon={MapPin} title={FLYER_WORDS.room} text={copy.text} /> : null}
       <View style={styles.actions}>
-        {copy.link && show ? (
+        {copy.link ? (
           <>
             {keep}
             <Button
               label={copy.link}
               loading={link.isPending}
-              disabled={off || !listing}
-              onPress={() => listing && link.mutate({ showId: show.id, performanceId: listing.id, link: checked.link })}
+              disabled={off || !listing || !show}
+              onPress={() => listing && show && link.mutate({ showId: show.id, performanceId: listing.id, link: checked.link })}
               testID="flyer-link-run"
               style={styles.main}
             />

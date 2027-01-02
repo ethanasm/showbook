@@ -142,7 +142,8 @@ export const emailForwardingRouter = router({
     };
   }),
 
-  /** Badge count: tickets and news waiting, plus one for an unanswered Gmail confirmation. */
+  /** Badge count: tickets and news waiting, plus one for an unanswered Gmail confirmation.
+   * Emails that couldn't be read are counted apart, because app versions from before them can't show one. */
   pendingCount: protectedProcedure.query(async ({ ctx }) => {
     const [row] = await ctx.db
       .select({ count: sql<number>`count(*)::int` })
@@ -152,7 +153,6 @@ export const emailForwardingRouter = router({
           eq(emailImports.userId, ctx.session.user.id),
           or(
             inArray(emailImports.status, ['pending', 'update']),
-            and(unreadEmail(), gte(emailImports.receivedAt, new Date(Date.now() - UNREAD_TTL_MS))),
             and(
               eq(emailImports.status, 'confirmation'),
               gte(emailImports.receivedAt, new Date(Date.now() - CONFIRMATION_TTL_MS)),
@@ -160,7 +160,17 @@ export const emailForwardingRouter = router({
           ),
         ),
       );
-    return { count: row?.count ?? 0 };
+    const [unread] = await ctx.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(emailImports)
+      .where(
+        and(
+          eq(emailImports.userId, ctx.session.user.id),
+          unreadEmail(),
+          gte(emailImports.receivedAt, new Date(Date.now() - UNREAD_TTL_MS)),
+        ),
+      );
+    return { count: row?.count ?? 0, unread: unread?.count ?? 0 };
   }),
 
   enable: protectedProcedure.mutation(async ({ ctx }) => {

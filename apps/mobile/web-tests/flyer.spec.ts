@@ -177,7 +177,8 @@ test('a listing that changed meanwhile is asked about again', async ({ page }) =
 test('at the daily limit, and when nothing was read, the details can go in by hand', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   let blank = false;
-  await start(page, { read: () => (blank ? { title: null, kind: null, link: null, stops: [] } : { refused: { dailyLimit: LIMIT } }) });
+  let onPass = false;
+  await start(page, { read: () => (blank ? { title: null, kind: null, link: null, stops: [], onPass } : { refused: { dailyLimit: LIMIT } }) });
   await page.goto('/add/flyer');
   await scan(page, poster);
   await expect(page.getByTestId('daily-limit-notice')).toBeVisible();
@@ -187,8 +188,29 @@ test('at the daily limit, and when nothing was read, the details can go in by ha
   blank = true;
   await scan(page, poster);
   await expect(page.getByText('We couldn’t read this one')).toBeVisible();
+  // The same photo can be read again. A pass has no other one.
+  await page.getByTestId('flyer-again').click();
+  await expect(page.getByTestId('flyer-choose')).toBeVisible();
+  onPass = true;
+  await page.getByTestId('flyer-again').click();
+  await expect(page.getByText('not another one', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('flyer-choose')).toHaveCount(0);
   await page.getByTestId('flyer-by-hand').click();
   await page.waitForURL('**/add');
+});
+
+test('with two saved runs, only the one picked is linked', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const other = { ...SHOW, id: '55555555-5555-4555-8555-555555555555', notes: 'With Sam.' };
+  const writes = await start(page, { review: () => ({ ...LISTED, shows: [SHOW, other] }) });
+  await toReview(page);
+  await expect(page.getByTestId('flyer-link-run')).toBeDisabled();
+  await page.getByTestId(`flyer-show-${other.id}`).click();
+  await noSideScroll(page);
+  await shoot(page, 'phone-flyer-two-runs');
+  await page.getByTestId('flyer-link-run').click();
+  await page.waitForURL(`**/show/${other.id}`);
+  expect(writes.at(-1)).toMatchObject({ path: 'enrichment.linkFlyer', input: { showId: other.id } });
 });
 
 test('offline, what was typed stays', async ({ page }) => {

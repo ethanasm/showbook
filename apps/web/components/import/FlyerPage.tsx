@@ -13,6 +13,7 @@ import {
   flyerWatch,
   IMPORT_WORDS,
   localIsoDate,
+  moveToStop,
   reviewDay,
   reviewTime,
   showWhen,
@@ -53,7 +54,9 @@ export function FlyerPage() {
   const [stop, setStop] = useState<number | null>(null);
   const [problems, setProblems] = useState<FlyerProblems>({});
   const [checked, setChecked] = useState<CheckedFlyer | null>(null);
+  const [badFile, setBadFile] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
+  const [pickedShow, setPickedShow] = useState<string | null>(null);
   // One id for the watch, so a second try after a lost answer makes one show.
   const [newId, setNewId] = useState("");
 
@@ -99,6 +102,9 @@ export function FlyerPage() {
   const choose = async (file: File | undefined) => {
     if (!file) return;
     const image = await flyerPhoto(file);
+    setBadFile(!image);
+    if (!image) return;
+    read.reset();
     setPhoto(image);
     await send(image);
   };
@@ -108,6 +114,7 @@ export function FlyerPage() {
     setForm(null);
     setChecked(null);
     setPhoto(null);
+    setBadFile(false);
   };
   const set = (field: keyof FlyerForm) => (value: string) => {
     setForm((now) => now && { ...now, [field]: value });
@@ -120,6 +127,7 @@ export function FlyerPage() {
     create.reset();
     link.reset();
     setPicked(null);
+    setPickedShow(null);
     setNewId(crypto.randomUUID());
     setChecked(result.ok);
   };
@@ -165,6 +173,7 @@ export function FlyerPage() {
   if (phase === "scan") {
     const limit = getDailyLimit(read.error);
     const unread = read.isSuccess && photo;
+    const onlyThisPhoto = unread && flyer?.onPass;
     return frame(
       FLYER_WORDS.scanTitle,
       FLYER_WORDS.scanIntro,
@@ -176,9 +185,11 @@ export function FlyerPage() {
       <>
         <div className="imp-news">
           <h2>{unread ? FLYER_WORDS.unread : FLYER_WORDS.chooseTitle}</h2>
-          <p>{unread ? FLYER_WORDS.unreadText : FLYER_WORDS.chooseText}</p>
+          <p>{onlyThisPhoto ? FLYER_WORDS.passUnreadText : unread ? FLYER_WORDS.unreadText : FLYER_WORDS.chooseText}</p>
         </div>
-        {limit ? (
+        {badFile ? (
+          <p className="imp-error" role="alert">{FLYER_WORDS.badFile}</p>
+        ) : limit ? (
           <DailyLimitNotice limit={limit} hint={FLYER_WORDS.byHandText} />
         ) : read.error?.data?.planRequired ? (
           <Note icon={<Info size={19} aria-hidden="true" />} title={FLYER_WORDS.used}>{FLYER_WORDS.usedText}</Note>
@@ -186,11 +197,11 @@ export function FlyerPage() {
           <p className="imp-error" role="alert">{FLYER_WORDS.failed}</p>
         ) : null}
         <div className="imp-rows">
-          {read.error && photo && !limit && !read.error.data?.planRequired && (
+          {photo && (unread || read.error) && !limit && !read.error?.data?.planRequired && (
             <PickRow icon={<ScanLine size={22} aria-hidden="true" />} title="Try again" detail="The same photo" onClick={() => void send(photo)} />
           )}
-          <PickRow icon={<ImageIcon size={22} aria-hidden="true" />} title={FLYER_WORDS.choose} detail="A poster, flyer or playbill" onClick={() => library.current?.click()} />
-          <PickRow className="imp-row--touch" icon={<Camera size={22} aria-hidden="true" />} title="Take a photo" detail="Opens your camera" onClick={() => camera.current?.click()} />
+          {!onlyThisPhoto && <PickRow icon={<ImageIcon size={22} aria-hidden="true" />} title={FLYER_WORDS.choose} detail="A poster, flyer or playbill" onClick={() => library.current?.click()} />}
+          {!onlyThisPhoto && <PickRow className="imp-row--touch" icon={<Camera size={22} aria-hidden="true" />} title="Take a photo" detail="Opens your camera" onClick={() => camera.current?.click()} />}
         </div>
         <input
           ref={library} type="file" accept="image/*" hidden data-testid="flyer-file"
@@ -231,9 +242,7 @@ export function FlyerPage() {
                 const next = e.target.value === "" ? null : Number(e.target.value);
                 setStop(next);
                 setProblems({});
-                // The name and the year typed so far hold for every stop.
-                const chosen = flyerForm({ title: form.title, kind: form.kind || null, link: form.link }, next === null ? undefined : stops[next]);
-                setForm({ ...chosen, year: chosen.year || form.year });
+                setForm(moveToStop(form, stop === null ? undefined : stops[stop], next === null ? undefined : stops[next]));
               }}
             >
               <option value="">{FLYER_WORDS.pickStop}</option>
@@ -242,17 +251,15 @@ export function FlyerPage() {
           </Field>
         )}
         {input("title", "Show", { maxLength: 200 })}
-        {!flyer?.kind && (
-          <Field label="Kind" error={problems.kind}>
-            <select className="dbk-in" value={form.kind} onChange={(e) => set("kind")(e.target.value)}>
-              <option value="">Select a kind</option>
-              <option value="concert">Concert</option>
-              <option value="theatre">Theatre</option>
-              <option value="comedy">Comedy</option>
-              <option value="festival">Festival</option>
-            </select>
-          </Field>
-        )}
+        <Field label="Kind" error={problems.kind}>
+          <select className="dbk-in" value={form.kind} onChange={(e) => set("kind")(e.target.value)}>
+            <option value="">Select a kind</option>
+            <option value="concert">Concert</option>
+            <option value="theatre">Theatre</option>
+            <option value="comedy">Comedy</option>
+            <option value="festival">Festival</option>
+          </select>
+        </Field>
         <div className="imp-form__pair">
           {input("monthDay", "Month / day", { placeholder: "MM/DD", maxLength: 5 })}
           {input("year", "Year", { inputMode: "numeric", placeholder: "YYYY", maxLength: 4 })}
@@ -286,8 +293,9 @@ export function FlyerPage() {
   }
 
   const found = review.data;
-  const show = found.shows[0];
-  const copy = flyerCopy(found, show);
+  const many = found.step !== "new" && found.shows.length > 1;
+  const show = many ? found.shows.find((s) => s.id === pickedShow) : found.shows[0];
+  const copy = flyerCopy(found, show ?? found.shows[0]);
   const listing = found.listings.length === 1 ? found.listings[0] : found.listings.find((l) => l.id === picked);
   const failed = link.error
     ? link.error.data?.code === "CONFLICT" ? FLYER_WORDS.changed : FLYER_WORDS.unsure
@@ -309,7 +317,18 @@ export function FlyerPage() {
       )}
     </>,
     <>
-      {show && found.step !== "new" && (
+      {many && (
+        <fieldset className="imp-choices">
+          <legend className="imp-choices__title">{FLYER_WORDS.which}</legend>
+          {found.shows.map((s) => (
+            <Choice
+              key={s.id} name="saved-show" checked={pickedShow === s.id} onPick={() => setPickedShow(s.id)} label={s.title}
+              detail={[s.venueName, showWhen(s), s.notes].filter(Boolean).join(", ")}
+            />
+          ))}
+        </fieldset>
+      )}
+      {show && !many && found.step !== "new" && (
         <>
           <div className="imp-news">
             <h2>{found.step === "run" ? `Saved run, ${show.title}` : show.title}</h2>
@@ -334,21 +353,21 @@ export function FlyerPage() {
       )}
       {copy.link && <Note icon={<MapPin size={19} aria-hidden="true" />} title={FLYER_WORDS.room}>{copy.text}</Note>}
       <div className="imp-actions">
-        {copy.link && show ? (
+        {copy.link ? (
           <>
-            <Button variant="soft" disabled={busy} onClick={() => void open(show.id)}>{copy.keep}</Button>
+            <Button variant="soft" disabled={busy || !show} onClick={() => show && void open(show.id)}>{copy.keep}</Button>
             <Button
-              variant="accent" disabled={busy || !listing}
-              onClick={() => listing && link.mutate({ showId: show.id, performanceId: listing.id, link: checked.link })}
+              variant="accent" disabled={busy || !listing || !show}
+              onClick={() => listing && show && link.mutate({ showId: show.id, performanceId: listing.id, link: checked.link })}
             >
               {link.isPending ? "Saving…" : copy.link}
               {!link.isPending && <ArrowRight aria-hidden="true" />}
             </Button>
           </>
-        ) : copy.keep && show ? (
+        ) : copy.keep ? (
           <>
             {add("soft")}
-            <Button variant="accent" disabled={busy} onClick={() => void open(show.id)}>{copy.keep}</Button>
+            <Button variant="accent" disabled={busy || !show} onClick={() => show && void open(show.id)}>{copy.keep}</Button>
           </>
         ) : (
           <>

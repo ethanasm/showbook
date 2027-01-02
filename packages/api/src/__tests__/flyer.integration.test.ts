@@ -79,7 +79,7 @@ describe('a flyer', () => {
       ],
     });
     assert.deepEqual(flyer, {
-      title: 'RENT', kind: 'theatre', link: null,
+      title: 'RENT', kind: 'theatre', link: null, onPass: false,
       stops: [
         { monthDay: '03-06', year: null, time: null, venue: 'Brava Theater Center', city: SF },
         { monthDay: null, year: null, time: null, venue: null, city: 'Oakland' },
@@ -114,6 +114,22 @@ describe('a flyer', () => {
     // The answer got lost, and the button was pressed again.
     assert.deepEqual(await api.enrichment.linkFlyer(input), { result: 'already' });
     assert.equal((await api.enrichment.reviewFlyer(FLYER)).step, 'saved');
+  });
+
+  it('offers every undated run that fits, always in one order', async () => {
+    const { api, watch } = await setUp('two');
+    const ids = [await watch(), await watch({ notes: 'The other one.' })].sort();
+    for (let i = 0; i < 2; i++) assert.deepEqual((await api.enrichment.reviewFlyer(FLYER)).shows.map((s) => s.id), ids);
+  });
+
+  it('keeps a ticket link the person saved over the listing’s', async () => {
+    const { api, watch, show } = await setUp('links');
+    const { id: performanceId } = await list('19:30');
+    await db.update(performances).set({ ticketUrl: 'https://listing.test/rent' }).where(eq(performances.id, performanceId));
+    const kept = await watch({ ticketUrl: 'https://mine.test/rent' });
+    const empty = await watch();
+    for (const showId of [kept, empty]) await api.enrichment.linkFlyer({ showId, performanceId });
+    assert.deepEqual([(await show(kept)).ticketUrl, (await show(empty)).ticketUrl], ['https://mine.test/rent', 'https://listing.test/rent']);
   });
 
   it('never moves a show that has a date, a ticket, or another owner', async () => {

@@ -29,6 +29,7 @@ import {
   extractShowFromPdfText,
   extractFestivalLineupFromImage,
   extractFestivalLineupFromPdfText,
+  readFlyerImage,
   summarizeShowSaved,
 } from '../groq';
 import { eq, and, sql } from 'drizzle-orm';
@@ -599,11 +600,14 @@ export const enrichmentRouter = router({
     .input(z.object({ imageBase64: z.string().min(1).max(IMAGE_BASE64_MAX_LEN) }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      await enforceLLMQuota(userId);
       return withTrace(
         'trpc.enrichment.readFlyer',
         async () => {
-          const flyer = await readFlyer(ctx.db, userId, input.imageBase64);
+          const flyer = await readFlyer(ctx.db, userId, input.imageBase64, async (image) => {
+            // Counted only once the plan allows it.
+            await enforceLLMQuota(userId);
+            return readFlyerImage(image);
+          });
           log.info(
             { event: 'flyer.read', userId, stops: flyer.stops.length, hasTitle: flyer.title !== null },
             'Flyer read',

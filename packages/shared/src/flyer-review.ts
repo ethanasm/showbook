@@ -53,6 +53,9 @@ export const FLYER_WORDS = {
   readingText: 'You’ll review the details first. Nothing is saved yet.',
   unread: 'We couldn’t read this one',
   unreadText: 'Try a sharper photo with the title and date in it, or enter the details by hand.',
+  passUnreadText: 'Your pass can read this same photo again, but not another one. You can also enter the details by hand.',
+  badFile: 'This photo can’t be used. Choose a JPEG or PNG, or enter the details by hand.',
+  which: 'Which saved show do you mean?',
   failed: 'The reader didn’t answer. Your photo is still here, and nothing was saved.',
   checkTitle: 'Check the flyer',
   watchOnly: 'Watch only',
@@ -107,10 +110,18 @@ export function flyerForm(flyer: { title: string | null; kind: FlyerKind | null;
   };
 }
 
+/** The form for another stop. The name, kind, link and a year the person typed stay; a year printed for the last stop doesn't. */
+export function moveToStop(form: FlyerForm, from: FlyerStopShown | undefined, to: FlyerStopShown | undefined): FlyerForm {
+  const next = flyerForm({ title: form.title, kind: form.kind || null, link: form.link }, to);
+  const typed = form.year !== String(from?.year ?? '');
+  return { ...next, year: next.year || (typed ? form.year : '') };
+}
+
 /** "Fill in the missing year." */
 export function flyerIntro(stops: FlyerStopShown[], form: FlyerForm): string {
-  const missing = [!form.year && 'year', !form.venue && 'venue', !form.monthDay && 'date'].filter(Boolean) as string[];
-  const fill = missing.length > 0 ? `fill in the missing ${missing.join(' and ')}` : 'check the details';
+  const missing = [!form.title && 'name', !form.kind && 'kind', !form.year && 'year', !form.venue && 'venue', !form.city && 'city', !form.monthDay && 'date'].filter(Boolean) as string[];
+  const list = [missing.slice(0, -1).join(', '), missing.at(-1)].filter(Boolean).join(' and ');
+  const fill = list ? `fill in the missing ${list}` : 'check the details';
   return stops.length > 1 ? `Choose a stop and ${fill}.` : `${fill[0]!.toUpperCase()}${fill.slice(1)}.`;
 }
 

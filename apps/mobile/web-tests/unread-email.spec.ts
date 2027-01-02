@@ -40,7 +40,7 @@ async function start(page: Page, { theme = 'light', pass = false } = {}) {
         'emailForwarding.unread': { state: server.state, receivedAt: RECEIVED, address: ADDRESS },
         'emailForwarding.status': { configured: true, address: ADDRESS, receivedToday: 1, dailyCap: 25 },
         'emailForwarding.pending': { tickets: [], updates: [], unread: [{ id: ID, receivedAt: RECEIVED }], confirmation: null },
-        'emailForwarding.pendingCount': { count: 1 },
+        'emailForwarding.pendingCount': { count: 0, unread: 1 },
         'emailForwarding.dismiss': { dismissed: 1 },
         'emailForwarding.review': { open: false, showId: null },
         'pass.status': pass ? { tier: 'pass', passAvailable: false, pass: { id: 'show-1' }, passEmails: 4, emailImport: true } : null,

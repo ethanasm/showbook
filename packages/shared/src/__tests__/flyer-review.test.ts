@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkFlyer, flyerCopy, flyerForm, flyerHeader, flyerIntro, flyerWatch, isHttpsLink, stopLabel, type FlyerReview } from '../flyer-review';
+import { checkFlyer, flyerCopy, flyerForm, flyerHeader, flyerIntro, flyerWatch, isHttpsLink, moveToStop, stopLabel, type FlyerReview } from '../flyer-review';
 import type { ReviewedShow } from '../import-review';
 
 const SF = { monthDay: '03-06', year: null, time: null, venue: 'Brava Theater Center', city: 'San Francisco' };
@@ -25,6 +25,20 @@ describe('flyer review words', () => {
     assert.equal(flyerIntro([SF], form), 'Check the details.');
     assert.deepEqual(flyerForm({ title: null, kind: null, link: null }, undefined), { title: '', kind: '', monthDay: '', year: '', time: '', venue: '', city: '', link: '' });
     assert.equal(flyerForm({ title: 'x', kind: null, link: null }, { ...SF, year: 2027 }).year, '2027');
+  });
+
+  it('names everything that is missing', () => {
+    assert.equal(flyerIntro([SF], { ...form, title: '', kind: '', city: '' }), 'Fill in the missing name, kind and city.');
+  });
+
+  it('takes a year the person typed to another stop, and never a printed one', () => {
+    const dated = { ...SF, year: 2026 };
+    const printed = flyerForm({ title: 'Rent', kind: 'comedy', link: null }, dated);
+    assert.equal(moveToStop(printed, dated, OAKLAND).year, '');
+    const typed = moveToStop({ ...printed, year: '2027' }, dated, OAKLAND);
+    assert.deepEqual([typed.year, typed.kind, typed.venue], ['2027', 'comedy', 'Oakland Theater']);
+    assert.equal(moveToStop(typed, OAKLAND, dated).year, '2026');
+    assert.equal(moveToStop({ ...typed, year: '2028' }, OAKLAND, undefined).year, '2028');
   });
 
   it('checks every field and never guesses', () => {
