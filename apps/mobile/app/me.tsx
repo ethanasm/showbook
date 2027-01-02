@@ -252,7 +252,7 @@ export default function MeScreen(): React.JSX.Element {
           <SettingsRow
             icon={Mail}
             label="Daily email"
-            detail="Sent at 8 AM ET"
+            detail="Sent every morning"
             accessory={
               <SettingsSwitch
                 on={preferences.values.emailNotifications}

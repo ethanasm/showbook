@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canOpen, showPathFrom } from '../push/links';
+import { canOpen, pathFrom } from '../push/links';
 import type { PushNative } from '../push/native-types';
 import { forgetPhone, installationId, registerPhone } from '../push/session';
 
@@ -88,10 +88,10 @@ test('signing out tells the server with the old session, and works offline too',
   assert.deepEqual(did, ['forget', 'forget']);
 });
 
-test('only a show opens from a notification', () => {
-  assert.equal(showPathFrom({ url: SHOW }), SHOW);
-  for (const payload of [null, undefined, {}, { url: 3 }, { url: '/me' }, { url: `${SHOW}/../me` }, { url: `https://x.test${SHOW}` }]) {
-    assert.equal(showPathFrom(payload), null);
+test('only a show, an alert or Discover opens from a notification', () => {
+  for (const url of [SHOW, SHOW.replace('show', 'notice'), '/discover?tab=new']) assert.equal(pathFrom({ url }), url);
+  for (const payload of [null, undefined, {}, { url: 3 }, { url: '/me' }, { url: '/discover' }, { url: '/discover?show=1' }, { url: `${SHOW}/../me` }, { url: `https://x.test${SHOW}` }]) {
+    assert.equal(pathFrom(payload), null);
   }
 });
 

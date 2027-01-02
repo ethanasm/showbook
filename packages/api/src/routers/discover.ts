@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { eq, ne, and, inArray, asc, sql, or, arrayOverlaps, getTableColumns } from 'drizzle-orm';
+import { eq, gt, ne, and, inArray, asc, sql, or, arrayOverlaps, getTableColumns } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { requestToday, router, protectedProcedure } from '../trpc';
 import { enforceRateLimit } from '../rate-limit';
@@ -18,9 +18,11 @@ import {
   venues,
   performers,
   userDigestEntries,
+  showNotices,
 } from '@showbook/db';
 import { DISCOVER_FEED_LIMIT, isNonWatchableKind, KIND_LABELS, regionBbox } from '@showbook/shared';
 import { matchOrCreatePerformer } from '../performer-matcher';
+import { showAlertsOn } from '../show-alerts';
 import { activeFollowIds } from '../active-follows';
 import { applyNestedVenueNameOverrides } from '../venue-names';
 import { LISTING_PREFIX, listedChoices, withListings } from '../venue-listings';
@@ -281,6 +283,19 @@ export const discoverRouter = router({
       };
     }),
 
+  /** One listing as a feed row, for the page an alert leads to. Null when it is gone or over. */
+  one: protectedProcedure.input(z.object({ announcementId: z.string().uuid() })).query(async ({ input, ctx }) => {
+    const rows = await db
+      .select({ ...feedColumns(), headlinerImageUrl: performers.imageUrl })
+      .from(announcements)
+      .innerJoin(venues, eq(announcements.venueId, venues.id))
+      .leftJoin(performers, eq(announcements.headlinerPerformerId, performers.id))
+      .where(and(eq(announcements.id, input.announcementId), stillUpcoming(requestToday(ctx))));
+    const items = rows.map((r) => ({ ...r.announcement, headlinerImageUrl: r.headlinerImageUrl, venue: r.venue }));
+    const [item] = await withListings(db, await applyNestedVenueNameOverrides(db, ctx.session.user.id, items, (it) => it.venue));
+    return item ?? null;
+  }),
+
   /**
    * The user's daily-digest snapshot, behind Discover's "New" filter.
    *
@@ -299,7 +314,15 @@ export const discoverRouter = router({
     // The photo credit is only for the venue page (`venues.detail`).
     const { photoCredit: _, ...venue } = getTableColumns(venues);
 
-    const rows = await db
+    // What they were told about since yesterday: an added night isn't a new
+    // listing, so the morning's list may not have it.
+    const told = showAlertsOn()
+      ? await db
+          .select({ id: showNotices.announcementId, reasons: showNotices.reasons })
+          .from(showNotices)
+          .where(and(eq(showNotices.userId, userId), gt(showNotices.createdAt, new Date(Date.now() - 36 * 3_600_000))))
+      : [];
+    const listed = await db
       .select({
         announcement: announcements,
         venue,
@@ -327,6 +350,22 @@ export const discoverRouter = router({
         ),
       )
       .orderBy(asc(userDigestEntries.position));
+    const missing = told.flatMap(({ id }) => (id && !listed.some((row) => row.announcement.id === id) ? [id] : []));
+    const added = missing.length === 0 ? [] : await db
+      .select({ announcement: announcements, venue, headlinerImageUrl: performers.imageUrl })
+      .from(announcements)
+      .innerJoin(venues, eq(announcements.venueId, venues.id))
+      .leftJoin(performers, eq(announcements.headlinerPerformerId, performers.id))
+      .where(and(inArray(announcements.id, missing), stillUpcoming(today)))
+      .orderBy(asc(announcements.showDate));
+    const rows = [
+      ...added.map((row) => ({
+        ...row,
+        reason: told.some(({ id, reasons }) => id === row.announcement.id && reasons.includes('venue')) ? 'venue' as const : 'artist' as const,
+        onSaleSoon: false,
+      })),
+      ...listed,
+    ];
 
     const items = rows.map((r) => ({
       ...r.announcement,

@@ -12,6 +12,7 @@ import { enforceRateLimit } from './rate-limit';
 import { DemoReadOnlyError, isDemoLookup } from './demo';
 import { assertAiConsent, type AiConsentKind } from './ai-consent';
 import { assertCanCall, SubscriptionRequiredError } from './subscription';
+import { noteTimeZone } from './time-zone';
 import { noteUserActive } from './user-activity';
 import { isDemoEnabled, isDemoUserId, todayInTimeZone } from '@showbook/shared';
 import {
@@ -263,6 +264,7 @@ const enforceAuth = t.middleware(async ({ ctx, type, path, next }) => {
   }
   await assertCanCall(ctx.db, user.id, path);
   noteUserActive(ctx.db, user.id);
+  if (!isDemoUserId(user.id)) noteTimeZone(ctx.db, user.id, ctx.timeZone);
   const session = ctx.session;
   const music = musicServices(user);
   const access = {

@@ -1,6 +1,6 @@
 /**
  * Notifications: registers the phone for whoever is signed in, and opens the
- * show a tapped notification names. Renders nothing, and does nothing in a
+ * page a tapped notification is about. Renders nothing, and does nothing in a
  * build without the native code (`lib/push/native.ts`).
  */
 import React from 'react';
@@ -9,7 +9,7 @@ import { useRouter, useSegments } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useAuth } from '@/lib/auth';
 import { API_URL } from '@/lib/env';
-import { canOpen, showPathFrom } from '@/lib/push/links';
+import { canOpen, pathFrom, type PushPath } from '@/lib/push/links';
 import { pushNative } from '@/lib/push/native';
 import type { PushNative } from '@/lib/push/native-types';
 import { forgetPhone, installationId, registerPhone } from '@/lib/push/session';
@@ -27,7 +27,7 @@ function ActivePushBridge({ native }: { native: PushNative }): null {
   const { client } = trpc.useUtils();
   const router = useRouter();
   const userId = user?.id ?? null;
-  const [link, setLink] = React.useState<`/show/${string}` | null>(null);
+  const [link, setLink] = React.useState<PushPath | null>(null);
 
   const last = React.useRef<{ userId: string; token: string } | null>(null);
   React.useEffect(() => {
@@ -57,7 +57,7 @@ function ActivePushBridge({ native }: { native: PushNative }): null {
     };
   }, [client, native, ready, userId]);
 
-  React.useEffect(() => native.onOpened((payload) => setLink(showPathFrom(payload))), [native]);
+  React.useEffect(() => native.onOpened((payload) => setLink(pathFrom(payload))), [native]);
 
   const open = canOpen(userId !== null, useSegments());
   React.useEffect(() => {

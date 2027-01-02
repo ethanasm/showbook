@@ -155,6 +155,8 @@ mock.module('@showbook/api', {
       style: 'stable', core: [{ title: 'Southbound' }], likely: [], confidence: 0.8, spoilerBlurDefault: false,
     }),
     canUseApp: async (_db: unknown, userId: string) => userId !== 'locked',
+    showAlertsOn: () => false,
+    noticesSince: async () => ({ notices: [], more: false }),
   },
 });
 
