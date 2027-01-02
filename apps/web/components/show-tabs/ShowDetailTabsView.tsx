@@ -543,7 +543,8 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
           onPlan={show.date && !isPast ? () => setOpen("plan") : undefined}
           onTicket={show.state === "watching" ? () => setOpen("ticket") : undefined}
           onWent={went}
-          onTicketStatus={isPast ? undefined : handleToggleTicketStatus}
+          // A seller can be wrong about a cancellation, so that can still be taken back.
+          onTicketStatus={isPast && show.ticketStatus !== "cancelled" ? undefined : handleToggleTicketStatus}
           onDelete={handleDelete}
         />
       )}

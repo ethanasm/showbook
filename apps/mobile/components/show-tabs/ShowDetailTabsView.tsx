@@ -607,7 +607,8 @@ export function ShowDetailTabsView({
         }}
         state={isPast ? 'past' : show.state}
         date={show.date}
-        ticketStatus={isPast ? undefined : (show.ticketStatus ?? null)}
+        // A seller can be wrong about a cancellation, so that can still be taken back.
+        ticketStatus={isPast && show.ticketStatus !== 'cancelled' ? undefined : (show.ticketStatus ?? null)}
         popAfterDelete={Boolean(onBack)}
         onDeleted={onBack ? undefined : () => setShowId(null)}
         onMarkTicketed={() => {

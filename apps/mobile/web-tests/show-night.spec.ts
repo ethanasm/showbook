@@ -535,6 +535,23 @@ test('attendance: a refusal changes nothing, and a missed show asks for no memor
   await expect(page.getByTestId('add-memory')).toHaveCount(0);
 });
 
+test('a wrong cancellation can be taken back once the show is over', async ({ page }) => {
+  let detail = { ...past(), ticketStatus: 'cancelled' } as unknown as ReturnType<typeof past>;
+  await open(page, detail, DAYS_AFTER, { 'shows.detail': () => detail });
+  await onSave(page, 'shows.setTicketStatus', (input) => {
+    expect(input).toEqual({ showId: 'golden-hour', status: null });
+    detail = past();
+    return { id: 'golden-hour', ticketStatus: null };
+  });
+  await expect(page.getByTestId('show-status')).toHaveText('Cancelled');
+  await page.getByTestId('show-detail-more').click();
+  await expect(page.getByTestId('action-mark-sold-out')).toHaveCount(0);
+  await expect(page.getByTestId('action-mark-cancelled')).toContainText('Clear cancelled');
+  await page.getByTestId('action-mark-cancelled').click();
+  await expect(page.getByTestId('show-status')).toHaveText('Attended');
+  await expect(page.getByTestId('attendance-change')).toBeVisible();
+});
+
 test('a memory goes below the note, and a refusal keeps what was typed', async ({ page }) => {
   let detail: ReturnType<typeof past> & { memoryIds?: string[] } = past();
   const sent: unknown[] = [];

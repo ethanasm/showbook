@@ -137,6 +137,26 @@ test('a photo that did not upload stays in the form, and the note is not added a
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
 
+test('a show its seller wrongly called off can be changed back once it is over', async ({ browser, baseURL }) => {
+  const page = await signIn(browser, baseURL!);
+  const id = await pastShow(page);
+  // What the nightly job leaves after a night the listing says is cancelled.
+  expect((await page.request.post('/api/trpc/shows.setTicketStatus', { data: { json: { showId: id, status: 'cancelled' } } })).ok()).toBe(true);
+  await page.goto(`/shows/${id}`);
+  await expect(page.getByTestId('show-status')).toHaveText('Cancelled');
+  await expect(page.getByTestId('attendance-change')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show options' }).click();
+  await expect(page.getByTestId('action-mark-sold-out')).toHaveCount(0);
+  await expect(page.getByTestId('action-mark-cancelled')).toHaveText('Clear cancelled');
+  await page.getByTestId('action-mark-cancelled').click();
+  await expect(page.getByTestId('show-status')).toHaveText('Attended');
+  await expect(page.getByTestId('attendance-change')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('show-status')).toHaveText('Attended');
+  await page.getByRole('button', { name: 'Show options' }).click();
+  await expect(page.getByTestId('action-mark-cancelled')).toHaveCount(0);
+});
+
 test('a missed show is kept, says so everywhere, and can be changed back', async ({ browser, baseURL }) => {
   const page = await signIn(browser, baseURL!);
   const id = await pastShow(page);

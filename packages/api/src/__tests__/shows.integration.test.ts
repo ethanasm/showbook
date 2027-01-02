@@ -1466,6 +1466,9 @@ describe('shows router', () => {
       return [venue.pastShowsCount, venue.futureShowsCount];
     };
     const [past, future] = await counts();
+    const artist = fakeUuid(PREFIX, 'attpostponedact');
+    await db.insert(performers).values({ id: artist, name: `${PREFIX} Waiting` });
+    await db.insert(showPerformers).values({ showId, performerId: artist, role: 'headliner', sortOrder: 0 });
     process.env.SCHEDULE_CHANGES = 'on';
     try {
       for (const mark of [
@@ -1477,6 +1480,8 @@ describe('shows router', () => {
       const detail = await caller.shows.detail({ showId });
       assert.deepEqual([detail.state, detail.date], ['ticketed', '2024-05-05']);
       assert.deepEqual(await counts(), [past! - 1, future! + 1]);
+      const seen = (await caller.performers.list()).find((p) => p.id === artist)!;
+      assert.deepEqual([seen.pastShowsCount, seen.futureShowsCount, seen.nextShow], [0, 1, null]);
       for (const rows of [
         await caller.shows.list({}),
         await caller.shows.listSlim(),

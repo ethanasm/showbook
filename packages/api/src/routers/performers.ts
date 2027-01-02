@@ -92,9 +92,11 @@ async function assertPerformerStake(
 function seenStats(today: string) {
   const seen = sql`case when ${wasThere()} and (${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${lastShowDaySql()} < ${today} and not ${isPutOff()})) then ${shows.date} end`;
   const next = sql`case when ${shows.state} <> 'past' and ${lastShowDaySql()} >= ${today} and not ${isPutOff()} then ${shows.date} end`;
+  // One waiting for its new date is still to come, like at its venue.
+  const waiting = sql`case when ${shows.state} <> 'past' and ${isPutOff()} then 1 end`;
   return {
     pastShowsCount: sql<number>`count(${seen})::int`,
-    futureShowsCount: sql<number>`count(${next})::int`,
+    futureShowsCount: sql<number>`(count(${next}) + count(${waiting}))::int`,
     firstSeen: sql<string | null>`min(${seen})::text`,
     lastSeen: sql<string | null>`max(${seen})::text`,
     nextShow: sql<string | null>`min(${next})::text`,
