@@ -27,7 +27,7 @@ export function zoneLabel(timeZone: string, at: Date): string {
   return /^[A-Z]{2,4}$/.test(generic) ? generic : name('short');
 }
 
-const clockTime = (value: unknown): string | null =>
+export const clockTime = (value: unknown): string | null =>
   typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d/.test(value) ? value.slice(0, 5) : null;
 
 const wallTime = (at: Date, timeZone: string): string =>

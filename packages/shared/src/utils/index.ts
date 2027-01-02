@@ -48,6 +48,20 @@ export {
   type ShowPhase,
 } from './show-night';
 export {
+  catchUpPlan,
+  changedElsewhere,
+  mergePlan,
+  PLAN_CATCH_UP,
+  PLAN_FIELDS,
+  PLAN_LABELS,
+  PLAN_UNSAVED,
+  planConflict,
+  planValues,
+  unsavedPlan,
+  type PlanField,
+  type PlanValues,
+} from './show-plan';
+export {
   formatCurrency,
   formatSeatDisplay,
   formatVenueLabel,

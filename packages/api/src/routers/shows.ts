@@ -39,7 +39,7 @@ import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { matchTicket } from '../ticket-match';
-import { loadEvenings } from '../show-clock';
+import { clockTime, loadEvenings } from '../show-clock';
 import { child } from '@showbook/observability';
 import {
   addDays,
@@ -51,6 +51,8 @@ import {
   isRealCalendarDate,
   isSetlistEmpty,
   isShowDateInRange,
+  mergePlan,
+  planConflict,
   planProblem,
   InputMaxCount,
   InputMaxLength,
@@ -1105,8 +1107,10 @@ export const showsRouter = router({
 
   /**
    * What its owner knows about the evening: doors, the end, which entrance.
-   * The whole of it every time, so an empty field clears it. A start is only
-   * taken where no listing has one.
+   * The whole form every time, so an empty field clears it. A start is only
+   * taken where no listing has one. `was` is what the form showed when it
+   * opened: a field left alone keeps what is stored, and one that was changed
+   * elsewhere too is a CONFLICT that stores nothing.
    */
   setPlan: protectedProcedure
     .input(
@@ -1122,6 +1126,17 @@ export const showsRouter = router({
         ends: planTimeSchema.nullable(),
         entrance: z.string().trim().max(InputMaxLength.entrance).nullable(),
         entryNotes: z.string().trim().max(InputMaxLength.entryNotes).nullable(),
+        /** Missing from older apps, which then replace everything. */
+        was: z
+          .object({
+            start: planTimeSchema.nullable(),
+            doors: planTimeSchema.nullable(),
+            ends: planTimeSchema.nullable(),
+            entrance: z.string().max(InputMaxLength.entrance).nullable(),
+            entryNotes: z.string().max(InputMaxLength.entryNotes).nullable(),
+          })
+          .partial()
+          .optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -1133,14 +1148,37 @@ export const showsRouter = router({
           .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)))
           .for('update');
         if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
-        const problem = planProblem(input);
-        if (problem) throw new TRPCError({ code: 'BAD_REQUEST', message: problem });
         const forDate = input.forDate === undefined ? show.date : input.forDate;
         const isCurrent = forDate === show.date;
-        const times = { forDate, doorsTime: input.doors, endsTime: input.ends };
+        const { startTime, startTimeTyped: _typed, ...rest } = (show.sourceRefs ?? {}) as Record<string, unknown>;
+        const [saved] = await tx.select().from(showPlans).where(eq(showPlans.showId, input.showId));
+        // Times saved for another date count as none.
+        const own = saved?.forDate === show.date ? saved : null;
+        const { values, conflicts } = mergePlan(
+          {
+            start: clockTime(startTime),
+            doors: clockTime(own?.doorsTime),
+            ends: clockTime(own?.endsTime),
+            entrance: saved?.entrance ?? null,
+            entryNotes: saved?.entryNotes ?? null,
+          },
+          {
+            ...(isCurrent && { start: input.start, doors: input.doors, ends: input.ends }),
+            entrance: input.entrance || null,
+            entryNotes: input.entryNotes || null,
+          },
+          input.was,
+        );
+        if (conflicts.length > 0) throw new TRPCError({ code: 'CONFLICT', message: planConflict(conflicts) });
+        // Where a listing has the start, none is sent and ours isn't in use.
+        const problem = isCurrent ? planProblem({ ...values, start: input.start === undefined ? null : values.start }) : null;
+        if (problem) throw new TRPCError({ code: 'BAD_REQUEST', message: problem });
+        const times = isCurrent
+          ? { forDate, doorsTime: values.doors, endsTime: values.ends }
+          : { forDate, doorsTime: input.doors, endsTime: input.ends };
         const entry = {
-          entrance: input.entrance || null,
-          entryNotes: input.entryNotes || null,
+          entrance: values.entrance,
+          entryNotes: values.entryNotes,
           updatedAt: new Date(),
         };
         // Times for a date the show has left never replace the ones saved for its own.
@@ -1148,13 +1186,12 @@ export const showsRouter = router({
           .insert(showPlans)
           .values({ showId: input.showId, ...times, ...entry })
           .onConflictDoUpdate({ target: showPlans.showId, set: isCurrent ? { ...times, ...entry } : entry });
-        const { startTime, startTimeTyped: _typed, ...rest } = (show.sourceRefs ?? {}) as Record<string, unknown>;
-        if (input.start !== undefined && isCurrent && input.start !== (startTime ?? null)) {
+        if (input.start !== undefined && isCurrent && values.start !== clockTime(startTime)) {
           await tx
             .update(shows)
             .set({
               // Typed, so a later ticket's own start replaces it.
-              sourceRefs: input.start ? { ...rest, startTime: input.start, startTimeTyped: true } : rest,
+              sourceRefs: values.start ? { ...rest, startTime: values.start, startTimeTyped: true } : rest,
               updatedAt: new Date(),
             })
             .where(eq(shows.id, input.showId));

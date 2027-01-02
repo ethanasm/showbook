@@ -12,7 +12,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { InputMaxLength, SHOW_STATE_ACTIONS, TICKET_COUNT_MAX } from '@showbook/shared';
+import { InputMaxLength, parseValidTicketCount, SHOW_STATE_ACTIONS, validateTicketCount } from '@showbook/shared';
 
 import { Sheet } from './Sheet';
 import { SheetField } from './SheetField';
@@ -24,6 +24,7 @@ import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { cleanPriceInput, parsePrice, priceError } from '@/lib/price';
+import { TICKET_COUNT_INPUT_MAX } from '@/lib/showForm';
 import { getCacheOutbox, invalidateAllShowsLists, savedCopy } from '@/lib/cache';
 
 export interface MarkTicketedSheetProps {
@@ -58,6 +59,7 @@ export function MarkTicketedSheet({
     initialTicketCount ? String(initialTicketCount) : '1',
   );
   const [priceProblem, setPriceProblem] = React.useState<string>();
+  const [countProblem, setCountProblem] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
   React.useEffect(() => {
@@ -66,6 +68,7 @@ export function MarkTicketedSheet({
       setPrice(initialPrice ?? '');
       setTicketCount(initialTicketCount ? String(initialTicketCount) : '1');
       setPriceProblem(undefined);
+      setCountProblem(null);
       setSubmitting(false);
     }
   }, [open, initialSeat, initialPrice, initialTicketCount]);
@@ -75,18 +78,16 @@ export function MarkTicketedSheet({
   const submit = async (): Promise<void> => {
     if (!canSubmit) return;
     const problem = priceError(price);
-    if (problem) {
-      setPriceProblem(problem);
-      return;
-    }
+    const wrongCount = validateTicketCount(ticketCount);
+    setPriceProblem(problem);
+    setCountProblem(wrongCount);
+    if (problem || wrongCount) return;
     setSubmitting(true);
     const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
     const saved = savedCopy(queryClient, detailKey);
     const trimmedSeat = seat.trim();
     const pricePaid = parsePrice(price);
-    const parsedTickets = Number.parseInt(ticketCount, 10);
-    const ticketCountValue =
-      Number.isFinite(parsedTickets) && parsedTickets > 0 ? parsedTickets : 1;
+    const ticketCountValue = parseValidTicketCount(ticketCount);
 
     const payload: {
       showId: string;
@@ -178,8 +179,12 @@ export function MarkTicketedSheet({
       <SheetField
         label="Tickets"
         value={ticketCount}
-        onChangeText={setTicketCount}
-        maxLength={String(TICKET_COUNT_MAX).length}
+        onChangeText={(next) => {
+          setTicketCount(next);
+          setCountProblem(null);
+        }}
+        error={countProblem}
+        maxLength={TICKET_COUNT_INPUT_MAX}
         placeholder="1"
         keyboardType="number-pad"
         testID="mark-ticketed-count-input"

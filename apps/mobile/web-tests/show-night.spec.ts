@@ -1,6 +1,9 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { useRealDatabase } from './helpers/sqlite';
 import { seedSession, stubTrpc } from './helpers/session';
+// By path: loaded as `@showbook/shared` from a module, its names don't resolve.
+import { mergePlan, type PlanValues } from '../../../packages/shared/src/utils/show-plan';
 
 // The show page across one show's life: before the night, on it, without a
 // photo or a connection, and afterwards. Times are the venue's (Berkeley),
@@ -234,7 +237,169 @@ test('doors and entry: a mistake is named, a refusal keeps what was typed, and i
   await page.getByTestId('plan-save').click();
   await expect(page.getByTestId('evening-card')).toContainText('6:30 PM PT');
   await expect.poll(() => saves.length).toBe(2);
-  expect(saves[1]).toEqual({ showId: 'golden-hour', forDate: '2027-02-20', start: '19:00', doors: '18:30', ends: null, entrance: 'North gate', entryNotes: null });
+  expect(saves[1]).toEqual({ showId: 'golden-hour', forDate: '2027-02-20', start: '19:00', doors: '18:30', ends: null, entrance: 'North gate', entryNotes: null, was: { start: null, doors: null, ends: null, entrance: null, entryNotes: null } });
+});
+
+/** A server that keeps the plan and merges saves as the real one does. */
+async function planServer(page: Page) {
+  const server = {
+    plan: { ...PLAN, start: '19:00' } as PlanValues,
+    saves: [] as (PlanValues & { was?: PlanValues })[],
+    down: false,
+    detail: () => {
+      const { start, doors, ends, ...entry } = server.plan;
+      const doorsAt = doors && `2027-02-21T0${Number(doors.slice(0, 2)) - 16}:${doors.slice(3)}:00.000Z`;
+      return show({
+        ...EVENING,
+        listing: null,
+        clock: { ...EVENING.clock, start, doors, doorsAt, ends },
+        plan: { doors, ends, ...entry, updatedAt: '2027-02-21T01:40:00.000Z' },
+      });
+    },
+  };
+  await open(page, server.detail(), THAT_EVENING, { 'shows.detail': () => server.detail() });
+  await page.route('**/api/trpc/shows.setPlan**', async (route) => {
+    if (server.down) return route.abort();
+    const body = route.request().postDataJSON() as Record<string, { json: PlanValues & { was?: PlanValues } }>;
+    const batch = '0' in body;
+    const sent = batch ? body['0']!.json : (body as never as { json: PlanValues & { was?: PlanValues } }).json;
+    server.saves.push(sent);
+    const { values, conflicts } = mergePlan(server.plan, sent, sent.was);
+    if (conflicts.length === 0) server.plan = values;
+    const answer =
+      conflicts.length > 0
+        ? { error: { json: { message: `Changed elsewhere too: ${conflicts.join()}.`, code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } } }
+        : { result: { data: { json: EVENING } } };
+    await route.fulfill({ status: conflicts.length > 0 ? 409 : 200, json: batch ? [answer] : answer });
+  });
+  return server;
+}
+
+async function openPlan(page: Page): Promise<void> {
+  await page.getByTestId('show-detail-more').click();
+  await page.getByTestId('action-plan').click();
+  await expect(page.getByTestId('plan-save')).toBeVisible();
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOT_DIR) return;
+  mkdirSync(SHOT_DIR, { recursive: true });
+  const size = page.viewportSize()!;
+  for (const [frame, [width, height]] of Object.entries({ phone: [390, 844], ipad: [834, 1194] })) {
+    await page.setViewportSize({ width: width!, height: height! });
+    await page.clock.runFor(600);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${SHOT_DIR}/${frame}-${name}.png` });
+  }
+  await page.setViewportSize(size);
+}
+
+test('doors and entry: a note leaves a newer gate alone, and the same field asks', async ({ page }) => {
+  const server = await planServer(page);
+  await openPlan(page);
+  // Somebody else moves the way in while the form is open.
+  server.plan = { ...server.plan, doors: '18:00', entrance: 'South gate' };
+  await page.getByTestId('plan-entryNotes').fill('Bring photo ID');
+  await page.getByTestId('plan-save').click();
+  const card = page.getByTestId('evening-card');
+  await expect(card).toContainText('South gate');
+  await expect(card).toContainText('Bring photo ID');
+  expect(server.plan).toMatchObject({ doors: '18:00', entrance: 'South gate', entryNotes: 'Bring photo ID' });
+
+  // The same field on both sides: nothing is stored and both are on screen.
+  await openPlan(page);
+  server.plan = { ...server.plan, entrance: 'East gate' };
+  await page.getByTestId('plan-entrance').fill('West gate');
+  await page.getByTestId('plan-save').click();
+  const newer = page.getByTestId('plan-newer-entrance');
+  await expect(newer).toContainText('Entrance changed elsewhere to East gate.');
+  await expect(page.getByTestId('plan-entrance')).toHaveValue('West gate');
+  expect(server.plan.entrance).toBe('East gate');
+  await shot(page, 'plan-changed-elsewhere');
+  await newer.getByRole('button').click();
+  await expect(page.getByTestId('plan-entrance')).toHaveValue('East gate');
+  await expect(newer).toHaveCount(0);
+
+  // Saving again keeps theirs.
+  await page.getByTestId('plan-entrance').fill('West gate');
+  await page.getByTestId('plan-save').click();
+  await expect(card).toContainText('West gate');
+  await expect.poll(() => server.plan.entrance).toBe('West gate');
+});
+
+test('doors and entry: an offline save never undoes a newer change, and is not lost either', async ({ page }) => {
+  await useRealDatabase(page);
+  const server = await planServer(page);
+  const card = page.getByTestId('evening-card');
+  await goOffline(page);
+  server.down = true;
+  for (const [field, text] of [['entryNotes', 'Bring photo ID'], ['entrance', 'West gate']] as const) {
+    await openPlan(page);
+    await page.getByTestId(`plan-${field}`).fill(text);
+    await page.getByTestId('plan-save').click();
+    await expect(card).toContainText(text);
+  }
+  await expect(card).toContainText('Bring photo ID');
+
+  // Meanwhile the doors and the same entrance changed.
+  server.plan = { ...server.plan, doors: '18:00', entrance: 'South gate' };
+  server.down = false;
+  await goOffline(page, false);
+  await page.clock.runFor(20_000);
+  await expect.poll(() => server.saves.length).toBe(2);
+  await expect(card).toContainText('South gate');
+  await expect(card).toContainText('Bring photo ID');
+  expect(server.plan).toMatchObject({ doors: '18:00', entrance: 'South gate', entryNotes: 'Bring photo ID' });
+
+  // Opened again later, the refused one is back in the form, beside the newer value.
+  await page.reload();
+  await openPlan(page);
+  await expect(page.getByTestId('plan-entrance')).toHaveValue('West gate');
+  await expect(page.getByTestId('plan-doors')).toHaveValue('6 PM');
+  await expect(page.getByTestId('plan-newer-entrance')).toContainText('South gate');
+  await shot(page, 'plan-unsaved');
+  await page.getByTestId('plan-save').click();
+  await expect(card).toContainText('West gate');
+  await expect.poll(() => server.plan).toMatchObject({ doors: '18:00', entrance: 'West gate' });
+
+  // And gone once it is saved.
+  await openPlan(page);
+  await expect(page.getByTestId('plan-newer-entrance')).toHaveCount(0);
+  await expect(page.getByText(/wasn.t saved/)).toHaveCount(0);
+});
+
+test('a ticket: a count that cannot be saved is named and kept, and the next one is sent once', async ({ page }) => {
+  let detail = show();
+  const saves: { ticketCount: number }[] = [];
+  await open(page, detail, WEEK_BEFORE, { 'shows.detail': () => detail });
+  await page.route('**/api/trpc/shows.updateState**', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, { json: { ticketCount: number } }>;
+    const batch = '0' in body;
+    saves.push(batch ? body['0']!.json : (body as never as { json: { ticketCount: number } }).json);
+    detail = show({ ticketCount: saves.at(-1)!.ticketCount });
+    const answer = { result: { data: { json: {} } } };
+    await route.fulfill({ json: batch ? [answer] : answer });
+  });
+  await page.getByTestId('edit-ticket').click();
+  const count = page.getByTestId('mark-ticketed-count-input');
+  for (const [typed, problem] of [
+    ['0', 'Tickets must be at least 1.'],
+    ['1000', 'Tickets must be 999 or fewer.'],
+    ['2.5', 'Tickets must be a whole number.'],
+  ] as const) {
+    await count.fill(typed);
+    await page.getByTestId('mark-ticketed-confirm').click();
+    await expect(page.getByRole('alert').filter({ hasText: problem })).toBeVisible();
+    await expect(count).toHaveValue(typed);
+  }
+  await shot(page, 'ticket-count');
+  await expect(page.getByText('Ticket saved')).toHaveCount(0);
+  expect(saves).toEqual([]);
+  await count.fill('3');
+  await expect(page.getByText('Tickets must be a whole number.')).toHaveCount(0);
+  await page.getByTestId('mark-ticketed-confirm').click();
+  await expect(page.getByText('Ticket saved')).toBeVisible();
+  expect(saves.map((s) => s.ticketCount)).toEqual([3]);
 });
 
 test('afterwards: the note, the songs and the visit', async ({ page }) => {
