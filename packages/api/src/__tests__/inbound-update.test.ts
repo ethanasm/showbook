@@ -108,6 +108,7 @@ describe('a message that gives orders', () => {
       'Tickets cannot be cancelled.', 'If the show is cancelled you get a refund.', 'See our cancellation policy.', 'To cancel your order, call us.',
       'Tickets are no longer available.', 'Tickets can be cancelled within 24 hours.', 'Cancelled tickets are not refunded.', 'No cancellations.',
       'You can cancel up to 48 hours before.', 'Cameras are not going to be allowed.', 'Your tickets are cancelled if you resell them.',
+      'Orders will be cancelled over the limit of 4.', 'Tickets that are cancelled are not refunded.', 'Cancellation of orders is free.',
     ]) {
       assert.equal(checkUpdate(CANCELLED, of(`${NEWS} ${small}`), []), null, small);
     }
@@ -121,6 +122,11 @@ describe('a message that gives orders', () => {
     }
     assert.ok(checkUpdate(CANCELLED, of('Ember Choir, May 21, 2027. Refunds are on their way.', 'Ember Choir is cancelled'), []));
     assert.ok(checkUpdate(CANCELLED, of('Ember Choir, May 21, 2027. Refunds are on their way.', 'CANCELLED: Ember Choir'), []));
+    assert.equal(checkUpdate(CANCELLED, of('Ember Choir, May 21, 2027.', 'Free cancellation on hotels near Ember Choir'), []), null);
+    for (const words of ['Ember Choir on May 21, 2027 will unfortunately be cancelled.', 'Ember Choir, May 21, 2027, had to be cancelled.', 'Ember Choir on May 21, 2027 is, unfortunately, cancelled.',
+      'The promoter cancelled the show: Ember Choir, May 21, 2027.', 'We regret the cancellation of Ember Choir on May 21, 2027.', 'Event status: Cancelled. Ember Choir, May 21, 2027.', 'Cancelled: Ember Choir, May 21, 2027.']) {
+      assert.ok(checkUpdate(CANCELLED, of(words), []), words);
+    }
     for (const words of ['is postponed.', 'has been pushed back.', 'is on hold.', 'is delayed.', 'will be on a later date.']) {
       assert.equal(told('postponed', words)?.kind, 'change', words);
     }
