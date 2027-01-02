@@ -762,7 +762,9 @@ async function refreshExistingFromTmEvent(
       kind,
       // A package doesn't replace the link to the show it belongs to.
       ...(ticketUrl && {
-        ticketUrl: isPackageName(event.name) ? sql`COALESCE(${announcements.ticketUrl}, ${ticketUrl})` : ticketUrl,
+        ticketUrl: isPackageName(event.name)
+          ? sql`CASE WHEN cardinality(${announcements.extraSourceEventIds}) > 0 THEN COALESCE(${announcements.ticketUrl}, ${ticketUrl}) ELSE ${ticketUrl} END`
+          : ticketUrl,
       }),
       ...(headliner
         ? { headliner, productionName: headliner }

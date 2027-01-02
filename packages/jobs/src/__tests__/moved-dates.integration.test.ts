@@ -9,6 +9,7 @@ import { announcements, db, eq, performances, performers, pushNotifications, sho
 import { like } from 'drizzle-orm';
 import type { TMEvent } from '@showbook/api';
 import { ingestVenue } from '../discover-ingest';
+import { isPackageName } from '../moved-dates';
 import { runPrunePastAnnouncements } from '../prune-past-announcements';
 
 const P = 'ee5da7e5';
@@ -293,8 +294,23 @@ describe('a show that Ticketmaster moves', () => {
 
   it('moves a listing that is only a package', async () => {
     await ingest(tmEvent('v', day(40), { name: 'Moved Date Band VIP Package' }));
-    const [moved] = await ingest(tmEvent('v', day(50), { name: 'Moved Date Band VIP Package' }));
-    assert.equal(moved!.showDate, day(50));
+    const again = { ...tmEvent('v', day(50), { name: 'Moved Date Band VIP Package' }), url: 'https://www.ticketmaster.com/moved-date-test/event/new' };
+    const [moved] = await ingest(again);
+    assert.deepEqual([moved!.showDate, moved!.ticketUrl], [day(50), again.url]);
+  });
+
+  it('follows a rescheduled package while the show is not listed', async () => {
+    const vip = (date: string, status?: string) => ({ ...tmEvent('a-vip', date, { status }), name: 'Moved Date Band VIP Package' });
+    await ingest(tmEvent('a', day(40)), vip(day(40)));
+    assert.equal((await ingest(vip(day(50))))[0]!.showDate, day(40));
+    assert.equal((await ingest(vip(day(50), 'rescheduled')))[0]!.showDate, day(50));
+  });
+
+  it('tells a package from a show by its name', () => {
+    for (const name of ['The Flaming Lips - 2 Day Ticket', 'Band - 2 Day Pass (1/26-1/27)', 'Band 2 Days Ticket', 'Band Two Nights Ticket', 'Band Weekend Ticket', 'Band - Both Nights', 'Band 2Day Pass', 'Band: 3-Night Pass', 'Band Meet & Greet Upgrade', 'Band VIP Package', 'Parking: Band'])
+      assert.equal(isPackageName(name), true, name);
+    for (const name of ['The Flaming Lips', 'Hall Pass Tour', 'Green Day', 'A Day To Remember', 'Two Night Stand', 'An Evening with Band, Two Nights Only', 'Three Days Grace', 'Vampire Weekend', undefined])
+      assert.equal(isPackageName(name), false, name);
   });
 
   it('moves a day with a matinee and an evening show', async () => {
