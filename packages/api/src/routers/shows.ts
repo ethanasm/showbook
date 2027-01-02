@@ -752,27 +752,26 @@ export const showsRouter = router({
       // that is on a show already stays on it, whatever day that has by now.
       const pass = passOf(input.sourceRefs);
       const known = pass && (await showWithPass(ctx.db, userId, pass));
-      const day = input.date ?? known?.date;
       const unmatched = input.sourceRefs?.gmail || (input.sourceRefs?.wallet && !input.sourceRefs.wallet.reviewed);
-      if (day && (known || unmatched)) {
+      if (input.date && (known || unmatched)) {
         const ticket = {
           headliner: input.headliner.name,
           production_name: input.productionName ?? null,
           venue_name: input.venue.name,
           venue_city: input.venue.city,
-          date: day,
+          date: input.date,
           time: typeof input.sourceRefs?.startTime === 'string' ? input.sourceRefs.startTime : null,
           seat: input.seat ?? null,
         };
         const match = known
           ? { kind: 'match' as const, show: known }
-          : matchTicket(ticket, await savedShows(ctx.db, userId, [day]));
+          : matchTicket(ticket, await savedShows(ctx.db, userId, [input.date]));
         const lineup: LineupAct[] = [];
         for (const p of (match.kind === 'match' && input.performers) || []) {
           const { performer } = await matchOrCreatePerformer(p);
           lineup.push({ performerId: performer.id, role: p.role, characterName: p.characterName });
         }
-        if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, { ...input, date: day }, lineup, !!known))) {
+        if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, { ...input, date: input.date }, lineup, !!known))) {
           const show = await loadCreatedShow(ctx.db, userId, match.show.id);
           if (show) {
             log.info({ event: 'shows.create.ticket_matched', userId, showId: show.id }, 'Ticket put on a saved show');
@@ -1411,7 +1410,7 @@ export const showsRouter = router({
               ...input,
               date: dates.date,
               endDate,
-              hasTickets: input.hasTickets ?? current.state !== 'watching',
+              hasTickets: (dateMoved && opened.date === null ? undefined : input.hasTickets) ?? current.state !== 'watching',
               awaitsDate: waits && dates.date === current.date,
             })
           : 'watching';
@@ -1612,8 +1611,9 @@ export const showsRouter = router({
           const startTime = startTimeOf(input.sourceRefs);
           settled.sourceRefs = { ...rest, ...(startTime ? { startTime } : {}) };
         }
-        // A form opened without a night had no seat or price to send.
-        const nightCame = opened?.date === null && !input.date && settled.date !== null;
+        // A form opened without a night had no seat or price to send, so a
+        // ticket that gave the show its night since keeps them.
+        const nightCame = opened?.date === null && current.date !== null && settled.date === current.date;
         const values = withoutKept(
           {
             kind: input.kind,

@@ -389,10 +389,10 @@ export function useAddShowForm() {
     { enabled: isEditMode },
   );
   // What the form started from. The show can move while it is open.
-  const openedRef = useRef<{ date: string | null; venueId: string } | undefined>(undefined);
+  const [opened, setOpened] = useState<{ date: string | null; venueId: string }>();
   useEffect(() => {
     const show = editQuery.data;
-    if (show) openedRef.current ??= { date: show.date, venueId: show.venueId };
+    if (show) setOpened((first) => first ?? { date: show.date, venueId: show.venueId });
   }, [editQuery.data]);
 
   useEditShowPrefill({
@@ -881,7 +881,7 @@ export function useAddShowForm() {
   }, [performers, date, isPastConcert, utils, fillAutoSetlist]);
 
   // Any date, typed or imported, ends it.
-  const undated = !date && (isEditMode ? editQuery.data?.date === null : dateLater);
+  const undated = !date && (isEditMode ? opened?.date === null : dateLater);
   // The end date field only shows for a festival with a first day, so one left
   // over from before isn't what the user sees.
   const shownEndDate = kind === "festival" && !undated ? endDate : "";
@@ -1022,7 +1022,7 @@ export function useAddShowForm() {
           showId: editId,
           ...payload,
           date: undated ? null : date,
-          opened: openedRef.current,
+          opened,
         });
         toast.success("Show updated");
         targetShowId = editId;

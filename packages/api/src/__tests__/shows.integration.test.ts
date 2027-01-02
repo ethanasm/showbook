@@ -1102,10 +1102,12 @@ describe('shows router', () => {
     const ticketed = await caller.shows.update(night);
     assert.deepEqual([ticketed?.state, ticketed?.sourceRefs], ['ticketed', { startTime: '19:30' }]);
     // Nor does a form that was opened before the night came. It had no seat to send.
-    const late = await caller.shows.update({
-      ...renamed, notes: 'Bring a coat', date: null, opened: { date: null, venueId: ticketed!.venueId },
-    });
-    assert.deepEqual([late?.date, late?.state, late?.seat, late?.notes], [night.date, 'ticketed', 'A 1', 'Bring a coat']);
+    for (const date of [null, night.date]) {
+      const late = await caller.shows.update({
+        ...renamed, notes: `Saved with ${date}`, date, opened: { date: null, venueId: ticketed!.venueId },
+      });
+      assert.deepEqual([late?.date, late?.state, late?.seat, late?.notes], [night.date, 'ticketed', 'A 1', `Saved with ${date}`]);
+    }
     // An ordinary edit never takes the date or the tickets away.
     await assert.rejects(caller.shows.update({ ...renamed, date: null }), /Pick a date/);
     assert.equal((await caller.shows.update({ ...renamed, date: night.date }))?.state, 'ticketed');

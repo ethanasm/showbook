@@ -172,7 +172,7 @@ export default function EditShowScreen(): React.JSX.Element {
       fieldErrors.title = 'Title can’t be empty';
     }
     // A show still without a night can be corrected before one is picked.
-    const undated = detail.date === null && !values.date.trim();
+    const undated = (opened ?? detail).date === null && !values.date.trim();
     const dateProblem = undated ? null : isYmd(normalizedDate) ? validateShowDate(normalizedDate) : DATE_ERROR;
     if (dateProblem) fieldErrors.date = dateProblem;
     if (!undated && values.kind === 'festival' && values.endDate.trim()) {
