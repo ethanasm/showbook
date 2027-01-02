@@ -38,7 +38,6 @@ export { default as CirclePlus } from 'lucide-react-native/icons/circle-plus';
 export { default as Info } from 'lucide-react-native/icons/info';
 export { default as StickyNote } from 'lucide-react-native/icons/sticky-note';
 export { default as Circle } from 'lucide-react-native/icons/circle';
-export { default as CircleCheck } from 'lucide-react-native/icons/circle-check';
 export { default as CircleMinus } from 'lucide-react-native/icons/circle-minus';
 export { default as Clock } from 'lucide-react-native/icons/clock';
 export { default as Clock3 } from 'lucide-react-native/icons/clock-3';

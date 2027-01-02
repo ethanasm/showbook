@@ -58,7 +58,7 @@ const MOST_SHOWS = 200;
  * nothing.
  */
 /** Whether the start in `sourceRefs` was typed by the owner (`confirmStart`). */
-const typedStart = sql<boolean>`coalesce(${shows.sourceRefs}->>'startTimeTyped' = 'true', false)`;
+const typedStart = () => sql<boolean>`coalesce(${shows.sourceRefs}->>'startTimeTyped' = 'true', false)`;
 
 export async function passShows(
   db: Database,
@@ -72,7 +72,7 @@ export async function passShows(
       date: shows.date,
       seat: shows.seat,
       startTime: sql<string | null>`${shows.sourceRefs}->>'startTime'`,
-      typed: typedStart,
+      typed: typedStart(),
       note: shows.notes,
       venueId: venues.id,
       venue: venues.name,
@@ -208,7 +208,7 @@ export async function confirmStart(db: Database, userId: string, showId: string,
     })
     .where(and(eq(shows.id, showId), eq(shows.userId, userId), isNotNull(shows.date), sql`not exists (
       select 1 from ${performances} p where p.id = ${shows.performanceId} and p.local_date = ${shows.date} and p.local_time is not null
-    )`, or(typedStart, sql`coalesce(${shows.sourceRefs}->>'startTime', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]'`)))
+    )`, or(typedStart(), sql`coalesce(${shows.sourceRefs}->>'startTime', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]'`)))
     .returning({ id: shows.id });
   if (!changed) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
 }
