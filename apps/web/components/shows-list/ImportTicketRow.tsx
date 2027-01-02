@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Check } from "lucide-react";
 import { Tag } from "@/components/design-system";
 import { toDateParts } from "./helpers";
@@ -33,6 +34,8 @@ interface ImportTicketRowProps {
   /** The day the user gave for a ticket that came without one. */
   typedDate?: string;
   onTypedDateChange?: (date: string) => void;
+  /** The ticket's own page, for an import that has one. */
+  reviewHref?: string;
 }
 
 /**
@@ -50,11 +53,12 @@ export function ImportTicketRow({
   duplicate,
   typedDate = "",
   onTypedDateChange,
+  reviewHref,
 }: ImportTicketRowProps) {
   const name = ticket.production_name ?? ticket.headliner;
   const date = ticketDate(ticket.date);
   const meta = [ticket.venue_name, ticket.venue_city, ticket.seat, ticket.kind_hint].filter(Boolean);
-  const row = (
+  const line = (
     <label className={`sl-imp__row${duplicate ? " sl-imp__row--dup" : ""}`}>
       <span className="sl-imp__check">
         <input type="checkbox" checked={checked} onChange={onToggle} />
@@ -85,6 +89,16 @@ export function ImportTicketRow({
         </span>
       )}
     </label>
+  );
+  const row = reviewHref ? (
+    <div className="sl-imp__line">
+      {line}
+      <Link href={reviewHref} className="sl-imp__review" aria-label={`Review ${name}`}>
+        Review
+      </Link>
+    </div>
+  ) : (
+    line
   );
   if (ticket.date || !onTypedDateChange) return row;
   return (
