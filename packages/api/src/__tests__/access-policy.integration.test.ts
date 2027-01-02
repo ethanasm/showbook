@@ -254,13 +254,21 @@ describe('00D the pass', () => {
   it('reads one flyer on a pass, and the same picture again for free', async () => {
     const id = await account('flyer', ['flyer']);
     const reads: string[] = [];
+    let limit = false;
+    const charge = async () => {
+      if (limit) throw new Error('daily limit');
+    };
     const read = (image: string, fail = false) =>
       readFlyer(db, id, image, async (sent) => {
         reads.push(sent);
         if (fail) throw new Error('timeout');
         return { title: 'Rent', kind: 'theatre', link: null, stops: [] };
-      });
+      }, charge);
     await claimPass(db, id, showId('flyer'), new Date());
+    // The day's limit takes nothing off the pass.
+    limit = true;
+    await assert.rejects(read('zero'), /daily limit/);
+    limit = false;
     await assert.rejects(read('one', true), /timeout/);
     assert.equal((await read('one')).title, 'Rent');
     await assert.rejects(read('two'), (err: unknown) => err instanceof PlanRequiredError);

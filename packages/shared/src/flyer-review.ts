@@ -184,16 +184,18 @@ export interface FlyerCopy {
   add: string | null;
 }
 
-export function flyerCopy(review: FlyerReview, show: ReviewedShow | undefined): FlyerCopy {
+/** `picked` is the saved show it is for. Undefined while there are several and the person hasn't said. */
+export function flyerCopy(review: FlyerReview, picked: ReviewedShow | undefined): FlyerCopy {
+  const show = picked ?? review.shows[0];
   const where = [show?.venueName, show?.venueCity].filter(Boolean).join(', ');
   if (review.step === 'saved' && show) {
     const has = show.state === 'watching' ? 'watching' : 'ticket';
     return {
       title: review.certain ? 'You have this show' : 'Is this the same show?',
-      intro: `${showWhen(show)}${where ? `, ${where}` : ''}`,
-      lead: show.state === 'watching' ? 'Already watching' : 'Already ticketed',
+      intro: picked ? `${showWhen(show)}${where ? `, ${where}` : ''}` : FLYER_WORDS.which,
+      lead: !picked ? 'Saved for that day' : has === 'watching' ? 'Already watching' : 'Already ticketed',
       text: 'A flyer doesn’t confirm a purchase, so your plans stay as they are.',
-      keep: has === 'watching' ? 'Keep watching' : 'Keep ticket',
+      keep: !picked ? 'Keep as it is' : has === 'watching' ? 'Keep watching' : 'Keep ticket',
       link: null,
       add: review.certain ? null : 'Save separately',
     };

@@ -18,7 +18,7 @@ import {
   inboundEmailsPerDay,
 } from '../inbound-email/config';
 import { applyEdits, matchOrAsk, reviewTicket, ticketEditsSchema } from '../import-review';
-import { isIsoDate, unreadEmail } from '../inbound-email/process';
+import { isIsoDate, UNREAD_TTL_MS, unreadEmail } from '../inbound-email/process';
 import { dropNews, newsOfShow, revealCode, reviewNews, saveNews, saveNewsInput, shown } from '../show-news';
 import { addToSavedShow, savedShows, ticketValues } from '../saved-show-tickets';
 import { cleanTime, ticketStatus, type SavedShow } from '../ticket-match';
@@ -28,8 +28,6 @@ const log = child({ component: 'api.email_forwarding' });
 
 /** Gmail's confirmation codes stop working after a while; stop showing them. */
 const CONFIRMATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** One that couldn't be read is shown for as long. By then the person added the show by hand, or not. */
-const UNREAD_TTL_MS = CONFIRMATION_TTL_MS;
 const MAX_IDS = EMAIL_IMPORT_BATCH_SIZE;
 
 /** A saved show, or a show of its own. */

@@ -63,6 +63,9 @@ describe('flyer review words', () => {
     assert.deepEqual([fresh.keep, fresh.link, fresh.add], [null, null, 'Save new watch']);
     const have = flyerCopy(review({ step: 'saved', certain: true }), { ...run, state: 'ticketed', date: '2027-03-06' });
     assert.deepEqual([have.lead, have.keep, have.add], ['Already ticketed', 'Keep ticket', null]);
+    const several = flyerCopy(review({ step: 'saved', shows: [{ ...run, date: '2027-03-06' }, { ...run, id: 's2', state: 'ticketed', date: '2027-03-06' }] }), undefined);
+    assert.deepEqual([several.intro, several.lead, several.keep], ['Which saved show do you mean?', 'Saved for that day', 'Keep as it is']);
+    assert.equal(flyerCopy(review({ shows: [run, { ...run, id: 's2' }], listings: [listing] }), undefined).link, 'Link to saved run');
     const maybe = flyerCopy(review({ step: 'saved' }), { ...run, date: '2027-03-06' });
     assert.deepEqual([maybe.title, maybe.keep, maybe.add], ['Is this the same show?', 'Keep watching', 'Save separately']);
   });

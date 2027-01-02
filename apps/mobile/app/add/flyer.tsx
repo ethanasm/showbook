@@ -385,7 +385,7 @@ export default function FlyerScreen(): React.JSX.Element {
   const found = review.data;
   const many = found.step !== 'new' && found.shows.length > 1;
   const show = many ? found.shows.find((s) => s.id === pickedShow) : found.shows[0];
-  const copy = flyerCopy(found, show ?? found.shows[0]);
+  const copy = flyerCopy(found, show);
   const listing = found.listings.length === 1 ? found.listings[0] : found.listings.find((l) => l.id === picked);
   const failed = link.error
     ? link.error.data?.code === 'CONFLICT'

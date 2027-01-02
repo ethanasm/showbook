@@ -603,11 +603,7 @@ export const enrichmentRouter = router({
       return withTrace(
         'trpc.enrichment.readFlyer',
         async () => {
-          const flyer = await readFlyer(ctx.db, userId, input.imageBase64, async (image) => {
-            // Counted only once the plan allows it.
-            await enforceLLMQuota(userId);
-            return readFlyerImage(image);
-          });
+          const flyer = await readFlyer(ctx.db, userId, input.imageBase64, readFlyerImage, () => enforceLLMQuota(userId));
           log.info(
             { event: 'flyer.read', userId, stops: flyer.stops.length, hasTitle: flyer.title !== null },
             'Flyer read',

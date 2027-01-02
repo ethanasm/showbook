@@ -325,6 +325,35 @@ function dropElement(html: string, tag: 'style' | 'script'): string {
   return kept + html.slice(at);
 }
 
+/** Characters 160 to 255, in order, by their HTML names. */
+const LATIN = (
+  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest ' +
+  'Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig ' +
+  'agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'
+).split(' ');
+const ENTITIES = new Map<string, string>([
+  ...LATIN.map((name, i): [string, string] => [name, String.fromCharCode(160 + i)]),
+  ...Object.entries({
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„',
+    bull: '•', hellip: '…', trade: '™', euro: '€', rarr: '→', larr: '←', lsaquo: '‹', rsaquo: '›', dagger: '†', star: '☆', starf: '★', check: '✓',
+    OElig: 'Œ', oelig: 'œ', Scaron: 'Š', scaron: 'š', Yuml: 'Ÿ', ensp: ' ', emsp: ' ', thinsp: ' ', zwnj: '', zwj: '', lrm: '', rlm: '',
+  }),
+]);
+/** Takes no room on the page: newsletters pad their preview line with these. */
+const INVISIBLE = /(?![\t\n\r])[\p{Cc}\p{Cf}]|\u034f/gu;
+
+/** One pass, so `&amp;lt;` ends up as a literal `&lt;`. */
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z][a-z\d]{1,7}));/gi, (whole, decimal?: string, hex?: string, name?: string) => {
+      if (name) return ENTITIES.get(name) ?? whole;
+      const code = decimal ? Number(decimal) : parseInt(hex!, 16);
+      return code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '' : String.fromCodePoint(code);
+    })
+    .replace(INVISIBLE, '')
+    .replace(/\u00a0/g, ' ');
+}
+
 /** HTML mail body to plain text. Exported for the forwarded-mail parser. */
 export function stripHtml(html: string): string {
   // Bound the input: each step below is linear, but a hard cap keeps the
@@ -340,21 +369,15 @@ export function stripHtml(html: string): string {
     cleaned = dropElement(dropElement(cleaned, 'style'), 'script');
     if (cleaned === before) break;
   }
-  return cleaned
+  const text = cleaned
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|tr|h[1-6]|li|td)>/gi, '\n')
     // `[^<>]*` (not `[^>]+`) can't cross another `<`, so on a run of lone `<`
     // each match attempt fails at the very next char instead of scanning to
     // end-of-input and backtracking — linear, not quadratic. Equivalent to
     // `<[^>]+>` for well-formed tags (which contain no `<`).
-    .replace(/<[^<>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#\d+;/g, '')
-    // Decode &amp; LAST so input like `&amp;lt;` ends up as literal `&lt;`,
-    // not double-decoded into `<`.
-    .replace(/&amp;/g, '&')
+    .replace(/<[^<>]*>/g, ' ');
+  return decodeEntities(text)
     .replace(/[ \t]+/g, ' ')
     .replace(/\n /g, '\n')
     .replace(/\n{3,}/g, '\n\n')

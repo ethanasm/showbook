@@ -79,6 +79,7 @@ function message(opts: {
   date?: string | null;
   messageId?: string | null;
   pdf?: boolean;
+  html?: string;
 }): Uint8Array {
   messageSeq += 1;
   const headers = [
@@ -110,7 +111,13 @@ function message(opts: {
         '--b--',
         '',
       ]
-    : [...headers, 'Content-Type: text/plain; charset=utf-8', '', body];
+    : opts.html
+      ? [
+          ...headers, 'Content-Type: multipart/alternative; boundary="b"', '',
+          ...(opts.body ? ['--b', 'Content-Type: text/plain; charset=utf-8', '', opts.body] : []),
+          '--b', 'Content-Type: text/html; charset=utf-8', '', opts.html, '--b--', '',
+        ]
+      : [...headers, 'Content-Type: text/plain; charset=utf-8', '', body];
   return new TextEncoder().encode(lines.join('\r\n'));
 }
 
@@ -536,6 +543,58 @@ describe('email forwarding', () => {
       });
     }
 
+    it('knows a hand forward of a designed email', async () => {
+      const userId = user('html');
+      const recipient = await enable(userId);
+      const html =
+        '<div>&zwnj;&nbsp;&#847;</div><h1>You&#39;re going &mdash; <b>2</b>&nbsp;tickets</h1>' +
+        '<p>Your order confirmation for Beyonc&eacute;. Venue: Example&rsquo;s Arena, Sat, Aug 16, 2025.</p>' +
+        '<td>Section 104</td><td>Row 5</td><td>Seat 3</td><p>Total $95.00</p><p>&copy; 2025 Tickets &amp; Co</p>';
+      const first = message({ html });
+      const said =
+        'You\'re going — *2* tickets\r\n\r\nYour order confirmation for Beyoncé. Venue: Example’s Arena, Sat, Aug 16,\r\n2025.\r\nSection 104 Row 5 Seat 3\r\n\r\nTotal $95.00\r\n\r\n© 2025 Tickets & Co';
+      const block = (text: string, nl: string) =>
+        ['---------- Forwarded message ---------', 'From: Ticketmaster <orders@ticketmaster.test>', 'Date: Tue, Mar 4, 2025 at 5:12 AM', 'Subject: Your order confirmation', 'To: <fan@example.test>', '', text].join(nl);
+      const forward = message({
+        from: 'Fan <fan@example.test>', subject: 'Fwd: Your order confirmation',
+        body: block(said, '\r\n'), html: block(html, '<br>').replace('<orders@ticketmaster.test>', '&lt;orders@ticketmaster.test&gt;'),
+      });
+      await assert.rejects(processInboundEmail({ recipient, raw: first }, fakeDeps({ email: DOWN }).deps), InboundRetryError);
+      assert.equal((await processInboundEmail({ recipient, raw: forward }, fakeDeps().deps)).outcome, 'pending');
+      assert.deepEqual((await importsOf(userId)).map((row) => row.status), ['pending']);
+      assert.equal((await processInboundEmail({ recipient, raw: first }, fakeDeps().deps)).outcome, 'duplicate');
+    });
+
+    it('keeps a new forward when its old entry is dismissed while it is read', async () => {
+      const userId = user('dismiss-mid');
+      const recipient = await enable(userId);
+      const api = callerFor(userId).emailForwarding;
+      await assert.rejects(processInboundEmail({ recipient, raw: original() }, fakeDeps({ email: DOWN }).deps), InboundRetryError);
+      const ids = [(await api.pending()).unread[0]!.id];
+      const deps: InboundDeps = {
+        ...fakeDeps().deps,
+        extractFromEmail: async () => {
+          await api.dismiss({ ids });
+          return { ...TICKET };
+        },
+      };
+      assert.equal((await processInboundEmail({ recipient, raw: byHand() }, deps)).outcome, 'pending');
+      assert.equal((await api.pending()).tickets.length, 1);
+    });
+
+    it('lists an email again that failed long ago and fails today', async () => {
+      const userId = user('old');
+      const recipient = await enable(userId);
+      const api = callerFor(userId).emailForwarding;
+      const fail = (raw: Uint8Array) => assert.rejects(processInboundEmail({ recipient, raw }, fakeDeps({ email: DOWN }).deps), InboundRetryError);
+      await fail(original());
+      await db.update(emailImports).set({ receivedAt: new Date(Date.now() - 40 * 86_400_000) }).where(eq(emailImports.userId, userId));
+      assert.equal((await api.pending()).unread.length, 0);
+      await fail(byHand());
+      assert.equal((await api.pending()).unread.length, 1);
+      assert.equal((await importsOf(userId)).length, 1);
+    });
+
     it('leaves a dismissed unread email alone when the mail server tries again', async () => {
       const userId = user('dismissed');
       const recipient = await enable(userId);
@@ -764,8 +823,8 @@ describe('email forwarding', () => {
           },
         };
         const results = await Promise.all(
-          Array.from({ length: 6 }, () =>
-            processInboundEmail({ recipient: address, raw: message({}) }, slow),
+          Array.from({ length: 6 }, (_, i) =>
+            processInboundEmail({ recipient: address, raw: message({ body: `${TICKET_BODY} Order ${i}.` }) }, slow),
           ),
         );
         const limited = results.filter((r) => r.outcome === 'daily_limit');

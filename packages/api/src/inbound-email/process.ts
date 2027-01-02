@@ -136,8 +136,7 @@ function words(value: string): string {
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\[image:[^\]\n]{0,200}\]/gi, ' ')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
+    .replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
 /**
@@ -163,6 +162,9 @@ function withDelivery(rowKey: string, messageKey: string): string {
   if (rowKey.includes(messageKey) || rowKey.split(':').length > MAX_DELIVERIES) return rowKey;
   return `${rowKey}:${messageKey}`;
 }
+
+/** How long one is listed. Services that send mail stop trying well before. */
+export const UNREAD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** It arrived and couldn't be read, and nothing has come of it yet. */
 export const unreadEmail = () =>
@@ -320,7 +322,7 @@ async function processForUser(
   /** The rows of this delivery, and of anything that says the same. */
   const rowsLikeThis = async (on: Pick<Database, 'select'>) => {
     const rows = await on
-      .select({ id: emailImports.id, key: emailImports.messageKey, status: emailImports.status, resolvedAt: emailImports.resolvedAt })
+      .select({ id: emailImports.id, key: emailImports.messageKey, status: emailImports.status, resolvedAt: emailImports.resolvedAt, receivedAt: emailImports.receivedAt })
       .from(emailImports)
       .where(and(eq(emailImports.userId, userId), or(keyHas(messageKey), contentKey ? keyHas(contentKey) : undefined)));
     const waits = (row: (typeof rows)[number]) => row.status === 'failed' && !row.resolvedAt && row.key.includes(':');
@@ -363,13 +365,18 @@ async function processForUser(
     };
   }
 
-  /** One message of this person's is written at a time, so two copies of one email can't miss each other. */
+  /** One message of this person's is written at a time, so two copies of one email see each other's rows. */
   const inOrder = <T>(write: (tx: Parameters<Parameters<Database['transaction']>[0]>[0]) => Promise<T>): Promise<T> =>
     db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`email_imports:${userId}`}, 0))`);
       return write(tx);
     });
   const key = contentKey ? `${contentKey}:${messageKey}` : messageKey;
+
+  type Row = (typeof before.rows)[number];
+  /** The row another copy left while this one was being read. Dismissing the old entry isn't that: this copy is a new one. */
+  const settledMeanwhile = (rows: Row[]) =>
+    rows.find((row) => row.status !== 'dismissed' && (row.id === unread?.id || !before.rows.some((old) => old.id === row.id)));
 
   type Values = Pick<typeof emailImports.$inferInsert, 'status' | 'ticket' | 'update' | 'showId' | 'confirmation' | 'resolvedAt'>;
   /** Insert this message's row, or fill in the unread one. False when a concurrent delivery won. */
@@ -384,9 +391,8 @@ async function processForUser(
           .where(eq(emailImports.id, current.unread.id));
         return true;
       }
-      const filled = unread && current.rows.find((row) => row.id === unread.id);
-      if (filled) {
-        // Another copy was read while this one was, or the person dismissed it.
+      const filled = settledMeanwhile(current.rows);
+      if (filled && filled.status !== 'not_ticket') {
         await tx.update(emailImports).set({ messageKey: withDelivery(filled.key, messageKey) }).where(eq(emailImports.id, filled.id));
         return false;
       }
@@ -399,10 +405,14 @@ async function processForUser(
     inOrder(async (tx) => {
       const current = await rowsLikeThis(tx);
       if (current.handled) return;
-      // Another copy was read, or this one dismissed, while this one was tried.
-      const settled = current.unread ?? current.rows.find((row) => row.id === unread?.id || !before.rows.some((old) => old.id === row.id));
-      if (settled) {
-        await tx.update(emailImports).set({ messageKey: withDelivery(settled.key, messageKey) }).where(eq(emailImports.id, settled.id));
+      const known = current.unread ?? settledMeanwhile(current.rows);
+      if (known) {
+        // One too old to be listed counts from today again.
+        const old = known === current.unread && known.receivedAt.getTime() < now().getTime() - UNREAD_TTL_MS;
+        await tx
+          .update(emailImports)
+          .set({ messageKey: withDelivery(known.key, messageKey), ...(old && { receivedAt: now() }) })
+          .where(eq(emailImports.id, known.id));
         return;
       }
       await tx.insert(emailImports).values({ userId, messageKey: key, receivedAt: now(), status: 'failed' });

@@ -20,7 +20,7 @@ import { PlanRequiredError } from './daily-limit';
 import { readFlyerImage, type FlyerAnswer } from './groq';
 import { showDetails } from './import-review';
 import { savedShows } from './saved-show-tickets';
-import { admitPassUse } from './show-pass';
+import { admitPassUse, passUseLeft } from './show-pass';
 import { cleanTime, fitVenue, matchTicket, nameKey } from './ticket-match';
 
 export interface FlyerStop {
@@ -79,10 +79,18 @@ export async function readFlyer(
   userId: string,
   imageBase64: string,
   read: (image: string) => Promise<FlyerAnswer> = readFlyerImage,
+  /** Counts the AI call, and throws at the day's limit. */
+  charge: () => Promise<void> = async () => {},
 ): Promise<Flyer> {
   const access = accessPolicyOn() ? await getAccess(db, userId) : null;
-  if (access?.tier !== 'pass') return cleanFlyer(await read(imageBase64), false);
+  if (access?.tier !== 'pass') {
+    await charge();
+    return cleanFlyer(await read(imageBase64), false);
+  }
   const key = createHash('sha256').update(imageBase64).digest('hex');
+  // The plan first, then the day's limit, and only then is the scan used up.
+  if (!(await passUseLeft(db, userId, 'flyer', key))) throw new PlanRequiredError('ai');
+  await charge();
   if (!(await admitPassUse(db, userId, access.showId, 'flyer', key))) throw new PlanRequiredError('ai');
   return cleanFlyer(await runForTarget({ showId: access.showId }, () => read(imageBase64)), true);
 }

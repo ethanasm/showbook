@@ -54,6 +54,7 @@ export function FlyerPage() {
   const [stop, setStop] = useState<number | null>(null);
   const [problems, setProblems] = useState<FlyerProblems>({});
   const [checked, setChecked] = useState<CheckedFlyer | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [badFile, setBadFile] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedShow, setPickedShow] = useState<string | null>(null);
@@ -79,15 +80,15 @@ export function FlyerPage() {
   });
   const busy = create.isPending || link.isPending || create.isSuccess || link.isSuccess;
 
-  const phase = checked ? "review" : form ? "check" : read.isPending ? "reading" : "scan";
+  const phase = checked ? "review" : form ? "check" : preparing || read.isPending ? "reading" : "scan";
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     window.scrollTo?.(0, 0);
   }, [phase]);
 
-  const send = async (image: string) => {
-    if (!(await consent.ask())) return;
-    const turn = ++reading.current;
+  const send = async (image: string, turn = ++reading.current) => {
+    setBadFile(false);
+    if (!(await consent.ask()) || turn !== reading.current) return;
     try {
       const found = await read.mutateAsync({ imageBase64: image });
       if (turn !== reading.current || (!found.title && found.stops.length === 0)) return;
@@ -101,12 +102,18 @@ export function FlyerPage() {
   };
   const choose = async (file: File | undefined) => {
     if (!file) return;
+    // An iPhone's HEIC takes a while, and Cancel works from the start.
+    const turn = ++reading.current;
+    read.reset();
+    setPhoto(null);
+    setPreparing(true);
     const image = await flyerPhoto(file);
+    if (turn !== reading.current) return;
+    setPreparing(false);
     setBadFile(!image);
     if (!image) return;
-    read.reset();
     setPhoto(image);
-    await send(image);
+    await send(image, turn);
   };
   const restart = () => {
     reading.current++;
@@ -114,6 +121,7 @@ export function FlyerPage() {
     setForm(null);
     setChecked(null);
     setPhoto(null);
+    setPreparing(false);
     setBadFile(false);
   };
   const set = (field: keyof FlyerForm) => (value: string) => {
@@ -132,7 +140,7 @@ export function FlyerPage() {
     setChecked(result.ok);
   };
 
-  const back = checked ? () => setChecked(null) : form || photo ? restart : () => router.push("/add");
+  const back = checked ? () => setChecked(null) : form || photo || preparing ? restart : () => router.push("/add");
   const frame = (title: string, intro: string, side: React.ReactNode, body: React.ReactNode) => (
     <div className="imp-page" data-testid="flyer" data-phase={phase}>
       <div className="imp-bar">
@@ -295,7 +303,7 @@ export function FlyerPage() {
   const found = review.data;
   const many = found.step !== "new" && found.shows.length > 1;
   const show = many ? found.shows.find((s) => s.id === pickedShow) : found.shows[0];
-  const copy = flyerCopy(found, show ?? found.shows[0]);
+  const copy = flyerCopy(found, show);
   const listing = found.listings.length === 1 ? found.listings[0] : found.listings.find((l) => l.id === picked);
   const failed = link.error
     ? link.error.data?.code === "CONFLICT" ? FLYER_WORDS.changed : FLYER_WORDS.unsure
