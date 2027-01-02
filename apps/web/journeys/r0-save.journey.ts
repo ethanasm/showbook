@@ -95,9 +95,12 @@ test('02A returning from Ticket emails keeps an unsaved manual show', async ({ b
   await page.waitForURL('**/add');
 
   await expect(page.locator('#add-headliner')).toHaveValue(show.headliner);
+  await expect(page.locator('.add-kind', { hasText: 'Comedy' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#add-venue-city')).toHaveValue(show.city);
   await expect(page.locator('#add-venue')).toHaveValue(show.venue);
   await expect(page.locator('#add-date')).toHaveValue(show.date);
   await page.getByTestId('add-continue').click();
+  await expect(page.locator('#add-notes')).toBeVisible();
   await expect(page.locator('#add-notes')).toHaveValue(show.notes);
   expect((await storedShows(free)).filter((row) => row.headliner === show.headliner)).toHaveLength(0);
 });
