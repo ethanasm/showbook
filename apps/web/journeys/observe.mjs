@@ -231,7 +231,6 @@ export async function forgetDate(persona, showId) {
   await sql`UPDATE shows SET date = NULL WHERE id = ${showId} AND user_id = ${persona.id}`;
 }
 
-<<<<<<< HEAD
 /** A venue's website last answered this long ago. It can't be asked from here. */
 export async function siteAnswered(source, venueId, hoursAgo = 0, { url = 'https://berkeleyplayhouse.org/shows/', level = 'performances' } = {}) {
   const at = new Date(Date.now() - hoursAgo * 3_600_000);
@@ -255,8 +254,6 @@ export async function activeFollows(persona) {
   return rows.map((row) => row.name);
 }
 
-=======
->>>>>>> origin/main
 /** The photos kept with a show. */
 export function storedPhotos(showId) {
   return sql`SELECT status, bytes::int AS bytes FROM media_assets WHERE show_id = ${showId} ORDER BY created_at`;
