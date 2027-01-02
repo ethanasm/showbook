@@ -147,7 +147,7 @@ const SHOW_STATE_WORD: Record<string, string> = {
 
 /**
  * What a show row says about its state: the Datebook status line when the
- * row has one ("Have tickets in 45 days", "Went 6 weeks ago"), else the state
+ * row has one ("Have tickets in 45 days", "Attended 6 weeks ago"), else the state
  * chip's word for a show still to come ("Watching"). Past shows without a
  * status line show no state, so they say nothing.
  */

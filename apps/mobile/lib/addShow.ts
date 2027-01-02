@@ -18,6 +18,7 @@
  */
 
 import {
+  SHOW_STATE_LABELS,
   classifyShowDate,
   describeChatFill,
   destinationName,
@@ -446,7 +447,7 @@ export type AddPreviewStatus = 'watching' | 'ticketed' | 'went';
 export interface AddPreview {
   kind: string;
   status: AddPreviewStatus;
-  /** "Watching", "Have tickets", "Have 2 tickets" or "Went". */
+  /** "Watching", "Have tickets", "Have 2 tickets" or "Attended". */
   statusLabel: string;
   /** Headliner / production / festival name, or "Your show". */
   title: string;
@@ -510,7 +511,7 @@ export function addPreview(
     status,
     statusLabel:
       status === 'went'
-        ? 'Went'
+        ? SHOW_STATE_LABELS.past
         : status === 'watching'
           ? 'Watching'
           : // One ticket is the default, so only a group buy is worth a number.

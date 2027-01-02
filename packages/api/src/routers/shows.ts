@@ -334,6 +334,8 @@ function retriedState(
 ): (typeof shows.$inferSelect)['state'] {
   if ((['date', 'tickets', 'seat', 'price'] as const).every((part) => keep.has(part))) return show.state;
   if (!show.date) return 'watching';
+  // Already said to be over, maybe with Missed or Sold, on the same night.
+  if (show.state === 'past' && keep.has('date')) return 'past';
   return deriveShowState({
     date: show.date,
     endDate: show.endDate,

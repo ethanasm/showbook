@@ -812,6 +812,33 @@ describe('shows router', () => {
     }
   });
 
+  it('a repeated save keeps Missed, said on another device, unless the night changes', async () => {
+    const caller = callerFor(USER);
+    const today = '2099-09-17';
+    const first = {
+      kind: 'comedy' as const,
+      headliner: { name: `${PREFIX} Tonight` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: today,
+      hasTickets: true,
+      ticketCount: 1,
+      clientToday: today,
+    };
+    const { id: showId, state } = (await caller.shows.create(first))!;
+    assert.equal(state, 'ticketed');
+    await db.update(shows).set({ state: 'past', attendance: 'missed', updatedAt: new Date() }).where(eq(shows.id, showId));
+    const now = { ...first, seat: 'Row B' };
+    await caller.shows.update({ showId, ...now, sent: [first, now] });
+    const stored = () => db.query.shows.findFirst({ where: eq(shows.id, showId) });
+    let show = (await stored())!;
+    assert.deepEqual([show.state, show.attendance, show.seat], ['past', 'missed', 'Row B']);
+    const moved = { ...now, date: '2099-09-20' };
+    await caller.shows.update({ showId, ...moved, sent: [now, moved] });
+    show = (await stored())!;
+    assert.deepEqual([show.date, show.state, show.attendance], ['2099-09-20', 'ticketed', null]);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
   it('a repeated save blames nobody when the first one never arrived', async () => {
     const caller = callerFor(USER);
     const first = {

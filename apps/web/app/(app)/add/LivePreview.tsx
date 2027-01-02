@@ -18,6 +18,7 @@ import {
   validatePricePaid,
   validateShowDate,
   validateShowEndDate,
+  SHOW_STATE_LABELS,
 } from "@showbook/shared";
 
 /**
@@ -99,7 +100,7 @@ export function LivePreview({
   const StatusIcon = timing === "past" ? Check : hasTickets || isEditMode ? TicketCheck : Eye;
   const status =
     timing === "past"
-      ? "Went"
+      ? SHOW_STATE_LABELS.past
       : isEditMode
         ? null
         : hasTickets

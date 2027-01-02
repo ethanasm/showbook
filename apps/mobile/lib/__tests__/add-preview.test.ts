@@ -36,9 +36,9 @@ describe('addPreview', () => {
     assert.deepEqual([p.status, p.seatLine, p.timeLine, p.dateHint], ['watching', '', 'Time unknown', 'in 60 days']);
   });
 
-  it('a past show says Went', () => {
+  it('a past show says Attended', () => {
     const p = addPreview({ ...base, date: '2023-11-01' }, false, '', NOW);
-    assert.deepEqual([p.statusLabel, p.seatLine, p.dateHint], ['Went', 'GA', '3 years ago']);
+    assert.deepEqual([p.statusLabel, p.seatLine, p.dateHint], ['Attended', 'GA', '3 years ago']);
   });
 
   it('a festival shows its days and no start', () => {
