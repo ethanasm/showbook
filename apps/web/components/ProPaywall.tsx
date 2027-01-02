@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Ticket, X } from "lucide-react";
 import {
+  canSubscribe,
   passWhen,
   planChoice,
   planNotice,
@@ -15,7 +16,7 @@ import {
 } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
 import { ShowbookMark } from "@/components/design-system";
-import { passHref, PRO } from "@/components/pro-parts";
+import { FOLLOWS, passHref, PRO, RESTORE } from "@/components/pro-parts";
 import { trpc } from "@/lib/trpc";
 import "@/components/preferences/settings.css";
 import "./pro-paywall.css";
@@ -84,6 +85,12 @@ export function ProPaywall({ plan, showId }: { plan: PlanStatus; showId?: string
           <section className="pro-card">
             <h2 className="pro-card__title">Free Logbook</h2>
             <p>{PLAN_WORDS.free}</p>
+            {plan.followsOver > 0 && (
+              <Link href={FOLLOWS} className="pro-link">
+                <ArrowRight size={18} aria-hidden />
+                {PLAN_WORDS.followsTitle}
+              </Link>
+            )}
           </section>
         </div>
 
@@ -92,7 +99,7 @@ export function ProPaywall({ plan, showId }: { plan: PlanStatus; showId?: string
             {PLAN_WORDS.proTitle}
           </h2>
           <p>{proLine(plan)}</p>
-          {subscription.soldOnWeb ? (
+          {!canSubscribe(subscription) ? null : subscription.soldOnWeb ? (
             <>
               <fieldset className="pro-plans">
                 <legend className="sr-only">Price</legend>
@@ -128,6 +135,9 @@ export function ProPaywall({ plan, showId }: { plan: PlanStatus; showId?: string
             {PLAN_WORDS.stay}
           </Button>
           <div className="pro-foot">
+            <Link href={RESTORE} className="pro-link">
+              {PLAN_WORDS.restoreTitle}
+            </Link>
             <Link href="/terms" className="pro-link">
               Terms
             </Link>

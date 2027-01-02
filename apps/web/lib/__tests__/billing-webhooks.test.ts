@@ -179,18 +179,18 @@ describe("RevenueCat's webhook", () => {
 
 describe("coming back from Stripe's pages", () => {
   it('waits only for a payment that was made or may have been', async () => {
-    assert.equal(await back.finishCheckout('u', 'cs_1'), false);
+    assert.equal(await back.finishCheckout('u', 'cs_1'), 'done');
     assert.deepEqual(calls, [['checkout', 'cs_1', 'u']]);
-    for (const [answer, waits] of [['pending', true], ['not_paid', false], ['not_ours', false]] as const) {
+    for (const [answer, says] of [['pending', 'confirming'], ['not_paid', 'not_paid'], ['not_ours', 'done']] as const) {
       result = answer;
-      assert.equal(await back.finishCheckout('u', 'cs_1'), waits, answer);
+      assert.equal(await back.finishCheckout('u', 'cs_1'), says, answer);
     }
     result = new Error('down');
-    assert.equal(await back.finishCheckout('u', 'cs_1'), true);
+    assert.equal(await back.finishCheckout('u', 'cs_1'), 'confirming');
     calls = [];
-    assert.equal(await back.finishCheckout('u', '../customers'), false);
+    assert.equal(await back.finishCheckout('u', '../customers'), 'done');
     on = false;
-    assert.equal(await back.finishCheckout('u', 'cs_1'), false);
+    assert.equal(await back.finishCheckout('u', 'cs_1'), 'done');
     await back.refreshSubscription('u');
     assert.deepEqual(calls, []);
   });

@@ -95,6 +95,13 @@ const TWINS = ['twin-1', 'twin-2'].map((id) => ({
   note: id === 'twin-1' ? 'Matinee with Sam' : 'Evening with Alex',
 }));
 
+const follow = (id: string, active: boolean) => ({ id, name: `Artist ${id}`, active });
+const FOLLOWS = {
+  artists: [follow('a', true), follow('b', true), follow('c', true), follow('d', false)],
+  venues: [{ id: 'v', name: 'Fox Theater', active: true }],
+  limits: { artists: 3, venues: 1 },
+};
+
 async function start(
   page: Page,
   first: typeof FRESH | null,
@@ -108,6 +115,7 @@ async function start(
   let status = first;
   let paid = false;
   let pass: object | null = null;
+  let follows = FOLLOWS;
   await page.addInitScript((user) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'sub-token');
     localStorage.setItem('secureStore::showbook.auth.user', user);
@@ -123,13 +131,18 @@ async function start(
     if (names.includes('subscription.testEvent')) {
       status = { ...FRESH, state: 'ended', offer: { ...FRESH.offer, trialDays: 0 } };
     }
-    if (names.includes('pass.claim')) pass = claimedElsewhere ? MATINEE : WILCO;
     // A batch keys its inputs by position; the phone asks for these alone or together.
     const input = (name: string) => {
       const sent = route.request().postDataJSON() ?? JSON.parse(url.searchParams.get('input') ?? '{}');
       const mine = url.searchParams.get('batch') === '1' ? sent[String(names.indexOf(name))] : sent;
       return (mine?.json ?? {}) as { showId: string; time: string };
     };
+    if (names.includes('follows.setActive')) {
+      const { artistIds, venueIds } = input('follows.setActive') as unknown as Record<string, string[]>;
+      const mark = (list: typeof follows.artists, ids: string[]) => list.map((each) => ({ ...each, active: ids.includes(each.id) }));
+      follows = { ...follows, artists: mark(follows.artists, artistIds!), venues: mark(follows.venues, venueIds!) };
+    }
+    if (names.includes('pass.claim')) pass = claimedElsewhere ? MATINEE : WILCO;
     if (names.includes('pass.confirmStart')) {
       const { showId, time } = input('pass.confirmStart');
       const said = time === '19:00' ? '7 PM PT' : time;
@@ -151,7 +164,8 @@ async function start(
       const answers: Record<string, unknown> = {
         'subscription.status': status,
         'subscription.refresh': open,
-        'pass.status': plan && { ...plan, tier: pass ? 'pass' : 'free', passAvailable: !pass, pass },
+        'pass.status': plan && { tier: pass ? 'pass' : 'free', passAvailable: !pass, pass, ...plan },
+        'follows.list': follows,
         'pass.shows': shows,
       };
       if (name === 'pass.ticket') {
@@ -401,7 +415,7 @@ test('nothing mentions it while it is off', async ({ page }) => {
   await expect(page.getByTestId('me-subscription-row')).toHaveCount(0);
 });
 
-const WITH_PLANS = { emailImport: true, passEmails: 0, subscription: FRESH };
+const WITH_PLANS = { emailImport: true, passEmails: 0, subscription: FRESH, stores: [] as object[], webRefunded: false, followsOver: 0 };
 
 test('with plans, the app stays open, and the free pass goes on the show that was previewed', async ({ page }) => {
   await start(page, null, { plan: WITH_PLANS });
@@ -442,6 +456,8 @@ test('the plans lead to a review of what is charged, which can be cancelled', as
   const terms = page.getByTestId('subscription-terms');
   await expect(terms).toContainText('$2.99 a month');
   await page.getByTestId('pro-cancel-checkout').click();
+  await expect(page.getByTestId('checkout-cancelled')).toContainText('No purchase was made.');
+  await page.getByTestId('checkout-cancelled-link').click();
   await page.getByTestId('pro-yearly').click();
   await page.getByTestId('pro-review-button').click();
   await expect(terms).toContainText('$24.99 a year');
@@ -519,4 +535,92 @@ test('leaving the Pro screen does not hide a purchase that is still going throug
   await page.getByTestId('me-subscription-row').click();
   await expect(page.getByTestId('subscription-waiting')).toContainText('without buying twice');
   await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
+});
+
+test('a closed or failed Apple sheet says so on a screen of its own, and Pro stays off', async ({ page }) => {
+  for (const [buy, screen, words] of [
+    ['1', 'checkout-cancelled', 'Your access is unchanged'],
+    ['2', 'checkout-interrupted', 'Pro is still off'],
+  ] as const) {
+    await fakeAppStore(page, { buy });
+    await start(page, null, { plan: { ...WITH_PLANS, subscription: WITH_APPLE } });
+    await page.goto('/subscribe');
+    await page.getByTestId('pro-review-button').click({ timeout: 20_000 });
+    await page.getByTestId('subscribe-button').click();
+    await expect(page.getByTestId(screen)).toContainText(words, { timeout: 15_000 });
+    await page.getByTestId('pro-back').click();
+    await expect(page.getByTestId('pro-paywall')).toBeVisible();
+  }
+});
+
+test('restoring without a purchase helps to find it, and can be tried again', async ({ page }) => {
+  await start(page, null, { plan: WITH_PLANS });
+  await page.goto('/subscribe');
+  await page.getByTestId('subscription-restore').click({ timeout: 20_000 });
+  await expect(page.getByTestId('restore-purchases')).toContainText("You won't be charged");
+  await page.getByTestId('restore-help').click();
+  await page.getByTestId('restore-none-button').click();
+  await page.getByTestId('restore-check').click();
+  await expect(page.getByTestId('restore-none')).toContainText('Check your account');
+  await page.getByTestId('restore-none-button').click();
+  await expect(page.getByTestId('restore-check')).toBeEnabled();
+});
+
+test('restoring with a failed renewal leads to that, not to "no purchase found"', async ({ page }) => {
+  await start(page, null, {
+    plan: {
+      ...WITH_PLANS,
+      subscription: { ...PAYS_APPLE, state: 'unpaid' },
+      stores: [{ store: 'app_store', state: 'unpaid', endsAt: '2026-12-30T00:00:00.000Z' }],
+    },
+  });
+  await page.goto('/subscribe');
+  await page.getByTestId('subscription-restore').click({ timeout: 20_000 });
+  await page.getByTestId('restore-check').click();
+  await expect(page.getByTestId('plan-subscription')).toContainText('Renewal unsuccessful');
+  await expect(page.getByTestId('restore-none')).toHaveCount(0);
+});
+
+test('two stores are kept apart, and nothing leads to paying outside Apple', async ({ page }) => {
+  const endsAt = '2027-03-01T00:00:00.000Z';
+  await start(page, null, {
+    plan: {
+      ...WITH_PLANS, tier: 'pro', passAvailable: false,
+      subscription: { ...PAYS_APPLE, state: 'active', stores: ['app_store', 'stripe'] },
+      stores: ['app_store', 'stripe'].map((store) => ({ store, state: 'active', endsAt })),
+    },
+  });
+  await page.goto('/subscribe');
+  const card = page.getByTestId('plan-subscription');
+  await expect(card).toContainText('overlapping renewals', { timeout: 20_000 });
+  await expect(page.getByTestId('manage-app_store')).toBeEnabled();
+  await expect(page.getByTestId('manage-stripe')).toContainText('You subscribed on the website');
+  await expect(page.getByTestId('manage-stripe')).not.toHaveRole('link');
+});
+
+test('after Pro, the plans can be compared and the active follows chosen', async ({ page }) => {
+  await start(page, null, {
+    plan: {
+      ...WITH_PLANS, passAvailable: false, followsOver: 1,
+      subscription: { ...PAYS_APPLE, state: 'unpaid' },
+      stores: [{ store: 'app_store', state: 'unpaid', endsAt: '2027-01-01T00:00:00.000Z' }],
+    },
+  });
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('plan-subscription')).toContainText('Renewal unsuccessful', { timeout: 20_000 });
+  await page.getByTestId('compare-plans').click();
+  await expect(page.getByTestId('pro-paywall')).toBeVisible();
+  // Apple is still trying to charge, so a second one isn't sold.
+  await expect(page.getByTestId('pro-review-button')).toHaveCount(0);
+  await page.getByTestId('pro-stay').click();
+  await page.getByTestId('pro-follows').click();
+  await page.getByTestId('follow-d').click();
+  await expect(page.getByTestId('follows-problem')).toHaveText('Choose up to 3 artists.');
+  await expect(page.getByTestId('follows-keep')).toBeDisabled();
+  await page.getByTestId('follow-a').click();
+  await page.getByTestId('follows-keep').click();
+  await expect(page.getByTestId('plan-subscription')).toBeVisible();
+  await page.getByTestId('pro-follows').click();
+  await expect(page.getByTestId('follow-d')).toBeChecked();
+  await expect(page.getByTestId('follow-a')).not.toBeChecked();
 });

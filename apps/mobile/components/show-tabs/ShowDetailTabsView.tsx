@@ -55,6 +55,7 @@ import { useThemedRefreshControl } from '../PullToRefresh';
 import { ShowTabBar } from './ShowTabBar';
 import { MarkTicketedSheet } from '../MarkTicketedSheet';
 import { showsWentAction } from '@/lib/show-action-sheet';
+import { ShowPassCard } from '../ShowPassCard';
 import { OverviewTab, type OverviewLineupEntry } from './OverviewTab';
 import { SetlistTab, type ActualSong, type AnyPrediction } from './SetlistTab';
 import {
@@ -500,6 +501,7 @@ export function ShowDetailTabsView({
       musicLayerSlot={null}
       // iPad widths: inline venue mini-map. The card no-ops when the
       // venue has no coordinates.
+      passSlot={<ShowPassCard showId={show.id} date={show.date ?? null} over={isPast || show.ticketStatus === 'cancelled'} />}
       venueMapSlot={
         breakpoint === 'tablet' || layout !== 'stacked' ? (
           <VenueMapCard

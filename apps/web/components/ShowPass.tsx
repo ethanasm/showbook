@@ -29,7 +29,16 @@ const refusal = (error: { message: string; data?: { code?: string } | null }) =>
  * cover, and what it covers. Opening any of it uses nothing: only "Activate"
  * does. Phone twin: `apps/mobile/components/ShowPass.tsx`.
  */
-export function ShowPass({ show: showId, check }: { show?: string; check?: string }) {
+export function ShowPass({
+  show: showId,
+  check,
+  fromShow = false,
+}: {
+  show?: string;
+  check?: string;
+  /** Opened from that show's page, so Back leads there. */
+  fromShow?: boolean;
+}) {
   const router = useRouter();
   const { status, plan } = useSubscription({ fresh: true });
   const refresh = useRefreshSubscription();
@@ -46,10 +55,11 @@ export function ShowPass({ show: showId, check }: { show?: string; check?: strin
     if (elsewhere) router.replace(PRO);
   }, [elsewhere, router]);
   if (!plan || elsewhere) return null;
+  const away = fromShow && showId ? `/shows/${showId}` : undefined;
 
   if (plan.pass) {
     return !showId || plan.pass.id === showId ? (
-      <Coverage plan={plan} show={plan.pass} active />
+      <Coverage plan={plan} show={plan.pass} active back={away} />
     ) : (
       <Taken show={plan.pass} elsewhere={claim.error?.data?.code === "CONFLICT"} />
     );
@@ -77,6 +87,7 @@ export function ShowPass({ show: showId, check }: { show?: string; check?: strin
     <Coverage
       plan={plan}
       show={show}
+      back={away}
       busy={claim.isPending}
       error={claim.error && claim.variables?.showId === show.id ? refusal(claim.error) : null}
       onActivate={() => claim.mutate({ showId: show.id })}
@@ -240,6 +251,7 @@ function Coverage({
   active = false,
   busy = false,
   error = null,
+  back,
   onActivate,
 }: {
   plan: PlanStatus;
@@ -247,6 +259,8 @@ function Coverage({
   active?: boolean;
   busy?: boolean;
   error?: string | null;
+  /** Where it was opened from, if that wasn't the plans. */
+  back?: string;
   onActivate?: () => void;
 }) {
   const { lines, worthIt } = passCoverage(show, plan, active);
@@ -254,7 +268,7 @@ function Coverage({
   return (
     <ProPage
       title={active ? PLAN_WORDS.activeTitle : PLAN_WORDS.passTitle}
-      back={active ? PRO : passHref()}
+      back={back ?? (active ? PRO : passHref())}
       testId={active ? "pass-active" : "pass-preview"}
     >
       <section className="pro-card">

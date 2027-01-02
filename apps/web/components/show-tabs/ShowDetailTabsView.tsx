@@ -42,6 +42,7 @@ import { ChevronLeft } from "lucide-react";
 import { Ticket } from "@/components/design-system";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import { ShowTabs } from "./ShowTabs";
+import { ShowPassCard } from "@/components/ShowPassCard";
 import { OverviewTab, type OverviewLineupEntry } from "./OverviewTab";
 import { DeleteShowConfirmModal } from "./DeleteShowConfirmModal";
 import { SetlistTab, SetlistTabComingSoon, type ActualSong } from "./SetlistTab";
@@ -519,6 +520,9 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       ticketStatus={show.ticketStatus ?? null}
       onToggleTicketStatus={handleToggleTicketStatus}
       musicLayerPlaceholder={musicLayerPlaceholder}
+      passCard={
+        <ShowPassCard showId={show.id} date={show.date ?? null} over={isPast || show.ticketStatus === "cancelled"} />
+      }
     />
   );
 

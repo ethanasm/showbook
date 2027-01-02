@@ -13,7 +13,6 @@ import {
   APPLE_SUBSCRIPTIONS_URL,
   canSubscribe,
   needsSubscription,
-  planNotice,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
   subscriptionNotice,
@@ -27,7 +26,7 @@ import {
 import { DeleteDataSheet } from '../components/DeleteDataSheet';
 import { Button } from '../components/design-system';
 import { LegalLink } from '../components/LegalLink';
-import { ProPaywall } from '../components/ProPaywall';
+import { PlanSubscription } from '../components/PlanSubscription';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { SettingsRow, SettingsScreen, SettingsSection } from '../components/settings/SettingsList';
 import { useApplePurchase } from '../components/useApplePurchase';
@@ -65,7 +64,9 @@ export default function SubscribeScreen(): React.JSX.Element {
   const subscribe = trpc.subscription.testSubscribe.useMutation(handlers);
   const testEvent = trpc.subscription.testEvent.useMutation(handlers);
   const apple = useApplePurchase(
-    canSubscribe(status) && network.online ? (status?.appStoreKey ?? null) : null,
+    // With plans, someone with Pro can look for a purchase too.
+    (canSubscribe(status) || plan) && network.online ? (status?.appStoreKey ?? null) : null,
+    { screens: plan !== null },
   );
   // It went through while nobody was looking.
   const { waiting, stopWaiting } = apple;
@@ -90,17 +91,13 @@ export default function SubscribeScreen(): React.JSX.Element {
     );
   }
 
-  // Someone with a payment to fix doesn't buy another.
-  if (plan && plan.tier !== 'pro' && canSubscribe(status)) {
-    return <ProPaywall plan={plan} apple={apple} showId={show} onClose={onBack} />;
-  }
+  if (plan) return <PlanSubscription plan={plan} apple={apple} showId={show} onClose={onBack} />;
 
   const { offer } = status;
-  // With plans the rest of the app stays open.
-  const locked = !plan && needsSubscription(status);
+  const locked = needsSubscription(status);
   const unpaid = status.state === 'unpaid';
   const storeNote = subscriptionStoreNote(status);
-  const notice = plan ? planNotice(status) : subscriptionNotice(status);
+  const notice = subscriptionNotice(status);
   // There is no Google Play payment, so Android must not offer one.
   const viaApple = status.appStoreKey != null;
   const canBuy = canSubscribe(status) && Platform.OS !== 'android' && (viaApple || status.testMode);
