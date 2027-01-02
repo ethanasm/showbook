@@ -322,8 +322,8 @@ export function AddShowScreen({
 
   /** The form as it will be sent, or null with what is wrong on screen. */
   const check = (): ShowFormValues | null => {
-    // A price typed before "I have tickets" was unticked isn't sent.
-    const sending = showTicketFields ? values : { ...values, pricePaid: '' };
+    // A price or count typed before "I have tickets" was unticked isn't sent.
+    const sending = showTicketFields ? values : { ...values, pricePaid: '', ticketCount: '' };
     const checked = validateShowForm(sending, undefined, { undated, startTime });
     // Write canonical dates back so the user sees what we're sending.
     if (checked.date !== values.date) set('date', checked.date);
@@ -331,8 +331,8 @@ export function AddShowScreen({
     setErrors(checked.errors);
     const wrong = Object.keys(checked.errors);
     if (wrong.length === 0) return { ...sending, date: checked.date, endDate: checked.endDate };
-    // The price is on the second step; the rest is on the first.
-    if (wrong.every((key) => key === 'pricePaid')) setStep(2);
+    // The price and count are on the second step; the rest is on the first.
+    if (wrong.every((key) => key === 'pricePaid' || key === 'ticketCount')) setStep(2);
     else if (step === 2) goToStep(1);
     return null;
   };

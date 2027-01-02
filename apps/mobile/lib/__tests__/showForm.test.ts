@@ -190,7 +190,7 @@ describe('serializeShowFormForKind', () => {
     assert.deepEqual(out.performers, [{ name: 'Real Estate', role: 'support', sortOrder: 1 }]);
   });
 
-  it('numeric ticketCount is clamped to >= 1', () => {
+  it('ticketCount is a whole number, or 1 when empty', () => {
     const a = serializeShowFormForKind(makeValues({ ticketCount: '0' }));
     const b = serializeShowFormForKind(makeValues({ ticketCount: '' }));
     const c = serializeShowFormForKind(makeValues({ ticketCount: '3' }));

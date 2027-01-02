@@ -25,8 +25,10 @@ import {
   localIsoDate,
   relativeDayLabel,
   saveLabel,
+  parseValidTicketCount,
   validateShowDate,
   validateShowEndDate,
+  validateTicketCount,
   type ShowTiming,
 } from '@showbook/shared';
 
@@ -178,7 +180,7 @@ export function createFields(
 // ---------------------------------------------------------------------------
 
 export interface ShowFormValidation {
-  errors: Partial<Record<'title' | 'venue' | 'date' | 'time' | 'endDate' | 'pricePaid', string>>;
+  errors: Partial<Record<'title' | 'venue' | 'date' | 'time' | 'endDate' | 'ticketCount' | 'pricePaid', string>>;
   /** Canonical YYYY-MM-DD when parseable, else the dash-normalized input. */
   date: string;
   endDate: string;
@@ -211,6 +213,8 @@ export function validateShowForm(
     if (endProblem) errors.endDate = endProblem;
   }
   if (values.kind !== 'festival' && startTime.trim() && !parseTime(startTime)) errors.time = TIME_ERROR;
+  const count = validateTicketCount(values.ticketCount);
+  if (count) errors.ticketCount = count;
   const price = priceError(values.pricePaid);
   if (price) errors.pricePaid = price;
   return { errors, date, endDate };
@@ -498,7 +502,7 @@ export function addPreview(
 
   const status: AddPreviewStatus =
     timing === 'past' ? 'went' : hasTickets ? 'ticketed' : 'watching';
-  const count = Number.parseInt(values.ticketCount, 10) || 1;
+  const count = parseValidTicketCount(values.ticketCount);
   const venueName = values.venue?.name ?? values.venueQuery.trim();
 
   return {

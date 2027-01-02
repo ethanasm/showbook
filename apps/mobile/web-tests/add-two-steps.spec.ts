@@ -194,12 +194,16 @@ test.describe('mobile web — Add in two steps', () => {
     await expect(page.getByTestId('add-saved-confirmation')).toBeVisible();
   });
 
-  test('a seat typed before unticking the ticket stays behind', async ({ page }) => {
+  test('a seat and count typed before unticking the ticket stay behind', async ({ page }) => {
     await setup(page);
     await fillEssentials(page);
     await openTicketStep(page);
     await page.getByTestId('add-have-tickets').click();
     await page.getByTestId('seat-input').fill('Row Q');
+    // A count we can't take is asked for again, on this step.
+    await page.getByTestId('ticket-count-input').fill('0');
+    await saveButton(page).click();
+    await expect(page.getByText('Tickets must be at least 1.')).toBeVisible();
     await page.getByTestId('add-have-tickets').click();
     const sent = await sentBy(page, () => saveButton(page).click());
     expect(sent.hasTickets).toBe(false);
