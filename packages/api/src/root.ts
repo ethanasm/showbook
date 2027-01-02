@@ -25,6 +25,7 @@ import { followsRouter } from './routers/follows';
 import { pushRouter } from './routers/push';
 import { passRouter } from './routers/pass';
 import { salesRouter } from './routers/sales';
+import { scheduleRouter } from './routers/schedule';
 import { subscriptionRouter } from './routers/subscription';
 export const appRouter = router({
   shows: showsRouter,
@@ -51,6 +52,7 @@ export const appRouter = router({
   pass: passRouter,
   push: pushRouter,
   sales: salesRouter,
+  schedule: scheduleRouter,
   alerts: alertsRouter,
   notices: noticesRouter,
   follows: followsRouter,

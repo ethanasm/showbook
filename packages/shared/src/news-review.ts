@@ -45,6 +45,8 @@ export interface NewsReview {
   show: ReviewedShow | null;
   choices: ReviewedShow[];
   current: { doors: string | null; entrance: string | null };
+  /** The change is clear enough to put on the show. Left out while shows don't follow changes. */
+  applies?: boolean;
 }
 
 export const NEWS_WORDS = {
@@ -119,7 +121,11 @@ export function newsCopy(review: NewsReview): { title: string; intro: string; sa
       save: saved ? null : update.hasCode ? 'Save privately' : 'Save to my show',
     };
   }
-  if (update.kind === 'change') return { title: CHANGE[update.change], intro: 'Your saved show stays as it is until you change it.', save: null };
+  if (update.kind === 'change') {
+    return review.applies
+      ? { title: CHANGE[update.change], intro: 'Check it before your show changes. Your ticket, seat and notes stay.', save: 'Update my show' }
+      : { title: CHANGE[update.change], intro: 'Your saved show stays as it is until you change it.', save: null };
+  }
   const entry = doorsToChoose(review) !== null || Boolean(review.current.entrance && update.entrance && review.current.entrance !== update.entrance);
   return entry
     ? { title: 'Your entry has changed', intro: 'Review the venue’s latest message before updating your plan.', save: 'Update plan' }

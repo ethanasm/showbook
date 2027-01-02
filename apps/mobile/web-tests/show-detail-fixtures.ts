@@ -216,7 +216,11 @@ function showIdFromInput(url: URL, index: number): string | null {
 }
 
 /** Seed a signed-in session and stub every tRPC call the show screens make. */
-export async function stubShowDetail(page: Page): Promise<void> {
+export async function stubShowDetail(
+  page: Page,
+  /** Answers a call its own way. Undefined leaves it to the fixtures, and an Error is a failed call. */
+  answer?: (procedure: string, input: Record<string, unknown>) => unknown,
+): Promise<void> {
   await page.addInitScript(
     ({ token, userJson }) => {
       window.localStorage.setItem('secureStore::showbook.auth.token', token);
@@ -261,7 +265,15 @@ export async function stubShowDetail(page: Page): Promise<void> {
       }
     };
 
-    const results = procedures.map((p, i) => ({ result: { data: { json: dataFor(p, i) } } }));
+    const sent = route.request().method() === 'POST' ? route.request().postData() : url.searchParams.get('input');
+    const inputs = sent ? JSON.parse(sent) : {};
+    const results = procedures.map((p, i) => {
+      const own = answer?.(p, (isBatch ? inputs[i] : inputs)?.json ?? {});
+      if (own instanceof Error) {
+        return { error: { json: { message: own.message, code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, path: p } } } };
+      }
+      return { result: { data: { json: own === undefined ? dataFor(p, i) : own } } };
+    });
     await route.fulfill({
       status: 200,
       contentType: 'application/json',

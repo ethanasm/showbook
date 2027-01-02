@@ -1,5 +1,5 @@
 import { announcements, db, showAnnouncementLinks, shows } from '@showbook/db';
-import type { TMEvent } from '@showbook/api';
+import { changeSchedule, followsChanges, holdShow, scheduleChangesOn, type TMEvent } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { and, eq } from 'drizzle-orm';
 
@@ -8,6 +8,8 @@ const log = child({ component: 'discover-ingest' });
 /** The night a Ticketmaster event is listed for. */
 export interface ListedNight {
   date: string;
+  /** HH:MM at the venue, if it is settled. */
+  time?: string | null;
   /** Ticketmaster says this event was moved to its date. */
   rescheduled: boolean;
   /**
@@ -46,6 +48,7 @@ export function listedNight(event: TMEvent | undefined): ListedNight | null {
   if (!start?.localDate || !/^\d{4}-\d{2}-\d{2}$/.test(start.localDate)) return null;
   return {
     date: start.localDate,
+    time: start.timeTBA || start.noSpecificTime ? null : (start.localTime?.slice(0, 5) ?? null),
     rescheduled: status === 'rescheduled',
     settled: !start.dateTBA && !start.dateTBD && status !== 'postponed',
   };
@@ -55,11 +58,46 @@ export function nightsOf(row: Pick<AnnouncementNights, 'showDate' | 'performance
   return row.performanceDates?.length ? [...row.performanceDates].sort() : [row.showDate];
 }
 
+/** A watched show whose night moved, for after the performances were stored. */
+export interface LeftBehind {
+  showId: string;
+  from: string;
+  to: string;
+  time: string | null;
+}
+
+/**
+ * Moves the watched shows that storing their performance didn't: it isn't
+ * known which performance they are, or it was never stored. A watched show
+ * left on a date that has passed would be deleted.
+ */
+export async function moveLeftBehind(left: LeftBehind[]): Promise<void> {
+  for (const { showId, from, to, time } of left.splice(0)) {
+    try {
+      await db.transaction(async (tx) => {
+        const held = await holdShow(tx, showId);
+        if (held?.show.state !== 'watching' || held.show.date !== from) return;
+        await changeSchedule(tx, held, {
+          to: { status: 'scheduled', date: to, time, timeZone: null },
+          source: 'seller',
+          checkedAt: new Date(),
+        });
+      });
+    } catch (err) {
+      log.error({ err, event: 'discover.ingest.dates_change_failed', showId }, 'Failed to follow a moved night');
+    }
+  }
+}
+
 /** Follows the nights that Ticketmaster moved, over one fetch. */
 export class MovedDates {
   private readonly listed = new Map<string, Listed>();
 
-  constructor(private readonly today = new Date().toISOString().slice(0, 10)) {}
+  constructor(
+    /** With schedule changes on, gets the watched shows for `moveLeftBehind`. */
+    private readonly left: LeftBehind[],
+    private readonly today = new Date().toISOString().slice(0, 10),
+  ) {}
 
   /** An announcement as it was before this fetch, and a night listed for it. */
   seen(row: AnnouncementNights, eventId: string, night: ListedNight): void {
@@ -78,7 +116,8 @@ export class MovedDates {
       const change = isSingle ? singleNight(entry) : run(entry, this.today);
       if (!change) continue;
       try {
-        await move(row, change);
+        const times = new Set(nights.filter((n) => n.date === change.moved?.to && n.time).map((n) => n.time!));
+        await move(row, change, times.size === 1 ? [...times][0]! : null, this.left);
       } catch (err) {
         log.error(
           { err, event: 'discover.ingest.dates_change_failed', announcementId: row.id },
@@ -145,13 +184,14 @@ function addDays(date: string, days: number): string {
  * move too while they still have the old date, because the nightly job deletes
  * a watched show once its date has passed. Tickets are left alone.
  */
-async function move(row: AnnouncementNights, { dates, moved }: Change): Promise<void> {
+async function move(row: AnnouncementNights, { dates, moved }: Change, time: string | null, left: LeftBehind[]): Promise<void> {
   const before = nightsOf(row);
   const first = dates[0]!;
   const last = dates[dates.length - 1]!;
   const oldFirst = before[0]!;
   const oldLast = before[before.length - 1]!;
   let watchers = 0;
+  const waiting: LeftBehind[] = [];
   await db.transaction(async (tx) => {
     await tx
       .update(announcements)
@@ -163,7 +203,7 @@ async function move(row: AnnouncementNights, { dates, moved }: Change): Promise<
     const from = festival ? oldFirst : moved?.from;
     if (!from || (festival && dates.includes(oldFirst) && dates.includes(oldLast))) return;
     const watched = await tx
-      .select({ id: shows.id, endDate: shows.endDate })
+      .select({ id: shows.id, endDate: shows.endDate, userId: shows.userId, venueId: shows.venueId })
       .from(shows)
       .innerJoin(showAnnouncementLinks, eq(showAnnouncementLinks.showId, shows.id))
       .where(
@@ -174,6 +214,11 @@ async function move(row: AnnouncementNights, { dates, moved }: Change): Promise<
         ),
       );
     for (const show of watched) {
+      if (scheduleChangesOn() && !festival && (await followsChanges(tx, show))) {
+        waiting.push({ showId: show.id, from, to: moved!.to, time });
+        watchers++;
+        continue;
+      }
       const to = festival ? first : moved!.to;
       let endDate = show.endDate;
       if (endDate && festival && endDate === oldLast && before.length > 1) endDate = last;
@@ -183,6 +228,7 @@ async function move(row: AnnouncementNights, { dates, moved }: Change): Promise<
       watchers++;
     }
   });
+  left.push(...waiting);
   log.info(
     {
       event: 'discover.ingest.dates_changed',

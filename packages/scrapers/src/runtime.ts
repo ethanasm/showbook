@@ -16,7 +16,7 @@ export async function throttle(host: string): Promise<void> {
   const last = lastFetchByHost.get(host) ?? 0;
   const elapsed = Date.now() - last;
   if (elapsed < MIN_INTERVAL_MS) {
-    await new Promise((r) => setTimeout(r, MIN_INTERVAL_MS - elapsed));
+    await new Promise((r) => setTimeout(r, Math.min(MIN_INTERVAL_MS, MIN_INTERVAL_MS - elapsed)));
   }
   lastFetchByHost.set(host, Date.now());
 }

@@ -3,10 +3,12 @@
 **State:** the server side is complete and switched off. It starts when
 `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` are set
 ([self-hosting](../self-hosting.md)). [Sale reminders](#sale-reminders) and
-[news about what somebody follows](#news-about-what-somebody-follows) queue them. The sale card on a watched show and the
-Show alerts settings (`/preferences/alerts`, `/alerts` in the app) show only
-with `SHOW_ALERTS=on`, and no store build can receive a notification yet. Their
-words and rules are shared: `packages/shared/src/{sale,alert}-words.ts`.
+[news about what somebody follows](#news-about-what-somebody-follows) start
+only with `SHOW_ALERTS=on`, which also shows the sale card on a watched show and
+the Show alerts settings (`/preferences/alerts`, `/alerts` in the app), and
+[schedule changes](#schedule-changes) only with `SCHEDULE_CHANGES=on`. No store
+build can receive a notification yet. The words and rules of alerts are shared:
+`packages/shared/src/{sale,alert}-words.ts`.
 
 ## From news to phone
 
@@ -76,6 +78,19 @@ minutes, an hour or a day before. The sale times come from
   phone that registers during the hour still gets it.
 - It is only for shows still being watched, and only in the plan that covers
   the show.
+
+## Schedule changes
+
+Only with `SCHEDULE_CHANGES=on` ([what is stored](schema.md#schedule-changes)):
+
+- `show_changed` when a seller moves, postpones or cancels a saved show. One
+  that its owner confirmed from an email isn't announced to them. Only the newest
+  change goes out, and not once its owner has seen it on the page.
+- `refund_soon` 24 hours before a refund deadline that has a time, or at noon
+  the day before one that is only a date.
+- `delivery_check` at 9 AM at the venue on the day somebody picked. It stops
+  when the show is postponed or cancelled.
+- A reminder that was taken away and set again for the same day goes out once.
 
 ## News about what somebody follows
 

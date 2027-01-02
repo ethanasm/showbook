@@ -7,8 +7,8 @@
  */
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, performances, users, shows, venues, sql } from '@showbook/db';
-import { eq, like } from 'drizzle-orm';
+import { db, enrichmentQueue, performances, performers, showPerformers, users, shows, venues, sql } from '@showbook/db';
+import { and, eq, inArray, like } from 'drizzle-orm';
 import { recordPerformance } from '@showbook/api';
 import { instantInZone } from '@showbook/shared';
 import { runShowsNightly } from '../shows-nightly';
@@ -16,10 +16,12 @@ import { runShowsNightly } from '../shows-nightly';
 const PREFIX = 'eea00a11';
 const USER = `${PREFIX}-1111-4111-8111-111111111111`;
 const VENUE = `${PREFIX}-aaaa-4aaa-8aaa-aaaaaaaaaaa1`;
+const ACT = `${PREFIX}-cccc-4ccc-8ccc-ccccccccccc1`;
 
 async function cleanup(): Promise<void> {
   const p = `${PREFIX}%`;
   await db.delete(shows).where(eq(shows.userId, USER));
+  await db.delete(performers).where(eq(performers.id, ACT));
   await db.delete(venues).where(like(sql`${venues.id}::text`, p));
   await db.delete(users).where(like(users.id, p));
 }
@@ -147,6 +149,21 @@ describe('runShowsNightly', () => {
       assert.deepEqual(await states(), KEPT);
       await runShowsNightly(new Date('2001-06-05T16:00:00Z'));
       assert.deepEqual(await states(), { 'ticketed late': 'past' });
+    });
+
+    it('looks up no setlist for a show that was cancelled', async () => {
+      await seed({ timeZone: LA }, ['on', 'off'], { kind: 'concert' });
+      await db.insert(performers).values({ id: ACT, name: 'Nightly Act' }).onConflictDoNothing();
+      const tickets = await db.select().from(shows).where(and(eq(shows.userId, USER), eq(shows.state, 'ticketed')));
+      await db.insert(showPerformers).values(tickets.map((s) => ({ showId: s.id, performerId: ACT, role: 'headliner' as const, sortOrder: 0 })));
+      const on = tickets.find((s) => s.productionName === 'ticketed on')!;
+      const off = tickets.find((s) => s.productionName === 'ticketed off')!;
+      await db.update(shows).set({ ticketStatus: 'cancelled' }).where(eq(shows.id, off.id));
+      await runShowsNightly(la('2001-06-10', '12:00'));
+      await runShowsNightly(la('2001-06-11', '12:00'));
+      const queue = await db.select({ id: enrichmentQueue.showId }).from(enrichmentQueue).where(inArray(enrichmentQueue.showId, [on.id, off.id]));
+      assert.deepEqual(queue, [{ id: on.id }]);
+      assert.deepEqual(await states(), { 'ticketed on': 'past', 'ticketed off': 'past' });
     });
 
     it('never ends a watch with no date', async () => {

@@ -53,7 +53,7 @@ export function NewsReviewPage({ id }: { id: string }) {
     heading.current?.focus({ preventScroll: true });
   }, [step]);
 
-  const refresh = () => Promise.all([utils.emailForwarding.invalidate(), refreshCounts()]);
+  const refresh = () => Promise.all([utils.emailForwarding.invalidate(), utils.shows.invalidate(), utils.schedule.invalidate(), refreshCounts()]);
   const leave = () => {
     void refresh();
     router.replace(review?.show ? `/shows/${review.show.id}` : IMPORT_HOME);

@@ -117,10 +117,11 @@ export function showNight(show: ShowNightInput, now: number = Date.now()): ShowN
   // Below zero until `overAt`: a festival's later days.
   const ahead = days === null || days > 1 ? null : days === 1 ? 'Tomorrow' : days === 0 || lastDay === date ? 'Today' : 'On now';
   const until = days === null ? 'Date TBD' : (ahead ?? `${days} days to go`);
-  if (show.state === 'watching') return at('watching', 'daily', overAt !== null && now >= overAt ? 'Date passed' : until);
-  if (date === null || dayStart === null || overAt === null) return at('ahead', 'daily', until);
+  const moved = show.schedule === 'rescheduled' ? 'Rescheduled' : null;
+  if (show.state === 'watching') return at('watching', 'daily', overAt !== null && now >= overAt ? 'Date passed' : until, '', moved);
+  if (date === null || dayStart === null || overAt === null) return at('ahead', 'daily', until, '', moved);
   if (now >= overAt) return at('past', 'archive');
-  if (now < dayStart) return at('ahead', 'daily', until);
+  if (now < dayStart) return at('ahead', 'daily', until, '', moved);
 
   const startsAt = ms(clock?.startsAt) ?? atTime(date, clock?.start);
   const endsAt = ms(clock?.endsAt);
