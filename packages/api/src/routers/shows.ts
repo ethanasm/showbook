@@ -44,7 +44,7 @@ import { planRetry, startTimeOf, withoutKept, type RetryPlan, type SentShow } fr
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { matchTicket } from '../ticket-match';
-import { clockTime, loadEvenings } from '../show-clock';
+import { clockTime, loadEvenings, placesOf } from '../show-clock';
 import { newsOfShow } from '../show-news';
 import { inboundEmailConfig } from '../inbound-email/config';
 import { emailUpdatesOn } from '../inbound-email/update';
@@ -470,13 +470,17 @@ export const showsRouter = router({
       // Only for shows still to come, or that may still be going on. A
       // postponed one waits for its new date past the old one.
       const recent = addDays(new Date().toISOString().slice(0, 10), -3);
-      const evenings = await loadEvenings(ctx.db, rows.filter((s) => s.date !== null && (s.state !== 'past' || (s.endDate ?? s.date) >= recent)));
+      const [evenings, places] = await Promise.all([
+        loadEvenings(ctx.db, rows.filter((s) => s.date !== null && (s.state !== 'past' || (s.endDate ?? s.date) >= recent))),
+        placesOf(ctx.db, rows.map((s) => s.id)),
+      ]);
       const named = await applyNestedVenueNameOverrides(ctx.db, userId, rows, (s) => s.venue);
       const listed = await withoutOldDates(ctx.db, userId, named);
       return listed.map((s) => ({
         ...s,
         clock: s.date === null ? null : (evenings.get(s.id)?.clock ?? null),
         schedule: evenings.get(s.id)?.schedule ?? null,
+        place: places.get(s.id) ?? null,
       }));
     }),
 

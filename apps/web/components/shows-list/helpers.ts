@@ -8,7 +8,7 @@
  */
 
 
-import { applyEffectiveShowState, isShowUnderWay, type Attendance } from "@showbook/shared";
+import { applyEffectiveShowState, isShowUnderWay, playsAt, type Attendance, type StagePlace } from "@showbook/shared";
 import { toDateParts } from "@/lib/date-parts";
 import type { ShowKind, ShowState } from "@/components/design-system";
 import type { SortConfig as SortConfigBase } from "@/components/SortHeader";
@@ -55,6 +55,8 @@ export interface ShowData {
   ticketCount: number;
   tourName: string | null;
   productionName: string | null;
+  /** The stage it is on, when that isn't the venue's own. */
+  place?: StagePlace | null;
   setlist: string[] | null;
   photos: string[] | null;
   ticketUrl: string | null;
@@ -178,7 +180,7 @@ export function compareShows(a: ShowData, b: ShowData, sort: SortConfig): number
     case "headliner":
       return flip * getHeadliner(a).localeCompare(getHeadliner(b));
     case "venue":
-      return flip * a.venue.name.localeCompare(b.venue.name);
+      return flip * playsAt(a).localeCompare(playsAt(b));
     case "seat":
       return (
         flip * compareNullable(a.seat, b.seat, (x, y) => x.localeCompare(y))

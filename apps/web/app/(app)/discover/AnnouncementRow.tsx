@@ -325,14 +325,10 @@ export const AnnouncementRow = memo(function AnnouncementRow({
     </Modal>
   );
 
-  return tapForDetails ? (
-    <div className="discover-row-wrap">
-      {row}
-      {details}
-    </div>
-  ) : (
+  // One wrapper at every width, so that turning a tablet keeps what is open.
+  return (
     <>
-      <RowMenu label={title} items={moreItems}>
+      <RowMenu label={title} items={moreItems} off={tapForDetails}>
         {row}
       </RowMenu>
       {details}

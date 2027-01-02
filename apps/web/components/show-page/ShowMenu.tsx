@@ -13,7 +13,7 @@ import {
   Ticket,
   Trash2,
 } from "lucide-react";
-import { SHOW_STATE_ACTIONS } from "@showbook/shared";
+import { presenterOf, SHOW_STATE_ACTIONS } from "@showbook/shared";
 import { Modal } from "@/components/design-system";
 import { ShowRowLink } from "./cards";
 
@@ -51,7 +51,7 @@ export function ShowMenu({ show, artist, over, onClose, onPlan, onTicket, onWent
         {onTicket && (
           <ShowRowLink icon={<Ticket size={19} />} title={SHOW_STATE_ACTIONS.ticketed} onClick={then(onTicket)} testId="action-have-tickets" />
         )}
-        <ShowRowLink icon={<MapPin size={19} />} title="Venue" sub={show.venue.name} href={`/venues/${show.venue.id}`} onClick={onClose} />
+        <ShowRowLink icon={<MapPin size={19} />} title={presenterOf(show) ? "Presenter" : "Venue"} sub={show.venue.name} href={`/venues/${show.venue.id}`} onClick={onClose} />
         {artist && <ShowRowLink icon={<Music size={19} />} title="Artist" sub={artist.name} href={artist.href} onClick={onClose} />}
         <ShowRowLink icon={<StickyNote size={19} />} title="Private note" href={`/shows/${show.id}?tab=notes`} onClick={onClose} />
         {onPlan && <ShowRowLink icon={<Clock size={19} />} title="Doors and entry" onClick={then(onPlan)} testId="action-plan" />}

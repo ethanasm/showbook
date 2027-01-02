@@ -220,6 +220,13 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('get-started-card')).toHaveCount(0);
     });
 
+    test('a show on another stage is named by the stage', async ({ page }) => {
+      const place = { name: 'Creativity Theater', address: '221 4th Street' };
+      await openHome(page, { ...DEFAULT_STUBS, 'shows.list': SHOWS.map((s) => ({ ...s, place })) });
+      await expect(page.getByTestId('home-next-up')).toContainText('Creativity Theater', { timeout: 15_000 });
+      await expect(page.getByTestId('home-row-p1')).toContainText('Creativity Theater');
+    });
+
     test('a long press on a row or the ticket opens its actions', async ({ page }) => {
       await openHome(page);
       await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });

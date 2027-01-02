@@ -146,6 +146,7 @@ describe('a theatre that names only its runs', () => {
     await api().sales.setDate({ showId: show.id, choice: { date: '2027-03-06', time: '19:30' } });
     const evening = await api().shows.detail({ showId: show.id });
     assert.deepEqual([evening.date, evening.showTime, evening.place], ['2027-03-06', '19:30', place]);
+    assert.deepEqual((await api().shows.list({})).find((s) => s.id === show.id)!.place, place, 'the lists know the stage too');
 
     process.env.SCHEDULE_CHANGES = 'on';
     await db.update(shows).set({ state: 'ticketed' }).where(eq(shows.id, show.id));

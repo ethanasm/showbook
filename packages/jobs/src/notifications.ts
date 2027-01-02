@@ -26,6 +26,7 @@ import {
   canUseApp,
   noticesSince,
   paidWork,
+  placesOf,
   planIncludesShow,
   showAlertsOn,
 } from '@showbook/api';
@@ -709,6 +710,7 @@ export async function runDailyDigest(
         targetDate: todayStr,
       });
 
+      const stages = await placesOf(db, todayRows.map((r) => r.id));
       const todayShows = todayRows.map((row) => {
         const prediction = todayPredictions.get(row.id);
         const tile = prediction
@@ -719,7 +721,7 @@ export async function runDailyDigest(
           : null;
         return {
           headliner: todayHeadliners.get(row.id) ?? 'Unknown Artist',
-          venueName: todayVenueOverrides.get(row.venueId) ?? row.venueName,
+          venueName: stages.get(row.id)?.name ?? todayVenueOverrides.get(row.venueId) ?? row.venueName,
           seat: row.seat,
           predictedSetlistTile: tile,
         };
@@ -758,6 +760,7 @@ export async function runDailyDigest(
         user.userId,
         upcomingFiltered.map((r) => r.venueId),
       );
+      const places = await placesOf(db, upcomingFiltered.map((r) => r.id));
       const upcomingShows = upcomingFiltered.map((row) => {
         const showDate = new Date(row.date! + 'T00:00:00');
         const daysUntil = Math.round(
@@ -766,7 +769,7 @@ export async function runDailyDigest(
         );
         return {
           headliner: upcomingHeadliners.get(row.id) ?? 'Unknown Artist',
-          venueName: upcomingVenueOverrides.get(row.venueId) ?? row.venueName,
+          venueName: places.get(row.id)?.name ?? upcomingVenueOverrides.get(row.venueId) ?? row.venueName,
           dateLabel: formatDate(row.date!),
           daysUntil,
         };

@@ -17,7 +17,7 @@ import {
 } from "./helpers";
 import "@/components/design-system/datebook.css";
 import "./shows-list.css";
-import { countsAsSeen, pastShowLabel, SHOW_STATE_LABELS } from "@showbook/shared";
+import { countsAsSeen, pastShowLabel, playsAt, SHOW_STATE_LABELS } from "@showbook/shared";
 
 /**
  * Calendar view for the Shows page. Two sub-views:
@@ -112,7 +112,7 @@ function SideItem({ show }: { show: ShowData }) {
       <DateTile date={show.date} kind={show.kind} size="sm" />
       <span className="sl-cal__item-text">
         <span className="sl-cal__item-name">{getHeadliner(show)}</span>
-        <span className="sl-cal__item-meta">{show.venue.name}</span>
+        <span className="sl-cal__item-meta">{playsAt(show)}</span>
       </span>
       <span className={`sl-cal__item-state sl-cal__item-state--${show.state}`}>{state}</span>
     </Link>

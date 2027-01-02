@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, ListMusic, Mail, MapPin, Pencil, Plus, Ticket } from "lucide-react";
-import { type Attendance, countsAsSeen, ENTRY_WORDS, isVenuePlaceholder, newsRow, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
+import { type Attendance, countsAsSeen, ENTRY_WORDS, isVenuePlaceholder, newsRow, playsAt, presenterOf, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from "@showbook/shared";
 import { Button } from "@/components/design-system";
 import { DeliveryReminder, PrivateCalendarRow, ScheduleChange, useShowSchedule } from "@/components/schedule";
 import { SaleCard } from "@/components/alerts/SaleCard";
@@ -112,7 +112,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, phot
     <ShowRowLink
       icon={<MapPin size={20} />}
       title={show.venue.name}
-      sub={city ?? undefined}
+      sub={[presenterOf(show) && "Presenter", city].filter(Boolean).join(" · ") || undefined}
       href={`/venues/${show.venue.id}`}
       testId="venue-row"
     />
@@ -163,7 +163,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, phot
         <div className="sp-pile">
           <ShowCard title="Your visit" testId="visit-card">
             <div>
-              <CardLine label="Venue">{[show.venue.name, city].filter(Boolean).join(" · ")}</CardLine>
+              <CardLine label="Venue">{[playsAt(show), city].filter(Boolean).join(" · ")}</CardLine>
               {show.seat && <CardLine label="Seat">{show.seat}</CardLine>}
               {show.ticketCount > 1 && <CardLine label="Tickets">{show.ticketCount}</CardLine>}
               {show.pricePaid && <CardLine label="Paid">{dollars(show.pricePaid)}</CardLine>}

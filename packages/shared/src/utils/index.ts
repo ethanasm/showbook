@@ -31,6 +31,8 @@ export {
   directionsUrl,
   ENTRY_WORDS,
   placeOf,
+  playsAt,
+  presenterOf,
   type StagePlace,
   eveningSource,
   formatWait,

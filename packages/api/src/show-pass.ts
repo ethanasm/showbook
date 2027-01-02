@@ -19,6 +19,7 @@ import { usedPassBefore } from './used-passes';
 import { enqueueSetlistCorpusFill } from './job-queue';
 import { lastShowDaySql } from './last-show-day';
 import { resolvePerformerMbid } from './setlist-lookup';
+import { placesOf } from './show-clock';
 import { passEndLabel, passEndsAt, passSchedule, zoneName, zoneOf, type PassClock } from './show-pass-time';
 import { isOnePerformance } from './show-sales';
 import { cleanTime } from './ticket-match';
@@ -120,13 +121,14 @@ export async function passShows(
   if (open.length === 0) return [];
 
   const ids = open.map(({ row }) => row.id);
-  const [titled, names] = await Promise.all([
+  const [titled, names, places] = await Promise.all([
     db.query.shows.findMany({
       where: inArray(shows.id, ids),
       columns: { id: true, kind: true, productionName: true },
       with: { showPerformers: { with: { performer: true } } },
     }),
     loadVenueNameOverrides(db, userId, open.map(({ row }) => row.venueId)),
+    placesOf(db, ids),
   ]);
   const found = open.map(({ row, clock }): PassShow => {
     const show = titled.find(({ id }) => id === row.id)!;
@@ -149,7 +151,7 @@ export async function passShows(
       day,
       start: time ? [formatClockTime(time), zone].filter(Boolean).join(' ') : null,
       seat: row.seat?.trim() || null,
-      place: [names.get(row.venueId) ?? row.venue, city === 'Unknown' ? null : city].filter(Boolean).join(' · '),
+      place: [places.get(row.id)?.name ?? names.get(row.venueId) ?? row.venue, city === 'Unknown' ? null : city].filter(Boolean).join(' · '),
       lookalike: false,
       typed: time !== null && !listed && row.typed,
       note: row.note?.trim() || null,

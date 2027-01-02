@@ -1,7 +1,7 @@
 import { lastShowDay } from './add-show-timing';
 import { isOnToday, showDaysAway } from './dates';
 import { formatVenueLabel } from './format';
-import { showNight, venueTime, type ShowNight, type ShowNightInput } from './show-night';
+import { playsAt, showNight, venueTime, type ShowNight, type ShowNightInput, type StagePlace } from './show-night';
 
 /**
  * What Home shows, the same on the website and in the app: which show is on
@@ -119,12 +119,12 @@ export const homeRowDate = ({ date, schedule }: Pick<ShowNightInput, 'date' | 's
 
 /** The line under a show's name in a list: "The Fillmore · San Francisco · 8 PM PT", without what isn't known. */
 export function homeRowDetail(
-  show: Pick<ShowNightInput, 'clock' | 'schedule'> & { venue: { name: string; city?: string | null } },
+  show: Pick<ShowNightInput, 'clock' | 'schedule'> & { venue: { name: string; city?: string | null }; place?: StagePlace | null },
 ): string {
   const postponed = show.schedule === 'postponed';
   return [
     postponed && 'Postponed',
-    formatVenueLabel({ name: show.venue.name, city: show.venue.city }),
+    formatVenueLabel({ name: playsAt(show), city: show.venue.city }),
     !postponed && venueTime(show.clock?.start, show.clock?.zone),
   ]
     .filter(Boolean)

@@ -108,3 +108,52 @@ test('01A the evening show chosen from a run is the one that is kept', async ({ 
   await expect(fresh.getByRole('dialog')).toHaveCount(0);
   expect(await savedPerformances(user, title)).toMatchObject([{ id: saved!.id, date: null, day: null }]);
 });
+
+test('01A turning a tablet keeps the list of nights open', async ({ browser, baseURL, request }) => {
+  const title = `Come From Away ${randomUUID().slice(0, 6)}`;
+  await listProduction(title, [`${twoShows} 13:00`, `${twoShows} 19:00`, `${addDays(twoShows, 1)} 19:00`]);
+  expect((await runJob('venues/read-listings')).state).toBe('completed');
+  await request.post('/api/trpc/venues.follow', {
+    headers: { authorization: `Bearer ${await mintSession(user)}`, cookie: `${SESSION_COOKIE}=` },
+    data: { json: { venueId: await venueIdOf('Berkeley Playhouse') } },
+  });
+  const [landscape, portrait] = [{ width: 1180, height: 820 }, { width: 820, height: 1180 }];
+  const context = await browser.newContext({ baseURL, viewport: landscape, hasTouch: true, isMobile: true });
+  await context.addCookies([
+    { name: SESSION_COOKIE, value: await mintSession(user), url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  const page = await context.newPage();
+  const chooser = page.getByRole('dialog', { name: title });
+  const evening = chooser.getByTestId(`performance-${twoShows}-19:00`);
+  const turn = async (size: typeof landscape) => {
+    await page.setViewportSize(size);
+    // Long enough for the page to have drawn itself again.
+    await page.waitForTimeout(900);
+    await expect(evening).toBeVisible();
+  };
+
+  for (const path of ['/discover', `/discover?day=${twoShows}`]) {
+    await page.setViewportSize(landscape);
+    await page.goto(path);
+    await watchButton(page, title).tap();
+    await expect(evening).toBeVisible();
+    await turn(portrait);
+    await turn(landscape);
+    await page.keyboard.press('Escape');
+    await expect(chooser).toHaveCount(0);
+  }
+
+  // A refused save is still there to try again after a turn.
+  await watchButton(page, title).tap();
+  await setFault('reject', 'discover.watchlist');
+  await evening.tap();
+  await expect(chooser.getByRole('alert')).toContainText('didn’t save');
+  await turn(portrait);
+  await expect(chooser.getByRole('alert')).toContainText('didn’t save');
+  await evening.tap();
+  await expect(chooser).toHaveCount(0);
+  const fresh = await signIn(browser, baseURL!);
+  await fresh.goto('/discover');
+  await expect(watchButton(fresh, title)).toContainText('Watching');
+  expect(await savedPerformances(user, title)).toMatchObject([{ state: 'watching', date: twoShows, time: '19:00' }]);
+});

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { db, shows, eq, and } from '@showbook/db';
-import { buildIcs, slugifyForFilename } from '@showbook/shared';
+import { placesOf } from '@showbook/api';
+import { buildIcs, placeOf, slugifyForFilename } from '@showbook/shared';
 import { withRequestLog } from '@/lib/request-log';
 import { subscriptionRefusal } from '@/lib/subscription-gate';
 
@@ -47,7 +48,7 @@ async function handleGet(
     'Show';
 
   const venueLine = [
-    show.venue.name,
+    placeOf(show.venue, (await placesOf(db, [show.id])).get(show.id)).name,
     show.venue.city,
     show.venue.stateRegion ?? show.venue.country,
   ]

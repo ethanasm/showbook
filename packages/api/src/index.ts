@@ -58,6 +58,7 @@ export { covers, getAccess, paidWork, planIncludesShow, type Access, type PaidWo
 export { openApns, pushConfigured } from './push/apns';
 export { deliverDuePushes, forgetOldPushes, queueNoticePush, queuePush } from './push/deliver';
 export { showAlertsOn } from './show-alerts';
+export { placesOf } from './show-clock';
 export { getNotice, noticesSince, type Notice } from './show-notices';
 export { runForTarget } from './cost-actor';
 export { accessPolicyOn } from './billing/mode';
