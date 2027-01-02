@@ -109,6 +109,7 @@ export { default as Trash2 } from 'lucide-react-native/icons/trash';
 export { default as User } from 'lucide-react-native/icons/user';
 export { default as UserRound } from 'lucide-react-native/icons/user-round';
 export { default as Users } from 'lucide-react-native/icons/users';
+export { default as Wallet } from 'lucide-react-native/icons/wallet';
 export { default as WandSparkles } from 'lucide-react-native/icons/wand-sparkles';
 export { default as WifiOff } from 'lucide-react-native/icons/wifi-off';
 export { default as X } from 'lucide-react-native/icons/x';

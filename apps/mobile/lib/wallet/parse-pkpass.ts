@@ -24,7 +24,7 @@ export interface ParsedPass {
   showDate: string | null;
   /** The start on the venue's clock (HH:MM), which tells a matinee from an evening. */
   startTime: string | null;
-  /** Composed seat string ("SEC X · ROW Y · SEAT Z") or whatever the issuer provided. */
+  /** Composed seat string ("Section 101 · Row C · Seat 4") or whatever the issuer provided. */
   seat: string | null;
   /** Kind hint from the pass's bundle identifier; `null` if unrecognised. */
   kindHint: PassKind | null;
@@ -158,9 +158,9 @@ function composeSeat(ticket: NonNullable<PassJsonShape['eventTicket']>): string 
   const row = findFirstNonEmpty(fields, ROW_KEYS);
   const seat = findFirstNonEmpty(fields, SEAT_KEYS);
   const parts: string[] = [];
-  if (section) parts.push(`SEC ${section}`);
-  if (row) parts.push(`ROW ${row}`);
-  if (seat) parts.push(`SEAT ${seat}`);
+  if (section) parts.push(/\d|^(?!GA$)[A-Z]{1,2}$/i.test(section) ? `Section ${section}` : section);
+  if (row) parts.push(`Row ${row}`);
+  if (seat) parts.push(`Seat ${seat}`);
   if (parts.length > 0) return parts.join(' · ');
   return null;
 }

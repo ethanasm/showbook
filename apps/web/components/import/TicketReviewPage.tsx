@@ -11,6 +11,7 @@ import {
   emailSays,
   hasAdds,
   IMPORT_WORDS,
+  InputMaxLength,
   localIsoDate,
   movesShow,
   reviewCopy,
@@ -429,7 +430,7 @@ function EditForm({ review, onSave, onCancel }: { review: TicketReview; onSave: 
         </Field>
       </div>
       <Field label="Seat">
-        <FieldInput value={draft.seat} maxLength={200} onChange={set("seat")} />
+        <FieldInput value={draft.seat} maxLength={InputMaxLength.seat} onChange={set("seat")} />
       </Field>
       <div className="imp-form__pair">
         <Field label="Tickets" error={shown("ticketCount")}>

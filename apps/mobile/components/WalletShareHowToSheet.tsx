@@ -43,7 +43,7 @@ const STEPS: { n: string; title: string; body: string }[] = [
   {
     n: '3',
     title: 'Choose Showbook',
-    body: "Showbook appears in the share sheet. We'll pre-fill the form so you only have to confirm.",
+    body: "Showbook appears in the share sheet. You check the details before anything is saved.",
   },
 ];
 
