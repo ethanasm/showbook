@@ -20,7 +20,7 @@
 import React from 'react';
 import { Alert, Linking, Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { EMAIL_IMPORT_BATCH_SIZE, chunk } from '@showbook/shared';
+import { EMAIL_IMPORT_BATCH_SIZE, chunk, newsLabel } from '@showbook/shared';
 import { Inbox, Mail } from '@/lib/icons';
 
 import { GmailImportPicker } from '../../components/gmail-import/GmailImportPicker';
@@ -42,6 +42,7 @@ import {
   importToast,
   importableIds,
   localDay,
+  newsRoute,
   pendingHeading,
   ticketRoute,
   usageLine,
@@ -158,6 +159,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
   });
 
   const tickets = React.useMemo(() => pending.data?.tickets ?? [], [pending.data]);
+  const news = pending.data?.updates ?? [];
   const confirmation = configured ? (pending.data?.confirmation ?? null) : null;
   const flow = React.useMemo(
     () => buildPickerFlow(tickets, overrides, setOverrides),
@@ -304,8 +306,24 @@ export default function EmailForwardingScreen(): React.JSX.Element {
           </SettingsSection>
         ) : null}
 
+        {news.length > 0 ? (
+          <SettingsSection title="News about your shows" style={confirmation ? undefined : styles.first}>
+            {news.map((item) => (
+              <SettingsRow
+                key={item.id}
+                icon={Inbox}
+                label={item.production_name ?? item.headliner}
+                detail={[newsLabel(item), item.venue_name].filter(Boolean).join(', ')}
+                accessory="chevron"
+                onPress={() => router.push(newsRoute(item.id))}
+                testID={`forwarding-news-${item.id}`}
+              />
+            ))}
+          </SettingsSection>
+        ) : null}
+
         {tickets.length > 0 ? (
-          <SettingsSection style={confirmation ? undefined : styles.first}>
+          <SettingsSection style={confirmation || news.length > 0 ? undefined : styles.first}>
             <SettingsRow
               icon={Inbox}
               label={pendingHeading(tickets.length)}
@@ -322,7 +340,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
             <SettingsSection
               title="Your address"
               caption={`${usageLine(status.data?.receivedToday ?? 0, status.data?.dailyCap ?? 0)}. Keep this address to yourself: anyone who has it can send tickets to your review list.`}
-              style={confirmation || tickets.length > 0 ? undefined : styles.first}
+              style={confirmation || news.length + tickets.length > 0 ? undefined : styles.first}
             >
               <View style={styles.cardBody}>
                 <Text
@@ -388,7 +406,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
             </SettingsSection>
           </>
         ) : (
-          <SettingsSection style={confirmation || tickets.length > 0 ? undefined : styles.first}>
+          <SettingsSection style={confirmation || news.length + tickets.length > 0 ? undefined : styles.first}>
             <View style={styles.cardBody}>
               <Mail size={22} color={colors.ink} strokeWidth={1.8} />
               <Text style={[styles.cardTitle, { color: colors.ink }]}>Forward tickets by email</Text>

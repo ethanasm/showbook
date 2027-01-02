@@ -119,7 +119,7 @@ export async function matchOrAsk(
   return (times ?? (await listedTimes(db, ticket))).length > 1 ? { kind: 'ask', shows: [match.show] } : match;
 }
 
-async function showDetails(db: Database, saved: SavedShow[]): Promise<ReviewShow[]> {
+export async function showDetails(db: Database, saved: SavedShow[]): Promise<ReviewShow[]> {
   if (saved.length === 0) return [];
   const ids = saved.map((s) => s.id);
   const [rows, reminders] = await Promise.all([

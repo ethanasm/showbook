@@ -7,6 +7,7 @@ import {
   emailForwardingAddresses,
   emailImports,
   type EmailImportTicket,
+  type EmailUpdate,
 } from '@showbook/db';
 import { router, protectedProcedure } from '../trpc';
 import { enforceRateLimit } from '../rate-limit';
@@ -18,6 +19,7 @@ import {
 } from '../inbound-email/config';
 import { applyEdits, matchOrAsk, reviewTicket, ticketEditsSchema } from '../import-review';
 import { isIsoDate } from '../inbound-email/process';
+import { dropNews, newsOfShow, revealCode, reviewNews, saveNews, saveNewsInput, shown } from '../show-news';
 import { addToSavedShow, savedShows, ticketValues } from '../saved-show-tickets';
 import { cleanTime, ticketStatus, type SavedShow } from '../ticket-match';
 import { showsRouter } from './shows';
@@ -138,7 +140,7 @@ export const emailForwardingRouter = router({
     };
   }),
 
-  /** Badge count: tickets waiting, plus one for an unanswered Gmail confirmation. */
+  /** Badge count: tickets and news waiting, plus one for an unanswered Gmail confirmation. */
   pendingCount: protectedProcedure.query(async ({ ctx }) => {
     const [row] = await ctx.db
       .select({ count: sql<number>`count(*)::int` })
@@ -147,7 +149,7 @@ export const emailForwardingRouter = router({
         and(
           eq(emailImports.userId, ctx.session.user.id),
           or(
-            eq(emailImports.status, 'pending'),
+            inArray(emailImports.status, ['pending', 'update']),
             and(
               eq(emailImports.status, 'confirmation'),
               gte(emailImports.receivedAt, new Date(Date.now() - CONFIRMATION_TTL_MS)),
@@ -207,6 +209,7 @@ export const emailForwardingRouter = router({
         id: emailImports.id,
         status: emailImports.status,
         ticket: emailImports.ticket,
+        update: emailImports.update,
         confirmation: emailImports.confirmation,
         receivedAt: emailImports.receivedAt,
       })
@@ -214,7 +217,7 @@ export const emailForwardingRouter = router({
       .where(
         and(
           eq(emailImports.userId, userId),
-          inArray(emailImports.status, ['pending', 'confirmation']),
+          inArray(emailImports.status, ['pending', 'update', 'confirmation']),
         ),
       )
       .orderBy(desc(emailImports.receivedAt));
@@ -248,6 +251,10 @@ export const emailForwardingRouter = router({
           ...r.ticket,
         };
       }),
+      /** News about a show, not a ticket. Reviewed one at a time (`news`). */
+      updates: rows
+        .filter((r): r is typeof r & { update: EmailUpdate } => r.status === 'update' && r.update != null)
+        .map((r) => ({ id: r.id, receivedAt: r.receivedAt, ...shown(r.update) })),
       confirmation: confirmationRow?.confirmation
         ? {
             id: confirmationRow.id,
@@ -396,6 +403,33 @@ export const emailForwardingRouter = router({
       );
       return { imported, failed, missing, changed, showIds };
     }),
+
+  /** One presale, venue message or change of plans, and the saved show it is about. */
+  news: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), showId: z.string().uuid().optional() }))
+    .query(({ ctx, input }) => reviewNews(ctx.db, ctx.session.user.id, input.id, input.showId)),
+
+  saveNews: protectedProcedure.input(saveNewsInput).mutation(async ({ ctx, input }) => {
+    const userId = ctx.session.user.id;
+    await saveNews(ctx.db, userId, input);
+    log.info({ event: 'email_forwarding.news_saved', userId, showId: input.showId }, 'News saved on a show');
+    return { saved: true } as const;
+  }),
+
+  /** Skips it, or takes it off the show. Either way what it said is deleted. */
+  dropNews: protectedProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    return { dropped: await dropNews(ctx.db, ctx.session.user.id, input.id) };
+  }),
+
+  /** A mutation, so that no client keeps the code in a cache or a URL. */
+  revealCode: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => ({ code: await revealCode(ctx.db, ctx.session.user.id, input.id) })),
+
+  /** What is kept on one saved show. */
+  newsOfShow: protectedProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(({ ctx, input }) => newsOfShow(ctx.db, ctx.session.user.id, input.showId)),
 
   /** Discard pending tickets. The stored extraction is cleared. */
   dismiss: protectedProcedure.input(idsInput).mutation(async ({ ctx, input }) => {

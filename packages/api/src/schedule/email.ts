@@ -37,6 +37,10 @@ export function deadlineAt({ date, time, zone }: EmailMoment, venueZone: string 
   return at ? instantInZone(date, at, inZone) : instantInZone(addDays(date, 1), '00:00', inZone);
 }
 
+/** Whether it says enough to change anything: to what, or until when a refund can be asked for. */
+export const saysWhatChanged = ({ change, new_date: date, new_time: time, new_venue: venue, refund_by: refund }: ScheduleUpdate): boolean =>
+  change === 'cancelled' || change === 'postponed' || Boolean(date || time || venue || refund);
+
 /** What the email says the show is now, next to what it is. */
 function scheduleFrom(update: ScheduleUpdate, { night }: LoadedNight, venueId?: string): NewSchedule | null {
   const { change, new_date: newDate, new_time: newTime } = update;

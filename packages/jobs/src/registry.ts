@@ -33,6 +33,7 @@ import {
   checkSubscriptions,
   closeBilling,
   pruneCarriedLimits,
+  pruneNews,
   runAsSystem,
   runAsUserId,
   deliverDuePushes,
@@ -394,7 +395,8 @@ const JOBS_TABLE: JobEntry[] = [
   // catalog rows (backstop for the 0002 / 0014 / 0023 / 0025 cleanup
   // triggers), then the media blobs freed when a catalog show-delete
   // cascades into pending media_assets, then old AI request records at
-  // Langfuse, then the text of setlist predictions shown over 30 days ago. This used to be three separate
+  // Langfuse, then presale codes from
+  // forwarded mail whose sale is over, then the text of setlist predictions shown over 30 days ago. This used to be three separate
   // crons at 02:00 / 02:30 / 02:45 whose ordering relied on wall-clock
   // spacing; folding them into one job makes the ordering a code
   // guarantee. Each phase is isolated so one failure doesn't abort the
@@ -414,6 +416,7 @@ const JOBS_TABLE: JobEntry[] = [
         let media: Awaited<ReturnType<typeof runPruneOrphanMedia>> | null = null;
         let langfuseTraces: number | null = null;
         let carriedLimits: number | null = null;
+        let emailNews: Awaited<ReturnType<typeof pruneNews>> | null = null;
         let predictionSnapshots: number | null = null;
         // Isolated phases, but failures are re-thrown at the end so the
         // job still lands in pg-boss `failed` state (preserving the
@@ -496,6 +499,12 @@ const JOBS_TABLE: JobEntry[] = [
           phaseErrors.push(err instanceof Error ? err : new Error(String(err)));
         }
         try {
+          emailNews = await pruneNews(db);
+        } catch (err) {
+          log.error({ err, event: 'prune.email_news.failed' }, 'Deleting old presale codes failed');
+          phaseErrors.push(err instanceof Error ? err : new Error(String(err)));
+        }
+        try {
           predictionSnapshots = await runTrimPredictionSnapshots();
           log.info(
             { event: 'prune.prediction_snapshots.summary', trimmed: predictionSnapshots },
@@ -514,7 +523,7 @@ const JOBS_TABLE: JobEntry[] = [
             { cause: phaseErrors[0] },
           );
         }
-        return { past, catalog, media, langfuseTraces, carriedLimits, predictionSnapshots };
+        return { past, catalog, media, langfuseTraces, carriedLimits, emailNews, predictionSnapshots };
       },
       summary: (r) => ({
         event: 'prune.nightly.summary',
@@ -526,6 +535,7 @@ const JOBS_TABLE: JobEntry[] = [
         mediaRowsDeleted: r.media?.rowsDeleted ?? null,
         langfuseTraces: r.langfuseTraces,
         carriedLimits: r.carriedLimits,
+        presaleCodes: r.emailNews?.codes ?? null,
         predictionSnapshots: r.predictionSnapshots,
       }),
     }),

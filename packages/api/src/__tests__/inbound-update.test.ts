@@ -8,7 +8,7 @@ import {
   checkUpdate,
   emailUpdatesOn,
   extractUpdateFromEmail,
-  looksLikeUpdate,
+  looksLikeUpdate, withoutCode,
   saidDay,
   saidTime,
   type UpdateAnswer,
@@ -35,7 +35,7 @@ const NOTHING: UpdateAnswer = {
   kind: 'none', headliner: null, production_name: null, venue_name: null, venue_city: null, date: null, time: null,
   program: null, code: null, opens_date: null, opens_time: null, closes_date: null, closes_time: null, time_zone: null,
   link: null, change: null, new_date: null, new_time: null, new_venue: null, refund_by_date: null, refund_by_time: null,
-  instructions: null, confidence: 'high',
+  instructions: null, doors_time: null, entrance: null, confidence: 'high',
 };
 const SALE: UpdateAnswer = {
   ...NOTHING,
@@ -99,6 +99,19 @@ describe('checkUpdate', () => {
     );
   });
 
+  it('leaves no copy of the code in the link or the program', () => {
+    const sale = (link: string, more: object = {}) => withoutCode({ headliner: 'Wilco', program: 'Member presale', code: 'FAN 1', link, ...more });
+    assert.equal(sale('https://t.test/p?a=1&code=fan%201').link, 'https://t.test/p');
+    assert.equal(sale('https://t.test/p?code=fan+1#x').link, 'https://t.test/p');
+    assert.equal(sale('https://t.test/unlock/FAN%201').link, 'https://t.test/');
+    assert.equal(sale('https://t.test/p?a=1').link, 'https://t.test/p?a=1');
+    assert.equal(sale('https://t.test/%zz').link, 'https://t.test/%zz');
+    assert.equal(sale('https://t.test/p?a=100%&code=f%41n%201').link, 'https://t.test/p');
+    assert.equal(sale('https://t.test/p', { program: 'Presale fan 1' }).program, null);
+    // A page named after the act.
+    assert.equal(sale('https://t.test/wilco?c=WILCO', { code: 'WILCO' }).link, 'https://t.test/wilco');
+  });
+
   it('takes a code whole or not at all, and nothing the database refuses', () => {
     const code = (value: string, body = PRESALE.body) => {
       const kept = checkUpdate({ ...SALE, code: value }, { ...PRESALE, body }, LINKS);
@@ -133,6 +146,10 @@ describe('checkUpdate', () => {
     const info = { ...SALE, kind: 'info' as const, instructions: ['Bags must be clear.', 'Bring a photo ID.'] };
     const kept = checkUpdate(info, email, []);
     assert.deepEqual(kept?.kind === 'info' && kept.instructions, ['Bags must be clear.']);
+    const entry = checkUpdate({ ...info, doors_time: '19:00', entrance: 'South Lobby' }, { ...email, body: `${email.body} Use the south lobby.` }, []);
+    assert.deepEqual(entry?.kind === 'info' && [entry.doors, entry.entrance], ['19:00', 'South lobby']);
+    const invented = checkUpdate({ ...info, doors_time: '18:00', entrance: 'Gate 4' }, email, []);
+    assert.deepEqual(invented?.kind === 'info' && [invented.doors, invented.entrance], [null, null]);
     const strict = { ...email, body: 'Wilco on April 17. No re-entry is allowed. Bags up to 20 inches.\nNo\nRe-entry after 9\nCameras are allowed\nonly if they are small.' };
     const cut = ['Re-entry is allowed.', 're-entry is allowed.', 'Bags up to $20 inches.', 'Cameras are allowed', 'No re-entry is allowed.'];
     const whole = checkUpdate({ ...info, instructions: cut }, strict, []);

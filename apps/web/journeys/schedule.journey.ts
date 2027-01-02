@@ -4,7 +4,7 @@ import { addDays, instantInZone } from '../../../packages/shared/src/utils/venue
 import { deliveryCheck, scheduleChanges, storedShows } from './observe.mjs';
 import { PERSONAS } from './personas.mjs';
 import { call, listing, readSeller, signIn, ticketToListed } from './schedule-helpers';
-import { setFault } from './stack.mjs';
+import { deliverEmail, modelAnswers, setFault } from './stack.mjs';
 
 /**
  * 04B: the seller moves, postpones and cancels a show somebody has a ticket
@@ -16,10 +16,14 @@ const fan = PERSONAS.pro_user;
 const today = new Date().toISOString().slice(0, 10);
 const first = addDays(today, 60);
 const second = addDays(today, 81);
+const written = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
 // Ten nightly reads, each of every venue the other stories follow.
 test.setTimeout(90_000);
-test.afterEach(() => setFault('none', ''));
+test.afterEach(async () => {
+  modelAnswers(null);
+  await setFault('none', '');
+});
 
 const change = (page: Page): Locator => page.getByTestId('schedule-change');
 
@@ -154,4 +158,45 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
   await expect(fresh.getByRole('button', { name: 'Subscribe privately' })).toBeVisible();
   expect((await fetch(url)).status).toBe(404);
   expect((await call(request, fan, 'schedule.subscribe')).url).not.toBe(url);
+});
+
+test('04B a move somebody forwards is asked about, then goes on the ticket once', async ({ browser, baseURL, request }) => {
+  const title = `Band ${randomUUID().slice(0, 8)}`;
+  const showId = randomUUID();
+  await call(request, fan, 'shows.create', {
+    id: showId, kind: 'concert', headliner: { name: title }, venue: { name: 'The Independent', city: 'San Francisco', country: 'US' },
+    date: first, seat: 'GA 12', notes: 'Ask Sam to come.', hasTickets: true, sourceRefs: { startTime: '20:00' },
+  });
+  const stored = async () => (await storedShows(fan)).find((s) => s.id === showId);
+  const ticket = { state: 'ticketed', seat: 'GA 12', notes: 'Ask Sam to come.' };
+  const refundBy = addDays(today, 10);
+  modelAnswers({
+    headliner: title, production_name: null, venue_name: 'The Independent', venue_city: 'San Francisco', date: first, time: null, link: null,
+    confidence: 'high', kind: 'change', change: 'date', new_date: second, new_time: '19:30',
+    refund_by_date: refundBy, refund_by_time: '17:00', time_zone: 'PT',
+  });
+  const { address } = await call(request, fan, 'emailForwarding.enable');
+  await deliverEmail(address, {
+    id: randomUUID(), subject: `${title} has been rescheduled`,
+    body: `${title} at The Independent in San Francisco on ${written(first)} has been rescheduled.\nThe new date is ${written(second)} at 7:30 PM.\nRequest a refund by ${written(refundBy)} at 5:00 PM PT.`,
+  });
+
+  const page = await signIn(browser, baseURL!, fan);
+  await page.goto('/preferences#email-forwarding');
+  await page.getByRole('link', { name: /Review change of plans/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'This show has a new date' })).toBeVisible();
+  expect(await stored(), 'nothing before the button').toMatchObject({ ...ticket, date: first });
+  if (process.env.IMPORT_SHOTS) await page.screenshot({ path: `${process.env.IMPORT_SHOTS}/desktop-change.png` });
+
+  // Saved, and its answer lost: the page says what it found out.
+  await setFault('drop-ack', 'emailForwarding.saveNews');
+  await page.getByRole('button', { name: 'Update my show' }).click();
+  await expect.poll(stored).toMatchObject({ ...ticket, date: second });
+  await expect(page.getByRole('heading', { name: 'This email was already taken care of' })).toBeVisible();
+  expect(await scheduleChanges(showId)).toEqual([{ kind: 'moved', from: first, to: second, source: 'email', restored: false, seen: false }]);
+
+  const fresh = await signIn(browser, baseURL!, fan);
+  await fresh.goto(`/shows/${showId}`);
+  await expect(change(fresh)).toContainText('7:30 PM PT');
+  await expect(fresh.getByTestId('refund-card')).toContainText('5 PM PT');
 });
