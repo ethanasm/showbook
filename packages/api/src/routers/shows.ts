@@ -658,7 +658,8 @@ export const showsRouter = router({
         kind: z.enum(['concert', 'theatre', 'comedy', 'festival']),
         headliner: headlinerInputSchema,
         venue: venueInputSchema,
-        date: calendarDateSchema, // ISO date string YYYY-MM-DD
+        /** YYYY-MM-DD, or null for a show being watched before picking a night. */
+        date: calendarDateSchema.nullable(),
         endDate: calendarDateSchema.optional(),
         seat: z.string().max(InputMaxLength.seat).optional(),
         pricePaid: pricePaidSchema.optional(), // decimal as string
@@ -674,9 +675,13 @@ export const showsRouter = router({
         /** The client's local calendar day, so "today" matches what the form showed. */
         clientToday: clientTodaySchema,
       })
-      .refine((v) => v.kind !== 'festival' || !v.endDate || v.endDate >= v.date, {
+      .refine((v) => v.kind !== 'festival' || !v.endDate || !v.date || v.endDate >= v.date, {
         message: 'End date must be on or after the start date',
         path: ['endDate'],
+      })
+      .refine((v) => v.date || !(v.endDate || v.hasTickets || v.seat || v.pricePaid || v.sourceRefs), {
+        message: 'Pick a date for a show you have tickets to',
+        path: ['date'],
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -689,7 +694,7 @@ export const showsRouter = router({
 
       // A ticket from Gmail or Apple Wallet goes on the show it is for, when
       // that is certain. Done here so the phone apps already out there do it too.
-      if (input.sourceRefs?.gmail || input.sourceRefs?.wallet) {
+      if (input.date && (input.sourceRefs?.gmail || input.sourceRefs?.wallet)) {
         const ticket = {
           headliner: input.headliner.name,
           production_name: input.productionName ?? null,
@@ -705,7 +710,7 @@ export const showsRouter = router({
           const { performer } = await matchOrCreatePerformer(p);
           lineup.push({ performerId: performer.id, role: p.role, characterName: p.characterName });
         }
-        if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, input, lineup))) {
+        if (match.kind === 'match' && (await addToSavedShow(ctx.db, userId, match.show, { ...input, date: input.date }, lineup))) {
           const show = await loadCreatedShow(ctx.db, userId, match.show.id);
           if (show) {
             log.info({ event: 'shows.create.ticket_matched', userId, showId: show.id }, 'Ticket put on a saved show');
@@ -719,11 +724,14 @@ export const showsRouter = router({
       // coming from a ticket email: phone apps from before 2026-12-30 import
       // those without saying so.
       const endDate = endDateFor(input);
-      const state = deriveShowState({
-        ...input,
-        endDate,
-        hasTickets: input.hasTickets ?? Boolean(input.sourceRefs?.gmail),
-      });
+      const state = input.date
+        ? deriveShowState({
+            ...input,
+            date: input.date,
+            endDate,
+            hasTickets: input.hasTickets ?? Boolean(input.sourceRefs?.gmail),
+          })
+        : 'watching';
 
       await assertUnderShowCap(ctx.db, userId);
 
@@ -801,7 +809,7 @@ export const showsRouter = router({
 
       let inlineSetlistsForInsert: PerformerSetlistsMap | null = null;
       let inlineTourName: string | null = null;
-      if (wantsHeadlinerInlineLookup && headlinerId) {
+      if (wantsHeadlinerInlineLookup && headlinerId && input.date) {
         try {
           const result = await fetchSetlistForPerformer({
             performerId: headlinerId,
@@ -990,7 +998,8 @@ export const showsRouter = router({
         state !== 'past' &&
         !input.coverImageUrl &&
         (input.kind === 'theatre' || input.kind === 'comedy');
-      if (wantsTicketEnrichment || wantsCoverEnrichment) {
+      // Ticketmaster is asked about one day, so an undated show has nothing to ask.
+      if (input.date && (wantsTicketEnrichment || wantsCoverEnrichment)) {
         try {
           const tmVenueId = venueResult.venue.ticketmasterVenueId;
           const tmKeyword =

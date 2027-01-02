@@ -33,15 +33,19 @@ function comedyNight() {
   };
 }
 
-async function typeShow(page: Page, show: ReturnType<typeof comedyNight>) {
+type Typed = Omit<ReturnType<typeof comedyNight>, 'date'> & { date: string | null };
+
+async function typeShow(page: Page, show: Typed) {
   await page.goto('/add');
   await page.waitForLoadState('networkidle');
   await page.locator('.add-kind', { hasText: 'Comedy' }).first().click();
-  await page.getByRole('textbox', { name: 'Artist', exact: true }).fill(show.headliner);
-  await page.locator('#add-date').fill(show.date);
+  await page.getByRole('textbox', { name: 'Artist or show', exact: true }).fill(show.headliner);
+  if (show.date) await page.locator('#add-date').fill(show.date);
+  else await page.getByTestId('add-date-later').check();
   await page.locator('#add-venue').fill(show.venue);
   await page.getByTestId('add-venue-use-typed').click();
   await page.locator('#add-venue-city').fill(show.city);
+  await page.getByTestId('add-continue').click();
   await page.locator('#add-notes').fill(show.notes);
 }
 
@@ -94,7 +98,7 @@ test('00B a lost reply and a second Save leave one show', async ({ browser, base
   const page = await signIn(browser, baseURL!);
   await typeShow(page, show);
   await save(page);
-  await expect(page.getByText('Failed to save show. Please try again.')).toBeVisible();
+  await expect(page.getByText('Save unconfirmed')).toBeVisible();
 
   // The server did commit it; only the answer was lost.
   const committed = await assertSavedOnce(free, show);
@@ -106,13 +110,44 @@ test('00B a lost reply and a second Save leave one show', async ({ browser, base
   expect(stored.id).toBe(committed.id);
 });
 
-test('00B a refused save says so and keeps what was typed', async ({ browser, baseURL }) => {
+test('00B what is typed after a lost reply is saved by the next try', async ({ browser, baseURL }) => {
+  await setFault('drop-ack', 'shows.create');
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, show);
+  await save(page);
+  await expect(page.getByText('Save unconfirmed')).toBeVisible();
+  const committed = await assertSavedOnce(free, show);
+
+  const later = { ...show, notes: `${show.notes}, and bring cash` };
+  await page.locator('#add-notes').fill(later.notes);
+  await save(page);
+  await savedPage(page);
+  const stored = await assertSavedOnce(free, later);
+  expect(stored.id).toBe(committed.id);
+});
+
+test('01A a run saved before picking a night comes back without a date', async ({ browser, baseURL }) => {
+  const show = comedyNight();
+  const page = await signIn(browser, baseURL!);
+  await typeShow(page, { ...show, date: null });
+  await save(page);
+  await savedPage(page);
+  const stored = await assertSavedOnce(free, { ...show, date: null });
+  expect(stored.state).toBe('watching');
+
+  const fresh = await signIn(browser, baseURL!);
+  await fresh.goto('/shows?view=upcoming');
+  await expect(fresh.getByText(show.headliner).first()).toBeVisible();
+});
+
+test('00B a save that never arrived says so and keeps what was typed', async ({ browser, baseURL }) => {
   await setFault('reject', 'shows.create');
   const show = comedyNight();
   const page = await signIn(browser, baseURL!);
   await typeShow(page, show);
   await save(page);
-  await expect(page.getByText('Failed to save show. Please try again.')).toBeVisible();
+  await expect(page.getByText('Save unconfirmed')).toBeVisible();
   expect((await storedShows(free)).filter((s) => s.headliner === show.headliner)).toEqual([]);
 
   await expect(page.locator('#add-notes')).toHaveValue(show.notes);

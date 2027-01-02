@@ -10,6 +10,7 @@
 
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
+import { openAddChat } from './helpers/add';
 import { loginAndSeedAsWorker } from './helpers/auth';
 
 test.skip(
@@ -110,9 +111,7 @@ test('festival lineup upload field + picker modal', async ({ page }) => {
   // icon + "Festival" + "multi-day lineup" enrichment hint, so match
   // loosely rather than with anchored regex.
   await page
-    .getByRole('button')
-    .filter({ hasText: /multi-day lineup/i })
-    .first()
+    .getByRole('button', { name: 'Festival', exact: true })
     .click();
 
   // Wait for the form to swap into festival mode (the "Festival Name"
@@ -185,6 +184,7 @@ test('festival lineup upload field + picker modal', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /add to show/i })).toBeHidden();
 
+  await openAddChat(page);
   const chatArea = page.getByPlaceholder(/Describe your show/i);
   await expect(chatArea).toBeVisible();
   const chatRow = chatArea.locator('xpath=parent::*');

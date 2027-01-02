@@ -13,7 +13,7 @@
 
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import type { ChatParsedResult, TMResult } from '../../app/(app)/add/types';
 
 mock.module('next/navigation', {
@@ -66,8 +66,11 @@ function makeProps(opts: {
   onTmEventSelected?: (result: TMResult, seatHint: string | null) => void;
   onParsed?: (result: ChatParsedResult) => string[];
   askAi?: () => Promise<boolean>;
+  onClose?: () => void;
 }) {
   return {
+    open: true,
+    onClose: opts.onClose ?? (() => {}),
     askAi: opts.askAi ?? (async () => true),
     parseChat: { isPending: false, mutateAsync: async () => opts.parsed },
     festivalFlowPhase: 'idle',
@@ -124,12 +127,22 @@ describe('AddShowChat — fills the form', () => {
     cleanup();
   });
 
-  it('expands the thread once something is sent', async () => {
-    const view = render(<AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed })} />);
-    const root = view.getByTestId('add-chat');
-    assert.equal(root.classList.contains('is-expanded'), false);
+  it('takes the focus when opened, and closing it keeps the thread', async () => {
+    const onClose = mock.fn();
+    const props = makeProps({ parsed: pastParsed, onClose });
+    const view = render(<AddShowChatMod.AddShowChat {...props} open={false} />);
+    const box = view.getByPlaceholderText(/Describe your show/);
+    assert.notEqual(document.activeElement, box);
+    view.rerender(<AddShowChatMod.AddShowChat {...props} />);
+    assert.equal(document.activeElement, box);
+
     send(view, 'Saw Radiohead at MSG on Jan 1 2000');
-    await waitFor(() => assert.equal(root.classList.contains('is-expanded'), true));
+    await view.findByText(/Filled in the form/);
+    fireEvent.click(view.getByLabelText('Close chat'));
+    assert.equal(onClose.mock.calls.length, 1);
+    view.rerender(<AddShowChatMod.AddShowChat {...props} open={false} />);
+    view.rerender(<AddShowChatMod.AddShowChat {...props} />);
+    assert.ok(view.getByText(/Filled in the form/));
     cleanup();
   });
 });

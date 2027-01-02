@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Eye, TicketCheck } from "lucide-react";
 import type { ShowKind } from "@/components/design-system";
 import { Ticket } from "@/components/design-system";
 import {
@@ -9,7 +10,7 @@ import {
 import type { PerformerSetlist } from "@showbook/shared";
 import {
   classifyShowDate,
-  destinationName,
+  formatClockTime,
   KIND_LABELS,
   parseValidTicketCount,
   relativeDayLabel,
@@ -21,14 +22,15 @@ import {
 
 /**
  * The Add page's preview: the record as a Datebook ticket. Read-only —
- * every value comes in from the form. The stub says where the show
- * goes (Logbook or Upcoming), which the date alone decides.
+ * every value comes in from the form. The stub has the day and the start.
  */
 
 export interface LivePreviewProps {
   kind: ShowKind | null;
   date: string;
   endDate?: string;
+  /** HH:MM at the venue. */
+  localTime?: string;
   venue: { name: string; city: string };
   headliner: { name: string };
   productionName: string;
@@ -37,7 +39,7 @@ export interface LivePreviewProps {
   pricePaid: string;
   ticketCount: string;
   tourName: string;
-  /** Upcoming shows only: the "Got tickets?" answer. */
+  /** Upcoming shows only: "I have tickets". */
   hasTickets?: boolean;
   setlistsByPerformer: Record<string, PerformerSetlist>;
   stagedMedia: StagedMediaItem[];
@@ -69,6 +71,7 @@ export function LivePreview({
   kind,
   date,
   endDate,
+  localTime,
   venue,
   headliner,
   productionName,
@@ -93,27 +96,21 @@ export function LivePreview({
   const timing = classifyShowDate(validDate, undefined, runEnd);
   const count = parseValidTicketCount(ticketCount);
 
-  const status = isEditMode
-    ? null
-    : timing === "past"
-      ? "went"
-      : timing === "upcoming"
-        ? hasTickets === false
-          ? "watching"
-          : count > 1
-            ? `have ${count} tickets`
-            : "have tickets"
-        : null;
-  const metaParts = [
-    kind ? KIND_LABELS[kind] : "Show",
-    status,
-    count > 1 && status !== `have ${count} tickets` ? `${count} tickets` : null,
-    kind === "festival" && performers.length > 0 ? `${performers.length} artists` : null,
-  ].filter(Boolean);
+  const StatusIcon = timing === "past" ? Check : hasTickets || isEditMode ? TicketCheck : Eye;
+  const status =
+    timing === "past"
+      ? "Went"
+      : isEditMode
+        ? null
+        : hasTickets
+          ? count > 1 ? `Have ${count} tickets` : "Have tickets"
+          : "Watching";
+  // A seat typed before "I have tickets" was unticked isn't saved, so not shown.
+  const ticketed = isEditMode || timing !== "upcoming" || Boolean(hasTickets);
 
   const details: [string, string][] = [];
-  if (seat && kind !== "festival") details.push(["Seat", seat]);
-  const validPrice = pricePaid.trim() && validatePricePaid(pricePaid) === null ? pricePaid.trim() : "";
+  if (ticketed && seat && kind !== "festival") details.push(["Seat", seat]);
+  const validPrice = ticketed && pricePaid.trim() && validatePricePaid(pricePaid) === null ? pricePaid.trim() : "";
   if (validPrice) {
     const perTicket = (parseFloat(validPrice) / count).toFixed(2);
     details.push([
@@ -128,31 +125,44 @@ export function LivePreview({
   );
   if (totalSongs > 0) details.push(["Setlist", `${totalSongs} songs`]);
 
-  const venueLine = [venue.name, venue.city].filter(Boolean).join(", ");
+  const venueLine = [venue.name, venue.city].filter(Boolean).join(" · ");
   const relative = validDate ? relativeDayLabel(validDate, undefined, runEnd) : "";
+  const time = kind !== "festival" && !isEditMode ? formatClockTime(localTime) : "";
+  const artists = kind === "festival" && performers.length > 0 ? `${performers.length} artists` : "";
 
   return (
     <section
       data-testid={isEditMode ? "live-preview" : "live-preview-compact"}
-      aria-label={isEditMode ? "Preview" : "Live preview"}
+      aria-label="Preview"
     >
+      <p className="add-preview__label" aria-hidden="true">Preview</p>
       <Ticket
-        stubWidth={104}
         stub={
-          <div className="add-ticket__stub-label">
-            Goes to
-            <span className="add-ticket__stub-dest">
-              {timing ? destinationName(timing) : "Pick a date"}
-            </span>
+          <div className="add-ticket__stub">
+            <div>
+              <b>{validDate ? formatPreviewDate(validDate, validEndDate) : "No date selected"}</b>
+              {(time || relative) && <span>{time ? "Venue time" : relative}</span>}
+            </div>
+            {kind !== "festival" && !isEditMode && validDate && (
+              <b>{time || "Time unknown"}</b>
+            )}
           </div>
         }
       >
-        <div className="add-ticket__eyebrow">{isEditMode ? "Preview" : "Live preview"}</div>
+        <div className="add-ticket__head">
+          {status && (
+            <span className="add-ticket__status">
+              <StatusIcon size={16} aria-hidden="true" />
+              {status}
+            </span>
+          )}
+          <span className="add-ticket__kind">{kind ? KIND_LABELS[kind] : ""}</span>
+        </div>
         <div
           className={`add-ticket__title${title ? "" : " add-ticket__title--empty"}`}
           title={title || undefined}
         >
-          {title || (titled ? "Title" : "Artist")}
+          {title || "Your show"}
         </div>
         {titled && headliner.name && (
           <div className="add-ticket__line" title={headliner.name}>{headliner.name}</div>
@@ -162,14 +172,10 @@ export function LivePreview({
             with {performers.map((p) => p.name).join(", ")}
           </div>
         )}
-        {validDate && (
-          <div className="add-ticket__line add-ticket__line--strong">
-            {formatPreviewDate(validDate, validEndDate)}
-            {relative ? ` · ${relative}` : ""}
-          </div>
-        )}
-        {venueLine && <div className="add-ticket__line">{venueLine}</div>}
-        <div className="add-ticket__line">{metaParts.join(", ")}</div>
+        <div className="add-ticket__line add-ticket__line--strong">
+          {venueLine || "Venue to be decided"}
+        </div>
+        {artists && <div className="add-ticket__line">{artists}</div>}
         {details.length > 0 && (
           <dl className="add-ticket__details">
             {details.map(([k, v]) => (

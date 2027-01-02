@@ -12,6 +12,7 @@
 
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
+import { ADD_WITH_VENUE, openMore, openTicketsStep } from './helpers/add';
 import { loginAndSeedAsWorker } from './helpers/auth';
 
 test.skip(
@@ -77,7 +78,7 @@ test('theatre cast typeahead + populated cast section', async ({ page }) => {
   });
 
   await loginAndSeedAsWorker(page);
-  await page.goto('/add?mode=form');
+  await page.goto(ADD_WITH_VENUE);
   await page.addStyleTag({ content: HIDE_DEV_INDICATOR });
 
   // Pick the Theatre kind (auto-waits for the button to be actionable;
@@ -88,6 +89,9 @@ test('theatre cast typeahead + populated cast section', async ({ page }) => {
   const title = page.getByPlaceholder(/Wicked, Hamilton/i);
   await expect(title).toBeVisible();
   await title.fill('Oh, Mary!');
+  await page.getByTestId('add-date-later').check();
+  await openTicketsStep(page);
+  await openMore(page);
 
   // ── Capture 1: the cast typeahead dropdown with Wikidata subtitles ──
   const castSearch = page.getByPlaceholder('search cast...');

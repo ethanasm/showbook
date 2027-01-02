@@ -16,6 +16,7 @@ export interface HeadlinerData {
   name: string;
   tmAttractionId?: string;
   musicbrainzId?: string;
+  wikidataQid?: string;
   imageUrl?: string;
 }
 
