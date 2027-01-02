@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
+import { gotoSettled } from './helpers/streaming';
 
 // Smoke check for the inline follow toggle on /artists. The toggle
 // lives inside the row's <Link> wrapper, so clicking it must
@@ -45,7 +46,7 @@ test.describe('/artists — inline follow toggle', () => {
 test('/artists leaves out which data sources an artist is linked to', async ({ page }) => {
   // That is upkeep detail. It stays on the artist's own page.
   await loginAndSeedAsWorker(page);
-  await page.goto('/artists');
+  await gotoSettled(page, '/artists');
 
   const list = page.getByTestId('artists-list');
   await expect(list.getByTestId('artist-row').first()).toBeVisible();
