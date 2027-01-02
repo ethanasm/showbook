@@ -396,6 +396,21 @@ describe('a change somebody forwarded', () => {
     assert.equal((await t.page()).change!.passRestored, true);
   });
 
+  it('goes with the account, when its venue has no other shows', async () => {
+    const t = await setUp('leaving');
+    const alone = fakeUuid(PREFIX, 'leaving-hall');
+    await createTestVenue({ id: alone, name: `${PREFIX} Loft`, city: 'Oakland' });
+    const before = fakeUuid(PREFIX, 'show-leaving-first');
+    await createTestShow({ id: before, userId: t.userId, venueId: alone, state: 'ticketed', date: '2031-02-19' });
+    await db.update(shows).set({ venueId: alone }).where(eq(shows.id, t.showId));
+    for (const [key, showId] of [['a', t.showId], ['b', before]] as const) {
+      const mail = await forward(t.userId, showId, key, change({ date: null, new_date: '2031-03-20' }));
+      assert.equal(await applyEmailChange(db, t.userId, mail), 'applied');
+    }
+    await db.delete(users).where(eq(users.id, t.userId));
+    assert.equal((await db.select().from(venues).where(eq(venues.id, alone))).length, 0);
+  });
+
   it('moves a show out of a venue that nothing else uses', async () => {
     const t = await setUp('lastone');
     const alone = fakeUuid(PREFIX, 'alone');

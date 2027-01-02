@@ -7,7 +7,7 @@ import { call, listing, readSeller, signIn, ticketToListed } from './schedule-he
 
 /** A cancelled show gives its free pass back, once, and the calendar follows the pass. */
 
-const fan = PERSONAS.free_user;
+const fan = PERSONAS.cancelled_user;
 const today = new Date().toISOString().slice(0, 10);
 
 test('04B a cancelled show gives the free pass back once', async ({ browser, baseURL, request }) => {

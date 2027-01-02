@@ -20,6 +20,7 @@ export const PERSONAS = {
   expired_user: persona('expired_user', 'Expired User'),
   refunded_user: persona('refunded_user', 'Refunded User'),
   moved_user: persona('moved_user', 'Moved User'),
+  cancelled_user: persona('cancelled_user', 'Cancelled User'),
   race_user: persona('race_user', 'Race User'),
 };
 

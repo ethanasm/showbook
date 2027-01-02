@@ -1,7 +1,6 @@
 import { boolean, date, index, integer, pgTable, text, time, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { shows } from './shows';
 import { users } from './users';
-import { venues } from './venues';
 
 /**
  * What happened to the date, time or place of a saved show, one row per real
@@ -22,13 +21,17 @@ export const showChanges = pgTable(
     fromStatus: text('from_status', { enum: ['scheduled', 'postponed', 'cancelled'] }).notNull(),
     fromDate: date('from_date'),
     fromTime: time('from_time'),
-    fromVenueId: uuid('from_venue_id').references(() => venues.id, { onDelete: 'set null' }),
+    /**
+     * Venues as they were, without a foreign key: clearing both when the venue
+     * goes with its last show made deleting an account fail.
+     */
+    fromVenueId: uuid('from_venue_id'),
     /** A venue nobody has a show at any more is deleted, and then only this is left. */
     fromVenueName: text('from_venue_name'),
     /** Null while a postponed show has no new date. */
     toDate: date('to_date'),
     toTime: time('to_time'),
-    toVenueId: uuid('to_venue_id').references(() => venues.id, { onDelete: 'set null' }),
+    toVenueId: uuid('to_venue_id'),
     /** Where both times are. */
     timeZone: text('time_zone'),
     /** When the source was asked. */

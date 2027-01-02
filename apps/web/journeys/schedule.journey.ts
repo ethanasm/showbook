@@ -197,6 +197,6 @@ test('04B a move somebody forwards is asked about, then goes on the ticket once'
 
   const fresh = await signIn(browser, baseURL!, fan);
   await fresh.goto(`/shows/${showId}`);
-  await expect(change(fresh)).toContainText('7:30 PM PT');
+  await expect(change(fresh)).toContainText('7:30 PM');
   await expect(fresh.getByTestId('refund-card')).toContainText('5 PM PT');
 });

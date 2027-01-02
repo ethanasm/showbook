@@ -275,7 +275,10 @@ are in `packages/api/src/show-news.ts`:
   and notes never change. `emailForwarding.newsOfShow` reads what is kept.
 - When new doors differ from the saved ones, nothing is picked for the person:
   the email's time, the saved time, or one they type.
-- A change of plans is shown as a notice, with a link to edit the show.
+- A change of plans is shown as a notice, with a link to edit the show. With
+  `SCHEDULE_CHANGES=on` and an email that says what changed, the button puts it
+  on the show instead (`schedule/email.ts`): date, start, venue or status, and
+  the refund deadline. Ticket, seat and notes stay.
 - No list or review carries a code, only that there is one. A link or program
   name that contains it is cut before it is stored (`withoutCode`). `revealCode` is a
   mutation so that nothing caches the answer.
