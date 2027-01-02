@@ -1,6 +1,6 @@
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import type { PassShow, PassTicket, PlanStatus, SubscriptionStatus } from '@showbook/shared';
 
 const fresh: SubscriptionStatus = {
@@ -594,22 +594,25 @@ describe('the Pro screen', () => {
   });
 
   it('leads back to the show it was opened from, whatever it is showing', () => {
-    const backTo = () => {
-      const page = render(<ShowPass show="play" fromShow />);
-      const href = page.getByRole('link', { name: 'Back' }).getAttribute('href');
+    const leadsBack = (screen: string, show = 'play', to = '/shows/play') => {
+      const page = render(<ShowPass show={show} fromShow />);
+      const back = within(page.getByTestId(screen)).getByRole('link', { name: 'Back' });
+      assert.equal(back.getAttribute('href'), to, screen);
       page.unmount();
-      return href;
     };
     withPlan();
-    assert.equal(backTo(), '/shows/play');
+    state.shows = [play];
+    leadsBack('pass-preview');
+    // An address someone made up stays a show's.
+    leadsBack('pass-picker', '../preferences', '/shows/..%2Fpreferences');
     state.shows = [{ ...play, start: null, lookalike: true }];
-    assert.equal(backTo(), '/shows/play', 'the list');
+    leadsBack('pass-picker');
     state.showsFailed = true;
-    assert.equal(backTo(), '/shows/play', 'before the shows are there');
+    leadsBack('pass-loading');
     withPlan({ tier: 'pass', passAvailable: false, pass: wilco });
-    assert.equal(backTo(), '/shows/play', 'on another show');
+    leadsBack('pass-taken');
     withPlan({ passAvailable: false });
-    assert.equal(backTo(), '/shows/play', 'over');
+    leadsBack('pass-ended');
   });
 
   it('can load the shows again', () => {

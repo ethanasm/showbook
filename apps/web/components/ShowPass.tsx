@@ -55,7 +55,7 @@ export function ShowPass({
     if (elsewhere) router.replace(PRO);
   }, [elsewhere, router]);
   if (!plan || elsewhere) return null;
-  const away = fromShow && showId ? `/shows/${showId}` : undefined;
+  const away = fromShow && showId ? `/shows/${encodeURIComponent(showId)}` : undefined;
 
   if (plan.pass) {
     return !showId || plan.pass.id === showId ? (

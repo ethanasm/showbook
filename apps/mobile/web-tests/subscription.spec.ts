@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import { UPCOMING_SHOW } from './show-detail-fixtures';
 
 /** The subscription on the phone, against a fake server that keeps one status. */
 
@@ -167,6 +168,7 @@ async function start(
         'pass.status': plan && { tier: pass ? 'pass' : 'free', passAvailable: !pass, pass, ...plan },
         'follows.list': follows,
         'pass.shows': shows,
+        'shows.detail': { ...UPCOMING_SHOW, id: PLAY.id },
       };
       if (name === 'pass.ticket') {
         const { showId } = input(name);
@@ -443,11 +445,19 @@ test('with plans, the app stays open, and the free pass goes on the show that wa
 
 test('another show can be chosen from a preview opened on a show', async ({ page }) => {
   await start(page, null, { plan: WITH_PLANS });
-  await page.goto('/pass?show=play&from=show');
-  await page.getByTestId('pass-another').click({ timeout: 20_000 });
-  await expect(page.getByTestId('pass-picker')).toBeVisible();
-  await page.getByTestId('pass-show-wilco').click();
-  await expect(page.getByTestId('pass-preview').last()).toContainText('Wilco');
+  await page.goto('/show/play');
+  await page.getByTestId('show-pass-link').click({ timeout: 20_000 });
+  await page.getByTestId('pass-another').click();
+  const list = page.getByTestId('pass-picker');
+  await list.getByTestId('pass-show-wilco').click();
+  const preview = page.getByTestId('pass-preview');
+  await expect(preview).toContainText('Wilco');
+
+  // Back goes the same way: the list, then the show.
+  await preview.getByTestId('pro-back').click();
+  await list.getByTestId('pro-back').click();
+  await expect(page).toHaveURL(/\/show\/play$/);
+  await expect(page.getByTestId('show-pass-card')).toBeVisible();
 });
 
 test('the plans lead to a review of what is charged, which can be cancelled', async ({ page }) => {
