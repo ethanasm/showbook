@@ -123,7 +123,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, phot
             title={night.phase === "wrap" ? "After the show" : (night.tag ?? SHOW_STATE_LABELS.past)}
             testId="after-card"
             action={
-              night.phase === "past" && (
+              night.phase === "past" && (show.attendance || show.ticketStatus !== "cancelled") && (
                 <CardLink onClick={onEditAttendance} testId="attendance-change">
                   Change<span className="sr-only"> attendance</span>
                 </CardLink>

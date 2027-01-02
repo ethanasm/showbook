@@ -11,10 +11,12 @@ import {
   showNight,
   ticketDate,
   venueStamp,
+  withMemory,
   withPlan,
   type ShowClock,
   type ShowNightInput,
 } from '../utils/show-night';
+import { countsAsSeen, pastShowLabel } from '../constants/states';
 
 const at = (iso: string) => Date.parse(iso);
 /** Feb 20, 2027 in Berkeley, eight hours behind UTC. */
@@ -220,5 +222,29 @@ describe('planProblem', () => {
     assert.match(planProblem({ start: '19:00', doors: '19:30' })!, /7 PM/);
     assert.equal(planProblem({ start: '19:00', doors: '19:00' }), null);
     assert.equal(planProblem({ start: null, doors: '19:30' }), null);
+  });
+});
+
+describe('withMemory', () => {
+  it('goes below the note, once per id, and the same words can be added again', () => {
+    const one = withMemory({ notes: 'By the fountain.\n' }, { id: 'a', text: ' Best encore. ' });
+    assert.deepEqual(one, { notes: 'By the fountain.\n\nBest encore.', memoryIds: ['a'] });
+    const two = withMemory(one, { id: 'b', text: 'Best encore.' });
+    assert.equal(two.notes, 'By the fountain.\n\nBest encore.\n\nBest encore.');
+    assert.deepEqual(withMemory(two, { id: 'a', text: 'Best encore.' }), two);
+    assert.equal(withMemory({ notes: null, memoryIds: null }, { id: 'a', text: 'First' }).notes, 'First');
+  });
+});
+
+describe('what became of a past show', () => {
+  it('is Attended and counted, unless it was missed, sold or cancelled', () => {
+    const cases = [
+      [{}, 'Attended', true],
+      [{ attendance: null, ticketStatus: 'sold_out' }, 'Attended', true],
+      [{ attendance: 'missed' }, 'Missed', false],
+      [{ attendance: 'sold', ticketStatus: 'cancelled' }, 'Sold', false],
+      [{ ticketStatus: 'cancelled' }, 'Cancelled', false],
+    ] as const;
+    for (const [show, label, seen] of cases) assert.deepEqual([pastShowLabel(show), countsAsSeen(show)], [label, seen]);
   });
 });

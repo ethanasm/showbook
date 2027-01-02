@@ -911,6 +911,7 @@ describe('patchShowsLists', () => {
     const keys = [
       ['mobile', 'shows.list'],
       ['mobile', 'home', 'shows.list'],
+      ['mobile', 'shows.listForMap'],
       [['shows', 'list'], { input: {}, type: 'query' }],
       ['mobile', 'artist', 'p1', 'shows'],
       ['mobile', 'venue', 'v1', 'shows'],

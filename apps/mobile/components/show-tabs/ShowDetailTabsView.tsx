@@ -70,13 +70,14 @@ import {
   showDayArrived,
   showNight,
   savedCopyLine,
-  withMemory,
+  countsAsSeen,
   withPlan,
   type Attendance,
   type AttendanceChoice,
   type PlanInput,
 } from '@showbook/shared';
 import { useNow, type CopyState } from '@showbook/shared/hooks';
+import { noteWithWaiting, waitingFor } from '@/lib/cache/waiting';
 
 interface ShowPerformer {
   id: string;
@@ -113,6 +114,7 @@ export interface ShowDetail {
   state: 'past' | 'ticketed' | 'watching';
   ticketStatus?: 'sold_out' | 'cancelled' | null;
   attendance?: Attendance | null;
+  memoryIds?: string[];
   date: string | null;
   endDate: string | null;
   seat: string | null;
@@ -145,9 +147,7 @@ export interface ShowDetailTabsViewProps {
 
 /** The show, and its note, with the changes that are still waiting to sync. */
 function withWaiting(show: ShowDetail, entries: PendingWrite[]): { show: ShowDetail; notes: ShowDetail['notes'] } {
-  const waiting = entries.filter(
-    (w) => !w.refused && (w.payload as { showId?: string } | null)?.showId === show.id,
-  );
+  const waiting = waitingFor(show.id, entries);
   const plan = waiting.filter((w) => w.mutation === 'shows.setPlan').at(-1);
   const seen = waiting.filter((w) => w.mutation === 'shows.setAttendance').at(-1);
   const planned = plan ? withPlan(show, planOf(plan.payload), plan.createdAt) : show;
@@ -155,11 +155,7 @@ function withWaiting(show: ShowDetail, entries: PendingWrite[]): { show: ShowDet
     show: seen
       ? { ...planned, ...withAttendance((seen.payload as { attendance: AttendanceChoice }).attendance) }
       : planned,
-    // In the order they were made: a whole note replaces, a memory goes below.
-    notes: waiting.reduce((was, w) => {
-      if (w.mutation === 'shows.setNotes') return (w.payload as { notes: string | null }).notes;
-      return w.mutation === 'shows.addMemory' ? withMemory(was, (w.payload as { text: string }).text) : was;
-    }, show.notes),
+    notes: noteWithWaiting(show, waiting),
   };
 }
 
@@ -434,7 +430,8 @@ export function ShowDetailTabsView({
       predictionsLoading={festivalPredictionsQuery.isLoading}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
-      hypePlaylistEnabled={hypePlaylistEnabled}
+      // What they heard, which is nothing at a show they weren't at.
+      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
     />
   ) : (
     <SetlistTab
@@ -447,7 +444,8 @@ export function ShowDetailTabsView({
       actualSongs={actualSongs}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
-      hypePlaylistEnabled={hypePlaylistEnabled}
+      // What they heard, which is nothing at a show they weren't at.
+      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
     />
   );
 
@@ -467,7 +465,8 @@ export function ShowDetailTabsView({
       showId={show.id}
       venueId={show.venue.id}
       setlistSongCount={actualSongCount}
-      hypePlaylistEnabled={hypePlaylistEnabled}
+      // What they heard, which is nothing at a show they weren't at.
+      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
       onSwitchToSetlistTab={() => setActive('setlist')}
     />
   );

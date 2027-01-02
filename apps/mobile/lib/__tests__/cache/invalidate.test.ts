@@ -36,6 +36,7 @@ describe('invalidateShowsList', () => {
     assert.deepEqual(calls, [
       ['mobile', 'shows.list'],
       ['mobile', 'home', 'shows.list'],
+      ['mobile', 'shows.listForMap'],
     ]);
   });
 });
@@ -64,6 +65,7 @@ describe('invalidateAllShowsLists', () => {
     assert.deepEqual(calls, [
       ['mobile', 'shows.list'],
       ['mobile', 'home', 'shows.list'],
+      ['mobile', 'shows.listForMap'],
     ]);
   });
 });

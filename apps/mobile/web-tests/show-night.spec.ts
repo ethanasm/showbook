@@ -265,7 +265,7 @@ async function onSave(page: Page, procedure: string, handle: (input: Record<stri
 }
 
 test('attendance: a refusal changes nothing, and a missed show asks for no memory', async ({ page }) => {
-  let detail = past();
+  let detail: ReturnType<typeof past> & { memoryIds?: string[] } = past();
   let refuse = true;
   await open(page, detail, DAYS_AFTER, { 'shows.detail': () => detail });
   await onSave(page, 'shows.setAttendance', (input) => {
@@ -288,15 +288,15 @@ test('attendance: a refusal changes nothing, and a missed show asks for no memor
 });
 
 test('a memory goes below the note, and a refusal keeps what was typed', async ({ page }) => {
-  let detail = past();
+  let detail: ReturnType<typeof past> & { memoryIds?: string[] } = past();
   const sent: unknown[] = [];
   await open(page, detail, DAYS_AFTER, { 'shows.detail': () => detail });
   await onSave(page, 'shows.addMemory', (input) => {
     sent.push(input);
     if (sent.length === 1) return false;
     const notes = `Best encore in years.\n\n${String(input.text)}`;
-    detail = { ...past(), notes };
-    return { id: 'golden-hour', notes };
+    detail = { ...past(), notes, memoryIds: [String(input.id)] };
+    return { id: 'golden-hour', notes, memoryIds: [String(input.id)] };
   });
   await page.getByTestId('add-memory').click();
   await expect(page.getByTestId('memory-original')).toContainText('Best encore in years.');
@@ -311,7 +311,9 @@ test('a memory goes below the note, and a refusal keeps what was typed', async (
 
   await page.getByTestId('memory-save').click();
   await expect(page.getByTestId('after-card')).toContainText('She knew every word.');
-  expect(sent[1]).toEqual({ showId: 'golden-hour', text: 'She knew every word.' });
+  expect(sent[1]).toEqual({ showId: 'golden-hour', id: expect.any(String), text: 'She knew every word.' });
+  // The same memory, tried again.
+  expect(sent[1]).toEqual(sent[0]);
 });
 
 const past = () =>

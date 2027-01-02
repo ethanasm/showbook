@@ -7,11 +7,12 @@
 
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { randomUUID } from 'expo-crypto';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { getHeadliner, InputMaxLength, ticketDate, withMemory } from '@showbook/shared';
+import { getHeadliner, InputMaxLength, type Memory, ticketDate, withMemory } from '@showbook/shared';
 
 import { EditorHeader } from '../../../components/show-tabs/EditorHeader';
 import { SheetField } from '../../../components/SheetField';
@@ -20,6 +21,7 @@ import { ContentColumn } from '../../../components/design-system/ContentColumn';
 import { useAuth } from '@/lib/auth';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { savedCopy } from '@/lib/cache';
+import { noteWithWaiting, waitingFor } from '@/lib/cache/waiting';
 import { toUserMessage } from '@/lib/errors';
 import { useFeedback } from '@/lib/feedback';
 import { Check, Image as ImageIcon, StickyNote, X } from '@/lib/icons';
@@ -47,19 +49,16 @@ export default function MemoryScreen(): React.JSX.Element {
   const detail = trpc.shows.detail.useQuery({ showId }, { enabled: showId !== '' });
   const show = detail.data;
   // What is still waiting to sync is part of the note too.
-  const original = useOfflineSync()
-    .entries.filter((w) => !w.refused && (w.payload as { showId?: string } | null)?.showId === showId)
-    .reduce<string | null>((was, w) => {
-      if (w.mutation === 'shows.setNotes') return (w.payload as { notes: string | null }).notes;
-      return w.mutation === 'shows.addMemory' ? withMemory(was, (w.payload as { text: string }).text) : was;
-    }, show?.notes ?? null)
-    ?.trim();
+  const { entries } = useOfflineSync();
+  const original = noteWithWaiting(show ?? {}, waitingFor(showId, entries))?.trim();
 
   const [text, setText] = React.useState('');
   const [photos, setPhotos] = React.useState<SelectedFile[]>([]);
   const [status, setStatus] = React.useState<string | null>(null);
   const [failed, setFailed] = React.useState<string | null>(null);
   const saving = status !== null;
+  // Kept while the same words are tried again, so they are only added once.
+  const memory = React.useRef<Memory | null>(null);
   // Photos carry on if the person leaves, but nothing pulls them back.
   const here = React.useRef(true);
   React.useEffect(() => {
@@ -99,26 +98,27 @@ export default function MemoryScreen(): React.JSX.Element {
     let done = 'Memory saved';
     if (words) {
       const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
-      const saved = savedCopy<{ notes?: string | null }>(queryClient, detailKey);
+      const saved = savedCopy<{ notes?: string | null; memoryIds?: string[] }>(queryClient, detailKey);
+      if (memory.current?.text !== words) memory.current = { id: randomUUID(), text: words };
+      const added = memory.current;
       try {
         const outcome = await saveOrQueue({
           mutation: 'shows.addMemory',
-          input: { showId, text: words },
+          input: { showId, ...added },
           outbox: getCacheOutbox(),
           call: (input) => utils.client.shows.addMemory.mutate(input),
           optimistic: {
             snapshot: saved.snapshot,
             apply: () => {
               void queryClient.cancelQueries({ queryKey: detailKey });
-              saved.change((prev) =>
-                prev ? { ...prev, notes: withMemory(prev.notes, words) } : prev,
-              );
+              saved.change((prev) => (prev ? { ...prev, ...withMemory(prev, added) } : prev));
             },
             rollback: saved.rollback,
           },
           reconcile: () => void utils.shows.detail.invalidate({ showId }),
         });
         if (outcome.status === 'queued') done = queuedMessage(outcome);
+        memory.current = null;
         setText('');
       } catch (err) {
         setFailed(toUserMessage(err, "Couldn't save. What you wrote is still here, so try again."));

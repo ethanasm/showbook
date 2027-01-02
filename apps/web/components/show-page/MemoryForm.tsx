@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, ImagePlus, StickyNote, X } from "lucide-react";
-import { InputMaxLength } from "@showbook/shared";
+import { toast } from "sonner";
+import { InputMaxLength, type Memory } from "@showbook/shared";
 import { Button, Field } from "@/components/design-system";
 import { uploadPhotoForShow } from "@/components/media";
 import { trpc } from "@/lib/trpc";
@@ -11,6 +12,8 @@ interface Chosen {
   id: number;
   file: File;
   preview: string;
+  /** Sent, but not confirmed yet. */
+  assetId?: string;
 }
 
 /**
@@ -26,6 +29,16 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
   const [failed, setFailed] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const nextId = useRef(0);
+  // Kept while the same words are tried again, so they are only added once.
+  const memory = useRef<Memory | null>(null);
+  // Saving carries on if the person leaves, but nothing pulls them back.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const addMemory = trpc.shows.addMemory.useMutation({ meta: { errorToast: false } });
   const createIntent = trpc.media.createUploadIntent.useMutation({ meta: { errorToast: false } });
   const completeUpload = trpc.media.completeUpload.useMutation({ meta: { errorToast: false } });
@@ -60,14 +73,17 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
     setStatus("Saving…");
     try {
       if (words) {
-        const saved = await addMemory.mutateAsync({ showId: show.id, text: words });
+        if (memory.current?.text !== words) memory.current = { id: crypto.randomUUID(), text: words };
+        const { notes, memoryIds } = await addMemory.mutateAsync({ showId: show.id, ...memory.current });
+        memory.current = null;
         setText("");
-        utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes: saved.notes } : prev));
+        utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes, memoryIds } : prev));
       }
     } catch (err) {
       const reason = addMemoryProblem(err);
       setFailed(reason ?? "Couldn't save. What you wrote is still here, so try again.");
       setStatus(null);
+      if (!here.current) toast.error("Your memory wasn't saved.");
       return;
     }
     for (const photo of photos) {
@@ -77,6 +93,8 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
           file: photo.file,
           createIntent: (args) => createIntent.mutateAsync(args),
           completeUpload: (args) => completeUpload.mutateAsync(args),
+          sent: photo.assetId,
+          onSent: (assetId) => setPhotos((was) => was.map((p) => (p.id === photo.id ? { ...p, assetId } : p))),
           onStatus: (next) => setStatus(next ?? "Saving…"),
         });
         setPhotos((was) => was.filter((p) => p.id !== photo.id));
@@ -84,12 +102,13 @@ export function MemoryForm({ show, onDone }: { show: { id: string; notes: string
         const why = err instanceof Error && /limit|quota|full/i.test(err.message) ? ` ${err.message}` : "";
         setFailed(`${words ? "Your note is saved. " : ""}A photo didn't upload.${why} Try again or remove it.`);
         setStatus(null);
+        if (!here.current) toast.error("A photo didn't upload.");
         refresh();
         return;
       }
     }
     refresh();
-    onDone();
+    if (here.current) onDone();
   }
 
   function refresh() {

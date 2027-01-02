@@ -865,9 +865,9 @@ describe('shows router', () => {
     // Its last day shows that a festival filed as past after one day is still on.
     // It never goes back to watching, where it would be deleted after its last day.
     for (const hasTickets of [true, false]) {
-      await db.update(shows).set({ state: 'past', endDate: null }).where(eq(shows.id, festival.id));
+      await db.update(shows).set({ state: 'past', endDate: null, attendance: 'missed' }).where(eq(shows.id, festival.id));
       const stillOn = (await caller.shows.create({ ...fest, endDate: '2099-04-12', sourceRefs: wallet, hasTickets }))!;
-      assert.deepEqual([stillOn.id, stillOn.state], [festival.id, 'ticketed']);
+      assert.deepEqual([stillOn.id, stillOn.state, stillOn.attendance], [festival.id, 'ticketed', null]);
     }
 
     // The form opens as a concert; a play's people are its cast.
@@ -1374,9 +1374,12 @@ describe('shows router', () => {
     await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'past', kind: 'concert', date: '2024-05-02' });
     const seenHere = async () => (await caller.venues.list()).find((v) => v.id === VENUE)!.pastShowsCount;
     const before = await seenHere();
+    const savedHere = (await caller.venues.detail({ venueId: VENUE })).userShowCount;
     const missed = await caller.shows.setAttendance({ showId, attendance: 'missed' });
     assert.deepEqual([missed.state, missed.attendance], ['past', 'missed']);
     assert.equal(await seenHere(), before - 1);
+    const venue = await caller.venues.detail({ venueId: VENUE });
+    assert.deepEqual([venue.userShowCount, venue.hasShows], [savedHere - 1, true]);
     assert.equal((await caller.shows.listSlim()).find((s) => s.id === showId)?.attendance, 'missed');
 
     await assert.rejects(
@@ -1411,21 +1414,23 @@ describe('shows router', () => {
     const showId = fakeUuid(PREFIX, 'memory');
     await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'past', kind: 'concert', date: '2024-05-04' });
     await caller.shows.setNotes({ showId, notes: 'Meet Maya by the fountain.' });
-    await caller.shows.addMemory({ showId, text: ' Best encore. ' });
-    const again = await caller.shows.addMemory({ showId, text: 'Best encore.' });
-    assert.equal(again.notes, 'Meet Maya by the fountain.\n\nBest encore.');
+    const first = { showId, id: crypto.randomUUID(), text: ' Best encore. ' };
+    await caller.shows.addMemory(first);
+    const then = await caller.shows.addMemory({ showId, id: crypto.randomUUID(), text: 'Rained after.' });
+    assert.equal(then.notes, 'Meet Maya by the fountain.\n\nBest encore.\n\nRained after.');
+    assert.deepEqual(await caller.shows.addMemory(first), then);
 
-    await Promise.all(['From the phone', 'From the laptop'].map((text) => caller.shows.addMemory({ showId, text })));
+    await Promise.all(['From the phone', 'From the laptop'].map((text) => caller.shows.addMemory({ showId, id: crypto.randomUUID(), text })));
     const notes = (await caller.shows.detail({ showId })).notes ?? '';
     assert.match(notes, /^Meet Maya[^]*Best encore\.[^]*/);
     assert.ok(notes.includes('From the phone') && notes.includes('From the laptop'));
 
     await assert.rejects(
-      () => caller.shows.addMemory({ showId, text: 'x'.repeat(4990) }),
+      () => caller.shows.addMemory({ showId, id: crypto.randomUUID(), text: 'x'.repeat(4990) }),
       (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
     );
     await assert.rejects(
-      () => callerFor(OTHER_USER).shows.addMemory({ showId, text: 'Not yours' }),
+      () => callerFor(OTHER_USER).shows.addMemory({ showId, id: crypto.randomUUID(), text: 'Not yours' }),
       (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
     );
     assert.equal((await caller.shows.detail({ showId })).notes, notes);

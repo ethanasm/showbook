@@ -1030,7 +1030,7 @@ export const setlistIntelRouter = router({
             a.show_id
           FROM setlist_song_appearances a
           JOIN shows s ON s.id = a.show_id
-          WHERE s.user_id = ${userId} AND s.attendance IS NULL AND s.ticket_status IS DISTINCT FROM 'cancelled'
+          WHERE s.user_id = ${userId} AND s.attendance IS NULL AND s.ticket_status IS DISTINCT FROM 'cancelled' -- wasThere()
           ORDER BY a.song_id, a.performance_date ASC
         ) first_appearances
         JOIN songs ON songs.id = first_appearances.song_id

@@ -98,7 +98,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
           title={night.phase === 'wrap' ? 'After the show' : (night.tag ?? SHOW_STATE_LABELS.past)}
           testID="after-card"
           action={
-            night.phase === 'past' ? (
+            night.phase === 'past' && (show.attendance || show.ticketStatus !== 'cancelled') ? (
               <CardLink label="Change" accessibilityLabel="Change attendance" onPress={onEditAttendance} testID="attendance-change" />
             ) : null
           }

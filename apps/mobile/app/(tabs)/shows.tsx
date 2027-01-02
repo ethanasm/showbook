@@ -971,7 +971,7 @@ function CalendarView({
   const counts = React.useMemo(() => {
     let past = 0, ticketed = 0, watching = 0;
     for (const r of scopeRows) {
-      if (r.state === 'past') past += 1;
+      if (r.state === 'past') past += countsAsSeen(r) ? 1 : 0;
       else if (r.state === 'ticketed') ticketed += 1;
       else watching += 1;
     }
@@ -1168,7 +1168,7 @@ function CalendarView({
             {calendarMode === 'year' ? String(cursor.year) : `${MONTH_LONG[cursor.month]} ${cursor.year}`}
           </Text>
           <Text style={[styles.monthCount, { color: colors.muted }]}>
-            {counts.past} went · {counts.ticketed} have tickets · {counts.watching} watching
+            {counts.past} attended · {counts.ticketed} have tickets · {counts.watching} watching
           </Text>
         </View>
         {navButton(

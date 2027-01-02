@@ -311,10 +311,19 @@ export function eveningSource(
   return { title: 'Entry details pending', sub: start ?? 'No times confirmed yet', sources };
 }
 
-/** A show's note with a memory added below it. The same one is never added twice in a row. */
-export function withMemory(notes: string | null | undefined, text: string): string {
-  const added = text.trim();
-  const old = (notes ?? '').trimEnd();
-  if (!added || old === added || old.endsWith(`\n\n${added}`)) return notes ?? '';
-  return old ? `${old}\n\n${added}` : added;
+/** What is added to a show's note afterwards. The device makes the id once and sends it with every retry. */
+export interface Memory {
+  id: string;
+  text: string;
+}
+
+/** A show's note with a memory added below it, once per id. */
+export function withMemory(
+  show: { notes?: string | null; memoryIds?: string[] | null },
+  { id, text }: Memory,
+): { notes: string | null; memoryIds: string[] } {
+  const ids = show.memoryIds ?? [];
+  if (ids.includes(id)) return { notes: show.notes ?? null, memoryIds: ids };
+  const old = (show.notes ?? '').trimEnd();
+  return { notes: old ? `${old}\n\n${text.trim()}` : text.trim(), memoryIds: [...ids, id] };
 }

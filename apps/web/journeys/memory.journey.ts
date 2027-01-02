@@ -60,9 +60,14 @@ test('a memory survives a refusal and a lost reply, and is added once', async ({
   await setFault('drop-ack', 'shows.addMemory');
   await page.getByTestId('memory-save').click();
   await expect(page.getByTestId('memory-form').getByRole('alert')).toContainText('still here');
+  const added = 'Meet Maya by the fountain.\n\nShe knew every word.';
+  expect((await stored(id))?.notes).toBe(added);
+  // Something else goes below it before the second try.
+  const other = await page.request.post('/api/trpc/shows.addMemory', { data: { json: { showId: id, id: randomUUID(), text: 'Rained after.' } } });
+  expect(other.status()).toBe(200);
   await page.getByTestId('memory-save').click();
   await page.waitForURL(`**/shows/${id}`);
-  expect((await stored(id))?.notes).toBe('Meet Maya by the fountain.\n\nShe knew every word.');
+  expect((await stored(id))?.notes).toBe(`${added}\n\nRained after.`);
 
   const later = await signIn(browser, baseURL!);
   await later.goto(`/shows/${id}`);
@@ -116,7 +121,7 @@ test('a missed show is kept, says so everywhere, and can be changed back', async
   await later.goto(`/shows/${id}`);
   await expect(later.getByTestId('after-card')).toContainText('Missed');
   await later.getByTestId('attendance-change').click();
-  await expect(later.getByTestId('attendance-missed')).toHaveAttribute('aria-checked', 'true');
+  await expect(later.getByTestId('attendance-missed')).toHaveAttribute('aria-pressed', 'true');
   await later.getByTestId('attendance-attended').click();
   await expect(later.getByTestId('show-status')).toHaveText('Attended');
   expect((await stored(id))?.attendance).toBeNull();

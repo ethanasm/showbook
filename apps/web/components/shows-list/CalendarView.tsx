@@ -17,7 +17,7 @@ import {
 } from "./helpers";
 import "@/components/design-system/datebook.css";
 import "./shows-list.css";
-import { pastShowLabel, SHOW_STATE_LABELS } from "@showbook/shared";
+import { countsAsSeen, pastShowLabel, SHOW_STATE_LABELS } from "@showbook/shared";
 
 /**
  * Calendar view for the Shows page. Two sub-views:
@@ -218,7 +218,7 @@ export function CalendarView({
     const startMs = new Date(s.date + "T00:00:00").getTime();
     const endMs = isMultiDay(s) ? new Date(s.endDate + "T00:00:00").getTime() : startMs;
     if (endMs < monthStart || startMs > monthEnd) continue;
-    if (s.state === "past") pastInMonth++;
+    if (s.state === "past") pastInMonth += countsAsSeen(s) ? 1 : 0;
     else if (s.state === "ticketed") upInMonth++;
     else if (s.state === "watching") watchInMonth++;
   }
@@ -280,7 +280,7 @@ export function CalendarView({
       <h2 className="sl-cal__title" aria-live="polite">
         {MONTH_NAMES[calMonth]} {calYear}
         <span className="sl-cal__tally">
-          {pastInMonth} went · {upInMonth} have tickets · {watchInMonth} watching
+          {pastInMonth} attended · {upInMonth} have tickets · {watchInMonth} watching
         </span>
       </h2>
       {rangeToggle}

@@ -33,13 +33,12 @@ export function AttendanceModal({
   });
   return (
     <Modal title="Attendance" onClose={onClose}>
-      <div className="sp-rows sp-menu" role="radiogroup" aria-label="Attendance">
+      <div className="sp-rows sp-menu" role="group" aria-label="Attendance">
         {ATTENDANCE_CHOICES.map((choice) => (
           <button
             key={choice}
             type="button"
-            role="radio"
-            aria-checked={choice === now}
+            aria-pressed={choice === now}
             className="sp-row"
             disabled={save.isPending}
             onClick={() => save.mutate({ showId: show.id, attendance: choice })}

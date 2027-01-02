@@ -12,7 +12,7 @@ import {
 } from '@showbook/shared';
 
 import { Sheet } from '../Sheet';
-import { getCacheOutbox, invalidateAllShowsLists, savedCopy } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists, patchShowsLists, savedCopy } from '@/lib/cache';
 import { toUserMessage } from '@/lib/errors';
 import { useFeedback } from '@/lib/feedback';
 import { Check, Ticket } from '@/lib/icons';
@@ -57,6 +57,7 @@ export function AttendanceSheet({
     setFailed(null);
     const detailKey = [['shows', 'detail'], { input: { showId: show.id }, type: 'query' }];
     const saved = savedCopy<Seen>(queryClient, detailKey);
+    let restoreLists = (): void => undefined;
     try {
       const outcome = await saveOrQueue({
         mutation: 'shows.setAttendance',
@@ -68,8 +69,12 @@ export function AttendanceSheet({
           apply: () => {
             void queryClient.cancelQueries({ queryKey: detailKey });
             saved.change((prev) => (prev ? { ...prev, ...withAttendance(attendance) } : prev));
+            restoreLists = patchShowsLists(queryClient, show.id, withAttendance(attendance));
           },
-          rollback: saved.rollback,
+          rollback: (snap) => {
+            saved.rollback(snap);
+            restoreLists();
+          },
         },
         reconcile: () => {
           invalidateAllShowsLists(queryClient, utils);

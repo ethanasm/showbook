@@ -1197,23 +1197,23 @@ export const showsRouter = router({
 
   /**
    * Adds to the end of a show's note and never replaces it, so one written on
-   * another device meanwhile is safe. Sent again after a lost reply, it is not
-   * added twice.
+   * another device meanwhile is safe. `id` is the device's own: sent again after
+   * a lost reply, the same memory is not added twice.
    */
   addMemory: protectedProcedure
-    .input(z.object({ showId: z.string().uuid(), text: z.string().trim().min(1).max(InputMaxLength.notes) }))
+    .input(z.object({ showId: z.string().uuid(), id: z.string().uuid(), text: z.string().trim().min(1).max(InputMaxLength.notes) }))
     .mutation(({ ctx, input }) =>
       ctx.db.transaction(async (tx) => {
         const mine = and(eq(shows.id, input.showId), eq(shows.userId, ctx.session.user.id));
-        const [show] = await tx.select({ notes: shows.notes }).from(shows).where(mine).for('update');
+        const [show] = await tx.select({ notes: shows.notes, memoryIds: shows.memoryIds }).from(shows).where(mine).for('update');
         if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
-        const notes = withMemory(show.notes, input.text);
-        if (notes === show.notes) return { id: input.showId, notes };
-        if (notes.length > InputMaxLength.notes) {
+        const next = withMemory(show, input);
+        if (next.memoryIds === show.memoryIds) return { id: input.showId, ...next };
+        if (next.notes!.length > InputMaxLength.notes) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is more than this note can hold. Shorten it, or edit the note.' });
         }
-        await tx.update(shows).set({ notes, updatedAt: new Date() }).where(mine);
-        return { id: input.showId, notes };
+        await tx.update(shows).set({ ...next, updatedAt: new Date() }).where(mine);
+        return { id: input.showId, ...next };
       }),
     ),
 

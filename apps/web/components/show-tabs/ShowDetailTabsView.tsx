@@ -25,6 +25,7 @@ import {
   type PerformerSetlistsMap,
   type ShowClock,
   type ShowLike,
+  countsAsSeen,
 } from "@showbook/shared";
 import {
   buildActualSongsFromSetlist,
@@ -407,8 +408,9 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
       entries={festivalLineupSetlists}
       predictionsLoading={festivalPredictionsQuery.isLoading || preferencesQuery.isLoading}
       spoilerPreference={spoilerPreference}
-      hypePlaylistEnabled={hypePlaylistEnabled}
-      musicEnabled={musicEnabled}
+      // What they heard, which is nothing at a show they weren't at.
+      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
+      musicEnabled={musicEnabled && (!isPast || countsAsSeen(show))}
       musicPending={!access.loaded}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
@@ -427,8 +429,9 @@ function ShowDetailTabsViewInner({ show, savedAt, copy = "current" }: ShowDetail
       predictionLoading={predictionQuery.isLoading || preferencesQuery.isLoading}
       spoilerPreference={spoilerPreference}
       actualSongs={actualSongs}
-      hypePlaylistEnabled={hypePlaylistEnabled}
-      musicEnabled={musicEnabled}
+      // What they heard, which is nothing at a show they weren't at.
+      hypePlaylistEnabled={hypePlaylistEnabled && (!isPast || countsAsSeen(show))}
+      musicEnabled={musicEnabled && (!isPast || countsAsSeen(show))}
       musicPending={!access.loaded}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}

@@ -110,7 +110,7 @@ export const showStatsTool = defineTool({
   description:
     'Counts and rankings over the user\'s shows: total, first and last show, shows ' +
     'per year and per kind, top artists, venues and cities, and total spend ' +
-    '(sum of recorded prices; showsWithoutPrice says how many shows have none). ' +
+    '(sum of recorded prices, missed and sold shows included; showsWithoutPrice says how many have none). ' +
     'Defaults to attended shows (state "past"); pass state "all" to include upcoming. ' +
     'Use this for every "how many" or "most" question.',
   input: z.object({
@@ -126,8 +126,12 @@ export const showStatsTool = defineTool({
       kind,
       state: state === 'all' ? undefined : state,
     })) as ShowLikeRow[];
-    // A show they missed, sold or had cancelled isn't one they saw.
-    const counted = state === 'past' ? rows.filter(countsAsSeen) : rows;
-    return { filter: { year: year ?? null, kind: kind ?? null, state }, ...computeStats(counted, top) };
+    // A past show they missed, sold or had cancelled isn't one they saw, but it was paid for.
+    const counted = rows.filter((row) => row.state !== 'past' || countsAsSeen(row));
+    return {
+      filter: { year: year ?? null, kind: kind ?? null, state },
+      ...computeStats(counted, top),
+      spend: computeStats(rows, top).spend,
+    };
   },
 });

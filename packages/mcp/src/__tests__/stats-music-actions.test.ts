@@ -90,6 +90,15 @@ describe('show_stats', () => {
     assert.equal(res.totalShows, 2);
   });
 
+  it('leaves out a missed show, and keeps what it cost', async () => {
+    const [seen, missed] = rows();
+    const caller = { shows: { list: async () => [seen, { ...missed, state: 'past', attendance: 'missed', pricePaid: '40.00' }] } };
+    for (const state of ['past', 'all']) {
+      const res = (await showStatsTool.run(parse(showStatsTool, { state }), ctxWith(caller))) as { totalShows: number; spend: { total: number } };
+      assert.deepEqual([res.totalShows, res.spend.total], [1, 129.5]);
+    }
+  });
+
   it('passes no state filter for state "all"', async () => {
     let seen: unknown;
     const caller = { shows: { list: async (input: unknown) => ((seen = input), []) } };

@@ -259,6 +259,8 @@ export default function HomeView() {
                 endDate: heroShow.endDate,
                 countdown: countdownText(heroShow.date, heroShow.endDate),
                 state: heroShow.state,
+                attendance: heroShow.attendance,
+                ticketStatus: heroShow.ticketStatus,
                 headlinerImageUrl: getHeadlinerImageUrl(heroShow),
               }}
             />

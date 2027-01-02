@@ -1,6 +1,6 @@
 import { lastShowDaySql } from '../last-show-day';
 import { z } from 'zod';
-import { eq, and, or, ne, sql, asc, gte, desc, count, max, inArray, arrayOverlaps } from 'drizzle-orm';
+import { eq, and, or, ne, sql, asc, gte, desc, max, inArray, arrayOverlaps } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requestToday, router, protectedProcedure } from '../trpc';
 import { performers, userPerformerFollows, userPerformerNames, shows, showPerformers, showAnnouncementLinks, announcements, venues, userVenueFollows, userRegions, type Database } from '@showbook/db';
@@ -22,7 +22,7 @@ import { assertUnderFollowCap } from '../follow-caps';
 import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { InputMaxLength } from '@showbook/shared';
 import { child } from '@showbook/observability';
-import { wasThere } from '../was-there';
+import { showsCounted, wasThere } from '../was-there';
 
 const log = child({ component: 'api.performers' });
 
@@ -112,7 +112,7 @@ export const performersRouter = router({
         imageUrl: performers.imageUrl,
         musicbrainzId: performers.musicbrainzId,
         ticketmasterAttractionId: performers.ticketmasterAttractionId,
-        showCount: count(shows.id),
+        showCount: showsCounted(),
         ...seenStats(requestToday(ctx)),
       })
       .from(showPerformers)
@@ -450,7 +450,7 @@ export const performersRouter = router({
 
       const [stats] = await ctx.db
         .select({
-          showCount: count(shows.id),
+          showCount: showsCounted(),
           ...seenStats(requestToday(ctx)),
         })
         .from(showPerformers)

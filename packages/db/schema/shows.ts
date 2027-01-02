@@ -62,6 +62,8 @@ export const shows = pgTable(
     ticketStatus: ticketStatusEnum('ticket_status'),
     // Only on a past show. It stays in the list and out of every count.
     attendance: attendanceEnum('attendance'),
+    // Every memory added to `notes`, so one sent again isn't added twice.
+    memoryIds: uuid('memory_ids').array().notNull().default(sql`'{}'::uuid[]`),
     venueId: uuid('venue_id')
       .notNull()
       .references(() => venues.id),

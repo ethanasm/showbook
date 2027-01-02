@@ -120,7 +120,9 @@ Three states. Watching shows auto-delete on expiry.
 
 **When a night is over** (`showOverAt` in `packages/shared/src/utils/venue-time.ts`): 4 AM at the venue on the morning after the last day (a festival's `end_date`, else `date`), or the performance's known end if that is later. A venue whose zone isn't known waits until the day has ended everywhere, which is 16:00 UTC the next day. A linked performance that moved to a later date moves this with it, and one that is postponed holds it open. The apps show a ticketed show as past by the phone's own clock in the meantime.
 
-**Missed or sold:** `shows.attendance` is null for a show its owner went to, else `missed` or `sold`. Only a past show can have it, and leaving `past` clears it. The show keeps its notes, photos and price, but it stays out of every count of what someone has seen: totals, seasons, artists, venues, songs, the map, setlist matching and the year's playlist. Use `wasThere()` (`packages/api/src/was-there.ts`) in a query and `countsAsSeen()` (`packages/shared`) elsewhere.
+**Missed or sold:** `shows.attendance` is null for a show its owner went to, else `missed` or `sold`. Only a past show can have it, and leaving `past` clears it. The show keeps its notes, photos and price, but it stays out of every count of what someone has seen: totals, seasons, artists, venues, songs, the map, setlist matching and the year's playlist. Use `wasThere()` (`packages/api/src/was-there.ts`) in a query and `countsAsSeen()` (`packages/shared`) elsewhere. Spending still includes it.
+
+**Memories:** `shows.addMemory` adds words below `notes`. `shows.memory_ids` keeps the id the device gave each one, so a memory sent again after a lost reply isn't added twice.
 
 ---
 
