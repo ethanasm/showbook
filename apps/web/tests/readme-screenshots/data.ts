@@ -106,6 +106,32 @@ export type FixtureShow = {
   hasTickets?: boolean;
 };
 
+// For the show night picture only; see the spec.
+export const TONIGHT: FixtureShow = {
+  kind: 'concert',
+  headliner: artist('Wet Leg'),
+  venue: venue('Brooklyn Paramount'),
+  date: new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }),
+  seat: 'GA',
+  pricePaid: '62.00',
+  hasTickets: true,
+};
+
+export const TONIGHT_PLAN = {
+  start: '20:00',
+  doors: '19:00',
+  ends: '23:00',
+  entrance: 'Main entrance',
+  entryNotes: 'Meet Maya by the box office.',
+};
+
+// 42 minutes before doors, in New York.
+export const TONIGHT_NOW = (() => {
+  const noon = new Date(`${TONIGHT.date}T12:00:00Z`);
+  const hour = Number(noon.toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }));
+  return new Date(Date.parse(`${TONIGHT.date}T18:18:00Z`) + (12 - hour) * 3_600_000);
+})();
+
 // Upcoming: the next show is a Mitski night with a predicted setlist.
 export const UPCOMING: FixtureShow[] = [
   {

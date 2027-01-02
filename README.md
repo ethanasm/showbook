@@ -8,7 +8,7 @@ Showbook keeps track of the concerts, plays, comedy nights and festivals you go 
 
 Open it and your next show is waiting at the top.
 
-![Showbook's Home screen: a big yellow ticket for Mitski at Radio City Music Hall with 17 days to go, above the next three shows and the last three](docs/screenshots/web-home-dark.webp)
+![Showbook's Home screen: a big yellow ticket for Mitski at Radio City Music Hall with 16 days to go, above the next three shows and the last three](docs/screenshots/web-home-dark.webp)
 
 ## Before the show
 
@@ -16,15 +16,25 @@ Showbook looks at what the artist has been playing on this tour and guesses your
 
 ![The predicted setlist for Mitski: each song with how many of the last 12 shows it was played at, next to a card that makes an Apple Music playlist](docs/screenshots/web-predicted-setlist-light.webp)
 
+Plans change, so if Ticketmaster moves, postpones or cancels the show, its page tells you what's different and keeps your ticket and notes. You can also add your shows to your own calendar app with a private link.
+
+## On the night
+
+On the day of the show, its page has your seat, the start time and directions. Add when doors open and which entrance to use, and it counts down to doors for you.
+
+![The page for a Wet Leg show tonight at Brooklyn Paramount, with 42 minutes until doors](docs/screenshots/web-show-night-dark.webp)
+
 ## After the show
 
-Your ticket turns into a page for that night. The real setlist arrives once someone posts it on [setlist.fm](https://www.setlist.fm), and you can add your photos, your seat, what you paid and anything you want to remember.
+The page then becomes your record of it. The real setlist arrives once someone posts it on [setlist.fm](https://www.setlist.fm), and you can add your photos, your seat, what you paid and anything you want to remember.
 
 ![The page for a Fontaines D.C. show at Brooklyn Paramount, open on the photos from that night](docs/screenshots/web-show-media-dark.webp)
 
+Couldn't make it after all? Mark the show as missed or sold, and it won't count as one you've been to.
+
 Keep it up for a while and you get to find out how many shows you really go to, which room you can't stay away from, and what it has all cost you.
 
-![All-time stats: 33 shows, $3,601 spent, 17 venues and 24 artists, above a chart of this year's shows by month](docs/screenshots/web-stats-light.webp)
+![All-time stats: 27 shows, $2,980 spent, 16 venues and 22 artists, with a chart of this year's shows and the venues and artists seen most](docs/screenshots/web-stats-light.webp)
 
 There's a map of everywhere you've been, too.
 
@@ -48,7 +58,9 @@ The iPhone app does nearly everything the website does, and your shows are still
 
 ## Adding your shows
 
-Search for the show and pick it, or type something like "Hozier at Madison Square Garden on 9/26" and let Showbook fill in the rest. If you already use setlist.fm, you can bring over the shows you've marked there. It can also find tickets in your email.
+Search for the show and pick it, or type something like "Hozier at Madison Square Garden on 9/26" in the chat and let Showbook fill in the rest. If you already have the ticket, Showbook can read it from your email, a PDF or, on iPhone, Apple Wallet, and you check it before it's saved. If you use setlist.fm, you can bring over the shows you've marked there.
+
+No ticket yet? Press Watch to keep an eye on a show until you decide. Its page tells you when tickets go on sale, if the seller has said.
 
 ## The code
 

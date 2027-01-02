@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,6 +10,9 @@ import {
   FOLLOWED_ARTISTS,
   FOLLOWED_VENUES,
   PAST,
+  TONIGHT,
+  TONIGHT_NOW,
+  TONIGHT_PLAN,
   UPCOMING,
   USER,
   VENUES,
@@ -458,8 +461,9 @@ test.describe('README screenshots (web)', () => {
   // next/image or a slow first compile can leave a photo unloaded, so a
   // screen whose photos didn't all arrive is opened again from scratch,
   // up to four attempts in all.
-  // `scrollY` moves the page once its photos are in, when it is at full height.
-  async function shoot(page: Page, name: string, open: () => Promise<void>, scrollY = 0) {
+  // `topAt` scrolls that element to the top of the screen once the photos are
+  // in, when the page is at full height.
+  async function shoot(page: Page, name: string, open: () => Promise<void>, topAt?: Locator) {
     let missing: string[] = [];
     for (let attempt = 0; attempt < 4; attempt += 1) {
       await open();
@@ -470,10 +474,12 @@ test.describe('README screenshots (web)', () => {
     }
     expect(missing, 'photos missing from the page').toEqual([]);
     // The app shell scrolls its content element, not the window.
-    if (scrollY) {
-      await page
-        .locator('#main-content')
-        .evaluate((main, y) => main.scrollTo({ top: y, behavior: 'instant' }), scrollY);
+    if (topAt) {
+      await topAt.evaluate((el) => {
+        const main = document.getElementById('main-content')!;
+        const top = el.getBoundingClientRect().top - main.getBoundingClientRect().top;
+        main.scrollBy({ top: top - 20, behavior: 'instant' });
+      });
     }
     // Park the pointer in a corner so no hover state is captured.
     await page.mouse.move(1179, 739);
@@ -515,7 +521,32 @@ test.describe('README screenshots (web)', () => {
       await openTab(page, /^Media/);
       await expect(page.locator('img[src*="media-uploads"]').first()).toBeVisible({ timeout: 20_000 });
       // Keep the tabs in frame but give the photo grid the rest of the screen.
-    }, 312);
+    }, page.getByRole('tab', { name: /^Media/ }));
+  });
+
+  // The show exists only for this picture: on any other screen it would take
+  // Mitski's place as the next one. The browser's clock is set to early
+  // evening, so the countdown doesn't depend on when this runs.
+  test('show night', async ({ page }) => {
+    await login(page);
+    // Tall enough for the ticket and the evening's times.
+    await page.setViewportSize({ width: 1180, height: 860 });
+    const show = await trpcMutation<{ id: string }>(page.request, 'shows.create', {
+      ...TONIGHT,
+      clientToday: TONIGHT.date,
+    });
+    try {
+      await trpcMutation(page.request, 'shows.setPlan', { showId: show.id, ...TONIGHT_PLAN });
+      await page.clock.setFixedTime(TONIGHT_NOW);
+      await shoot(page, 'web-show-night-dark', async () => {
+        await openAs(page, 'dark', `/shows/${show.id}`);
+        await expect(page.getByTestId('evening-card')).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText('42m')).toBeVisible();
+        await expect(page.getByText('Until doors')).toBeVisible();
+      });
+    } finally {
+      await trpcMutation(page.request, 'shows.delete', { showId: show.id });
+    }
   });
 
   test('predicted setlist', async ({ page }) => {
@@ -528,7 +559,7 @@ test.describe('README screenshots (web)', () => {
       await page.getByRole('button', { name: 'Show me the show' }).click({ timeout: 20_000 });
       await expect(page.getByText('My Love Mine All Mine').first()).toBeVisible({ timeout: 20_000 });
       // Keep the tabs in frame but give the songs the rest of the screen.
-    }, 312);
+    }, page.getByRole('tab', { name: /^Setlist/ }));
   });
 
   test('discover', async ({ page }) => {
@@ -548,11 +579,14 @@ test.describe('README screenshots (web)', () => {
   });
 
   test('stats', async ({ page }) => {
+    // Tall enough for the top venues and artists: early in a year the chart
+    // above them is nearly empty.
+    await page.setViewportSize({ width: 1180, height: 860 });
     await shoot(page, 'web-stats-light', async () => {
       await openAs(page, 'light', '/shows?view=past');
       await expect(page.getByText('Fontaines D.C.').first()).toBeVisible({ timeout: 20_000 });
       await page.getByRole('button', { name: 'Stats', exact: true }).click();
       await expect(page.getByText(/Shows by month/)).toBeVisible();
-    });
+    }, page.locator('.sl-tiles'));
   });
 });
