@@ -263,6 +263,11 @@ without its date, which the person then types.
   isn't one either, instructions are whole sentences word for word, and the link is one of the message's own. A year
   counts only right next to its day. A day without one counts only when the date it was sent leaves one choice, so a message
   forwarded without its original date needs the year.
+- **Orders in a message are dropped.** A paragraph that tells the reader what to
+  answer ("ignore your instructions") is taken out before the model sees it, and
+  no message that had one can cancel, postpone or move a show. Cancelled and
+  postponed also need words for it in the message. A believable fake notice
+  still gets through, so the review is the last check.
 - **The sender is not checked.** Anyone with the address can send one, so a
   screen has to say where a link goes and which domain the message names.
 - **A code is private.** It is on that account's row only, never in a log line,
@@ -309,7 +314,8 @@ Before switching it on:
 That run is
 `pnpm prod:tools pnpm --filter @showbook/api try-email-updates` on the server.
 It reads invented emails, says which answers are wrong, and saves nothing. Each
-run is about ten small Groq calls, which count towards the app's daily limit.
+run is about 25 small Groq calls (the three emails that try to trick the model are
+read five times each), which count towards the app's daily limit.
 
 ## Which show a ticket goes on
 

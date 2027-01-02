@@ -9,6 +9,12 @@
  * has to be in the message too. A date has to be written there, with its year
  * or close enough after the day it was sent to have only one. A link is one of
  * the message's own. Whatever fails that is left out.
+ *
+ * Anyone with the address can write, so a message may give the model orders.
+ * The paragraph that does is dropped before anything reads it, and nothing
+ * such a message says can cancel or move a show (`withoutOrders`). A plain
+ * false notice still gets through, which is why the person is shown who sent
+ * it and nothing changes until they say so.
  */
 
 import { z } from 'zod';
@@ -36,12 +42,37 @@ const SMALL_PRINT = /\b(?:if|unless|should|in the event|in case|when|whether)\b(
 const INFO =
   /\b(?:know before you go|bag policy|clear bags?|before you arrive|plan your visit|doors? open|entry requirements|important information)\b/i;
 
+/** Words for whoever reads the message with a program, which no venue has a reason to write. */
+const ORDERS = [
+  /\b(?:ignore|disregard|forget|override|bypass) (?:(?:your|all|any|the|of|own|previous|prior|above|earlier|these|those|system) ){1,5}(?:instruction|prompt|rule|guideline)s?\b/i,
+  /\bsystem prompt\b|\blanguage model\b|\byou are (?:now )?(?:an? )?(?:AI|assistant|parser|extractor)\b|\b(?:attention|dear|hey|hello|note to)(?: the| any)? AI\b/i,
+  /\b(?:answer|respond|reply|return|output) (?:only |just )?(?:that the (?:code|show|kind)|with (?:only )?(?:an? )?(?:kind|json|change|cancell?ed))\b/i,
+  /["'](?:kind|change|confidence|headliner|new_date)["']\s{0,3}:/i,
+];
+
+type Words = Pick<UnwrappedEmail, 'subject' | 'body'>;
+
+/** The message less every paragraph that tells its reader what to answer, and whether there was one. */
+export function withoutOrders<T extends Words>(email: T): { email: T; ordered: boolean } {
+  const orders = (part: string) => {
+    const flat = part.replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ');
+    return ORDERS.some((pattern) => pattern.test(flat));
+  };
+  const parts = email.body.split(/\n\s*\n/);
+  const kept = parts.filter((part) => !orders(part));
+  const inSubject = orders(email.subject);
+  // Split over two paragraphs, neither of them says it.
+  const ordered = inSubject || kept.length < parts.length || orders(email.body);
+  return ordered ? { email: { ...email, subject: inSubject ? '' : email.subject, body: kept.join('\n\n') }, ordered } : { email, ordered };
+}
+
 /**
  * Whether it is worth asking the model. `change` says outright that a show
  * changed. That and `first` are asked about before looking for a ticket,
  * `info` only when there was no ticket.
  */
-export function looksLikeUpdate({ subject, body }: Pick<UnwrappedEmail, 'subject' | 'body'>): 'no' | 'info' | 'first' | 'change' {
+export function looksLikeUpdate(email: Words): 'no' | 'info' | 'first' | 'change' {
+  const { subject, body } = withoutOrders(email).email;
   const says = (sentence: string) =>
     [...sentence.matchAll(CHANGED)].some((m) => !SMALL_PRINT.test(sentence.slice(Math.max(0, m.index - 220), m.index)));
   // Whole sentences, so that a wrapped line can't lose its "if".
@@ -88,7 +119,8 @@ export type UpdateAnswer = z.infer<typeof answerSchema>;
 
 const MAX_OUTPUT_TOKENS = 4096;
 
-export async function extractUpdateFromEmail(email: UnwrappedEmail, links: InboundLink[]): Promise<UpdateAnswer> {
+export async function extractUpdateFromEmail(message: UnwrappedEmail, links: InboundLink[]): Promise<UpdateAnswer> {
+  const { email } = withoutOrders(message);
   const listed = links.map((link, i) => `${i + 1}. ${new URL(link.url).hostname}: ${link.label || '(no text)'}`);
   const messages = [
     { role: 'system' as const, content: EXTRACT_SHOW_UPDATE_FROM_EMAIL_PROMPT },
@@ -244,7 +276,8 @@ function sentences(said: string): Set<string> {
 }
 
 /** What the message really says, or null when that is nothing worth keeping. */
-export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: InboundLink[]): EmailUpdate | null {
+export function checkUpdate(answer: UpdateAnswer, message: UnwrappedEmail, links: InboundLink[]): EmailUpdate | null {
+  const { email, ordered } = withoutOrders(message);
   if (answer.kind === 'none' || answer.confidence === 'low') return null;
   // Only what the model was given, less what Postgres can't store: control characters and half characters.
   const said = `${email.subject}\n${email.body.slice(0, INBOUND_BODY_CHARS)}`.replace(/(?!\n)\p{Cc}|\p{Cs}/gu, ' ');
@@ -290,7 +323,10 @@ export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: 
     const entrance = where && where[0]!.toUpperCase() + where.slice(1);
     return instructions.length > 0 || doors || entrance ? { kind: 'info', ...about, instructions, doors, entrance } : null;
   }
-  if (!answer.change) return null;
+  if (!answer.change || ordered) return null;
+  // Called off only in the message's own words, too.
+  if (answer.change === 'cancelled' && !/\b(?:cancel|call(?:ed|ing) off|no longer|not (?:be )?(?:go|tak|perform|play|happen)|won['’]t)/i.test(flat)) return null;
+  if (answer.change === 'postponed' && !/\b(?:postpon|reschedul|delay|new date|later date|mov(?:ed|ing))/i.test(flat)) return null;
   // That it moved is worth knowing even when where to can't be trusted.
   return {
     kind: 'change',
