@@ -139,9 +139,12 @@ On the day of a show with a ticket, the iPhone app puts it on the lock screen
 and in the Dynamic Island. The website and iPad have the show's Overview.
 
 - It starts when the app is opened within four hours of the doors, or of the
-  start when the doors aren't known, and ends at the known end. Without a known
-  end it says "Started" and never that the show is over. iOS ends any after
-  eight hours.
+  start when the doors aren't known. Once the show is over the app takes it
+  away when it is next opened. Without a known end it says "Started" and never
+  that the show is over.
+- iOS ends any after eight hours and can leave that one on the lock screen for
+  four more. expo-widgets doesn't list an ended one, so signing out or hiding
+  the details can't change it. Patch that before this ships.
 - `livePlan` (`packages/shared/src/utils/live-plan.ts`) decides what it says.
   iOS draws it without running the app, so a countdown is iOS's own timer, and
   `later` is what to say once its moment has passed. Nothing updates it in the

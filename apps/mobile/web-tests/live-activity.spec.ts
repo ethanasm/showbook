@@ -141,17 +141,50 @@ test('Open tickets on the lock screen goes on to the seller', async ({ page }) =
   await expect(page).not.toHaveURL(/tickets=1/);
 });
 
+/** A plan on top of a page with no Live Activity of its own. */
 const FREE = {
   passAvailable: true, pass: null, passEmails: 0, emailImport: false, stores: [], webRefunded: false, followsOver: 0,
-  subscription: null,
+  subscription: {
+    state: 'none', stores: [], sandbox: false, testMode: false, pretend: false, webCheckout: false, soldOnWeb: true, appStoreKey: null,
+    period: null, endsAt: null, email: null, offer: { trialDays: 0, trialEndsAt: null, monthly: '$2.99', yearly: '$24.99' },
+  },
 };
-test('with plans on it is for Pro, and for the show the pass is on', async ({ page }) => {
+test('with plans on, Free: none', async ({ page }) => {
   await open(page, { stubs: { 'subscription.status': null, 'pass.status': { ...FREE, tier: 'free' } } });
   await expect(page.getByTestId('show-hero')).toBeVisible({ timeout: 15_000 });
   await page.clock.fastForward('02:00');
   await expect(page.getByTestId('live-activity-row')).toHaveCount(0);
   expect((await phone(page)).shown).toBeNull();
   await shoot(page, 'live-row-before', 'note-card');
+});
+
+const PLANS = [
+  ['Pro', { tier: 'pro' }, 1],
+  ['the pass on this show', { tier: 'pass', pass: { id: show.id } }, 1],
+  ['the pass on another show', { tier: 'pass', pass: { id: 'another' } }, 0],
+] as const;
+for (const [who, plan, rows] of PLANS) {
+  test(`with plans on, ${who}: ${rows ? 'on' : 'none'}`, async ({ page }) => {
+    await open(page, { stubs: { 'subscription.status': null, 'pass.status': { ...FREE, ...plan } } });
+    await expect(page.getByTestId('show-hero')).toBeVisible({ timeout: 15_000 });
+    if (!rows) await page.clock.fastForward('02:00');
+    await expect(page.getByTestId('live-activity-row')).toHaveCount(rows);
+  });
+}
+
+test('an account that has to subscribe gets none from its saved shows', async ({ page }) => {
+  await open(page, { stubs: { 'subscription.status': FREE.subscription } });
+  await page.clock.fastForward('02:00');
+  expect((await phone(page)).shown).toBeNull();
+});
+
+test('hidden, the button only opens the app, and a show without a seller has none to open', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('live-activity-row').click();
+  await page.getByText('Hide while locked').click();
+  await expect.poll(async () => (await phone(page)).shown?.links.button).toBe('showbook:///show/golden-hour');
+  await page.getByText('Show details').click();
+  await expect.poll(async () => (await phone(page)).shown?.links.button).toBe('showbook:///show/golden-hour?tickets=1');
 });
 
 test('works the same offline, from the saved copy', async ({ page }) => {

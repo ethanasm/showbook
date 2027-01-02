@@ -73,12 +73,14 @@ export default function ShowDetailScreen(
   const show = gone ? undefined : (query.data as ShowDetail | undefined);
 
   // "Open tickets" on the lock screen opens the app, which goes on from there.
-  const ticketUrl = !props.showIdProp && params.tickets === '1' ? show?.ticketUrl : null;
+  const toTickets = !props.showIdProp && params.tickets === '1' && show !== undefined;
+  const ticketUrl = show?.ticketUrl;
   React.useEffect(() => {
-    if (!ticketUrl) return;
+    if (!toTickets) return;
     router.setParams({ tickets: undefined });
+    if (!ticketUrl) return;
     Linking.openURL(ticketUrl).catch(() => showToast({ kind: 'error', text: "Couldn't open the ticket page." }));
-  }, [router, showToast, ticketUrl]);
+  }, [router, showToast, ticketUrl, toTickets]);
 
   const onBack = (): void => {
     if (router.canGoBack()) router.back();

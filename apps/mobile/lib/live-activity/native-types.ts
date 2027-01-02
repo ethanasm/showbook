@@ -6,7 +6,7 @@ export interface LiveActivityNative {
   running(): boolean;
   /**
    * Starts one, or updates the one there. `links` are where a tap on it and on
-   * its button lead; a running one keeps the first. 'off' when the person
+   * its button lead; a running one keeps its first `open`. 'off' when the person
    * turned Live Activities off for the app in Settings.
    */
   show(plan: LivePlan, links: { open: string; button: string }, staleAt: number | null): Promise<'on' | 'off'>;

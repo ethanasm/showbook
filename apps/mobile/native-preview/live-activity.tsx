@@ -32,7 +32,8 @@ const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
   const INK = '#161618';
   const SOFT = '#C9C9D1';
   const counting = props.countTo !== null && !env.isStale && Date.now() < props.countTo;
-  const says = props.countTo !== null || env.isStale ? props.later : props.pill;
+  const says = !props.hidden && (props.countTo !== null || env.isStale) ? props.later : props.pill;
+  const title = props.hidden && env.isStale ? props.later : props.title;
   const long = counting && props.countTo! - Date.now() >= 3600000;
   const timer = (size: number, color: string) => (
     <Text
@@ -86,7 +87,7 @@ const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
           <Spacer />
           {pill}
         </HStack>
-        {line(props.title, 19, 'bold', '#FFFFFF')}
+        {line(title, 19, 'bold', '#FFFFFF')}
         {line(props.place, 14, 'regular', SOFT)}
         {props.hidden ? null : (
           <HStack>
@@ -107,6 +108,13 @@ const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
         </HStack>
       </VStack>
     ),
+    // Apple Watch and CarPlay.
+    bannerSmall: (
+      <VStack alignment="leading" spacing={3} modifiers={[padding({ horizontal: 10, vertical: 8 }), frame({ maxWidth: 10000, alignment: 'leading' }), background('#17181F')]}>
+        {line(title, 15, 'bold', '#FFFFFF')}
+        {pill}
+      </VStack>
+    ),
     compactLeading: ticket,
     compactTrailing: counting ? timer(13, '#FFFFFF') : line(props.hidden ? 'Showbook' : says, 13, 'bold', '#FFFFFF'),
     minimal: ticket,
@@ -123,7 +131,7 @@ const showDay = createLiveActivity<Props>('ShowDay', (props, env) => {
     ),
     expandedBottom: (
       <VStack alignment="leading" spacing={3} modifiers={[frame({ maxWidth: 10000, alignment: 'leading' }), padding({ horizontal: 4 })]}>
-        {line(props.title, 18, 'bold', '#FFFFFF')}
+        {line(title, 18, 'bold', '#FFFFFF')}
         {line(props.place, 13, 'regular', SOFT)}
         {props.seat ? line(props.seat, 14, 'bold', '#FFFFFF') : null}
         {button(true)}
@@ -159,7 +167,9 @@ export const liveActivityNative: LiveActivityNative | null = isIPhone
         }
       },
       async end() {
-        await Promise.all(showDay.getInstances().map((one) => one.end('immediate')));
+        const ended = await Promise.allSettled(showDay.getInstances().map((one) => one.end('immediate')));
+        const failed = ended.find((one) => one.status === 'rejected');
+        if (failed) throw failed.reason;
       },
     }
   : null;

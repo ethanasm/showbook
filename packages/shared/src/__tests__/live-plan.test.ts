@@ -23,7 +23,7 @@ const say = (one: LiveShow, iso: string) => {
 describe('livePlan', () => {
   it('appears four hours before the doors and goes at the known end', () => {
     assert.equal(say(show, '2027-02-20T22:29:00Z'), null);
-    assert.equal(say(show, '2027-02-20T22:30:00Z'), 'to doors 02:30 | then Tonight | 02:30');
+    assert.equal(say(show, '2027-02-20T22:30:00Z'), 'to doors 02:30 | then Show day | 02:30');
     assert.equal(say(show, '2027-02-21T02:30:00Z'), 'Doors open | then Started | 03:00');
     assert.equal(say(show, '2027-02-21T03:00:00Z'), 'Live now | then Show ended | 07:00');
     assert.equal(say(show, '2027-02-21T07:00:00Z'), null);
@@ -39,7 +39,7 @@ describe('livePlan', () => {
     const noDoors = { ...show, clock: { ...clock, doors: null, doorsAt: null } };
     assert.equal(say(noDoors, '2027-02-21T01:00:00Z'), 'to start 03:00 | then Started | 03:00');
     const doorsOnly = { ...show, clock: { ...clock, start: null, startsAt: null } };
-    assert.equal(say(doorsOnly, '2027-02-21T02:31:00Z'), 'Doors open | then Tonight | ');
+    assert.equal(say(doorsOnly, '2027-02-21T02:31:00Z'), 'Doors open | then Doors open | ');
     assert.equal(say({ ...show, clock: { ...clock, doorsAt: null, startsAt: null } }, '2027-02-21T01:00:00Z'), null);
   });
 
@@ -73,7 +73,10 @@ describe('livePlan', () => {
     assert.equal(live.plan.title, 'Show tonight');
     assert.equal(live.plan.pill, 'Private');
     assert.equal(live.plan.countTo, null);
-    assert.equal(live.staleAt, null);
+    // Its title is true only until the show is over.
+    assert.deepEqual([live.plan.later, live.staleAt], ['Show ended', at(clock.endsAt)]);
+    const open = { ...show, clock: { ...clock, ends: null, endsAt: null } };
+    assert.equal(livePlan(open, { now: at('2027-02-21T01:48:00Z'), hidden: true })!.staleAt, at(clock.overAt));
   });
 });
 

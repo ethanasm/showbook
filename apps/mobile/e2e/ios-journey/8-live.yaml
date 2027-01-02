@@ -56,3 +56,8 @@ name: ios-journey-live
 - takeScreenshot: 15-live-private
 - launchApp:
     stopApp: false
+- runFlow:
+    file: open-link.yaml
+    env:
+      LINK: "showbook:///native-preview"
+      LANDS_ON: "activity running"

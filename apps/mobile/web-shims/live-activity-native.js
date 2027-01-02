@@ -8,7 +8,7 @@ export const liveActivityNative = phone
       running: () => Boolean(phone.shown),
       async show(plan, links, staleAt) {
         if (!phone.allowed) return 'off';
-        phone.shown = { plan, links: phone.shown?.links ?? links, staleAt };
+        phone.shown = { plan, links: { ...links, open: phone.shown?.links.open ?? links.open }, staleAt };
         return 'on';
       },
       async end() {

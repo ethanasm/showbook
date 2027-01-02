@@ -21,7 +21,7 @@ export interface LivePlan {
   countWords: string;
   countLabel: string;
   pill: string;
-  /** The pill once `staleAt` has passed and the app hasn't run since. */
+  /** The pill once `staleAt` has passed and the app hasn't run since; the title when hidden. */
   later: string;
   times: { label: string; value: string }[];
   foot: string;
@@ -93,18 +93,18 @@ export function livePlan(
         ? says('Started')
         : says('Live now', 'Show ended', endsAt)
       : doorsAt !== null && now < doorsAt
-        ? until(doorsAt, 'doors', day)
+        ? until(doorsAt, 'doors', 'Show day')
         : doorsAt === null && startsAt !== null
           ? until(startsAt, 'start', 'Started')
           : startsAt === null
-            ? says('Doors open', day)
+            ? says('Doors open')
             : says('Doors open', 'Started', startsAt);
 
   if (hidden) {
-    const { staleAt: _, ...still } = says('Private');
+    const { staleAt: over, ...still } = says('Private', 'Show ended', endsAt ?? ms(clock?.overAt));
     return {
       showId: show.id,
-      staleAt: null,
+      staleAt: over,
       plan: {
         hidden: true,
         title: `Show ${day.toLowerCase()}`,

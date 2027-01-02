@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { AppState } from 'react-native';
-import { nextLivePlan } from '@showbook/shared';
+import { needsSubscription, nextLivePlan } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
 import { useCachedQuery } from '@/lib/cache';
 import { homeHeadliner } from '@/lib/home-format';
@@ -58,18 +58,19 @@ function ForShow({ session }: { session: LiveSession }): null {
   });
   const access = useSubscription({ enabled: true });
   const { data } = shows;
-  const { plan, isLoading } = access;
+  const { plan, isLoading, failed: unknown, status } = access;
+  const held = !plan && needsSubscription(status);
 
   React.useEffect(() => {
-    if (!data || hidden === null || isLoading) return;
+    if (!data || hidden === null || isLoading || unknown) return;
     // Everything while nothing is sold, every show with Pro, and the pass's own.
-    const mine = data.filter((show) => !plan || plan.tier === 'pro' || plan.pass?.id === show.id);
+    const mine = data.filter((show) => !held && (!plan || plan.tier === 'pro' || plan.pass?.id === show.id));
     const next = nextLivePlan(
       mine.map((show) => ({ ...show, title: homeHeadliner(show) })),
       { now: Math.max(minute, opened), hidden, offline: !online },
     );
     session.sync(next).catch(failed);
-  }, [data, hidden, isLoading, minute, online, opened, plan, session]);
+  }, [data, held, hidden, isLoading, unknown, minute, online, opened, plan, session]);
 
   return null;
 }

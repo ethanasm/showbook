@@ -30,10 +30,11 @@ interface Store {
 const SHOW_KEY = 'showbook.live.show';
 const HIDDEN_KEY = 'showbook.live.hidden';
 
-export const liveLinks = (showId: string) => ({
-  open: `showbook:///show/${showId}`,
-  button: `showbook:///show/${showId}?tickets=1`,
-});
+/** Only a button that says "Open tickets" goes on to the seller. */
+export function liveLinks({ showId, plan }: LiveActivityPlan): { open: string; button: string } {
+  const open = `showbook:///show/${showId}`;
+  return { open, button: plan.button === 'Open tickets' ? `${open}?tickets=1` : open };
+}
 
 export function createLiveSession(native: LiveActivityNative, store: Store) {
   let now: LiveNow = { state: 'none', plan: null, hidden: null };
@@ -72,7 +73,7 @@ export function createLiveSession(native: LiveActivityNative, store: Store) {
     }
     const says = JSON.stringify(plan);
     if (running && says === shown) return;
-    const state = await native.show(plan.plan, liveLinks(plan.showId), plan.staleAt);
+    const state = await native.show(plan.plan, liveLinks(plan), plan.staleAt);
     if (state === 'on') await store.setItemAsync(SHOW_KEY, plan.showId);
     shown = state === 'on' ? says : null;
     set({ state, plan });
@@ -85,7 +86,8 @@ export function createLiveSession(native: LiveActivityNative, store: Store) {
       return () => listeners.delete(listener);
     },
     async load(): Promise<void> {
-      const hidden = (await store.getItemAsync(HIDDEN_KEY).catch(() => null)) === '1';
+      // A choice that can't be read may have been to hide.
+      const hidden = (await store.getItemAsync(HIDDEN_KEY).catch(() => '1')) === '1';
       if (now.hidden === null) set({ hidden });
     },
     async setHidden(hidden: boolean): Promise<void> {
@@ -99,9 +101,13 @@ export function createLiveSession(native: LiveActivityNative, store: Store) {
     /** At sign-out: nothing of this person stays on the phone, and the next one starts fresh. */
     leave: (): Promise<void> =>
       inTurn(async () => {
-        await apply(null, false);
-        set({ hidden: false });
-        await Promise.all([store.deleteItemAsync(SHOW_KEY), store.deleteItemAsync(HIDDEN_KEY)]);
+        try {
+          await apply(null, false).catch(() => apply(null, false));
+        } finally {
+          shown = null;
+          set({ state: 'none', plan: null, hidden: false });
+          await Promise.allSettled([store.deleteItemAsync(SHOW_KEY), store.deleteItemAsync(HIDDEN_KEY)]);
+        }
       }),
   };
 }

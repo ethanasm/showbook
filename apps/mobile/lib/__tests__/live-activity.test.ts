@@ -29,7 +29,7 @@ function phone({ allowed = true, kept = {} as Record<string, string> } = {}) {
     setItemAsync: async (key: string, value: string) => void (kept[key] = value),
     deleteItemAsync: async (key: string) => void delete kept[key],
   };
-  return { session: createLiveSession(native, store), ios, calls, kept, again: () => createLiveSession(native, store) };
+  return { session: createLiveSession(native, store), ios, calls, kept, native, again: () => createLiveSession(native, store) };
 }
 
 test('starts once, updates only what changed, and ends with the show', async () => {
@@ -121,6 +121,34 @@ test('hiding is remembered on the phone', async () => {
   assert.equal(reopened.now().hidden, true);
 });
 
-test('both links stay in the app', () => {
-  assert.deepEqual(liveLinks('a'), { open: 'showbook:///show/a', button: 'showbook:///show/a?tickets=1' });
+test('a choice that cannot be read hides', async () => {
+  const { kept, again } = phone();
+  Object.defineProperty(kept, 'showbook.live.hidden', { get: () => { throw new Error('locked'); } });
+  const session = again();
+  await session.load();
+  assert.equal(session.now().hidden, true);
+});
+
+test('signing out tries twice, and forgets the person either way', async () => {
+  for (const failures of [1, 2]) {
+    const { session, ios, kept, native } = phone();
+    await session.sync(plan('a'));
+    let left = failures;
+    const end = native.end;
+    native.end = async () => {
+      if (left-- > 0) throw new Error('busy');
+      await end();
+    };
+    const leaving = session.leave();
+    if (failures === 1) await leaving;
+    else await assert.rejects(leaving);
+    assert.equal(ios.on, failures === 2);
+    assert.deepEqual([kept, session.now()], [{}, { state: 'none', plan: null, hidden: false }]);
+  }
+});
+
+test('only "Open tickets" goes on to the seller', () => {
+  const button = (words: string) => liveLinks({ showId: 'a', staleAt: null, plan: { button: words } } as unknown as LiveActivityPlan);
+  assert.deepEqual(button('Open tickets'), { open: 'showbook:///show/a', button: 'showbook:///show/a?tickets=1' });
+  for (const words of ['Open show', 'Unlock Showbook']) assert.equal(button(words).button, 'showbook:///show/a');
 });

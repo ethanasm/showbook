@@ -1,10 +1,16 @@
-/** Updates the test widget, and shows what iOS says it has. */
+/** Updates the test widget, and shows what iOS says it has of that and of the Live Activity. */
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { liveActivityNative } from '@/lib/live-activity/native';
 import { nextShow } from '@/lib/native-preview-countdown';
 
 export default function NativePreview(): React.JSX.Element {
   const [result, setResult] = React.useState('nothing yet');
+  const [live, setLive] = React.useState('');
+  React.useEffect(() => {
+    const timer = setInterval(() => setLive(liveActivityNative?.running() ? 'activity running' : 'no activity'), 1_000);
+    return () => clearInterval(timer);
+  }, []);
   const show = (status: string) => async () => {
     try {
       nextShow.updateSnapshot({ title: 'Test show', status });
@@ -22,6 +28,7 @@ export default function NativePreview(): React.JSX.Element {
         </Pressable>
       ))}
       <Text testID="preview-result">{result}</Text>
+      <Text>{live}</Text>
     </View>
   );
 }

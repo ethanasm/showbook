@@ -56,10 +56,14 @@ test('before the doors every place counts down', () => {
   assert.equal(drawn.expandedBottom, 'Golden Hour | Greek Theatre · Berkeley | Row 9 | Open tickets');
 });
 
+test('a watch or a car gets the title and the countdown', () => {
+  assert.equal(draw().bannerSmall, 'Golden Hour | timer | to doors');
+});
+
 test('once its moment has passed without the app, it stops counting', () => {
   const drawn = draw(false, { isStale: true });
-  assert.match(drawn.banner!, /^SHOWBOOK \| (Tonight|Today) \| Golden Hour/);
-  assert.match(drawn.compactTrailing!, /^(Tonight|Today)$/);
+  assert.match(drawn.banner!, /^SHOWBOOK \| Show day \| Golden Hour/);
+  assert.match(drawn.compactTrailing!, /^Show day$/);
 });
 
 test('hidden, no place names the show', () => {
@@ -67,4 +71,5 @@ test('hidden, no place names the show', () => {
   assert.doesNotMatch(JSON.stringify(drawn), /Golden|Greek|Row 9|6:30|timer/);
   assert.match(drawn.banner!, /Private \| Show (tonight|today) \| Unlock to see your plan\. \| Unlock Showbook$/);
   assert.equal(drawn.compactTrailing, 'Showbook');
+  assert.match(draw(true, { isStale: true }).banner!, /Private \| Show ended/);
 });
