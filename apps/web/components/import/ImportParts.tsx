@@ -26,10 +26,10 @@ export function Source({ icon, title, children }: { icon: ReactNode; title: stri
   );
 }
 
-export function Choice({ checked, onPick, label, detail }: { checked: boolean; onPick: () => void; label: string; detail?: string }) {
+export function Choice({ checked, onPick, label, detail, name = "import-choice" }: { checked: boolean; onPick: () => void; label: string; detail?: string; name?: string }) {
   return (
     <label className={`imp-choice${checked ? " imp-choice--on" : ""}`}>
-      <input type="radio" name="import-choice" checked={checked} onChange={onPick} />
+      <input type="radio" name={name} checked={checked} onChange={onPick} />
       <span>
         <strong>{label}</strong>
         {detail && <span>{detail}</span>}

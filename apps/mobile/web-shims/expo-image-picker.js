@@ -1,4 +1,5 @@
-// No-op image picker for the web target.
+// Image picker for the web target: cancelled, unless a test left a picture's
+// data URL in `window.__pickedImage`.
 
 const MediaTypeOptions = { All: 'All', Images: 'Images', Videos: 'Videos' };
 const MediaType = { Images: 'images', Videos: 'videos' };
@@ -9,7 +10,10 @@ const PermissionStatus = {
 };
 
 async function launchImageLibraryAsync(_options) {
-  return { canceled: true, assets: null };
+  const uri = typeof window === 'undefined' ? undefined : window.__pickedImage;
+  if (!uri) return { canceled: true, assets: null };
+  const [head, base64] = uri.split(',');
+  return { canceled: false, assets: [{ uri, base64, mimeType: head.slice(5).split(';')[0] }] };
 }
 
 async function launchCameraAsync(_options) {

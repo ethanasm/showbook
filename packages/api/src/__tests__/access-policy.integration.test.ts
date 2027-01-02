@@ -33,6 +33,7 @@ import { runAsUser, runForTarget } from '../cost-actor';
 import { PlanRequiredError } from '../daily-limit';
 import { forwardingAddress, inboundEmailConfig } from '../inbound-email/config';
 import { processInboundEmail } from '../inbound-email/process';
+import { readFlyer } from '../flyer';
 import { recordPerformance } from '../performances';
 import { admitPassUse, claimPass, extendPass, passShows, prepareSetlist, restorePass } from '../show-pass';
 import { chargePaidCall, reserveLlmSpend, takeFestivalFill, takeSetlistFmCall, takeTicketmasterCall } from '../spend';
@@ -248,6 +249,30 @@ describe('00D the pass', () => {
     const held = (await passOf(id))!.showId!;
     // The reply got lost: asking again for the same show succeeds.
     assert.equal((await claimPass(db, id, held, NOW)).showId, held);
+  });
+
+  it('reads one flyer on a pass, and the same picture again for free', async () => {
+    const id = await account('flyer', ['flyer']);
+    const reads: string[] = [];
+    let limit = false;
+    const charge = async () => {
+      if (limit) throw new Error('daily limit');
+    };
+    const read = (image: string, fail = false) =>
+      readFlyer(db, id, image, async (sent) => {
+        reads.push(sent);
+        if (fail) throw new Error('timeout');
+        return { title: 'Rent', kind: 'theatre', link: null, stops: [] };
+      }, charge);
+    await claimPass(db, id, showId('flyer'), new Date());
+    // The day's limit takes nothing off the pass.
+    limit = true;
+    await assert.rejects(read('zero'), /daily limit/);
+    limit = false;
+    await assert.rejects(read('one', true), /timeout/);
+    assert.equal((await read('one')).title, 'Rent');
+    await assert.rejects(read('two'), (err: unknown) => err instanceof PlanRequiredError);
+    assert.deepEqual(reads, ['one', 'one']);
   });
 
   it("refuses another account's show, a show that is over, and one without a date", async () => {
@@ -515,7 +540,7 @@ describe('00D forwarded mail', () => {
   const DOMAIN = 'in.example.test';
   const mail = (id: string) =>
     Buffer.from(
-      `From: Ticketmaster <orders@ticketmaster.com>\r\nTo: x@${DOMAIN}\r\nSubject: Your ticket order confirmation\r\nMessage-ID: <${id}@mail.test>\r\nContent-Type: text/plain\r\n\r\nYou're going! Order confirmation. Seats: Row A. Venue: Hall. Total $50.\r\n`,
+      `From: Ticketmaster <orders@ticketmaster.com>\r\nTo: x@${DOMAIN}\r\nSubject: Your ticket order confirmation\r\nMessage-ID: <${id.replace(' ', '.')}@mail.test>\r\nContent-Type: text/plain\r\n\r\nYou're going! Order confirmation. Seats: Row A. Venue: Hall. Total $50. Order ${id.split(' ')[0]}.\r\n`,
     );
   let reads = 0;
   const deliver = async (userId: string, token: string, id: string, headliner = 'The Band') => {
@@ -559,6 +584,8 @@ describe('00D forwarded mail', () => {
     assert.equal(reads, 5);
     assert.equal((await deliver(id, token, 'p6')).outcome, 'pro_required');
     assert.equal(reads, 5);
+    // The third one forwarded again isn't a sixth email.
+    assert.equal((await deliver(id, token, 'p3 again')).outcome, 'merged');
   });
 });
 

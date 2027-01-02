@@ -17,6 +17,7 @@ import {
   selectionCounts,
   setAllSelected,
   isReviewRoute,
+  unreadRoute,
   newsRoute,
   shouldAnnounce,
   ticketRoute,
@@ -91,7 +92,7 @@ describe('email forwarding copy', () => {
   });
 
   it('announces only when more tickets are waiting than last time', () => {
-    assert.deepEqual(['/integrations/email', ticketRoute('t1'), newsRoute('n1'), '/shows'].map(isReviewRoute), [true, true, true, false]);
+    assert.deepEqual(['/integrations/email', ticketRoute('t1'), newsRoute('n1'), unreadRoute('u1'), '/shows'].map(isReviewRoute), [true, true, true, true, false]);
     assert.equal(shouldAnnounce(0, 0), false);
     assert.equal(shouldAnnounce(2, 0), true);
     assert.equal(shouldAnnounce(2, 2), false);

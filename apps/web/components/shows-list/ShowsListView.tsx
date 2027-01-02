@@ -160,8 +160,8 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
 
   // Forwarded tickets arrive with nobody signed in; this is where the user
   // finds out some are waiting. Zero on servers without email forwarding.
-  const forwardedPending =
-    trpc.emailForwarding.pendingCount.useQuery(undefined, { staleTime: 60_000 }).data?.count ?? 0;
+  const forwarded = trpc.emailForwarding.pendingCount.useQuery(undefined, { staleTime: 60_000 }).data;
+  const forwardedPending = (forwarded?.count ?? 0) + (forwarded?.unread ?? 0);
   // The Import menu offers forwarding only where the server has an inbound
   // mail domain; elsewhere the Settings row it links to does not exist.
   const forwardingAvailable =

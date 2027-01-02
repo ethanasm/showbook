@@ -95,9 +95,11 @@ export const FORWARDING_ROUTE = '/integrations/email';
 export const ticketRoute = (id: string) => `/integrations/ticket/${id}` as const;
 /** One presale, venue message or change of plans. */
 export const newsRoute = (id: string) => `/integrations/news/${id}` as const;
+/** One that arrived and couldn't be read. */
+export const unreadRoute = (id: string) => `/integrations/unread/${id}` as const;
 /** Where the waiting tickets are already in front of the person. */
 export const isReviewRoute = (path: string): boolean =>
-  path === FORWARDING_ROUTE || path.startsWith(ticketRoute('')) || path.startsWith(newsRoute(''));
+  path === FORWARDING_ROUTE || [ticketRoute, newsRoute, unreadRoute].some((route) => path.startsWith(route('')));
 /** The one-time inbox scan, the other way tickets come in by mail. */
 export const GMAIL_SCAN_ROUTE = '/integrations/gmail';
 
