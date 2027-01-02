@@ -36,7 +36,7 @@ test('marks the show once and Undo takes it back', async ({ page }) => {
     el.click();
     el.click();
   });
-  await expect(page.getByText('Marked as Went')).toBeVisible();
+  await expect(page.getByText('Marked as Attended')).toBeVisible();
   expect(sent).toEqual(['past']);
   // Still there after the usual few seconds.
   await page.waitForTimeout(6_000);
@@ -64,7 +64,7 @@ test('offline it is kept for later, and Undo still works', async ({ page }) => {
   await page.goto(`/show/${UPCOMING_ID}`);
   await openOptions(page);
   await page.getByTestId('action-mark-went').click();
-  await expect(page.getByText(/^Marked as Went\. .*back online/)).toBeVisible();
+  await expect(page.getByText(/^Marked as Attended\. .*back online/)).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText(/^Back to Have tickets\. .*back online/)).toBeVisible();
   await openOptions(page);
@@ -90,7 +90,7 @@ test('from an artist page the rows follow, and each show keeps its own Undo', as
   await expect.poll(() => rows.map((r) => r.state)).toEqual(['ticketed', 'past']);
 });
 
-test('the row stays Went while the save is on its way', async ({ page }) => {
+test('the row stays Attended while the save is on its way', async ({ page }) => {
   await seedSession(page);
   const row = userShow('00000000-0000-4000-8000-000000000401', daysFromToday(0), 'ticketed', 'Tonight') as {
     id: string;
@@ -118,7 +118,7 @@ test('the row stays Went while the save is on its way', async ({ page }) => {
   expect(reads).toBe(before);
   await expect(page.getByText(/^Have tickets/)).toHaveCount(0);
   release();
-  await expect(page.getByText('Marked as Went')).toBeVisible();
+  await expect(page.getByText('Marked as Attended')).toBeVisible();
   await expect.poll(() => reads).toBeGreaterThan(before);
   await expect(page.getByText(/^Have tickets/)).toHaveCount(0);
 });

@@ -54,8 +54,18 @@ name: ios-journey-save
 - pressKey: Enter
 - scrollUntilVisible:
     element:
+      id: "add-continue"
+    direction: DOWN
+    visibilityPercentage: 100
+    waitToSettleTimeoutMs: 500
+    timeout: 180000
+- tapOn:
+    id: "add-continue"
+- scrollUntilVisible:
+    element:
       id: "save-show"
-    direction: UP
+    direction: DOWN
+    visibilityPercentage: 100
     waitToSettleTimeoutMs: 500
     timeout: 180000
 - tapOn:

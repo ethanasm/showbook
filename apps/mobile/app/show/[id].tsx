@@ -23,7 +23,8 @@ import { useTheme } from '@/lib/theme';
 import { useFeedback } from '@/lib/feedback';
 import { trpc } from '@/lib/trpc';
 import { useNetwork } from '@/lib/network';
-import { useCatchUp } from '@showbook/shared/hooks';
+import { useCatchUp, useReadTogether } from '@showbook/shared/hooks';
+import { useScheduleRead } from '@/components/schedule';
 import { CACHE_DEFAULTS } from '@/lib/cache';
 
 export interface ShowDetailScreenProps {
@@ -62,13 +63,8 @@ export default function ShowDetailScreen(
     },
   );
   const gone = query.error?.data?.code === 'NOT_FOUND';
-  const copy = useCatchUp({
-    id: showId,
-    online: useNetwork().online,
-    savedAt: query.dataUpdatedAt,
-    error: query.error,
-    refetch: query.refetch,
-  });
+  const page = useReadTogether(query, useScheduleRead(showId));
+  const copy = useCatchUp({ id: showId, online: useNetwork().online, ...page });
 
   const show = gone ? undefined : (query.data as ShowDetail | undefined);
 
@@ -112,7 +108,7 @@ export default function ShowDetailScreen(
         <ShowDetailTabsView
           show={show}
           onBack={embedded ? undefined : onBack}
-          savedAt={query.dataUpdatedAt}
+          savedAt={page.savedAt}
           copy={copy}
           initialTab={
             typeof params.tab === 'string'

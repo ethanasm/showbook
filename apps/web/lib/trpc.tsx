@@ -29,12 +29,15 @@ function getBaseUrl() {
 // `dailyLimitToast: false` silences only the "daily limit reached" toast,
 // for mutations whose screen shows the DailyLimitNotice itself; their
 // other errors still toast.
+// `inlineError: true` is for a mutation whose screen shows its failures
+// itself: no generic error toast, but the demo and daily-limit ones stay.
 declare module '@tanstack/react-query' {
   interface Register {
     mutationMeta: {
       successToast?: string;
       errorToast?: string | false;
       dailyLimitToast?: false;
+      inlineError?: boolean;
     };
   }
 }
@@ -51,6 +54,12 @@ function defaultErrorMessage(err: unknown): string {
   return 'Something went wrong';
 }
 
+/** One error at a time for each thing acted on. */
+function errorToastId(key: readonly unknown[] | undefined, variables: unknown): string {
+  const { showId, announcementId, venueId, performerId } = (variables ?? {}) as Record<string, unknown>;
+  return `error-${JSON.stringify([key, showId ?? announcementId ?? venueId ?? performerId])}`;
+}
+
 export function TRPCProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [queryClient] = useState(
@@ -64,13 +73,15 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
           },
         }),
         mutationCache: new MutationCache({
-          onSuccess: (_data, _vars, _ctx, mutation) => {
+          onSuccess: (_data, vars, _ctx, mutation) => {
+            // It worked this time, so the last failure is out of date.
+            toast.dismiss(errorToastId(mutation.options.mutationKey, vars));
             const msg = mutation.meta?.successToast;
             if (typeof msg === 'string' && msg.length > 0) {
               toast.success(msg);
             }
           },
-          onError: (err, _vars, _ctx, mutation) => {
+          onError: (err, vars, _ctx, mutation) => {
             // Every write in the shared demo account is refused the same way,
             // so say that instead of each screen's own failure message.
             if (isDemoReadOnly(err)) {
@@ -97,10 +108,11 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
               });
               return;
             }
+            if (mutation.meta?.inlineError) return;
             const msg = typeof override === 'string' && override.length > 0
               ? override
               : defaultErrorMessage(err);
-            toast.error(msg);
+            toast.error(msg, { id: errorToastId(mutation.options.mutationKey, vars) });
           },
         }),
         defaultOptions: {

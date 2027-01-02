@@ -79,7 +79,7 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
   // Somebody else in the house is editing it meanwhile.
   const editing = await signIn(browser, baseURL!, fan);
   await editing.goto(`/add?editId=${showId}`);
-  await expect(editing.getByLabel('Date', { exact: true })).toHaveValue(first);
+  await expect(editing.getByLabel('Performance date', { exact: true })).toHaveValue(first);
 
   // The seller moves it, and is read again the night after.
   await readSeller(listing(tag, second, 'rescheduled'));
@@ -89,7 +89,6 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
 
   // Correcting the seat in the form from before doesn't put the old date back.
   mine.seat = 'Balcony D 102';
-  await editing.getByRole('button', { name: /^More details/ }).click();
   await editing.getByLabel('Seat').fill(mine.seat);
   await editing.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(stored).toMatchObject([{ ...mine, date: second }]);
@@ -131,6 +130,10 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
   await expect(change(fresh)).toContainText('Date pending');
   await expect(change(fresh).getByRole('button', { name: 'Got it' })).toHaveCount(0);
 
+  const list = await signIn(browser, baseURL!, fan);
+  await list.goto('/shows?view=upcoming');
+  await expect(list.getByTestId('date-tbd-rail').getByRole('link', { name: new RegExp(`Mover ${tag}`) })).toBeVisible();
+
   // Cancelled, twice over. The purchase stays.
   await readSeller(listing(tag, second, 'cancelled'));
   await readSeller(listing(tag, second, 'cancelled'));
@@ -151,6 +154,42 @@ test('04B a moved, postponed and cancelled show keeps its ticket and says so onc
   await expect(fresh.getByRole('button', { name: 'Subscribe privately' })).toBeVisible();
   expect((await fetch(url)).status).toBe(404);
   expect((await call(request, fan, 'schedule.subscribe')).url).not.toBe(url);
+});
+
+test('04B a page left open without a connection catches up with a move and a cancellation', async ({ browser, baseURL, request }) => {
+  const tag = randomUUID().slice(0, 8);
+  const showId = await ticketToListed(request, fan, tag, first);
+  const page = await signIn(browser, baseURL!, fan);
+  await page.goto(`/shows/${showId}`);
+  await expect(page.getByRole('link', { name: /Private calendar/ })).toBeVisible();
+  const strip = page.getByTestId('offline-strip');
+  const missed = async (status: string) => {
+    await page.context().setOffline(true);
+    await expect(strip).toContainText('Offline');
+    await readSeller(listing(tag, second, status));
+  };
+
+  await missed('rescheduled');
+  await page.context().setOffline(false);
+  await expect(change(page)).toContainText('Schedule changed');
+  await expect(page.getByTestId('show-status')).toHaveText('Rescheduled');
+  await expect(strip).toHaveCount(0);
+
+  // The first tries fail: the page says that it is still checking.
+  await missed('cancelled');
+  await page.route('**/api/trpc/**schedule.forShow**', (route) => route.abort());
+  await page.context().setOffline(false);
+  await expect(strip).toContainText('Checking for changes');
+  await expect(change(page)).toContainText('Schedule changed');
+  await page.unroute('**/api/trpc/**schedule.forShow**');
+  await expect(change(page)).toContainText('Show cancelled', { timeout: 30_000 });
+  await expect(change(page).getByRole('button', { name: 'Got it' })).toHaveCount(0);
+  await expect(page.getByTestId('refund-card')).toBeVisible();
+  await expect(strip).toHaveCount(0);
+
+  const fresh = await signIn(browser, baseURL!, fan);
+  await fresh.goto(`/shows/${showId}`);
+  await expect(change(fresh)).toContainText('Show cancelled');
 });
 
 test('04B a move somebody forwards is asked about, then goes on the ticket once', async ({ browser, baseURL, request }) => {

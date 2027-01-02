@@ -15,7 +15,8 @@ import {
   paramString,
   parsePerformersJson,
   validateShowForm,
-  walletSourceRefs,
+  createFields,
+  startTimeFor,
   type ChatParse,
 } from '../addShow';
 import { emptyShowFormValues } from '../showForm';
@@ -70,14 +71,15 @@ describe('dateStatus', () => {
 });
 
 describe('addSaveLabel', () => {
-  it('names the destination', () => {
-    assert.equal(addSaveLabel('2027-02-07', NOW), 'Add to Upcoming');
-    assert.equal(addSaveLabel('8/5/2018', NOW), 'Add to Logbook');
+  it('says what is saved: a watch, a ticket or a past show', () => {
+    assert.equal(addSaveLabel('2027-02-07', false, NOW), 'Save watch');
+    assert.equal(addSaveLabel('2027-02-07', true, NOW), 'Save ticket');
+    assert.equal(addSaveLabel('8/5/2018', true, NOW), 'Add to Logbook');
   });
 
-  it('falls back with no usable date', () => {
-    assert.equal(addSaveLabel('', NOW), 'Add show');
-    assert.equal(addSaveLabel('soon', NOW), 'Add show');
+  it('a show with no date is a watch', () => {
+    assert.equal(addSaveLabel('', true, NOW), 'Save watch');
+    assert.equal(addSaveLabel('soon', false, NOW), 'Save watch');
   });
 });
 
@@ -105,6 +107,13 @@ describe('validateShowForm', () => {
     );
     assert.deepEqual(result.errors, {});
     assert.equal(result.date, '2027-02-07');
+  });
+
+  it('refuses a number of tickets it cannot save, and takes an empty one', () => {
+    const problem = (ticketCount: string) =>
+      validateShowForm(emptyShowFormValues({ ticketCount }), NOW).errors.ticketCount;
+    for (const bad of ['0', '2.5', '-1', '1000', 'two']) assert.ok(problem(bad), bad);
+    for (const good of ['', ' 2 ', '999']) assert.equal(problem(good), undefined, good);
   });
 
   it('flags missing fields with a kind-specific title noun', () => {
@@ -398,19 +407,76 @@ describe('a festival being added while it is on', () => {
   // NOW is 2026-12-09.
   it('goes to Upcoming until its last day has passed', () => {
     assert.equal(dateStatus('2026-12-08', NOW, '2026-12-10').line, 'on now → Upcoming');
-    assert.equal(addSaveLabel('2026-12-08', NOW, '2026-12-10'), 'Add to Upcoming');
+    assert.equal(addSaveLabel('2026-12-08', false, NOW, '2026-12-10'), 'Save watch');
     assert.equal(hasTicketsForCreate('2026-12-08', true, NOW, '2026-12-10'), true);
     assert.equal(dateStatus('2026-12-06', NOW, '2026-12-08').timing, 'past');
   });
 });
 
-describe('walletSourceRefs', () => {
-  const pass = { serialNumber: 'w1', passTypeIdentifier: '', date: '2026-12-20', startTime: '19:30' };
-  const wallet = { passTypeIdentifier: null, serialNumber: 'w1', importedAt: NOW.toISOString() };
+const PASS = { serialNumber: 's1', passTypeIdentifier: 'pass.x', date: '2026-12-20', startTime: '19:30' };
 
-  it("sends the start with the pass's own day only", () => {
-    assert.deepEqual(walletSourceRefs(pass, '2026-12-20', NOW), { wallet, startTime: '19:30' });
-    assert.deepEqual(walletSourceRefs(pass, '2026-12-21', NOW), { wallet });
-    assert.deepEqual(walletSourceRefs({ ...pass, startTime: '' }, '2026-12-20', NOW), { wallet });
+describe('startTimeFor', () => {
+  it('keeps the start a pass gave for the day it gave', () => {
+    assert.equal(startTimeFor('19:30', '2026-12-20', PASS, NOW), '19:30');
+    assert.equal(startTimeFor('19:30', '', PASS, NOW), '19:30');
+    assert.equal(startTimeFor('19:30', '2026-12-21', PASS, NOW), '');
+  });
+
+  it('keeps one that was typed, whatever the day', () => {
+    assert.equal(startTimeFor('20:00', '2026-12-21', PASS, NOW), '20:00');
+    assert.equal(startTimeFor('20:00', '2026-12-21', null, NOW), '20:00');
+  });
+});
+
+describe('createFields', () => {
+  const values = emptyShowFormValues({
+    title: 'Wolf Parade', venueQuery: 'Castro', date: '2027-02-07', seat: 'GA', pricePaid: '40',
+  });
+  const options = { hasTickets: true, undated: false, startTime: '7:30 PM', wallet: null };
+
+  it('sends the ticket with its seat, price and start', () => {
+    const sent = createFields(values, options, NOW);
+    assert.equal(sent.date, '2027-02-07');
+    assert.ok('seat' in sent && sent.seat === 'GA' && sent.pricePaid === '40' && sent.hasTickets);
+    assert.deepEqual(sent.sourceRefs, { startTime: '19:30' });
+  });
+
+  it('leaves the seat and price of a show with no ticket behind', () => {
+    const sent = createFields(values, { ...options, hasTickets: false }, NOW);
+    assert.ok(!('seat' in sent) && !('pricePaid' in sent));
+    assert.ok('hasTickets' in sent && sent.hasTickets === false);
+  });
+
+  it('keeps them for a past show, which is not asked', () => {
+    const sent = createFields({ ...values, date: '2020-02-07' }, { ...options, hasTickets: false }, NOW);
+    assert.ok('seat' in sent && sent.seat === 'GA' && !('hasTickets' in sent));
+  });
+
+  it('a show with no night picked sends none of it', () => {
+    const sent = createFields({ ...values, date: '' }, { ...options, undated: true }, NOW);
+    assert.equal(sent.date, null);
+    for (const key of ['seat', 'ticketCount', 'pricePaid', 'endDate', 'hasTickets', 'sourceRefs']) assert.ok(!(key in sent), key);
+  });
+
+  it('says where a Wallet show came from, with no start for a festival', () => {
+    const wallet = { passTypeIdentifier: 'pass.x', serialNumber: 's1', importedAt: NOW.toISOString() };
+    const sent = createFields(values, { ...options, startTime: '19:30', wallet: PASS }, NOW);
+    assert.deepEqual('sourceRefs' in sent && sent.sourceRefs, { wallet, startTime: '19:30' });
+    const fest = createFields({ ...values, kind: 'festival', endDate: '2027-02-08' }, { ...options, wallet: PASS }, NOW);
+    assert.deepEqual('sourceRefs' in fest && fest.sourceRefs, { wallet });
+    assert.ok('endDate' in fest && fest.endDate === '2027-02-08');
+  });
+});
+
+describe('validateShowForm with no date, and with a time', () => {
+  const base = emptyShowFormValues({ title: 'Rent', venueQuery: 'Orpheum', kind: 'theatre' });
+  it('asks for no date once it is left for later', () => {
+    assert.deepEqual(validateShowForm(base, NOW, { undated: true }).errors, {});
+    assert.ok(validateShowForm(base, NOW).errors.date);
+  });
+  it('refuses a time that could be morning or evening', () => {
+    const dated = { ...base, date: '2027-02-07' };
+    assert.equal(validateShowForm(dated, NOW, { startTime: '7:30' }).errors.time, 'Try 7:30 PM');
+    assert.deepEqual(validateShowForm(dated, NOW, { startTime: '7:30 pm' }).errors, {});
   });
 });

@@ -72,7 +72,11 @@ export function WatchButton({
     return () => watch({ performanceId: chosenId });
   }
 
+  // The list of nights says what went wrong itself. The button alone can't.
+  const meta = { inlineError: choosing };
+
   const watchMutation = trpc.discover.watchlist.useMutation({
+    meta,
     onSuccess: () => {
       onToggle(announcementId, true);
       invalidateSidebarCounts();
@@ -91,6 +95,7 @@ export function WatchButton({
   });
 
   const unwatchMutation = trpc.discover.unwatchlist.useMutation({
+    meta,
     onSuccess: (result) => {
       // Marked as ticketed since this page loaded: the show stays.
       onToggle(announcementId, !result.success);

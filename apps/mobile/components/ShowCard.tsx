@@ -73,7 +73,7 @@ export interface ShowCardShow {
 }
 
 /**
- * Datebook status line ("Ticketed · in 45 days", "Went · 6 weeks ago"),
+ * Datebook status line ("Ticketed · in 45 days", "Attended · 6 weeks ago"),
  * from `rowStatus` in lib/shows-timeline.ts. When a row passes one, the
  * comfortable layout drops its kind / state badge row: the kind is the date
  * tile's tint and the state is this line.

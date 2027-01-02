@@ -393,10 +393,15 @@ describe('the pass and the private calendar', () => {
     const cancelled = (await read())!;
     assert.deepEqual([cancelled.SEQUENCE, cancelled.STATUS, cancelled.DTSTART], ['2', 'CANCELLED', '20310321T020000Z']);
     assert.equal((await t.page(now)).change!.passRestored, true);
+    for (const key of Object.keys(PLANS)) delete process.env[key];
+    assert.equal((await t.page(now)).change!.passRestored, false, 'nobody offers a pass where everything is open already');
+    Object.assign(process.env, PLANS);
     assert.equal((await t.show()).pricePaid, '120.00');
 
     await claimPass(db, t.userId, fakeUuid(PREFIX, 'unrelated'), now);
     await t.list({ ...MOVED, status: 'cancelled', seenAt: later(6) });
+    const { passRestored, passUsedSince } = (await t.page(now)).change!;
+    assert.deepEqual([passRestored, passUsedSince], [false, true], 'it no longer offers a pass that is used');
     const [pass] = await db.select().from(showPasses).where(eq(showPasses.userId, t.userId));
     assert.equal(pass!.showId, fakeUuid(PREFIX, 'unrelated'));
     assert.equal(await t.push(), 1, 'the cancellation, which took the place of the move');
@@ -426,6 +431,9 @@ describe('who can read a calendar', () => {
     await db.update(users).set({ approved: false }).where(eq(users.id, t.userId));
     assert.equal(await readFeed(db, token, SEEN), null);
     await db.update(users).set({ approved: true }).where(eq(users.id, t.userId));
+    process.env.BILLING_MODE = 'test';
+    assert.equal(await readFeed(db, token, SEEN), null, 'they have to subscribe first, so Settings is closed to them');
+    delete process.env.BILLING_MODE;
     for (let i = 1; i < 30; i++) await readFeed(db, token, SEEN);
     await assert.rejects(readFeed(db, token, SEEN), FeedBusyError);
   });
@@ -452,6 +460,20 @@ describe('postponed past its old date', () => {
     assert.deepEqual([(await t.show()).date, (await t.show()).state], ['2031-03-20', 'ticketed']);
     await edit('2024-03-01');
     assert.equal((await t.show()).state, 'past', 'a date typed by hand counts');
+  });
+
+  it('stays ahead when a save is repeated, which keeps the new date', async () => {
+    const t = await putOff('repeated', 'ticketed');
+    const sent = {
+      kind: 'concert' as const, headliner: { name: `${PREFIX} act` }, venue: { name: `${PREFIX} Hall`, city: 'Oakland', country: 'US' },
+      date: PAST, hasTickets: true,
+    };
+    const again = { ...sent, showId: t.showId, seat: 'Row G', sent: [sent] };
+    await callerFor(t.userId).shows.update(again);
+    assert.deepEqual([(await t.show()).state, (await t.show()).seat], ['ticketed', 'Row G']);
+    await t.list({ ...MOVED, seenAt: later(3) });
+    const late = await callerFor(t.userId).shows.update({ ...again, date: '2024-03-01' });
+    assert.deepEqual([late?.date, late?.state, late?.keptNewer], ['2031-03-20', 'ticketed', ['date']]);
   });
 
   it('becomes ticketed when a ticket is added to a watched one', async () => {
@@ -501,7 +523,7 @@ describe('a change somebody forwarded', () => {
     const evening = await api.detail({ showId: t.showId });
     assert.deepEqual([evening.date, evening.clock?.start, evening.clock?.zone, evening.schedule], ['2031-03-20', '20:30', 'PT', null]);
     const plan = { showId: t.showId, doors: null, ends: null, entrance: null, entryNotes: null };
-    assert.equal((await api.setPlan({ ...plan, forDate: '2031-03-20', start: '21:00' })).clock?.start, '21:00');
+    assert.equal((await api.setPlan({ ...plan, forDate: '2031-03-20', start: '21:00', was: { start: '20:30' } })).clock?.start, '21:00');
     await applyEmailChange(db, t.userId, await forward(t.userId, t.showId, 'b', change({ date: '2031-03-20', change: 'postponed' })));
     assert.equal((await api.detail({ showId: t.showId })).schedule, 'postponed');
     process.env.SCHEDULE_CHANGES = 'off';

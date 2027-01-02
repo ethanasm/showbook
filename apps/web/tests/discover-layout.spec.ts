@@ -113,6 +113,33 @@ test.describe('Discover layout', () => {
     });
   }
 
+  for (const width of [900, 1200, 1280, 1440]) {
+    test(`a row's menu leaves Watch clickable at ${width}, whatever the venue is called`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openDiscover(page);
+      const row = page.locator('.discover-row', { hasText: 'Bon Iver' });
+      const watch = row.getByRole('button', { name: 'Watch' });
+      await watch.hover();
+      const menu = page.locator('.dbk-rm', { has: row }).getByRole('menu');
+      await expect(menu).toBeVisible();
+      await menu.locator('.dbk-pop__hint').evaluateAll((hints) => {
+        for (const hint of hints) hint.textContent = 'San Francisco Playhouse at the Kensington Park Hotel';
+      });
+      const left = (await watch.boundingBox())!.x;
+      // What is drawn, words included: they could run out of their own box.
+      const rights = await menu.getByRole('menuitem').evaluateAll((items) =>
+        items.map((item) => {
+          const words = document.createRange();
+          words.selectNodeContents(item);
+          return Math.max(item.getBoundingClientRect().right, words.getBoundingClientRect().right);
+        }),
+      );
+      expect(rights.length).toBeGreaterThanOrEqual(4);
+      expect(Math.max(...rights)).toBeLessThanOrEqual(left);
+      await watch.click({ trial: true });
+    });
+  }
+
   test('wide: on sale has its own column; medium folds it into the row text', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await openDiscover(page);

@@ -1,19 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import {
-  CalendarDays,
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
   Check,
+  ChevronDown,
   ChevronRight,
+  CloudOff,
+  Import,
   Link2,
   Mail,
   MapPin,
+  MessageCircle,
   Music2,
   Search,
+  Theater,
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/design-system";
-import { KIND_ICONS } from "@/lib/kind-icons";
 import { LivePreview } from "./LivePreview";
 import { PerformerSetlistBlock } from "@/components/PerformerSetlistBlock";
 import { FestivalLineupModal } from "@/components/add/FestivalLineupModal";
@@ -24,6 +31,7 @@ import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { getDailyLimit } from "@/lib/daily-limit";
 import { MediaUploadSection } from "@/components/add/MediaUploadSection";
 import "@/components/add/add.css";
+import { useKeepInDraft } from "@/lib/kept-draft";
 import { useAddShowForm } from "./useAddShowForm";
 import {
   classifyShowDate,
@@ -32,6 +40,7 @@ import {
   GMAIL_WARNING,
   InputMaxLength,
   isDemoReadOnly,
+  isSaveUnanswered,
   relativeDayLabel,
   saveLabel,
   setlistTotalSongs,
@@ -51,11 +60,12 @@ export default function AddPage() {
   const form = useAddShowForm();
   const {
     router,
+    draft,
     isEditMode,
     editQuery,
     hasTickets, setHasTickets,
     recentlyFilled,
-    kind, setKind,
+    kind, changeKind,
     headlinerName,
     headliner, setHeadliner,
     venue,
@@ -63,8 +73,11 @@ export default function AddPage() {
     debouncedVenueQuery,
     date,
     endDate, setEndDate,
+    localTime, setLocalTime,
+    undated, chooseDateLater, ticketFieldsShown,
     dateError, endDateError, ticketCountError, pricePaidError, validationErrorCount,
     tmEnriched, selectedTmEvent,
+    importOpen, toggleImport, importedFrom,
     importUrlOpen, setImportUrlOpen,
     importUrlValue, setImportUrlValue,
     pdfImporting, pdfError, pdfLimit, pdfInputRef,
@@ -73,22 +86,21 @@ export default function AddPage() {
     performers, setPerformers,
     castMembers,
     openerName, setOpenerName,
-    productionName, setProductionName,
+    productionName,
     notes, setNotes,
     seat, setSeat,
     pricePaid, setPricePaid,
     ticketCount, setTicketCount,
-    showMoreDetails, setShowMoreDetails,
     performerSearchInput,
     debouncedPerformerQuery,
-    debouncedQuery,
+    debouncedQuery, debouncedTitle,
     utils,
-    tmSearch, tmSearchLimit, festivalHeadlinerSearch, performerArtistSearch,
+    tmSearch, tmSearchLimit, leadSearch, performerArtistSearch,
     fetchTMEvent,
     venueSearch, localVenueSearch,
     venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
-    createShow, updateShow,
+    submitting, saveErrorCause,
     askAi, aiConsentModal,
     extractCast,
     parseChat,
@@ -96,14 +108,13 @@ export default function AddPage() {
     isPastConcert, canStageMedia,
     fetchingSetlistFor, setFetchingSetlistFor,
     hasIdentity, canSave,
-    autoFilledCount,
     festivalFlow,
     festivalModalOpen, setFestivalModalOpen,
     festivalFileInputRef,
     openFestivalPicker,
     handleFestivalFileChange,
     media,
-    handleHeadlinerInput, handleDateChange,
+    handleHeadlinerInput, handleProductionInput, clearTitleSearch, handleDateChange,
     handleSelectTmResult,
     handleChatTmEventSelected, searchTMEvents,
     applyChatParse,
@@ -137,7 +148,7 @@ export default function AddPage() {
     getVenueName: () => venue.name,
     hasOtherEntries: () =>
       Boolean(
-        gmailShowName || venue.name || venue.city || venueQuery || date || endDate || tourName ||
+        gmailShowName || venue.name || venue.city || venueQuery || date || endDate || localTime || tourName ||
           openerName || notes || seat || pricePaid || importUrlValue,
       ) ||
       ticketCount !== "1" ||
@@ -163,8 +174,55 @@ export default function AddPage() {
   const [editingDate, setEditingDate] = useState<"date" | "endDate" | null>(null);
   const shownDateError = editingDate === "date" ? null : dateError;
   const shownEndDateError = editingDate === "endDate" ? null : endDateError;
-  const saving = createShow.isPending || updateShow.isPending;
+  const saving = submitting && !media.mediaUploadStatus;
   const uploading = Boolean(media.mediaUploadStatus);
+
+  // Adding is two screens: the show, then the ticket and notes. Editing is one.
+  const [step, setStep] = useState<1 | 2>(() => (draft.restored && onTicketStep() ? 2 : 1));
+  // Everything past the ticket and a note. A show already seen opens with it,
+  // for the setlist and the photos.
+  const [moreOpen, setMoreOpen] = useState<boolean | null>(() => draft.get("moreOpen", null));
+  useKeepInDraft(draft, { moreOpen });
+  const [showMissing, setShowMissing] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [venueFocused, setVenueFocused] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const chatButtonRef = useRef<HTMLButtonElement>(null);
+  const showStep = useCallback((next: 1 | 2) => {
+    setStep(next);
+    setChatOpen(false);
+    setShowMissing(false);
+    requestAnimationFrame(() => {
+      const heading = titleRef.current;
+      heading?.closest(".app-shell__content")?.scrollTo(0, 0);
+      heading?.focus({ preventScroll: true });
+    });
+  }, []);
+  // The second step has its own place in the history, so the browser's Back
+  // returns to the first one instead of leaving with what was typed.
+  const openTicketStep = () => {
+    if (!onTicketStep()) window.history.pushState({ addStep: 2 }, "");
+    showStep(2);
+  };
+  const backToShow = () => {
+    if (onTicketStep()) window.history.back();
+    else showStep(1);
+  };
+  useEffect(() => {
+    // A new form starts on the first step, whatever was here before it.
+    if (!draft.restored && onTicketStep()) {
+      window.history.replaceState({ ...window.history.state, addStep: undefined }, "");
+    }
+  }, [draft]);
+  useEffect(() => {
+    const onPopState = () => showStep(onTicketStep() ? 2 : 1);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [showStep]);
+  const closeChat = () => {
+    setChatOpen(false);
+    chatButtonRef.current?.focus();
+  };
 
   // Start in the artist box where that costs nothing. On a phone the focus
   // opened the keyboard and jumped the page past its own heading.
@@ -189,11 +247,47 @@ export default function AddPage() {
           ? "Extracting..."
           : label;
 
-  // ── Import from (add mode only) ───────────────────────────
+  // ── Import and chat (add mode only) ───────────────────────
+
+  // Both are shortcuts into the same form, so they stay closed until asked for
+  // and opening or closing one never touches what is typed.
+  const renderStarters = () => (
+    <div className="add-start">
+      <div className="add-start__row">
+        <button
+          type="button"
+          className="add-start__btn"
+          aria-expanded={importOpen}
+          aria-controls={importOpen ? "add-import" : undefined}
+          data-testid="add-import-toggle"
+          onClick={toggleImport}
+        >
+          <Import size={20} aria-hidden="true" />
+          Import
+          <ChevronDown size={18} aria-hidden="true" className="add-start__chev" />
+        </button>
+        <button
+          ref={chatButtonRef}
+          type="button"
+          className="add-start__btn"
+          aria-expanded={chatOpen}
+          aria-controls="add-chat-panel"
+          data-testid="add-chat-open"
+          onClick={() => setChatOpen((open) => !open)}
+        >
+          <MessageCircle size={20} aria-hidden="true" />
+          Use chat
+        </button>
+      </div>
+      {importOpen && renderImport()}
+      <p className="add-start__done" role="status">
+        {importedFrom && !importOpen ? `Filled in from ${importedFrom}. Check it before you save.` : ""}
+      </p>
+    </div>
+  );
 
   const renderImport = () => (
-    <section className="add-section" aria-labelledby="add-import-title">
-      <h2 id="add-import-title" className="add-section__title">Import from</h2>
+    <section id="add-import" className="add-import" aria-label="Import from">
       <div className="add-sources">
         {IMPORT_SOURCES.map((src) => {
           const Icon = SOURCE_ICONS[src.tag as keyof typeof SOURCE_ICONS];
@@ -292,78 +386,112 @@ export default function AddPage() {
 
   // ── Lineup / cast ─────────────────────────────────────────
 
-  const renderHeadlinerResults = () => {
-    if (debouncedQuery.length < 2) return null;
-    return (
-      <div className="add-results" data-testid="add-headliner-results">
-        <button type="button" className="add-result" onClick={useManualHeadliner}>
+  /** Upcoming Ticketmaster events for what is typed; picking one fills the form. */
+  const renderEventResults = (typed: string, keepTyped: () => void, byTitle: boolean) => (
+    <div className="add-results" data-testid="add-headliner-results">
+      <button type="button" className="add-result" onClick={keepTyped}>
+        <span className="add-result__text">
+          <span className="add-result__title">Use &quot;{typed}&quot;</span>
+          <span className="add-result__sub">enter details manually</span>
+        </span>
+      </button>
+      {tmSearchLimit && (
+        <DailyLimitNotice
+          compact
+          limit={tmSearchLimit}
+          hint="You can still enter the show by hand."
+        />
+      )}
+      {tmSearch.isLoading && (
+        <div className="add-results__status">Searching upcoming events...</div>
+      )}
+      {tmSearch.data?.map((result) => (
+        <button
+          key={result.tmEventId}
+          type="button"
+          className={`add-result${selectedTmEvent?.tmEventId === result.tmEventId ? " add-result--on" : ""}`}
+          onClick={() => {
+            handleSelectTmResult(result, { replaceTitle: byTitle });
+            clearHeadlinerSearch();
+            clearTitleSearch();
+          }}
+        >
           <span className="add-result__text">
-            <span className="add-result__title">Use &quot;{headlinerName}&quot;</span>
-            <span className="add-result__sub">enter details manually</span>
+            <span className="add-result__title">{result.name}</span>
+            <span className="add-result__sub">
+              {[result.venueName, result.venueCity, result.date].filter(Boolean).join(" · ")}
+            </span>
           </span>
         </button>
+      ))}
+      {tmSearch.data && tmSearch.data.length === 0 && (
+        <div className="add-results__status">No upcoming events found</div>
+      )}
+    </div>
+  );
 
-        {kind === "festival" ? (
-          <>
-            {festivalHeadlinerSearch.isLoading && (
-              <div className="add-results__status">Searching artists...</div>
+  /** People for a festival's headliner or a play's lead. Never events: one
+      would drag in a venue, a date and a kind from a single show. */
+  const renderLeadResults = () => (
+    <div className="add-results" data-testid="add-headliner-results">
+      <button type="button" className="add-result" onClick={useManualHeadliner}>
+        <span className="add-result__text">
+          <span className="add-result__title">Use &quot;{headlinerName}&quot;</span>
+          <span className="add-result__sub">enter details manually</span>
+        </span>
+      </button>
+      {leadSearch.isLoading && (
+        <div className="add-results__status">Searching artists...</div>
+      )}
+      {leadSearch.data?.map((artist) => (
+        <button
+          key={artist.wikidataQid ?? artist.tmAttractionId ?? artist.name}
+          type="button"
+          className="add-result"
+          onClick={() => handleSelectArtistAsHeadliner(artist)}
+        >
+          {artist.imageUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={artist.imageUrl} alt="" className="add-result__img" />
+          )}
+          <span className="add-result__text">
+            <span className="add-result__title">{artist.name}</span>
+            {"subtitle" in artist && artist.subtitle && (
+              <span className="add-result__sub">{artist.subtitle}</span>
             )}
-            {festivalHeadlinerSearch.data?.map((artist) => (
-              <button
-                key={artist.tmAttractionId ?? artist.name}
-                type="button"
-                className="add-result"
-                onClick={() => handleSelectArtistAsHeadliner(artist)}
-              >
-                {artist.imageUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={artist.imageUrl} alt="" className="add-result__img" />
-                )}
-                <span className="add-result__title">{artist.name}</span>
-              </button>
-            ))}
-            {festivalHeadlinerSearch.data && festivalHeadlinerSearch.data.length === 0 && (
-              <div className="add-results__status">No matching artists found</div>
-            )}
-          </>
-        ) : (
-          <>
-            {tmSearchLimit && (
-              <DailyLimitNotice
-                compact
-                limit={tmSearchLimit}
-                hint="You can still enter the show by hand."
-              />
-            )}
-            {tmSearch.isLoading && (
-              <div className="add-results__status">Searching upcoming events...</div>
-            )}
-            {tmSearch.data?.map((result) => (
-              <button
-                key={result.tmEventId}
-                type="button"
-                className={`add-result${selectedTmEvent?.tmEventId === result.tmEventId ? " add-result--on" : ""}`}
-                onClick={() => {
-                  handleSelectTmResult(result);
-                  clearHeadlinerSearch();
-                }}
-              >
-                <span className="add-result__text">
-                  <span className="add-result__title">{result.name}</span>
-                  <span className="add-result__sub">
-                    {[result.venueName, result.venueCity, result.date].filter(Boolean).join(" · ")}
-                  </span>
-                </span>
-              </button>
-            ))}
-            {tmSearch.data && tmSearch.data.length === 0 && (
-              <div className="add-results__status">No upcoming events found</div>
-            )}
-          </>
+          </span>
+        </button>
+      ))}
+      {leadSearch.data && leadSearch.data.length === 0 && (
+        <div className="add-results__status">No matching artists found</div>
+      )}
+    </div>
+  );
+
+  /** The artist of a concert or comedy show, or the lead of a play or festival. */
+  const renderHeadlinerInput = () => (
+    <>
+      <div className="add-in">
+        <Search aria-hidden="true" />
+        <input
+          id="add-headliner"
+          type="text"
+          aria-label={kind === "theatre" ? "Lead performer" : titled ? "Headliner" : "Artist or show"}
+          className="add-in__control"
+          placeholder={titled ? "Search for an artist..." : "Search for an artist or show..."}
+          value={headlinerName}
+          onChange={(e) => handleHeadlinerInput(e.target.value)}
+          maxLength={InputMaxLength.performerName}
+          ref={artistInputRef}
+        />
+        {titled && (
+          <span className="add-in__suffix">{kind === "theatre" ? "lead" : "headliner"}</span>
         )}
       </div>
-    );
-  };
+      {debouncedQuery.length >= 2 &&
+        (titled ? renderLeadResults() : renderEventResults(headlinerName, useManualHeadliner, false))}
+    </>
+  );
 
   const renderPerformerResults = () => {
     if (debouncedPerformerQuery.length < 2) return null;
@@ -409,41 +537,20 @@ export default function AddPage() {
   };
 
   const renderLineup = () => (
-    <div className={`add-fld ${filledClass("headliner") ?? ""}`}>
+    <div className="add-fld">
       <div className="add-fld__head">
         <span className="add-fld__label">
-          {kind === "theatre" ? "Cast" : "Lineup"}
+          {kind === "theatre" ? "Cast" : titled ? "Lineup" : "Also on the bill"}
           {performers.length > 0 && (
-            <span className="add-fld__count"> {performers.length + (headliner.name ? 1 : 0)}</span>
-          )}
-        </span>
-        <span className="add-fld__hint">
-          {kind === "theatre" ? "lead performer" : "pick a role for each act"}
+            <span className="add-fld__count">
+              {" "}{performers.length + (titled && headliner.name ? 1 : 0)}
+            </span>
+          )}{" "}
+          <span className="add-fld__optional">· optional</span>
         </span>
       </div>
       <div className="add-lineup">
-        {/* Headliner (or lead performer) search */}
-        <div className="add-in">
-          <Search aria-hidden="true" />
-          <input
-            type="text"
-            aria-label={kind === "theatre" ? "Lead performer" : "Artist"}
-            className="add-in__control"
-            placeholder="Search for an artist or show..."
-            value={headlinerName}
-            onChange={(e) => handleHeadlinerInput(e.target.value)}
-            maxLength={InputMaxLength.performerName}
-            ref={artistInputRef}
-            style={{ fontWeight: headliner.name ? 700 : undefined }}
-          />
-          <span className="add-in__suffix">{kind === "theatre" ? "lead" : "artist"}</span>
-        </div>
-
-        {/* For festivals we surface artists (TM attractions), not
-            events: an event would drag in a venue / date / kind from a
-            single show, which is wrong for a lineup built artist by
-            artist. */}
-        {renderHeadlinerResults()}
+        {titled && renderHeadlinerInput()}
 
         {performers.map((p, i) => (
           <div key={`${p.name}-${i}`} className="add-lineup-row" data-testid="add-lineup-row">
@@ -564,6 +671,10 @@ export default function AddPage() {
     !venuePicked &&
     venue.name.length > 0;
 
+  // The city shows which of two same-named venues this is, except while typing.
+  const showVenueCity =
+    Boolean(venue.name && venue.city) && !showVenueByHand && (tmEnriched || !venueFocused);
+
   const renderVenue = () => (
     <div className={`add-fld ${filledClass("venue") ?? ""}`}>
       <div className="add-fld" style={{ position: "relative" }}>
@@ -582,7 +693,9 @@ export default function AddPage() {
             type="text"
             className="add-in__control"
             placeholder="Search for a venue..."
-            value={tmEnriched ? `${venue.name}${venue.city ? ` · ${venue.city}` : ""}` : venueQuery}
+            value={showVenueCity ? `${venue.name} · ${venue.city}` : tmEnriched ? venue.name : venueQuery}
+            onFocus={() => setVenueFocused(true)}
+            onBlur={() => setVenueFocused(false)}
             onChange={(e) => {
               if (tmEnriched) return;
               handleVenueInput(e.target.value);
@@ -678,124 +791,114 @@ export default function AddPage() {
     </div>
   );
 
-  const renderWhen = () => (
-    <div className="add-row">
-      <div className={`add-fld ${filledClass("date") ?? ""}`}>
-        <label className="add-fld__label" htmlFor="add-date">Date</label>
-        <div className={`add-in${shownDateError ? " add-in--invalid" : ""}`}>
-          <CalendarDays aria-hidden="true" />
-          <input
-            id="add-date"
-            type="date"
-            aria-label="Date"
-            className="add-in__control"
-            value={date}
-            min={SHOW_DATE_MIN}
-            max={SHOW_DATE_MAX}
-            aria-invalid={shownDateError ? true : undefined}
-            aria-describedby={shownDateError ? "add-date-error" : undefined}
-            onChange={(e) => handleDateChange(e.target.value)}
-            onFocus={() => setEditingDate("date")}
-            onBlur={() => setEditingDate(null)}
-          />
-        </div>
-        {shownDateError && (
-          <p id="add-date-error" className="add-error" role="alert" data-testid="add-date-error">
-            {shownDateError}
-          </p>
-        )}
-      </div>
-
-      {kind === "festival" && (
-        <div className="add-fld">
-          <label className="add-fld__label" htmlFor="add-end-date">End Date</label>
-          <div className={`add-in${shownEndDateError ? " add-in--invalid" : ""}`}>
-            <CalendarDays aria-hidden="true" />
+  const renderDates = () => (
+    <div className="add-fld">
+      <div className="add-row add-row--dates">
+        <div className={`add-fld ${filledClass("date") ?? ""}`}>
+          <label className="add-fld__label" htmlFor="add-date">
+            {kind === "festival" ? "First day" : "Performance date"}
+          </label>
+          <div className={`add-in${shownDateError ? " add-in--invalid" : ""}`}>
             <input
-              id="add-end-date"
+              id="add-date"
               type="date"
               className="add-in__control"
-              value={endDate}
-              min={date && !dateError ? date : SHOW_DATE_MIN}
+              value={date}
+              min={SHOW_DATE_MIN}
               max={SHOW_DATE_MAX}
-              aria-invalid={shownEndDateError ? true : undefined}
-              aria-describedby={shownEndDateError ? "add-end-date-error" : undefined}
-              onChange={(e) => setEndDate(e.target.value)}
-              onFocus={() => setEditingDate("endDate")}
+              aria-invalid={shownDateError ? true : undefined}
+              aria-describedby={shownDateError ? "add-date-error" : undefined}
+              onChange={(e) => handleDateChange(e.target.value)}
+              onFocus={() => setEditingDate("date")}
               onBlur={() => setEditingDate(null)}
             />
           </div>
-          {shownEndDateError && (
-            <p id="add-end-date-error" className="add-error" role="alert" data-testid="add-end-date-error">
-              {shownEndDateError}
+          {shownDateError && (
+            <p id="add-date-error" className="add-error" role="alert" data-testid="add-date-error">
+              {shownDateError}
             </p>
           )}
         </div>
+
+        {kind !== "festival" && !isEditMode && (
+          <div className="add-fld">
+            <label className="add-fld__label" htmlFor="add-time">Local time</label>
+            <div className="add-in">
+              <input
+                id="add-time"
+                type="time"
+                className="add-in__control"
+                value={localTime}
+                disabled={undated}
+                onChange={(e) => setLocalTime(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        {kind === "festival" && (
+          <div className="add-fld">
+            <label className="add-fld__label" htmlFor="add-end-date">Last day</label>
+            <div className={`add-in${shownEndDateError ? " add-in--invalid" : ""}`}>
+              <input
+                id="add-end-date"
+                type="date"
+                className="add-in__control"
+                value={endDate}
+                disabled={undated}
+                min={date && !dateError ? date : SHOW_DATE_MIN}
+                max={SHOW_DATE_MAX}
+                aria-invalid={shownEndDateError ? true : undefined}
+                aria-describedby={shownEndDateError ? "add-end-date-error" : undefined}
+                onChange={(e) => setEndDate(e.target.value)}
+                onFocus={() => setEditingDate("endDate")}
+                onBlur={() => setEditingDate(null)}
+              />
+            </div>
+            {shownEndDateError && (
+              <p id="add-end-date-error" className="add-error" role="alert" data-testid="add-end-date-error">
+                {shownEndDateError}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* The date alone decides where the show goes. */}
+      {!isEditMode && timing && timing !== "upcoming" && (
+        <p className="add-fld__hint" data-testid="add-timing-status">
+          Goes to {destinationName(timing)} · {relativeDayLabel(date, undefined, runEnd)}
+        </p>
       )}
 
-      {/* The date alone decides past (Logbook) vs upcoming (Upcoming);
-          an upcoming date asks about tickets. */}
+      {/* A run lasts weeks, so it can be saved before picking a night. */}
       {!isEditMode && (
-        timing === "upcoming" ? (
-          <div className="add-fld" style={{ flexBasis: 280 }}>
-            <div className="add-fld__head">
-              <span className="add-fld__label" id="add-tickets-label">Got tickets?</span>
-              <span className="add-fld__hint">
-                {relativeDayLabel(date, undefined, runEnd)} → {destinationName("upcoming")}
-              </span>
-            </div>
-            <div className="add-choices" role="radiogroup" aria-labelledby="add-tickets-label">
-              {([
-                { value: true, label: "Yes", sub: "have tickets", testId: "add-tickets-yes" },
-                { value: false, label: "Not yet", sub: "just saving it", testId: "add-tickets-no" },
-              ] as const).map((opt) => {
-                const active = hasTickets === opt.value;
-                return (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    role="radio"
-                    className="add-choice"
-                    aria-checked={active}
-                    tabIndex={active ? 0 : -1}
-                    data-testid={opt.testId}
-                    onClick={() => setHasTickets(opt.value)}
-                    onKeyDown={(e) => {
-                      // Radio-group keys: arrows move to the other
-                      // option and select it; Tab leaves the group.
-                      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-                      e.preventDefault();
-                      const other = (e.currentTarget.nextElementSibling ??
-                        e.currentTarget.previousElementSibling) as HTMLElement | null;
-                      other?.focus();
-                      setHasTickets(!opt.value);
-                    }}
-                  >
-                    <span className="add-choice__label">{opt.label}</span>
-                    <span className="add-choice__sub">{opt.sub}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="add-fld">
-            <span className="add-fld__label">Goes to</span>
-            <div className="add-status" data-testid="add-timing-status">
-              {timing === "past" ? (
-                <>
-                  <span className="add-status__dest">{destinationName("past")}</span>
-                  <span className="add-status__sub">{relativeDayLabel(date)} · already went</span>
-                </>
-              ) : (
-                <span className="add-status__sub">Logbook or Upcoming, from the date</span>
-              )}
-            </div>
-          </div>
-        )
+        <label className="add-check">
+          <input
+            type="checkbox"
+            checked={undated}
+            onChange={(e) => chooseDateLater(e.target.checked)}
+            data-testid="add-date-later"
+          />
+          <span>Choose the performance later</span>
+        </label>
       )}
     </div>
   );
+
+  /** Only an upcoming date leaves the question open. */
+  const renderTicketsQuestion = () =>
+    isEditMode || timing !== "upcoming" ? null : (
+      <label className="add-check">
+        <input
+          type="checkbox"
+          checked={hasTickets}
+          onChange={(e) => setHasTickets(e.target.checked)}
+          data-testid="add-have-tickets"
+        />
+        <span>I have tickets</span>
+      </label>
+    );
 
   // ── Details ───────────────────────────────────────────────
 
@@ -826,10 +929,107 @@ export default function AddPage() {
     }
   };
 
-  const renderDetails = () => (
-    <section className="add-section" aria-labelledby="add-details-title">
-      <h2 id="add-details-title" className="add-section__title">Details</h2>
+  const renderTicketFields = () =>
+    !ticketFieldsShown ? null : (
+      <div className="add-tickets">
+        {kind !== "festival" && (
+          <div className={filledClass("seat")}>
+            <TextField
+              id="add-seat"
+              label="Seat or section"
+              optional
+              placeholder="e.g. ORCH L · 14"
+              value={seat}
+              onChange={setSeat}
+              maxLength={InputMaxLength.seat}
+            />
+          </div>
+        )}
+        <div className="add-fld">
+          <label className="add-fld__label" htmlFor="add-ticket-count">
+            Tickets <span className="add-fld__optional">· optional</span>
+          </label>
+          <div className={`add-in${ticketCountError ? " add-in--invalid" : ""}`}>
+            <input
+              id="add-ticket-count"
+              type="number"
+              className="add-in__control"
+              placeholder="1"
+              value={ticketCount}
+              onChange={(e) => setTicketCount(e.target.value)}
+              min={TICKET_COUNT_MIN}
+              max={TICKET_COUNT_MAX}
+              step="1"
+              aria-invalid={ticketCountError ? true : undefined}
+              aria-describedby={ticketCountError ? "add-ticket-count-error" : undefined}
+            />
+          </div>
+          {ticketCountError && (
+            <p
+              id="add-ticket-count-error"
+              className="add-error"
+              role="alert"
+              data-testid="add-ticket-count-error"
+            >
+              {ticketCountError}
+            </p>
+          )}
+        </div>
+        <div className="add-fld">
+          <label className="add-fld__label" htmlFor="add-price">
+            Total paid <span className="add-fld__optional">· optional</span>
+          </label>
+          <div className={`add-in${pricePaidError ? " add-in--invalid" : ""}`}>
+            <span className="add-in__suffix" aria-hidden="true">$</span>
+            <input
+              id="add-price"
+              type="number"
+              className="add-in__control"
+              placeholder="0.00"
+              value={pricePaid}
+              onChange={(e) => setPricePaid(e.target.value)}
+              min="0"
+              step="0.01"
+              aria-invalid={pricePaidError ? true : undefined}
+              aria-describedby={pricePaidError ? "add-price-error" : undefined}
+            />
+            <span className="add-in__suffix">USD</span>
+          </div>
+          {pricePaidError && (
+            <p
+              id="add-price-error"
+              className="add-error"
+              role="alert"
+              data-testid="add-price-error"
+            >
+              {pricePaidError}
+            </p>
+          )}
+        </div>
+      </div>
+    );
 
+  const renderNotes = () => (
+    <div className="add-fld">
+      <label className="add-fld__label" htmlFor="add-notes">
+        Private note <span className="add-fld__optional">· optional</span>
+      </label>
+      <div className="add-in add-in--area">
+        <textarea
+          id="add-notes"
+          className="add-in__control"
+          placeholder="Only you can see this"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          maxLength={InputMaxLength.notes}
+          rows={4}
+        />
+      </div>
+    </div>
+  );
+
+  const renderDetails = () => (
+    <>
       {/* Festivals don't have tours */}
       {kind !== "festival" && (
         <TextField
@@ -904,23 +1104,6 @@ export default function AddPage() {
         </div>
       )}
 
-      <div className="add-fld">
-        <label className="add-fld__label" htmlFor="add-notes">
-          Notes <span className="add-fld__optional">· optional</span>
-        </label>
-        <div className="add-in add-in--area">
-          <textarea
-            id="add-notes"
-            className="add-in__control"
-            placeholder="Anything to remember about this show — observations, rating, setlist surprises…"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            maxLength={InputMaxLength.notes}
-            rows={4}
-          />
-        </div>
-      </div>
-
       {/* Photos and videos, staged for upload after save. Opens on the
           day of the show, matching the server gate. */}
       {canStageMedia && (
@@ -930,7 +1113,7 @@ export default function AddPage() {
           </span>
           <MediaUploadSection
             media={media}
-            disabled={createShow.isPending}
+            disabled={saving}
             lineupNames={[
               ...(headliner.name ? [headliner.name] : []),
               ...performers.map((p) => p.name).filter(Boolean),
@@ -978,113 +1161,14 @@ export default function AddPage() {
         </div>
       )}
 
-      {/* More details: seat, tickets, price */}
-      <div className="add-more" data-open={showMoreDetails}>
-        <button
-          type="button"
-          className="add-more__toggle"
-          aria-expanded={showMoreDetails}
-          aria-controls={showMoreDetails ? "add-more-panel" : undefined}
-          onClick={() => setShowMoreDetails((v) => !v)}
-        >
-          <ChevronRight size={18} aria-hidden="true" />
-          <span>
-            More details
-            {((seat && kind !== "festival") || pricePaid) && !showMoreDetails ? (
-              <span className="add-more__summary">
-                {" · "}
-                {[seat && kind !== "festival" && "seat", pricePaid && "price"].filter(Boolean).join(", ")}
-              </span>
-            ) : (
-              !showMoreDetails && (
-                <span className="add-more__summary">
-                  : {kind === "festival" ? "tickets, total cost" : "seat, tickets, total cost"}
-                </span>
-              )
-            )}
-          </span>
-        </button>
-        {showMoreDetails && (
-          <div className="add-more__grid" id="add-more-panel">
-            {kind !== "festival" && (
-              <div className={filledClass("seat")}>
-                <TextField
-                  id="add-seat"
-                  label="Seat"
-                  optional
-                  placeholder="e.g. ORCH L · 14"
-                  value={seat}
-                  onChange={setSeat}
-                  maxLength={InputMaxLength.seat}
-                />
-              </div>
-            )}
-            <div className="add-fld">
-              <label className="add-fld__label" htmlFor="add-ticket-count">
-                Tickets <span className="add-fld__optional">· optional</span>
-              </label>
-              <div className={`add-in${ticketCountError ? " add-in--invalid" : ""}`}>
-                <input
-                  id="add-ticket-count"
-                  type="number"
-                  className="add-in__control"
-                  placeholder="1"
-                  value={ticketCount}
-                  onChange={(e) => setTicketCount(e.target.value)}
-                  min={TICKET_COUNT_MIN}
-                  max={TICKET_COUNT_MAX}
-                  step="1"
-                  aria-invalid={ticketCountError ? true : undefined}
-                  aria-describedby={ticketCountError ? "add-ticket-count-error" : undefined}
-                />
-              </div>
-              {ticketCountError && (
-                <p
-                  id="add-ticket-count-error"
-                  className="add-error"
-                  role="alert"
-                  data-testid="add-ticket-count-error"
-                >
-                  {ticketCountError}
-                </p>
-              )}
-            </div>
-            <div className="add-fld">
-              <label className="add-fld__label" htmlFor="add-price">
-                Total cost <span className="add-fld__optional">· optional</span>
-              </label>
-              <div className={`add-in${pricePaidError ? " add-in--invalid" : ""}`}>
-                <span className="add-in__suffix" aria-hidden="true">$</span>
-                <input
-                  id="add-price"
-                  type="number"
-                  className="add-in__control"
-                  placeholder="0.00"
-                  value={pricePaid}
-                  onChange={(e) => setPricePaid(e.target.value)}
-                  min="0"
-                  step="0.01"
-                  aria-invalid={pricePaidError ? true : undefined}
-                  aria-describedby={pricePaidError ? "add-price-error" : undefined}
-                />
-                <span className="add-in__suffix">USD</span>
-              </div>
-              {pricePaidError && (
-                <p
-                  id="add-price-error"
-                  className="add-error"
-                  role="alert"
-                  data-testid="add-price-error"
-                >
-                  {pricePaidError}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    </section>
+    </>
   );
+
+  const showMore = moreOpen ?? timing === "past";
+  const moreLabel =
+    kind === "theatre"
+      ? "Cast and tour"
+      : kind === "festival" ? "Lineup" : isPastConcert ? "Lineup, setlist and photos" : "Lineup and tour";
 
   // ── Commit bar ────────────────────────────────────────────
 
@@ -1093,33 +1177,31 @@ export default function AddPage() {
     !hasIdentity && (titled ? "title" : "artist"),
     !venue.name && "venue",
     venue.name && !venue.city && "venue city",
-    (!date || (dateError && !shownDateError)) && "date",
+    ((!date && !undated) || (dateError && !shownDateError)) && "date",
     endDateError && !shownEndDateError && "end date",
   ].filter(Boolean).join(", ");
 
   const totalErrors =
-    validationErrorCount + (createShow.isError || updateShow.isError ? 1 : 0);
+    validationErrorCount + (saveErrorCause ? 1 : 0);
   const errorLabel = `${totalErrors} ${totalErrors === 1 ? "error" : "errors"}`;
 
   const renderCommit = () => (
     <>
-      <div className="add-commit">
-        <span className="add-commit__status">
-          {isEditMode
-            ? errorLabel
-            : missing
-              ? <>Still needed: {missing}</>
-              : validationErrorCount > 0
-                ? <>Fix {errorLabel} above to save</>
-                : <>{autoFilledCount} fields auto-filled · {errorLabel}</>}
-        </span>
-        <Button variant="soft" onClick={() => router.back()}>
-          Cancel
-        </Button>
+      <div className={`add-commit${isEditMode ? "" : " add-commit--add"}`}>
+        {(isEditMode || missing || validationErrorCount > 0) && (
+          <span className="add-commit__status">
+            {!isEditMode && missing ? <>Still needed: {missing}</> : errorLabel}
+          </span>
+        )}
+        {isEditMode && (
+          <Button variant="soft" onClick={() => router.back()}>
+            Cancel
+          </Button>
+        )}
         <Button
           variant="accent"
           icon={isEditMode || saving || uploading ? undefined : <Check size={20} strokeWidth={2.4} aria-hidden="true" />}
-          onClick={handleFormSave}
+          onClick={() => handleFormSave()}
           disabled={!canSave || saving || uploading}
           data-testid="add-save"
         >
@@ -1127,17 +1209,93 @@ export default function AddPage() {
             ? "Saving..."
             : uploading
               ? "Uploading..."
-              : isEditMode ? "Save changes" : saveLabel(validDateForTiming, false, undefined, runEnd)}
+              : isEditMode ? "Save changes" : saveText}
         </Button>
       </div>
-      {(createShow.isError || updateShow.isError) && (
-        <p className="add-error" role="alert">
-          {isDemoReadOnly(createShow.error ?? updateShow.error)
-            ? DEMO_READ_ONLY_MESSAGE
-            : "Failed to save show. Please try again."}
-        </p>
-      )}
+      {(isEditMode || step === 2) && renderSaveError()}
     </>
+  );
+
+  // No answer isn't a refusal: the show may be saved, so say that instead.
+  const unconfirmed = !isEditMode && isSaveUnanswered(saveErrorCause);
+
+  const renderUnconfirmed = () =>
+    unconfirmed ? (
+      <div className="add-unconfirmed" role="alert">
+        <CloudOff size={20} aria-hidden="true" />
+        <div>
+          <b>Save unconfirmed</b>
+          <p>The answer didn’t reach us. What you typed is still here, and trying again won’t add it twice.</p>
+        </div>
+      </div>
+    ) : null;
+
+  const renderSaveError = () =>
+    saveErrorCause && !unconfirmed ? (
+      <p className="add-error" role="alert">
+        {isDemoReadOnly(saveErrorCause)
+          ? DEMO_READ_ONLY_MESSAGE
+          : "Failed to save show. Please try again."}
+      </p>
+    ) : null;
+
+  // ── End of the first step ─────────────────────────────────
+
+  const saveText = unconfirmed
+    ? "Check and retry"
+    : undated || (timing === "upcoming" && !hasTickets)
+      ? "Save watch"
+      : timing === "upcoming" ? "Save ticket" : saveLabel(validDateForTiming, false, undefined, runEnd);
+
+  /** Do `next`, or say what is missing and go to it. */
+  const withEssentials = (next: () => void) => {
+    if (!missing && !shownDateError && !shownEndDateError) {
+      next();
+      return;
+    }
+    setShowMissing(true);
+    const target = !kind
+      ? ".add-kind"
+      : !hasIdentity
+        ? titled ? "#add-production" : "#add-headliner"
+        : !venue.name || (!venue.city && !showVenueByHand)
+          ? "#add-venue"
+          : !venue.city
+            ? "#add-venue-city"
+            : (!date && !undated) || dateError
+              ? "#add-date"
+              : "#add-end-date";
+    document.querySelector<HTMLElement>(`main .add-page ${target}`)?.focus();
+  };
+
+  const renderStepOneEnd = () => (
+    <div className="add-next">
+      {step === 1 && renderUnconfirmed()}
+      <p className="add-next__missing" role="status">
+        {showMissing && missing ? `Still needed: ${missing}` : ""}
+      </p>
+      <div className="add-next__row">
+        {/* Saving now is always on offer: no ticket, no notes, done. */}
+        <Button
+          variant="soft"
+          onClick={() => withEssentials(validationErrorCount > 0 ? openTicketStep : handleFormSave)}
+          disabled={saving || uploading}
+          data-testid="add-quick-save"
+        >
+          {saving ? "Saving..." : timing || unconfirmed ? saveText : "Save watch"}
+        </Button>
+        <Button
+          variant="accent"
+          className="add-next__go"
+          onClick={() => withEssentials(openTicketStep)}
+          data-testid="add-continue"
+        >
+          {timing === "past" ? "Continue to details" : "Continue to tickets"}
+          <ArrowRight size={20} aria-hidden="true" />
+        </Button>
+      </div>
+      {step === 1 && renderSaveError()}
+    </div>
   );
 
   // ── Main render ───────────────────────────────────────────
@@ -1146,6 +1304,7 @@ export default function AddPage() {
     kind,
     date,
     endDate,
+    localTime,
     venue,
     headliner,
     productionName,
@@ -1170,11 +1329,20 @@ export default function AddPage() {
 
   return (
     <>
-      <div className={`add-page add-page--${isEditMode ? "edit" : "add"}`}>
+      <div
+        className={`add-page add-page--${isEditMode ? "edit" : "add"}`}
+        data-step={isEditMode ? undefined : step}
+      >
         <header className="add-head">
-          <div>
-            <h1 className="add-head__title">{isEditMode ? "Edit show" : "Add a show"}</h1>
-          </div>
+          {!isEditMode && step === 2 && (
+            <button type="button" className="add-back" onClick={backToShow}>
+              <ArrowLeft size={20} aria-hidden="true" />
+              Back
+            </button>
+          )}
+          <h1 className="add-head__title" ref={titleRef} tabIndex={-1}>
+            {isEditMode ? "Edit show" : step === 1 ? "Add a show" : "Ticket details"}
+          </h1>
         </header>
 
         <div className="add-body">
@@ -1183,50 +1351,56 @@ export default function AddPage() {
             aria-label={isEditMode ? "Edit show" : "Add a show"}
             onSubmit={(e) => e.preventDefault()}
           >
-            {!isEditMode && renderImport()}
+            {!isEditMode && renderStarters()}
 
-            <section className="add-section" aria-labelledby="add-what-title">
-              <SectionTitle id="add-what-title">What</SectionTitle>
+            <section className="add-section add-step add-step--1" aria-labelledby="add-show-title">
+              <div className="add-step__head">
+                <h2 id="add-show-title" className="add-section__title">
+                  Show details
+                </h2>
+                {!isEditMode && <span className="add-step__count">Step 1 of 2</span>}
+              </div>
 
               <div className={`add-fld ${filledClass("kind") ?? ""}`}>
-                <div className="add-fld__head">
-                  <span className="add-fld__label" id="add-kind-label">What kind of show?</span>
-                </div>
+                <span className="sr-only" id="add-kind-label">What kind of show?</span>
                 <div className="add-kinds" role="group" aria-labelledby="add-kind-label">
-                  {KIND_CONFIG.map((k) => {
-                    const Icon = KIND_ICONS[k.kind];
-                    return (
-                      <button
-                        key={k.kind}
-                        type="button"
-                        className={`add-kind dbk-tone--${k.kind}`}
-                        aria-pressed={kind === k.kind}
-                        onClick={() => setKind(k.kind)}
-                      >
-                        <span className="add-kind__tile" aria-hidden="true">
-                          <Icon size={20} />
-                        </span>
-                        <span>
-                          <span className="add-kind__label">{k.label}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
+                  {KIND_CONFIG.map((k) => (
+                    <button
+                      key={k.kind}
+                      type="button"
+                      className="add-kind"
+                      aria-pressed={kind === k.kind}
+                      onClick={() => changeKind(k.kind)}
+                    >
+                      {k.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {titled && (
-                <div className={filledClass("headliner")}>
-                  <TextField
-                    id="add-production"
-                    label={kind === "festival" ? "Festival Name" : "Show Title"}
-                    placeholder={kind === "festival" ? "e.g. Governors Ball, Coachella" : "e.g. Wicked, Hamilton"}
-                    value={productionName}
-                    onChange={setProductionName}
-                    maxLength={InputMaxLength.productionName}
-                  />
-                </div>
-              )}
+              <div className={`add-fld ${filledClass("headliner") ?? ""}`}>
+                {titled ? (
+                  <>
+                    <TextField
+                      id="add-production"
+                      label={kind === "festival" ? "Festival name" : "Production"}
+                      icon={kind === "theatre" ? <Theater aria-hidden="true" /> : <Music2 aria-hidden="true" />}
+                      placeholder={kind === "festival" ? "e.g. Governors Ball, Coachella" : "e.g. Wicked, Hamilton"}
+                      value={productionName}
+                      onChange={handleProductionInput}
+                      maxLength={InputMaxLength.productionName}
+                    />
+                    {kind === "theatre" &&
+                      debouncedTitle.length >= 2 &&
+                      renderEventResults(productionName, clearTitleSearch, true)}
+                  </>
+                ) : (
+                  <>
+                    <label className="add-fld__label" htmlFor="add-headliner">Artist or show</label>
+                    {renderHeadlinerInput()}
+                  </>
+                )}
+              </div>
 
               {/* Festival: upload a poster or schedule to fill the lineup */}
               {kind === "festival" && (
@@ -1268,43 +1442,78 @@ export default function AddPage() {
                 </div>
               )}
 
-              {renderLineup()}
+              {renderVenue()}
+              {renderDates()}
+              {!isEditMode && renderStepOneEnd()}
             </section>
 
-            {titled ? (
-              <section className="add-section" aria-labelledby="add-where-title">
-                <SectionTitle id="add-where-title">Where and when</SectionTitle>
-                {renderVenue()}
-                {renderWhen()}
-              </section>
-            ) : (
-              <>
-                <section className="add-section" aria-labelledby="add-where-title">
-                  <SectionTitle id="add-where-title">Where</SectionTitle>
-                  {renderVenue()}
-                </section>
-                <section className="add-section" aria-labelledby="add-when-title">
-                  <SectionTitle id="add-when-title">When</SectionTitle>
-                  {renderWhen()}
-                </section>
-              </>
-            )}
-
-            {renderDetails()}
-            {renderCommit()}
+            <section className="add-section add-step add-step--2" aria-label="Ticket details">
+              {step === 2 && renderUnconfirmed()}
+              {renderTicketsQuestion()}
+              {renderTicketFields()}
+              {renderNotes()}
+              {isEditMode ? (
+                <>
+                  {renderLineup()}
+                  {renderDetails()}
+                </>
+              ) : (
+                <div className="add-more">
+                  <button
+                    type="button"
+                    className="add-more__toggle"
+                    aria-expanded={showMore}
+                    aria-controls={showMore ? "add-more-panel" : undefined}
+                    onClick={() => setMoreOpen(!showMore)}
+                  >
+                    {moreLabel}
+                    <ChevronDown size={18} aria-hidden="true" className="add-start__chev" />
+                  </button>
+                  {showMore && (
+                    <div id="add-more-panel" className="add-section">
+                      {renderLineup()}
+                      {renderDetails()}
+                    </div>
+                  )}
+                </div>
+              )}
+              {renderCommit()}
+            </section>
           </form>
 
-          {/* Expanded and wide: a side column with the ticket and (add
-              mode) the chat card. Under 900 its children join the page
-              grid: the ticket follows the form and the chat docks above
-              the bottom bar. Edit mode stays form only. */}
+          {/* From 900: a side column with the ticket and, once asked for, the
+              chat. Under 900 its children join the page grid: the ticket heads
+              the second step and the chat docks above the bottom bar. Edit
+              mode has no chat. */}
           <div className="add-side">
             <div className="add-preview">
               <LivePreview {...previewProps} />
             </div>
+            {!isEditMode && step === 1 && (
+              <nav className="add-links" aria-label="Other ways to start">
+                <Link href="/shows?view=upcoming" className="add-link">
+                  <span className="add-link__icon" aria-hidden="true"><Bookmark size={20} /></span>
+                  <span className="add-link__text">
+                    <b>Your saved shows</b>
+                    Check a performance before adding it
+                  </span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </Link>
+                <Link href="/preferences#email-forwarding" className="add-link">
+                  <span className="add-link__icon" aria-hidden="true"><Mail size={20} /></span>
+                  <span className="add-link__text">
+                    <b>Ticket emails</b>
+                    Forward or review a confirmation
+                  </span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </Link>
+              </nav>
+            )}
             {!isEditMode && (
-              <aside className="add-assist" aria-label="Fill in by chat">
+              <aside id="add-chat-panel" className="add-assist" aria-label="Fill in by chat" hidden={!chatOpen}>
                 <AddShowChat
+                  open={chatOpen}
+                  onClose={closeChat}
                   askAi={askAi}
                   parseChat={parseChat}
                   festivalFlowPhase={festivalFlow.phase}
@@ -1330,11 +1539,10 @@ export default function AddPage() {
   );
 }
 
-// ── Sub-components ───────────────────────────────────────────
+const onTicketStep = () =>
+  (window.history.state as { addStep?: number } | null)?.addStep === 2;
 
-function SectionTitle({ id, children }: { id: string; children: ReactNode }) {
-  return <h2 id={id} className="add-section__title">{children}</h2>;
-}
+// ── Sub-components ───────────────────────────────────────────
 
 function TextField({
   id,

@@ -143,7 +143,7 @@ describe('showRowStatusText', () => {
       showRowStatusText('ticketed', { label: 'Have tickets', detail: 'in 45 days' }),
       'Have tickets in 45 days',
     );
-    assert.equal(showRowStatusText('past', { label: 'Went', detail: '' }), 'Went');
+    assert.equal(showRowStatusText('past', { label: 'Attended', detail: '' }), 'Attended');
   });
 
   it('falls back to the state chip word, nothing for a past show', () => {

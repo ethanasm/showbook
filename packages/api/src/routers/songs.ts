@@ -32,6 +32,7 @@ import {
 } from '@showbook/db';
 import { protectedProcedure, router } from '../trpc';
 import { loadVenueNameOverrides } from '../venue-names';
+import { wasThere } from '../was-there';
 
 const songsListInput = z
   .object({
@@ -85,7 +86,7 @@ export const songsRouter = router({
     .input(songsListInput)
     .query(async ({ ctx, input }): Promise<SongListRow[]> => {
       const userId = ctx.session.user.id;
-      const where: SQL[] = [eq(shows.userId, userId)];
+      const where: SQL[] = [eq(shows.userId, userId), wasThere()];
       if (input.performerId) {
         where.push(eq(setlistSongAppearances.performerId, input.performerId));
       }
@@ -173,6 +174,7 @@ export const songsRouter = router({
           and(
             eq(setlistSongAppearances.songId, input.songId),
             eq(shows.userId, userId),
+            wasThere(),
           ),
         )
         .orderBy(asc(setlistSongAppearances.performanceDate));

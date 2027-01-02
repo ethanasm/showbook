@@ -261,7 +261,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByText('Wolf Parade').first()).toBeVisible();
 
       await button(page, 'Past').click();
-      await expect(page.getByText('Went', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Attended', { exact: true }).first()).toBeVisible();
       await expect(page.getByTestId('show-card-row-0')).toContainText('Fred Armisen');
       await noHorizontalScroll(page);
     });

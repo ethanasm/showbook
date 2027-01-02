@@ -93,6 +93,7 @@ import {
   showsSummary,
   type TimelineSection,
 } from '@/lib/shows-timeline';
+import { buildStats, priceCents } from '@/lib/shows-stats';
 import ShowDetailScreen from '../show/[id]';
 import { trpc } from '@/lib/trpc';
 import { hapticSelection } from '@/lib/haptics';
@@ -107,7 +108,7 @@ import {
   computeMonthBounds,
   stepCursor,
 } from '@/lib/calendarBounds';
-import { effectiveShowState, matchesSearchQuery } from '@showbook/shared';
+import { type Attendance, countsAsSeen, effectiveShowState, matchesSearchQuery } from '@showbook/shared';
 import { SearchBar } from '../../components/SearchBar';
 import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 
@@ -130,6 +131,8 @@ interface ShowRow {
   id: string;
   kind: Kind;
   state: ShowState;
+  attendance: Attendance | null;
+  ticketStatus: 'sold_out' | 'cancelled' | null;
   date: string | null;
   endDate: string | null;
   seat: string | null;
@@ -163,12 +166,6 @@ function headlinerOf(row: ShowRow): string {
     performers: row.performers,
     fallback: 'Untitled show',
   });
-}
-
-function priceCents(row: ShowRow): number {
-  if (!row.pricePaid) return 0;
-  const n = Number(row.pricePaid);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
 }
 
 /**
@@ -423,6 +420,9 @@ function ShowsListPane({
       // Effective state: a ticketed show reads as past from 4 AM
       // the morning after.
       state: effectiveShowState(s.state, s.endDate ?? s.date) as ShowState,
+      // Undefined in a list saved by an older version.
+      attendance: s.attendance ?? null,
+      ticketStatus: s.ticketStatus ?? null,
       date: s.date,
       endDate: s.endDate ?? null,
       seat: s.seat,
@@ -706,7 +706,7 @@ function ShowsListPane({
 
 /** "Have tickets in 45 days"; a multi-day run adds its length ("· 3 days"). */
 function statusFor(row: ShowRow): ShowCardStatus {
-  const status = rowStatus(row.state, row.date, undefined, row.endDate);
+  const status = rowStatus(row.state, row.date, undefined, row.endDate, row);
   const days = runDays(row.date, row.endDate);
   if (!days) return status;
   return { ...status, detail: [status.detail, `${days} days`].filter(Boolean).join(' · ') };
@@ -967,7 +967,7 @@ function CalendarView({
   const counts = React.useMemo(() => {
     let past = 0, ticketed = 0, watching = 0;
     for (const r of scopeRows) {
-      if (r.state === 'past') past += 1;
+      if (r.state === 'past') past += countsAsSeen(r) ? 1 : 0;
       else if (r.state === 'ticketed') ticketed += 1;
       else watching += 1;
     }
@@ -1164,7 +1164,7 @@ function CalendarView({
             {calendarMode === 'year' ? String(cursor.year) : `${MONTH_LONG[cursor.month]} ${cursor.year}`}
           </Text>
           <Text style={[styles.monthCount, { color: colors.muted }]}>
-            {counts.past} went · {counts.ticketed} have tickets · {counts.watching} watching
+            {counts.past} attended · {counts.ticketed} have tickets · {counts.watching} watching
           </Text>
         </View>
         {navButton(
@@ -1285,53 +1285,6 @@ function CalendarView({
 // Stats
 // ---------------------------------------------------------------------------
 
-interface Stats {
-  total: number;
-  spent: number;
-  venueCount: number;
-  artistCount: number;
-  byKind: { kind: Kind; count: number }[];
-  topPerformers: { id: string; name: string; count: number; kind: Kind }[];
-  topVenues: { id: string; name: string; city: string | null; count: number }[];
-}
-
-function buildStats(rows: ShowRow[]): Stats {
-  let spent = 0;
-  const venueCounts = new Map<string, { id: string; name: string; city: string | null; count: number }>();
-  const performerCounts = new Map<string, { id: string; name: string; count: number; kind: Kind }>();
-  const kindCounts = new Map<Kind, number>();
-
-  for (const r of rows) {
-    spent += priceCents(r);
-    const v = venueCounts.get(r.venue.id);
-    if (v) v.count += 1;
-    else venueCounts.set(r.venue.id, { id: r.venue.id, name: r.venue.name, city: r.venue.city, count: 1 });
-
-    kindCounts.set(r.kind, (kindCounts.get(r.kind) ?? 0) + 1);
-
-    for (const p of r.performers) {
-      if (p.role !== 'headliner') continue;
-      const cur = performerCounts.get(p.id);
-      if (cur) cur.count += 1;
-      else performerCounts.set(p.id, { id: p.id, name: p.name, count: 1, kind: r.kind });
-    }
-  }
-
-  const byKind: { kind: Kind; count: number }[] = [...kindCounts.entries()]
-    .map(([kind, count]) => ({ kind, count }))
-    .sort((a, b) => b.count - a.count);
-
-  return {
-    total: rows.length,
-    spent: Math.round(spent / 100),
-    venueCount: venueCounts.size,
-    artistCount: performerCounts.size,
-    byKind,
-    topPerformers: [...performerCounts.values()].sort((a, b) => b.count - a.count).slice(0, 5),
-    topVenues: [...venueCounts.values()].sort((a, b) => b.count - a.count).slice(0, 5),
-  };
-}
-
 function formatMoney(dollars: number): string {
   return `$${dollars.toLocaleString('en-US')}`;
 }
@@ -1378,13 +1331,14 @@ function StatsView({
     }
   }, [yearGroups, selectedYear, setSelectedYear]);
 
-  const filteredRows = React.useMemo(() => {
+  const yearRows = React.useMemo(() => {
     if (selectedYear === null) return rows;
     const prefix = `${selectedYear}-`;
     return rows.filter((r) => r.date != null && r.date.startsWith(prefix));
   }, [rows, selectedYear]);
 
-  const stats = React.useMemo(() => buildStats(filteredRows), [filteredRows]);
+  const filteredRows = React.useMemo(() => yearRows.filter(countsAsSeen), [yearRows]);
+  const stats = React.useMemo(() => buildStats(yearRows), [yearRows]);
   const months = React.useMemo(
     () => showsByMonth(filteredRows, selectedYear),
     [filteredRows, selectedYear],
@@ -1397,7 +1351,7 @@ function StatsView({
     return [...seen.values()].filter((n) => n > 1).length;
   }, [filteredRows]);
   const scope = selectedYear === null ? 'all time' : `in ${selectedYear}`;
-  const avg = stats.total > 0 ? Math.round(stats.spent / stats.total) : 0;
+  const avg = stats.total > 0 ? Math.round(filteredRows.reduce((sum, r) => sum + priceCents(r), 0) / 100 / stats.total) : 0;
   const tilesFourUp = layout === 'medium';
 
   const rankRow = (

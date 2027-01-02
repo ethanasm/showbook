@@ -3,8 +3,10 @@
  * screens. Owns the kind segmented control, the title field (whose
  * label flips by kind), the venue typeahead, the date pair, the
  * kind-specific fields (tour / production / end date), the
- * `LineupEditor`, the collapsible "More details" section, and the
- * notes field.
+ * `LineupEditor`, the seat / tickets / price fields and the note.
+ *
+ * Edit shows it all on one page. Add shows it in two parts: `show` (what,
+ * where, when), then `ticket`.
  *
  * State lives on the parent — this component is a stateless renderer
  * that calls back into `set` for every field change.
@@ -12,7 +14,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Drama, Music, Smile, Tent, X as XIcon, type LucideIcon } from '@/lib/icons';
+import { X as XIcon } from '@/lib/icons';
 
 import { DateField } from './DateField';
 import { FormField, FormRow } from './FormField';
@@ -25,7 +27,8 @@ import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
 import { cleanPriceInput } from '@/lib/price';
-import { InputMaxLength, TICKET_COUNT_MAX } from '@showbook/shared';
+import { InputMaxLength } from '@showbook/shared';
+import { TICKET_COUNT_INPUT_MAX } from '@/lib/showForm';
 import type {
   PerformerRow,
   ShowFormKind,
@@ -36,22 +39,23 @@ export interface ShowFormErrors {
   title?: string;
   venue?: string;
   date?: string;
+  time?: string;
   endDate?: string;
+  ticketCount?: string;
   pricePaid?: string;
 }
 
-// Same glyphs as KindBadge, so a kind reads the same everywhere.
-const KIND_OPTIONS: { value: ShowFormKind; label: string; Icon: LucideIcon }[] = [
-  { value: 'concert', label: 'Concert', Icon: Music },
-  { value: 'theatre', label: 'Theatre', Icon: Drama },
-  { value: 'comedy', label: 'Comedy', Icon: Smile },
-  { value: 'festival', label: 'Festival', Icon: Tent },
+const KIND_OPTIONS: { value: ShowFormKind; label: string }[] = [
+  { value: 'concert', label: 'Concert' },
+  { value: 'theatre', label: 'Theatre' },
+  { value: 'comedy', label: 'Comedy' },
+  { value: 'festival', label: 'Festival' },
 ];
 
 const TITLE_LABEL: Record<ShowFormKind, string> = {
-  concert: 'Artist',
+  concert: 'Artist or show',
   theatre: 'Production',
-  comedy: 'Comedian',
+  comedy: 'Artist or show',
   festival: 'Festival name',
 };
 
@@ -60,6 +64,13 @@ const TITLE_PLACEHOLDER: Record<ShowFormKind, string> = {
   theatre: 'Name of the show',
   comedy: 'Who performed?',
   festival: 'Name of the festival',
+};
+
+const MORE_LABEL: Record<ShowFormKind, string> = {
+  concert: 'Lineup and tour',
+  theatre: 'Cast',
+  comedy: 'Lineup',
+  festival: 'Lineup',
 };
 
 export interface ShowFormFieldsProps {
@@ -106,12 +117,16 @@ export interface ShowFormFieldsProps {
    * Add flow's playbill upload). The parent screen owns the sheet.
    */
   onExtractCast?: () => void;
-  /**
-   * Rendered directly under the date row. The Add screen uses it for
-   * the date status line and the Got tickets? question; Edit leaves it
-   * unset.
-   */
+  /** Which half to show. Both when unset (Edit). */
+  part?: 'show' | 'ticket';
+  /** Beside the date, except for a festival, whose last day sits there. */
+  timeSlot?: React.ReactNode;
+  /** Under the date row: Add's "Choose the performance later". */
   belowDateSlot?: React.ReactNode;
+  /** Above the seat: Add's "I have tickets". */
+  ticketSlot?: React.ReactNode;
+  /** False hides the seat, tickets and price: there is no ticket. */
+  showTicketFields?: boolean;
   /** Fields the Add chat just filled, highlighted for a moment. */
   highlightedFields?: ReadonlySet<'kind' | 'title' | 'venue' | 'date' | 'seat'>;
 }
@@ -129,7 +144,11 @@ export function ShowFormFields({
   clearError,
   onExtractLineup,
   onExtractCast,
+  part,
+  timeSlot,
   belowDateSlot,
+  ticketSlot,
+  showTicketFields = true,
   highlightedFields,
 }: ShowFormFieldsProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -148,44 +167,39 @@ export function ShowFormFields({
       ? InputMaxLength.productionName
       : InputMaxLength.performerName;
 
-  return (
-    <View style={styles.wrap}>
-      <FormField label="What kind of show?" highlighted={highlightedFields?.has('kind')}>
-        <View style={styles.kindRow} accessibilityRole="radiogroup" testID="kind-picker">
-          {KIND_OPTIONS.map(({ value, label, Icon }) => {
-            const on = values.kind === value;
-            return (
-              <Pressable
-                key={value}
-                onPress={() => {
-                  if (!on) void hapticSelection();
-                  set('kind', value);
-                }}
-                accessibilityRole="radio"
-                aria-checked={on}
-                accessibilityLabel={label}
-                style={({ pressed }) => [
-                  styles.kindTile,
-                  {
-                    backgroundColor: pressed ? colors.surfaceHover : colors.surface,
-                    borderColor: on ? colors.ink : 'transparent',
-                  },
-                ]}
-              >
-                <View style={[styles.kindIcon, { backgroundColor: tokens.kindTint(value) }]}>
-                  <Icon size={18} color={tokens.kindInk(value)} strokeWidth={1.8} />
-                </View>
-                <Text
-                  style={[styles.kindLabel, { color: on ? colors.ink : colors.muted }]}
-                  numberOfLines={1}
-                >
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </FormField>
+  const showPart = (
+    <>
+      <View style={styles.kindRow} accessibilityRole="radiogroup" accessibilityLabel="Kind of show" testID="kind-picker">
+        {KIND_OPTIONS.map(({ value, label }) => {
+          const on = values.kind === value;
+          return (
+            <Pressable
+              key={value}
+              onPress={() => {
+                if (!on) void hapticSelection();
+                set('kind', value);
+              }}
+              accessibilityRole="radio"
+              aria-checked={on}
+              accessibilityLabel={label}
+              style={({ pressed }) => [
+                styles.kind,
+                {
+                  backgroundColor: on
+                    ? colors.accent
+                    : pressed
+                      ? colors.surfaceHover
+                      : colors.surfaceRaised,
+                },
+              ]}
+            >
+              <Text style={[styles.kindLabel, { color: on ? colors.accentText : colors.ink }]}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       <FormField
         label={TITLE_LABEL[values.kind]}
@@ -276,7 +290,7 @@ export function ShowFormFields({
 
       <FormRow>
         <DateField
-          label={isFestival ? 'Start date' : 'Date'}
+          label={isFestival ? 'First day' : 'Performance date'}
           highlighted={highlightedFields?.has('date')}
           flex={1}
           value={values.date}
@@ -289,7 +303,7 @@ export function ShowFormFields({
         />
         {isFestival ? (
           <DateField
-            label="End date"
+            label="Last day"
             flex={1}
             value={values.endDate}
             onChange={(v) => {
@@ -299,11 +313,17 @@ export function ShowFormFields({
             error={errors?.endDate}
             testID="end-date-input"
           />
-        ) : null}
+        ) : (
+          timeSlot
+        )}
       </FormRow>
 
       {belowDateSlot}
+    </>
+  );
 
+  const lineup = (
+    <>
       {values.kind === 'concert' ? (
         <FormField
           label="Tour name (optional)"
@@ -338,58 +358,84 @@ export function ShowFormFields({
         testID="lineup-editor"
       />
 
-      <Collapsible
-        label="More details"
-        testID="more-details"
-        revealWhen={Boolean(highlightedFields?.has('seat') || errors?.pricePaid)}
-      >
-        <FormRow>
+    </>
+  );
+
+  const ticketPart = (
+    <>
+      {ticketSlot}
+      {showTicketFields ? (
+        <>
           {!isFestival ? (
             <FormField
-              label="Seat"
-              flex={2}
+              label="Seat or section"
               highlighted={highlightedFields?.has('seat')}
               value={values.seat}
               onChangeText={(v) => set('seat', v)}
-              placeholder="Section, row"
+              placeholder="Section, row, seat"
               maxLength={InputMaxLength.seat}
+              testID="seat-input"
             />
           ) : null}
-          <FormField
-            label="Tickets"
-            flex={1}
-            value={values.ticketCount}
-            onChangeText={(v) =>
-              set('ticketCount', v.replace(/[^0-9]/g, ''))
-            }
-            maxLength={String(TICKET_COUNT_MAX).length}
-            placeholder="1"
-            keyboardType="numeric"
-          />
-          <FormField
-            label="Price paid"
-            flex={1.3}
-            value={values.pricePaid}
-            onChangeText={(v) => {
-              set('pricePaid', cleanPriceInput(v));
-              clearError?.('pricePaid');
-            }}
-            error={errors?.pricePaid}
-            placeholder="0.00"
-            keyboardType="decimal-pad"
-          />
-        </FormRow>
-      </Collapsible>
+          <FormRow>
+            <FormField
+              label="Tickets"
+              flex={1}
+              value={values.ticketCount}
+              onChangeText={(v) => {
+                set('ticketCount', v);
+                clearError?.('ticketCount');
+              }}
+              error={errors?.ticketCount}
+              maxLength={TICKET_COUNT_INPUT_MAX}
+              testID="ticket-count-input"
+              placeholder="1"
+              keyboardType="numeric"
+            />
+            <FormField
+              label="Total paid · USD"
+              flex={1.3}
+              value={values.pricePaid}
+              onChangeText={(v) => {
+                set('pricePaid', cleanPriceInput(v));
+                clearError?.('pricePaid');
+              }}
+              error={errors?.pricePaid}
+              placeholder="0.00"
+              keyboardType="decimal-pad"
+            />
+          </FormRow>
+        </>
+      ) : null}
 
       <FormField
-        label="Notes"
+        label="Private note"
         value={values.notes}
         onChangeText={(v) => set('notes', v)}
-        placeholder="Anything you want to remember"
+        placeholder="Only you can see this"
         multiline
         numberOfLines={4}
         maxLength={InputMaxLength.notes}
+        testID="notes-input"
       />
+    </>
+  );
+
+  return (
+    <View style={styles.wrap}>
+      {part !== 'ticket' ? showPart : null}
+      {part === undefined ? lineup : null}
+      {part !== 'show' ? ticketPart : null}
+      {part === 'ticket' ? (
+        <Collapsible
+          label={MORE_LABEL[values.kind]}
+          testID="more-details"
+          revealWhen={values.performers.length > 0}
+          flush
+        >
+          {lineup}
+        </Collapsible>
+      ) : null}
     </View>
   );
 }
@@ -400,28 +446,22 @@ const styles = StyleSheet.create({
   },
   kindRow: {
     flexDirection: 'row',
-    gap: 6,
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  // Datebook kind tile: filled, a 2pt ink ring when picked.
-  kindTile: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 8,
-    borderRadius: RADII.md,
-    borderWidth: 2,
-  },
-  kindIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: RADII.xs,
+  // Soft-filled, accent when picked. They wrap when the text is large.
+  kind: {
+    flexGrow: 1,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: RADII.sm,
   },
   kindLabel: {
     fontFamily: 'Figtree 700',
-    fontSize: 12,
+    fontSize: 14,
   },
   clearBtn: {
     width: 36,

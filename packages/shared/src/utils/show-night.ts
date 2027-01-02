@@ -1,7 +1,9 @@
 import type { CopyState } from '../hooks/useCatchUp';
 import { hasShowDayArrived, parseLocalDate, SHOW_DAY_ROLLOVER_HOUR, TONIGHT_FROM_HOUR } from './dates';
+import { ATTENDANCE_LABELS, type Attendance } from '../constants/states';
 import { isVenuePlaceholder } from './format';
 import { formatClockTime, formatPerformanceDay } from './performance-label';
+import { mergePlan, planValues, type PlanValues } from './show-plan';
 import { addDays, instantInZone, isTimeZone } from './venue-time';
 
 /**
@@ -60,6 +62,7 @@ export interface ShowNightInput {
   date: string | null;
   endDate?: string | null;
   ticketStatus?: 'sold_out' | 'cancelled' | null;
+  attendance?: Attendance | null;
   /** What the listing says since, when it says more than the date. */
   schedule?: 'cancelled' | 'postponed' | 'rescheduled' | null;
   clock?: ShowClock | null;
@@ -109,7 +112,9 @@ export function showNight(show: ShowNightInput, now: number = Date.now()): ShowN
     ({ phase, look, tag, lead, hint, days });
 
   const cancelled = show.ticketStatus === 'cancelled' || show.schedule === 'cancelled';
-  if (show.state === 'past') return at('past', 'archive', '', '', cancelled ? 'Cancelled' : null);
+  if (show.state === 'past') {
+    return at('past', 'archive', '', '', show.attendance ? ATTENDANCE_LABELS[show.attendance] : show.ticketStatus === 'cancelled' ? 'Cancelled' : null);
+  }
   if (cancelled) return at('cancelled', 'archive', 'Cancelled', '', 'Cancelled');
   if (show.schedule === 'postponed') return at('postponed', 'archive', 'Awaiting a date', '', 'Postponed');
 
@@ -214,6 +219,8 @@ export function readClockTime(text: string, { late = false }: { late?: boolean }
 export interface PlanInput {
   /** The show's date when the form was filled in: the times are for that day. */
   forDate?: string | null;
+  /** What the form showed when it opened, so a field left alone doesn't undo a newer change. */
+  was?: Partial<PlanValues>;
   /** Left out when a listing says it. */
   start?: string | null;
   doors: string | null;
@@ -222,17 +229,19 @@ export interface PlanInput {
   entryNotes: string | null;
 }
 
-type SavedPlan = Omit<PlanInput, 'start' | 'forDate'>;
+type SavedPlan = Omit<PlanInput, 'start' | 'forDate' | 'was'>;
 
 /** What `shows.setPlan` will answer, for a phone that saves it later. */
 export function withPlan<
   S extends Pick<ShowNightInput, 'date' | 'clock'> & { plan?: (SavedPlan & { updatedAt: string }) | null },
 >(
   show: S,
-  { start: ownStart, forDate, ...input }: PlanInput,
+  { forDate, was, ...sent }: PlanInput,
   now: number = Date.now(),
 ): Omit<S, 'clock' | 'plan'> & { clock: ShowClock | null; plan: SavedPlan & { updatedAt: string } } {
   const updatedAt = new Date(now).toISOString();
+  const { start: merged, ...input } = mergePlan(planValues(show), sent, was).values;
+  const ownStart = sent.start === undefined ? undefined : merged;
   if (forDate !== undefined && forDate !== show.date) {
     const { doors = null, ends = null } = show.plan ?? {};
     return { ...show, clock: show.clock ?? null, plan: { ...input, doors, ends, updatedAt } };
@@ -306,4 +315,21 @@ export function eveningSource(
   if (edited) return { title: 'Your schedule', sub: edited, sources };
   if (checked && start) return { title: 'Event timing', sub: start, sources };
   return { title: 'Entry details pending', sub: start ?? 'No times confirmed yet', sources };
+}
+
+/** What is added to a show's note afterwards. The device makes the id once and sends it with every retry. */
+export interface Memory {
+  id: string;
+  text: string;
+}
+
+/** A show's note with a memory added below it, once per id. */
+export function withMemory(
+  show: { notes?: string | null; memoryIds?: string[] | null },
+  { id, text }: Memory,
+): { notes: string | null; memoryIds: string[] } {
+  const ids = show.memoryIds ?? [];
+  if (ids.includes(id)) return { notes: show.notes ?? null, memoryIds: ids };
+  const old = (show.notes ?? '').trimEnd();
+  return { notes: old ? `${old}\n\n${text.trim()}` : text.trim(), memoryIds: [...ids, id] };
 }

@@ -5,8 +5,9 @@
  */
 
 import React from 'react';
+import { Image } from 'expo-image';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from '@showbook/shared';
+import { countsAsSeen, isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type Attendance, type ShowNight } from '@showbook/shared';
 
 import { ArrowUpRight, ChevronRight, ListMusic, MapPin, Pencil, Plus, Ticket } from '@/lib/icons';
 import { useFeedback } from '@/lib/feedback';
@@ -32,6 +33,8 @@ export interface OverviewTabProps {
   show: ShowEvening & {
     kind: string;
     state: 'past' | 'ticketed' | 'watching';
+    ticketStatus?: 'sold_out' | 'cancelled' | null;
+    attendance?: Attendance | null;
     ticketUrl: string | null;
     seat: string | null;
     pricePaid: string | null;
@@ -49,6 +52,10 @@ export interface OverviewTabProps {
   onOpenTab: (tab: 'notes' | 'media' | 'setlist') => void;
   onOpenPerformer: (performerId: string) => void;
   onOpenVenue: () => void;
+  /** The first photo of the night, once there is one. */
+  photo?: string | null;
+  onEditAttendance: () => void;
+  onAddMemory: () => void;
   onEditTicket: () => void;
   onEditPlan: () => void;
 }
@@ -56,7 +63,8 @@ export interface OverviewTabProps {
 const ROLE_LABEL: Record<string, string> = { headliner: 'Headliner', support: 'Support', cast: 'Cast' };
 
 export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
-  const { show, night, now, note, lineup, songs, twoColumns, onOpenTab, onOpenPerformer, onOpenVenue, onEditTicket, onEditPlan } = props;
+  const { show, night, now, note, lineup, songs, photo, twoColumns, onOpenTab, onOpenPerformer, onOpenVenue, onEditAttendance, onAddMemory, onEditTicket, onEditPlan } =
+    props;
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
   const city = isVenuePlaceholder(show.venue.city) ? null : show.venue.city;
@@ -95,10 +103,27 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
         <ShowCard
           title={night.phase === 'wrap' ? 'After the show' : (night.tag ?? SHOW_STATE_LABELS.past)}
           testID="after-card"
-          action={<CardLink icon={note ? Pencil : Plus} label={note ? 'Edit note' : 'Add a note'} onPress={openNotes} />}
+          action={
+            night.phase === 'past' && (show.attendance || show.ticketStatus !== 'cancelled') ? (
+              <CardLink label="Change" accessibilityLabel="Change attendance" onPress={onEditAttendance} testID="attendance-change" />
+            ) : null
+          }
         >
+          {photo ? (
+            <Pressable onPress={() => onOpenTab('media')} accessibilityRole="button" accessibilityLabel="Photos and videos" testID="memory-photo">
+              <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" transition={120} />
+            </Pressable>
+          ) : null}
           {note ? <CardText>{note}</CardText> : null}
-          <CardLink icon={Plus} label="Photos and videos" onPress={() => onOpenTab('media')} />
+          {countsAsSeen(show) ? (
+            <Button
+              fullWidth
+              label="Add a memory"
+              leftIcon={<Plus size={18} color={colors.accentText} strokeWidth={2} />}
+              onPress={onAddMemory}
+              testID="add-memory"
+            />
+          ) : null}
         </ShowCard>
         {songs.length > 0 ? (
           <ShowCard title="Actual setlist" testID="setlist-preview">
@@ -274,6 +299,7 @@ const styles = StyleSheet.create({
   pile: { gap: 16, minWidth: 0 },
   main: { flex: 1.48, gap: 20 },
   aside: { flex: 1, gap: 20 },
+  photo: { width: '100%', aspectRatio: 1.75, borderRadius: RADII.md },
   small: { fontFamily: 'Figtree 400', fontSize: 14, lineHeight: 20 },
   artist: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6 },
   avatar: { width: 40, height: 40, borderRadius: RADII.pill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

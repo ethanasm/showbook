@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openTicketsStep } from './helpers/add';
 import { loginAndSeedAsWorker } from './helpers/auth';
 
 /**
@@ -43,6 +44,7 @@ async function stubSearches(page: Page) {
 }
 
 async function saveAndOpen(page: Page) {
+  await openTicketsStep(page);
   await page.getByTestId('add-save').click();
   await page.waitForURL(/\/shows\/[0-9a-f-]{36}/, { timeout: 20_000 });
 }
@@ -56,7 +58,7 @@ test.describe('Add page saves what was typed', () => {
   });
 
   test('a name typed over a picked artist replaces it', async ({ page }) => {
-    const headliner = page.getByRole('textbox', { name: 'Artist', exact: true });
+    const headliner = page.getByRole('textbox', { name: 'Artist or show', exact: true });
     const pickBigThief = async () => {
       await headliner.fill('Big Thief');
       await page
@@ -82,13 +84,14 @@ test.describe('Add page saves what was typed', () => {
 
   test('a venue nobody knows is added by name and city', async ({ page }) => {
     await page.locator('.add-kind', { hasText: 'Concert' }).first().click();
-    await page.getByRole('textbox', { name: 'Artist', exact: true }).fill('Zebra Band');
+    await page.getByRole('textbox', { name: 'Artist or show', exact: true }).fill('Zebra Band');
     await page.locator('#add-date').fill('2024-05-02');
 
     await page.locator('#add-venue').fill("Joe's Living Room");
     await page.getByTestId('add-venue-use-typed').click();
     // The city is still missing, so there is nothing to save yet.
-    await expect(page.getByTestId('add-save')).toBeDisabled();
+    await page.getByTestId('add-continue').click();
+    await expect(page.getByRole('status').filter({ hasText: 'Still needed: venue city' })).toBeVisible();
     await page.getByRole('textbox', { name: /city/i }).fill('Oakland');
     await saveAndOpen(page);
     await expect(page.getByText("Joe's Living Room").first()).toBeVisible();

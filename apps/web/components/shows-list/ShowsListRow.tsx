@@ -14,7 +14,7 @@ import {
 } from "@/lib/show-accessors";
 import { getNeighborhood, relativeWhen, shortDate, spanLabel, type ShowData } from "./helpers";
 import "./shows-list.css";
-import { SHOW_STATE_LABELS } from "@showbook/shared";
+import { countsAsSeen, pastShowLabel, SHOW_STATE_LABELS } from "@showbook/shared";
 
 export interface ShowsListRowProps {
   show: ShowData;
@@ -24,8 +24,6 @@ export interface ShowsListRowProps {
   /** Today, or null until the client has mounted (see useToday). */
   today: Date | null;
 }
-
-const STATE_LABEL = { ...SHOW_STATE_LABELS, past: null };
 
 /**
  * One show on /shows. Date tile, the show (linked artists), the venue
@@ -41,7 +39,9 @@ export function ShowsListRow({ show, menu, compact, today }: ShowsListRowProps) 
   const neighborhood = getNeighborhood(show);
   const when = today ? relativeWhen(show.date, today, show.endDate) : null;
   const span = spanLabel(show.date, show.endDate);
-  const stateLabel = STATE_LABEL[show.state];
+  // Past is what the list says already, unless they weren't there.
+  const stateLabel =
+    show.state !== "past" ? SHOW_STATE_LABELS[show.state] : countsAsSeen(show) ? null : pastShowLabel(show);
   const missingCoords = show.venue.latitude == null || show.venue.longitude == null;
 
   const open = () => router.push(`/shows/${show.id}`);

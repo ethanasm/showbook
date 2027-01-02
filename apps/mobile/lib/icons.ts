@@ -69,6 +69,7 @@ export { default as HelpCircle } from 'lucide-react-native/icons/circle-question
 export { default as Home } from 'lucide-react-native/icons/house';
 export { default as IdCard } from 'lucide-react-native/icons/id-card';
 export { default as Image } from 'lucide-react-native/icons/image';
+export { default as Import } from 'lucide-react-native/icons/import';
 export { default as Inbox } from 'lucide-react-native/icons/inbox';
 export { default as Library } from 'lucide-react-native/icons/library';
 export { default as Link } from 'lucide-react-native/icons/link';
@@ -80,6 +81,7 @@ export { default as LogOut } from 'lucide-react-native/icons/log-out';
 export { default as Mail } from 'lucide-react-native/icons/mail';
 export { default as Map } from 'lucide-react-native/icons/map';
 export { default as MapPin } from 'lucide-react-native/icons/map-pin';
+export { default as MessageCircle } from 'lucide-react-native/icons/message-circle';
 export { default as MicVocal } from 'lucide-react-native/icons/mic-vocal';
 export { default as MoreHorizontal } from 'lucide-react-native/icons/ellipsis';
 export { default as Music } from 'lucide-react-native/icons/eighth-notes';

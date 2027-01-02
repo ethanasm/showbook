@@ -94,7 +94,7 @@ describe('rowStatus', () => {
       detail: '',
     });
     assert.deepEqual(rowStatus('past', '2026-10-30', TODAY), {
-      label: 'Went',
+      label: 'Attended',
       tone: 'muted',
       detail: '6 weeks ago',
     });
