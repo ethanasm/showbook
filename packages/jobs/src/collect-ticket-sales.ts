@@ -45,8 +45,8 @@ async function loadAnnouncements() {
 /**
  * Keeps when tickets to each fetched Ticketmaster performance go on sale,
  * presales included. It reads answers the ingest already has, so it makes no
- * calls of its own, and no screen shows what it stores. Nothing here throws:
- * the ingest it runs in matters more. `TICKET_SALES=off` stops it.
+ * calls of its own. Nothing here throws: the ingest it runs in matters more.
+ * `TICKET_SALES=off` stops it.
  *
  * Only for events that became an announcement. Ticketmaster lists each VIP
  * package of a show as an event, so one night can have several performances

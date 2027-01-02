@@ -6,6 +6,7 @@ import { ExternalLink, MoreHorizontal } from "lucide-react";
 import { SHOW_STATE_ACTIONS } from "@showbook/shared";
 import { Button, Modal } from "@/components/design-system";
 import { useWidthClass } from "@/lib/useWidthClass";
+import { SaleCard } from "@/components/alerts/SaleCard";
 import { SectionFrame } from "./SectionFrame";
 import { StatRow, type StatCell } from "./StatRow";
 import "./show-tabs.css";
@@ -74,6 +75,7 @@ function roleLabel(role: string): string {
  * bar, with the secondary ones behind a "Show actions" sheet.
  */
 export function OverviewTab({
+  showId,
   isPast,
   state,
   kind = "unknown",
@@ -186,6 +188,7 @@ export function OverviewTab({
 
       <div className="sd-cols">
         <div className="sd-stack">
+          {state === "watching" && !isPast && <SaleCard showId={showId} />}
           {musicLayerPlaceholder && (
             <SectionFrame title={isPast ? "Show shape" : "Music layer"}>
               {musicLayerPlaceholder}

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { db, performers, shows, userPerformerFollows, userPreferences, userVenueFollows } from '@showbook/db';
 import { activeFollowIds, followImported } from '../active-follows';
+import { appRouter } from '../root';
+import { createContext } from '../trpc';
 import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
 
 const PREFIX = 'b05b0003';
@@ -122,6 +124,16 @@ describe('alert settings', () => {
     assert.equal(row!.emailNotifications, false);
   });
 
+  it('quiet hours go by the stored clock, which a browser only fills in', async () => {
+    const { id } = await user('zones');
+    process.env.SHOW_ALERTS = 'on';
+    const from = (timeZone: string) => appRouter.createCaller(createContext({ session: { user: { id } }, timeZone }));
+    assert.equal((await from('America/Denver').alerts.get())!.timeZone, 'America/Denver');
+    await from('America/Denver').alerts.save({ quietStart: '21:00' });
+    await from('Europe/Paris').alerts.save({ quietStart: '20:00' });
+    assert.equal((await from('Europe/Paris').alerts.get())!.timeZone, 'America/Denver');
+  });
+
   it('say what a plan covers', async () => {
     const { api } = await user('plan');
     process.env.SHOW_ALERTS = 'on';
@@ -137,7 +149,11 @@ describe('alert settings', () => {
     const showId = fakeUuid(PREFIX, 'show');
     await createTestShow({ id: showId, userId: mine.id, venueId: venue(1), state: 'watching', date: '2031-08-10' });
     await assert.rejects(other.api.alerts.muteShow({ showId, muted: true }), { code: 'NOT_FOUND' });
+    const seen = async (who: typeof mine) => (await who.api.alerts.get({ showId }))!.show;
+    assert.deepEqual(await seen(mine), { id: showId, title: `${PREFIX} Hall 1`, muted: false });
+    assert.equal(await seen(other), null);
     await mine.api.alerts.muteShow({ showId, muted: true });
+    assert.equal((await seen(mine))!.muted, true);
     assert.equal((await db.select().from(shows).where(eq(shows.id, showId)))[0]!.alertsMuted, true);
   });
 });

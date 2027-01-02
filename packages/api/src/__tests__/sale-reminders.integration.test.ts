@@ -378,6 +378,9 @@ describe('the sale card', () => {
     await t.list(t.performance.id, [sale('Fan presale', at(-60)), sale('SFJAZZ Members presale', at(2 * DAY)), sale(null, at(3 * DAY))]);
     await db.update(performances).set({ lastSeenAt: at(-60) }).where(eq(performances.id, t.performance.id));
     const seen = await card(t);
+    assert.equal(seen.pushOn, true);
+    await db.update(userPreferences).set({ pushNotifications: false }).where(eq(userPreferences.userId, t.userId));
+    assert.equal((await card(t)).pushOn, false);
     const next = seen.sales.find((s) => s.id === seen.nextId)!;
     assert.deepEqual(
       [next.name, next.startsAt, next.movedFrom, next.ownProgram],

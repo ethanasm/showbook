@@ -78,6 +78,11 @@ for (const w of WIDTHS) {
       ];
       for (const control of controls) await expectReachable(control, w.width);
 
+      // SHOW_ALERTS is off here, so its screens aren't.
+      await expect(main.getByText('Show alerts')).toHaveCount(0);
+      await page.goto('/preferences/alerts');
+      await expect(page).toHaveURL(/\/preferences$/);
+
       // Closed rows keep their contents out of the way until they are opened.
       const inRows: [string, Locator[]][] = [
         ['Spotify', [main.getByRole('button', { name: 'Connect Spotify' })]],
