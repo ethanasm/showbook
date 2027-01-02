@@ -21,6 +21,8 @@ function reset(results: unknown[][]) {
   SCRIPT.updateCalls = 0;
 }
 
+const TILES: { rendered: boolean[] } = { rendered: [] };
+
 function chainSelect() {
   const handler: ProxyHandler<object> = {
     get(_t, prop) {
@@ -148,6 +150,10 @@ mock.module('@showbook/api', {
     loadVenueNameOverrides: async () => new Map(),
     loadPerformerNameOverrides: async () => new Map(),
     recordEmailsSent: async (n: number) => void EMAILS_COUNTED.push(n),
+    planIncludesShow: async (_db: unknown, _userId: string, showId: string) => showId !== 'not-covered',
+    predictedSetlistCached: async () => ({
+      style: 'stable', core: [{ title: 'Southbound' }], likely: [], confidence: 0.8, spoilerBlurDefault: false,
+    }),
     canUseApp: async (_db: unknown, userId: string) => userId !== 'locked',
     showAlertsOn: () => false,
     noticesSince: async () => ({ notices: [], more: false }),
@@ -156,8 +162,9 @@ mock.module('@showbook/api', {
 
 mock.module('@showbook/emails', {
   namedExports: {
-    renderDailyDigest: async (props: { preamble?: string | null }) => {
+    renderDailyDigest: async (props: { preamble?: string | null; todayShows?: { predictedSetlistTile: object | null }[] }) => {
       PREAMBLE.rendered = props.preamble;
+      TILES.rendered = (props.todayShows ?? []).map((show) => show.predictedSetlistTile !== null);
       return '<html>digest</html>';
     },
   },
@@ -284,6 +291,22 @@ describe('runDailyDigest', () => {
       assert.equal(PREAMBLE.rendered, acceptedAiAt ? 'Written by AI.' : null);
     });
   }
+
+  it('predicts tonight\'s setlist only for a show the plan includes', async () => {
+    const tonight = ['covered', 'not-covered'];
+    reset([
+      [],
+      [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+      [], [], [],
+      tonight.map((id) => ({ id, venueId: 'v', venueName: 'Greek', seat: null })),
+      tonight.map((id) => ({ id, kind: 'concert', productionName: null })),
+      tonight.map((showId) => ({ showId, name: 'Phoebe' })),
+      tonight.map((showId) => ({ showId, performerId: `p-${showId}` })),
+      [],
+    ]);
+    assert.equal((await runDailyDigest({ resend: fakeResend })).sent, 1);
+    assert.deepEqual(TILES.rendered, [true, false]);
+  });
 
   it('dry-runs when Resend key is missing but content exists', async () => {
     const today = new Date();

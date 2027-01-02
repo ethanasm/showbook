@@ -99,6 +99,7 @@ import { ITunesError, searchTrackPreview as searchITunesPreview } from '../itune
 import { diffSpotifyFollows } from '../spotify-follows-diff';
 import { enforceRateLimit } from '../rate-limit';
 import { isItunesLookupLimited } from '../budget';
+import { planIncludesShow } from '../access-policy';
 import { runForTarget } from '../cost-actor';
 import { takeFestivalFill } from '../spend';
 import { resolvePersonalChips } from '../personal-chips';
@@ -393,6 +394,9 @@ export const setlistIntelRouter = router({
       }
 
       const { perf, effectiveStyle, targetDate, targetVenueName } = gate;
+      if (!(await planIncludesShow(ctx.db, userId, input.showId))) {
+        return coldPrediction('needs_pro', perf.name);
+      }
 
       if (effectiveStyle === 'stable') {
         return runStablePrediction({
@@ -600,6 +604,7 @@ export const setlistIntelRouter = router({
 
       const targetDate = show.date;
       const showId = input.showId;
+      const included = await planIncludesShow(ctx.db, userId, showId);
 
       const entries = await Promise.all(
         lineup.map(async (sp) => {
@@ -634,6 +639,9 @@ export const setlistIntelRouter = router({
                 ...baseEntry,
                 prediction: coldPrediction('no_mbid', perf.name),
               };
+            }
+            if (!included) {
+              return { ...baseEntry, prediction: coldPrediction('needs_pro', perf.name) };
             }
 
             const effectiveStyle =

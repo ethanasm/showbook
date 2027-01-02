@@ -15,6 +15,7 @@ import { child } from '@showbook/observability';
 import { addDays, formatClockTime, formatPerformanceDay, getHeadliner, getHeadlinerId, PASS_EMAILS, type PassShow, type PassTicket } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
 import { runForTarget } from './cost-actor';
+import { usedPassBefore } from './used-passes';
 import { enqueueSetlistCorpusFill } from './job-queue';
 import { lastShowDaySql } from './last-show-day';
 import { resolvePerformerMbid } from './setlist-lookup';
@@ -277,6 +278,11 @@ export async function claimPass(
       code: 'BAD_REQUEST',
       message: 'You saved two tickets with the same details. Confirm the start time on one of them first.',
     });
+  }
+
+  if (!held?.claimedAt && (await usedPassBefore(db, userId))) {
+    log.info({ event: 'show_pass.refused', userId, reason: 'earlier_account' }, 'Show pass refused');
+    throw new TRPCError({ code: 'CONFLICT', message: 'You already used your free pass on an account you deleted.' });
   }
 
   const [claimed] = await db

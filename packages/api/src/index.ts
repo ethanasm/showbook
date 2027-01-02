@@ -54,7 +54,7 @@ export {
   type StoredAnnouncementForShaping,
   type VenueForShaping,
 } from './performer-upcoming';
-export { covers, getAccess, paidWork, type Access, type PaidWork } from './access-policy';
+export { covers, getAccess, paidWork, planIncludesShow, type Access, type PaidWork } from './access-policy';
 export { openApns, pushConfigured } from './push/apns';
 export { deliverDuePushes, forgetOldPushes, queueNoticePush, queuePush } from './push/deliver';
 export { showAlertsOn } from './show-alerts';
