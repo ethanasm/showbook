@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   passCoverage,
@@ -23,7 +23,7 @@ import { useFeedback } from '@/lib/feedback';
 import { ArrowRightLeft, ChevronRight, CircleCheck, CircleMinus, Clock3, Lock, ShieldCheck, Ticket } from '@/lib/icons';
 import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
-import { TYPE_RAMP } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useRefreshSubscription } from '@/lib/useSubscription';
 import { FormField } from './FormField';
@@ -150,6 +150,7 @@ function CheckTicket({ showId, onBack }: { showId: string; onBack: () => void })
   const { online } = useNetwork();
   const { showToast } = useFeedback();
   const ticket = trpc.pass.ticket.useQuery({ showId }, { refetchOnMount: 'always' });
+  const { colors } = useTheme().tokens;
   const [text, setText] = React.useState('');
   const [half, setHalf] = React.useState<'AM' | 'PM'>('PM');
   const [missing, setMissing] = React.useState(false);
@@ -197,10 +198,12 @@ function CheckTicket({ showId, onBack }: { showId: string; onBack: () => void })
               </ProNote>
             ) : null}
           </ProCard>
-          <View style={styles.time}>
-            <View style={styles.fill}>
-              <FormField
-                label={['Start on your ticket', found.zone].filter(Boolean).join(' · ')}
+          <FormField
+            label={['Start on your ticket', found.zone].filter(Boolean).join(' · ')}
+            error={missing ? PLAN_WORDS.checkMissing : undefined}
+          >
+            <View style={styles.time}>
+              <TextInput
                 accessibilityLabel={['Start on your ticket', found.zone].filter(Boolean).join(', ')}
                 value={text}
                 onChangeText={(next) => {
@@ -208,25 +211,33 @@ function CheckTicket({ showId, onBack }: { showId: string; onBack: () => void })
                   setMissing(false);
                 }}
                 placeholder="7:30"
+                placeholderTextColor={colors.faint}
                 keyboardType="numbers-and-punctuation"
                 returnKeyType="done"
                 onSubmitEditing={submit}
-                error={missing ? PLAN_WORDS.checkMissing : undefined}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.ink,
+                    backgroundColor: colors.surfaceRaised,
+                    borderColor: missing ? colors.danger : 'transparent',
+                  },
+                ]}
                 testID="pass-start"
               />
+              <View style={styles.half}>
+                <SegmentedControl
+                  options={[
+                    { value: 'AM', label: 'AM' },
+                    { value: 'PM', label: 'PM' },
+                  ]}
+                  value={half}
+                  onChange={setHalf}
+                  testID="pass-half"
+                />
+              </View>
             </View>
-            <View style={styles.half}>
-              <SegmentedControl
-                options={[
-                  { value: 'AM', label: 'AM' },
-                  { value: 'PM', label: 'PM' },
-                ]}
-                value={half}
-                onChange={setHalf}
-                testID="pass-half"
-              />
-            </View>
-          </View>
+          </FormField>
           <ProText>{PLAN_WORDS.checkNote}</ProText>
           <View style={styles.pair}>
             <View style={styles.fill}>
@@ -365,7 +376,17 @@ const styles = StyleSheet.create({
   lead: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 22 },
   rowTitle: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 21 },
   cover: { flexDirection: 'row', gap: 14 },
-  time: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  time: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: RADII.sm,
+    paddingHorizontal: 16,
+    fontFamily: 'Figtree 500',
+    fontSize: TYPE_RAMP.body.fontSize,
+  },
   half: { width: 132 },
   pair: { flexDirection: 'row', gap: 12 },
 });

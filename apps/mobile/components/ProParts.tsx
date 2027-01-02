@@ -186,6 +186,7 @@ export function ProButton({
     <Button
       {...props}
       variant={outline ? 'ghost' : props.variant}
+      lines={2}
       fullWidth
       style={[styles.button, outline && { borderWidth: 1, borderColor: colors.muted }, style]}
     />
