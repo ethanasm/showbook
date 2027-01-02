@@ -1,6 +1,20 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatWait, showDayArrived, showNight, type ShowClock, type ShowNightInput } from '../utils/show-night';
+import {
+  directionsUrl,
+  eveningSource,
+  formatWait,
+  planProblem,
+  readClockTime,
+  seatLabel,
+  showDayArrived,
+  showNight,
+  ticketDate,
+  venueStamp,
+  withPlan,
+  type ShowClock,
+  type ShowNightInput,
+} from '../utils/show-night';
 
 const at = (iso: string) => Date.parse(iso);
 /** Feb 20, 2027 in Berkeley, eight hours behind UTC. */
@@ -88,4 +102,100 @@ describe('showNight', () => {
 
 it('formatWait never reads zero', () => {
   assert.deepEqual([1, 60_000, 3_600_000, 3_660_001].map(formatWait), ['1m', '1m', '1h', '1h 2m']);
+});
+
+describe('the evening in words', () => {
+  const now = at('2027-02-21T01:48:00Z');
+  const plan = { doors: '18:30', ends: null, entrance: 'North gate', entryNotes: null, updatedAt: '2027-02-21T01:12:00Z' };
+  const listing = { source: 'ticketmaster', checkedAt: '2027-02-20T04:10:00Z' };
+
+  it('stamps an instant on the venue clock', () => {
+    assert.equal(venueStamp('2027-02-21T01:12:00Z', ticket, now), '5:12 PM PT');
+    assert.equal(venueStamp('2027-02-20T04:10:00Z', ticket, now), 'Feb 19, 8:10 PM PT');
+  });
+
+  it('writes the date of a night, a festival and no date', () => {
+    assert.equal(ticketDate(ticket, { now }), 'Sat, Feb 20 · 7 PM PT');
+    assert.equal(ticketDate(ticket, { withYear: true, now }), 'Sat, Feb 20, 2027 · 7 PM PT');
+    assert.equal(ticketDate({ date: '2024-08-09', endDate: '2024-08-11' }, { now }), 'Fri, Aug 9 – Sun, Aug 11, 2024');
+    assert.equal(ticketDate({ date: null }, { now }), 'Date to come');
+  });
+
+  it('says who each time came from', () => {
+    const show = { date: ticket.date, clock };
+    assert.deepEqual(eveningSource({ ...show, plan, listing }, now), {
+      title: 'Your schedule',
+      sub: 'Edited by you · 5:12 PM PT',
+      sources: [
+        { label: 'Start', text: 'Ticketmaster · Checked Feb 19, 8:10 PM PT' },
+        { label: 'Doors, Entrance', text: 'Edited by you · 5:12 PM PT' },
+      ],
+    });
+    assert.equal(eveningSource({ ...show, plan: null, listing }, now).title, 'Event timing');
+    assert.deepEqual(eveningSource({ date: ticket.date, clock: null, plan: null, listing: null }, now), {
+      title: 'Entry details pending', sub: 'No times confirmed yet', sources: [],
+    });
+  });
+
+  it('keeps a seat range on one line', () => {
+    assert.equal(seatLabel('Row 9 · 14–15'), 'Row 9 · 14\u2060–\u206015');
+  });
+
+  it('routes to the place, then the point, then the name', () => {
+    const venue = { name: 'Greek Theatre', city: 'Berkeley', latitude: 37.87, longitude: -122.25 };
+    assert.match(directionsUrl({ ...venue, googlePlaceId: 'abc' }), /destination=Greek\+Theatre%2C\+Berkeley&destination_place_id=abc/);
+    assert.match(directionsUrl(venue), /destination=37\.87%2C-122\.25$/);
+    assert.match(directionsUrl({ name: 'The Cellar', city: 'Unknown' }), /destination=The\+Cellar$/);
+  });
+});
+
+describe('readClockTime', () => {
+  it('reads times as people type them', () => {
+    const cases: [string, string | null][] = [
+      ['6:30 PM', '18:30'], ['630pm', '18:30'], ['6.30', '18:30'], ['7', '19:00'], ['12', '12:00'], ['11 a.m.', '11:00'],
+      ['18:30', '18:30'], ['09:15', '09:15'], ['0:30', '00:30'], ['12am', '00:00'],
+      ['25:00', null], ['7:75', null], ['13 pm', null], ['soon', null], ['', null],
+    ];
+    for (const [text, time] of cases) assert.equal(readClockTime(text), time, text);
+  });
+  it('takes an end after midnight for what it is', () => {
+    assert.equal(readClockTime('1', { late: true }), '01:00');
+    assert.equal(readClockTime('12:30', { late: true }), '00:30');
+    assert.equal(readClockTime('10', { late: true }), '22:00');
+  });
+});
+
+describe('withPlan', () => {
+  const input = { doors: '18:00', ends: '00:30', entrance: null, entryNotes: null };
+  const now = at('2027-02-21T01:48:00Z');
+
+  it('works the evening out as the server will', () => {
+    const next = withPlan({ date: ticket.date!, clock, plan: null }, { start: '19:30', ...input }, now);
+    assert.equal(next.clock?.doorsAt, '2027-02-21T02:00:00.000Z');
+    assert.equal(next.clock?.startsAt, '2027-02-21T03:30:00.000Z');
+    assert.equal(next.clock?.endsAt, '2027-02-21T08:30:00.000Z');
+    assert.equal(next.clock?.overAt, clock.overAt);
+    assert.equal(next.plan.updatedAt, '2027-02-21T01:48:00.000Z');
+  });
+
+  it("leaves a listing's start and end, and clears ours", () => {
+    const listed = { ...clock, ends: '22:00', endsAt: '2027-02-21T06:00:00Z' };
+    const next = withPlan({ date: ticket.date!, clock: listed, plan: null }, { ...input, ends: null, doors: null }, now);
+    assert.deepEqual([next.clock?.start, next.clock?.ends, next.clock?.doorsAt], ['19:00', '22:00', null]);
+    const mine = withPlan({ date: ticket.date!, clock: listed, plan: { ...input, updatedAt: '' } }, { ...input, ends: null }, now);
+    assert.deepEqual([mine.clock?.ends, mine.clock?.endsAt], [null, null]);
+  });
+
+  it('copes with a show that has no date, or an old copy with no clock', () => {
+    assert.equal(withPlan({ date: null, clock: null }, input, now).clock, null);
+    assert.equal(withPlan({ date: '2027-02-20' }, input, now).clock?.doorsAt, null);
+  });
+});
+
+describe('planProblem', () => {
+  it('only minds doors after the start', () => {
+    assert.match(planProblem({ start: '19:00', doors: '19:30' })!, /7 PM/);
+    assert.equal(planProblem({ start: '19:00', doors: '19:00' }), null);
+    assert.equal(planProblem({ start: null, doors: '19:30' }), null);
+  });
 });

@@ -1286,6 +1286,61 @@ describe('shows router', () => {
     assert.equal((await caller.shows.updateState({ showId: wentShow, newState: 'ticketed' })).state, 'ticketed');
   });
 
+  it('a plan saves, replaces and clears, and the page and the list both see it', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'plan');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2099-07-01' });
+    const empty = { doors: null, ends: null, entrance: null, entryNotes: null };
+
+    const saved = await caller.shows.setPlan({ showId, ...empty, start: '20:00', doors: '19:00', entrance: ' North gate ' });
+    assert.equal(saved.clock?.doors, '19:00');
+    assert.equal(saved.plan?.entrance, 'North gate');
+    const detail = await caller.shows.detail({ showId });
+    assert.equal(detail.showTime, '20:00');
+    assert.equal(detail.clock?.doors, '19:00');
+    const listed = (await caller.shows.list({})).find((s) => s.id === showId);
+    assert.equal(listed?.clock?.start, '20:00');
+
+    // Leaving the start out keeps it; an empty field clears the rest.
+    await caller.shows.setPlan({ showId, ...empty, entryNotes: 'Clear bags only' });
+    const replaced = await caller.shows.detail({ showId });
+    assert.equal(replaced.showTime, '20:00');
+    assert.equal(replaced.clock?.doors ?? null, null);
+    assert.equal(replaced.plan?.entrance ?? null, null);
+    assert.equal(replaced.plan?.entryNotes, 'Clear bags only');
+
+    await assert.rejects(
+      () => caller.shows.setPlan({ showId, ...empty, start: '18:00', doors: '19:00' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+    );
+    await assert.rejects(
+      () => callerFor(OTHER_USER).shows.setPlan({ showId, ...empty, doors: '19:00' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
+    );
+    assert.equal((await caller.shows.detail({ showId })).plan?.entryNotes, 'Clear bags only');
+  });
+
+  it('times saved for one date are not shown after the show moves', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'planmove');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2099-07-02' });
+    await caller.shows.setPlan({ showId, start: '20:00', doors: '19:00', ends: null, entrance: 'North gate', entryNotes: null });
+    await db.update(shows).set({ date: '2099-08-02' }).where(eq(shows.id, showId));
+    const moved = await caller.shows.detail({ showId });
+    assert.equal(moved.clock?.doors ?? null, null);
+    assert.equal(moved.plan?.entrance, 'North gate');
+  });
+
+  it('updateState clears a seat or price sent as null, and keeps one left out', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'clearseat');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2099-07-03' });
+    await caller.shows.updateState({ showId, newState: 'ticketed', seat: 'C4', pricePaid: '80' });
+    const kept = await caller.shows.updateState({ showId, newState: 'ticketed', seat: null });
+    assert.equal(kept.seat, null);
+    assert.equal(Number(kept.pricePaid), 80);
+  });
+
   it('updateState rejects unknown showId', async () => {
     await assert.rejects(
       () => callerFor(USER).shows.updateState({

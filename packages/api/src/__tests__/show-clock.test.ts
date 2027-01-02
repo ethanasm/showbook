@@ -45,6 +45,11 @@ describe('showClock', () => {
     assert.equal(showClock({ ...show, date: null }, null, null), null);
   });
 
+  it("works out a new venue's zone from where it is", () => {
+    const clock = showClock({ ...show, venue: { timeZone: null, latitude: 34.05, longitude: -118.24 } }, listed, plan)!;
+    assert.deepEqual([clock.zone, clock.startsAt], ['PT', '2027-02-21T07:00:00.000Z']);
+  });
+
   it('runs a festival to its last day, whatever end its first day has', () => {
     assert.equal(showClock({ ...show, endDate: '2027-02-22' }, listed, { ...plan, endsTime: '05:00' })!.overAt, '2027-02-23T12:00:00.000Z');
   });

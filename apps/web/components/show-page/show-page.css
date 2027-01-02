@@ -154,6 +154,11 @@
   font-size: var(--fs-body);
   font-weight: 580;
 }
+.sp-hero__bring {
+  font-size: var(--fs-body);
+  font-weight: 550;
+  line-height: 1.35;
+}
 .sp-hero__stub .dbk-btn {
   min-height: 48px;
   border-radius: var(--r-sm);
@@ -201,7 +206,7 @@
   height: 84px;
 }
 
-@container (max-width: 699px) {
+@container (max-width: 599px) {
   .sp-hero__body {
     padding: 18px;
     gap: 8px;
@@ -214,8 +219,9 @@
     width: 76px;
     height: 76px;
   }
-}
-@container (max-width: 519px) {
+  .sp-hero__bring {
+    flex: 0 1 140px;
+  }
   .sp-hero {
     display: block;
     border-radius: 19px;

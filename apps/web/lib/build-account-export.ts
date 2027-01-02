@@ -332,7 +332,15 @@ export async function buildAccountExport(userId: string) {
     .orderBy(saleReminders.createdAt);
 
   const showPlanRows = await db
-    .select(getTableColumns(showPlans))
+    .select({
+      showId: showPlans.showId,
+      forDate: showPlans.forDate,
+      doorsTime: showPlans.doorsTime,
+      endsTime: showPlans.endsTime,
+      entrance: showPlans.entrance,
+      entryNotes: showPlans.entryNotes,
+      updatedAt: showPlans.updatedAt,
+    })
     .from(showPlans)
     .innerJoin(shows, eq(shows.id, showPlans.showId))
     .where(eq(shows.userId, userId));

@@ -30,6 +30,7 @@ interface OverviewTabProps {
   now: number;
   /** What is in the Notes tab, saved or on its way. */
   note: string;
+  /** Empty when the one artist is already the page's title. */
   lineup: OverviewLineupEntry[];
   /** Songs played, in order, once the setlist is known. */
   songs: string[];
@@ -53,7 +54,7 @@ const dollars = (amount: string) =>
   `$${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function LineupCard({ kind, lineup }: { kind: string; lineup: OverviewLineupEntry[] }) {
-  if (lineup.length < 2) return null;
+  if (lineup.length === 0) return null;
   return (
     <ShowCard title={kind === "theatre" ? "Cast" : "Lineup"} testId="lineup-card">
       <div className="sd-lineup">
@@ -198,7 +199,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
               <CardLine label="Tickets">{show.ticketCount}</CardLine>
               {show.pricePaid && <CardLine label="Total paid">{dollars(show.pricePaid)} USD</CardLine>}
             </div>
-            <p className="sp-small">Saved plan only. Bring your official ticket for entry.</p>
+            {!stopped && <p className="sp-small">Saved plan only. Bring your official ticket for entry.</p>}
           </ShowCard>
         )}
         {noteCard}

@@ -1149,7 +1149,7 @@ export const showsRouter = router({
       });
       const [show] = await ctx.db.query.shows.findMany({
         where: and(eq(shows.id, input.showId), eq(shows.userId, userId)),
-        with: { venue: { columns: { timeZone: true } } },
+        with: { venue: { columns: { timeZone: true, latitude: true, longitude: true } } },
       });
       if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       return (await loadEvenings(ctx.db, [show])).get(show.id)!;

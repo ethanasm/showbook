@@ -420,13 +420,15 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
     />
   );
 
+  const headlinerId = getHeadlinerId(show);
+  const artistHref = !isProduction && !isFestival && headlinerId ? `/artists/${headlinerId}` : undefined;
   const overviewPanel = (
     <OverviewTab
       show={show}
       night={night}
       now={now}
       note={(unsavedNotes ?? show.notes ?? "").trim()}
-      lineup={lineupEntries}
+      lineup={lineupEntries.length === 1 && artistHref ? [] : lineupEntries}
       songs={isMusicKind ? actualSongs.map((song) => song.title) : []}
       music={music}
       onEditTicket={() => setOpen("ticket")}
@@ -478,8 +480,6 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
     />
   );
 
-  const headlinerId = getHeadlinerId(show);
-  const artistHref = !isProduction && !isFestival && headlinerId ? `/artists/${headlinerId}` : undefined;
   const went = show.state === "ticketed" && dayArrived ? () => markWent(show.id) : undefined;
   const upcoming = show.state === "ticketed" && (night.phase === "ahead" || night.look === "night");
 
@@ -543,10 +543,7 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
       {!online && (
         <div className="sp-strip" role="status" data-testid="offline-strip">
           <WifiOff size={18} aria-hidden="true" />
-          <span>
-            <b>{savedAt ? `Offline · Plan saved at ${venueStamp(new Date(savedAt).toISOString(), show, now)}` : "Offline"}</b>
-            {!isPast && "Use the issuer's valid ticket for admission."}
-          </span>
+          <b>{savedAt ? `Offline · Plan saved at ${venueStamp(new Date(savedAt).toISOString(), show, now)}` : "Offline"}</b>
         </div>
       )}
       <header data-testid="show-tabs-header">
@@ -556,6 +553,7 @@ function ShowDetailTabsViewInner({ show, savedAt }: ShowDetailTabsViewProps) {
           title={headlinerName}
           titleHref={artistHref}
           photo={getHeadlinerImageUrl(show)}
+          offline={!online}
           action={stubAction}
         />
       </header>

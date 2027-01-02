@@ -36,6 +36,7 @@ export interface ShowHeroProps {
   titleHref?: string;
   photo: string | null;
   heading?: "h1" | "h2";
+  offline?: boolean;
   /** The one main button, on the stub. */
   action?: ReactNode;
 }
@@ -46,7 +47,7 @@ export interface ShowHeroProps {
  * photo, or when it won't load, it stays the yellow one with a stripe in the
  * colour of its kind.
  */
-export function ShowHero({ show, night, title, titleHref, photo, heading: Heading = "h1", action }: ShowHeroProps) {
+export function ShowHero({ show, night, title, titleHref, photo, heading: Heading = "h1", offline = false, action }: ShowHeroProps) {
   const [broken, setBroken] = useState<string | null>(null);
   const art = photo && photo !== broken ? photo : null;
   const wide = night.look === "night" && art !== null;
@@ -58,6 +59,9 @@ export function ShowHero({ show, night, title, titleHref, photo, heading: Headin
     night.tag ??
     (show.ticketStatus === "sold_out" && !held ? "Sold out" : SHOW_STATE_LABELS[night.phase === "past" ? "past" : show.state]);
   const doors = venueTime(show.clock?.doors, show.clock?.zone);
+  // Without a connection the seat is worth more than a button that can't open.
+  const saved = offline && night.look === "night";
+  const seatFirst = Boolean(seat) && (saved || ahead);
   const stub = held && (ahead || night.look === "night" || night.phase === "wrap");
   const picture = (sizes: string) => (
     <Image
@@ -82,7 +86,7 @@ export function ShowHero({ show, night, title, titleHref, photo, heading: Headin
       >
         {wide && (
           <div className="sp-hero__stage" aria-hidden="true">
-            {picture("(max-width: 1120px) 100vw, 1120px")}
+            {picture("(max-width: 1199px) 100vw, 1120px")}
           </div>
         )}
         <div className="sp-hero__body">
@@ -109,17 +113,19 @@ export function ShowHero({ show, night, title, titleHref, photo, heading: Headin
             )}
           </div>
           <div className="sp-hero__when">{ticketDate(show, { withYear: !ahead && show.state !== "watching" })}</div>
-          {night.look === "night" && (seat || doors) && (
-            <div className="sp-hero__seat">{[seat, doors && `Doors ${doors}`].filter(Boolean).join(" · ")}</div>
+          {night.look === "night" && ((seat && !saved) || doors) && (
+            <div className="sp-hero__seat">{[!saved && seat, doors && `Doors ${doors}`].filter(Boolean).join(" · ")}</div>
           )}
         </div>
         {stub && (
           <div className="sp-hero__stub" data-testid="show-stub">
             <div>
-              <b>{ahead && seat ? seat : night.lead}</b>
-              <small data-testid="show-countdown">{ahead ? (seat ? night.lead : "Ticketed") : night.hint}</small>
+              <b>{seatFirst ? seat : night.lead}</b>
+              <small data-testid="show-countdown">
+                {ahead ? (seat ? night.lead : "Ticketed") : seatFirst ? "Saved seat" : night.hint}
+              </small>
             </div>
-            {action}
+            {saved ? <span className="sp-hero__bring">Bring your official ticket for entry.</span> : action}
           </div>
         )}
       </article>

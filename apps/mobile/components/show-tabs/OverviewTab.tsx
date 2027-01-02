@@ -1,30 +1,20 @@
 /**
- * OverviewTab (mobile) — Datebook: filled fact cells (Venue, State, Paid,
- * Seat; two up on a phone, four up in the centred iPad column), then the
- * lineup as avatar rows, an optional music-layer slot for the
- * FanLoyaltyRing (Phase 7), the tablet venue map and a footer slot.
- *
- * The state action, Tickets and Edit live in the screen's action bar
- * (`ShowActionBar`), not here. `actions` is still accepted for callers
- * that render their own and is drawn as a row of pills when given.
+ * The Overview tab: what matters at this point in the show's life, and nothing
+ * else. One column, two from 900pt. What else there is to do sits in the
+ * page's "Show options". Same cards and words as the website's Overview.
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type DimensionValue } from 'react-native';
-import { ChevronRight } from '@/lib/icons';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { isVenuePlaceholder, SHOW_STATE_ACTIONS, SHOW_STATE_LABELS, type ShowNight } from '@showbook/shared';
 
+import { ArrowUpRight, ChevronRight, ListMusic, MapPin, Pencil, Plus, Ticket } from '@/lib/icons';
+import { useFeedback } from '@/lib/feedback';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
-import { initialsFor } from '@/lib/show-detail-layout';
+import { dollars, initialsFor } from '@/lib/show-detail-layout';
 import { Button, RemoteImage } from '../design-system';
-import { SectionFrame } from './SectionFrame';
-
-export interface OverviewStatCell {
-  label: string;
-  value: string;
-  sub?: string;
-  onPress?: () => void;
-}
+import { CardLines, CardLink, CardText, EveningCard, ShowCard, ShowRowLink, type ShowEvening } from '../show-page';
 
 export interface OverviewLineupEntry {
   performerId: string;
@@ -34,264 +24,228 @@ export interface OverviewLineupEntry {
   imageUrl?: string | null;
 }
 
-export interface OverviewAction {
-  label: string;
-  testID?: string;
-  onPress?: () => void;
-  href?: string;
-  primary?: boolean;
-  danger?: boolean;
-  icon?: React.ReactNode;
-}
-
 export interface OverviewTabProps {
-  cells: OverviewStatCell[];
+  show: ShowEvening & {
+    kind: string;
+    state: 'past' | 'ticketed' | 'watching';
+    ticketUrl: string | null;
+    seat: string | null;
+    pricePaid: string | null;
+    ticketCount: number;
+  };
+  night: ShowNight;
+  now: number;
+  /** What is in the Notes tab, saved or on its way. */
+  note: string;
+  /** Empty when the one artist is already the page's title. */
   lineup: OverviewLineupEntry[];
-  /**
-   * Header for the performers section. Theatre shows label it "Cast";
-   * everything else uses the default "Lineup".
-   */
-  lineupLabel?: string;
-  /** Extra action pills; the screen's own actions are in its action bar. */
-  actions?: OverviewAction[];
-  musicLayerSlot?: React.ReactNode;
-  /** Inline venue mini-map (VenueMapCard), on iPad widths. */
-  venueMapSlot?: React.ReactNode;
-  /** Rendered last (the Delete show button). */
-  footerSlot?: React.ReactNode;
-  /** Fact cells per row. */
-  columns?: 2 | 4;
-  /** Show kind, for the lineup avatar tint. */
-  kind?: Kind;
-  isPast: boolean;
-  onOpenPerformer?: (performerId: string) => void;
+  /** Songs played, in order, once the setlist is known. */
+  songs: string[];
+  twoColumns: boolean;
+  onOpenTab: (tab: 'notes' | 'media' | 'setlist') => void;
+  onOpenPerformer: (performerId: string) => void;
+  onOpenVenue: () => void;
+  onEditTicket: () => void;
+  onEditPlan: () => void;
 }
 
-const ROLE_LABEL: Record<string, string> = {
-  headliner: 'Headliner',
-  support: 'Support',
-  cast: 'Cast',
-};
+const ROLE_LABEL: Record<string, string> = { headliner: 'Headliner', support: 'Support', cast: 'Cast' };
 
-export function OverviewTab({
-  cells,
+export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
+  const { show, night, now, note, lineup, songs, twoColumns, onOpenTab, onOpenPerformer, onOpenVenue, onEditTicket, onEditPlan } = props;
+  const { colors } = useTheme().tokens;
+  const { showToast } = useFeedback();
+  const city = isVenuePlaceholder(show.venue.city) ? null : show.venue.city;
+  const openNotes = () => onOpenTab('notes');
+  const lineupCard = <LineupCard kind={show.kind} lineup={lineup} onOpen={onOpenPerformer} />;
+  const noteCard = (
+    <ShowCard
+      title="Private note"
+      testID="note-card"
+      action={
+        <CardLink
+          icon={note ? Pencil : Plus}
+          label={note ? 'Edit' : 'Add'}
+          accessibilityLabel={note ? 'Edit private note' : 'Add private note'}
+          onPress={openNotes}
+        />
+      }
+    >
+      {note ? <CardText>{note}</CardText> : null}
+    </ShowCard>
+  );
+  const page = (main: React.ReactNode, side: React.ReactNode) => (
+    <View testID="show-tab-overview" style={[styles.page, twoColumns && styles.pair]}>
+      <View style={[styles.pile, twoColumns && styles.main]}>{main}</View>
+      <View style={[styles.pile, twoColumns && styles.aside]}>{side}</View>
+    </View>
+  );
+
+  if (night.phase === 'past' || night.phase === 'wrap') {
+    return page(
+      <>
+        <ShowCard
+          title={night.phase === 'wrap' ? 'After the show' : SHOW_STATE_LABELS.past}
+          testID="after-card"
+          action={<CardLink icon={note ? Pencil : Plus} label={note ? 'Edit note' : 'Add a note'} onPress={openNotes} />}
+        >
+          {note ? <CardText>{note}</CardText> : null}
+          <CardLink icon={Plus} label="Photos and videos" onPress={() => onOpenTab('media')} />
+        </ShowCard>
+        {songs.length > 0 ? (
+          <ShowCard title="Actual setlist" testID="setlist-preview">
+            <CardText small>
+              {songs
+                .slice(0, 3)
+                .map((song, i) => `${i + 1}. ${song}`)
+                .join(' · ')}
+            </CardText>
+            <CardLink icon={ListMusic} label="See all songs" onPress={() => onOpenTab('setlist')} />
+          </ShowCard>
+        ) : null}
+        {lineupCard}
+      </>,
+      <ShowCard title="Your visit" testID="visit-card">
+        <CardLines
+          lines={[
+            ['Venue', [show.venue.name, city].filter(Boolean).join(' · ')],
+            ['Seat', show.seat],
+            ['Tickets', show.ticketCount > 1 ? String(show.ticketCount) : null],
+            ['Paid', dollars(show.pricePaid)],
+          ]}
+        />
+      </ShowCard>,
+    );
+  }
+
+  if (night.look === 'night') {
+    return page(
+      <>
+        <EveningCard show={show} now={now} onEdit={onEditPlan} />
+        {lineupCard}
+      </>,
+      <>
+        <Text style={[styles.small, { color: colors.muted }]}>Saved plan only. Present your official ticket for entry.</Text>
+        {noteCard}
+      </>,
+    );
+  }
+
+  const stopped = night.look === 'archive';
+  const paid = dollars(show.pricePaid);
+  return page(
+    <>
+      {show.state === 'watching' ? (
+        <ShowCard title="Your watch" testID="watch-card">
+          {stopped ? null : <CardText>{night.lead}</CardText>}
+          {show.ticketUrl && !stopped ? (
+            <Button
+              fullWidth
+              label="Official booking"
+              leftIcon={<ArrowUpRight size={18} color={colors.accentText} strokeWidth={2} />}
+              onPress={() => {
+                Linking.openURL(show.ticketUrl!).catch(() => showToast({ kind: 'error', text: "Couldn't open the ticket page." }));
+              }}
+              testID="action-open-tickets"
+            />
+          ) : (
+            <CardText small>{stopped ? "This show isn't going ahead as planned." : 'Check the venue for tickets.'}</CardText>
+          )}
+        </ShowCard>
+      ) : (
+        <ShowCard
+          title="Ticket details"
+          testID="ticket-card"
+          action={
+            stopped ? null : (
+              <CardLink icon={Pencil} label="Edit" accessibilityLabel="Edit ticket details" onPress={onEditTicket} testID="edit-ticket" />
+            )
+          }
+        >
+          <CardLines
+            lines={[
+              ['Seat', stopped ? show.seat : null],
+              ['Tickets', String(show.ticketCount)],
+              ['Total paid', paid && `${paid} USD`],
+            ]}
+          />
+          {stopped ? null : <CardText small>Saved plan only. Bring your official ticket for entry.</CardText>}
+        </ShowCard>
+      )}
+      {noteCard}
+      {lineupCard}
+    </>,
+    <View>
+      <ShowRowLink icon={MapPin} title={show.venue.name} sub={city ?? undefined} onPress={onOpenVenue} testID="venue-row" />
+      {show.state === 'watching' && !stopped ? (
+        <ShowRowLink
+          ruled
+          icon={Ticket}
+          title={SHOW_STATE_ACTIONS.ticketed}
+          sub="Add your seats and price"
+          onPress={onEditTicket}
+          testID="have-tickets-row"
+        />
+      ) : null}
+    </View>,
+  );
+}
+
+function LineupCard({
+  kind,
   lineup,
-  lineupLabel = 'Lineup',
-  actions,
-  musicLayerSlot,
-  venueMapSlot,
-  footerSlot,
-  columns = 2,
-  kind = 'concert',
-  isPast,
-  onOpenPerformer,
-}: OverviewTabProps): React.JSX.Element {
+  onOpen,
+}: {
+  kind: string;
+  lineup: OverviewLineupEntry[];
+  onOpen: (performerId: string) => void;
+}): React.JSX.Element | null {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const cellBasis: DimensionValue = columns === 4 ? '23%' : '46%';
+  const tone = kind as Kind;
+  if (lineup.length === 0) return null;
   return (
-    <View testID="show-tab-overview">
-      <View style={styles.cellGrid}>
-        {cells.map((cell) => {
-          const content = (
-            <>
-              <Text style={[styles.cellLabel, { color: colors.muted }]}>{cell.label}</Text>
-              <Text
-                style={[
-                  styles.cellValue,
-                  { color: colors.ink },
-                  cell.onPress ? styles.cellValueLink : null,
-                ]}
-                numberOfLines={1}
-              >
-                {cell.value}
+    <ShowCard title={kind === 'theatre' ? 'Cast' : 'Lineup'} testID="lineup-card">
+      <View>
+        {lineup.map((entry) => (
+          <Pressable
+            key={entry.performerId}
+            onPress={() => onOpen(entry.performerId)}
+            accessibilityRole="button"
+            accessibilityLabel={entry.name}
+            style={({ pressed }) => [styles.artist, pressed && { backgroundColor: colors.surfaceHover }]}
+          >
+            {entry.imageUrl ? (
+              <RemoteImage uri={entry.imageUrl} name={entry.name} kind={tone} size="custom" width={40} height={40} style={styles.avatar} />
+            ) : (
+              <View style={[styles.avatar, { backgroundColor: tokens.kindTint(tone) }]}>
+                <Text style={[styles.initials, { color: tokens.kindInk(tone) }]}>{initialsFor(entry.name)}</Text>
+              </View>
+            )}
+            <View style={styles.artistText}>
+              <Text style={[styles.artistName, { color: colors.ink }]}>{entry.name}</Text>
+              <Text style={[styles.small, { color: colors.muted }]}>
+                {entry.characterName ? `as ${entry.characterName}` : (ROLE_LABEL[entry.role] ?? entry.role)}
               </Text>
-              {cell.sub ? (
-                <Text style={[styles.cellSub, { color: colors.muted }]} numberOfLines={1}>
-                  {cell.sub}
-                </Text>
-              ) : null}
-            </>
-          );
-          const base = [styles.cell, { flexBasis: cellBasis, backgroundColor: colors.surface }];
-          if (cell.onPress) {
-            return (
-              <Pressable
-                key={cell.label}
-                onPress={cell.onPress}
-                accessibilityRole="link"
-                accessibilityLabel={`${cell.label} ${cell.value}`}
-                style={({ pressed }) => [...base, pressed && { backgroundColor: colors.surfaceHover }]}
-              >
-                {content}
-              </Pressable>
-            );
-          }
-          return (
-            <View key={cell.label} style={base}>
-              {content}
             </View>
-          );
-        })}
+            <ChevronRight size={18} color={colors.muted} strokeWidth={2} />
+          </Pressable>
+        ))}
       </View>
-
-      {musicLayerSlot ? (
-        <SectionFrame title={isPast ? 'Show shape' : 'Music layer'}>{musicLayerSlot}</SectionFrame>
-      ) : null}
-
-      <SectionFrame title={lineupLabel} count={lineup.length}>
-        <View>
-          {lineup.map((entry) => {
-            const role = ROLE_LABEL[entry.role] ?? entry.role;
-            const sub = entry.characterName ? `${role}, as ${entry.characterName}` : role;
-            return (
-              <Pressable
-                key={entry.performerId}
-                onPress={() => onOpenPerformer?.(entry.performerId)}
-                accessibilityRole="button"
-                accessibilityLabel={entry.name}
-                style={({ pressed }) => [
-                  styles.lineupRow,
-                  pressed && { backgroundColor: colors.surfaceHover },
-                ]}
-              >
-                {entry.imageUrl ? (
-                  <RemoteImage
-                    uri={entry.imageUrl}
-                    name={entry.name}
-                    kind={kind}
-                    size="custom"
-                    width={40}
-                    height={40}
-                    style={styles.avatar}
-                  />
-                ) : (
-                  <View style={[styles.avatar, { backgroundColor: tokens.kindTint(kind) }]}>
-                    <Text style={[styles.initials, { color: tokens.kindInk(kind) }]}>
-                      {initialsFor(entry.name)}
-                    </Text>
-                  </View>
-                )}
-                <View style={styles.lineupText}>
-                  <Text style={[styles.lineupName, { color: colors.ink }]} numberOfLines={1}>
-                    {entry.name}
-                  </Text>
-                  <Text style={[styles.lineupRole, { color: colors.muted }]} numberOfLines={1}>
-                    {sub}
-                  </Text>
-                </View>
-                <ChevronRight size={18} color={colors.muted} strokeWidth={2} />
-              </Pressable>
-            );
-          })}
-          {lineup.length === 0 ? (
-            <Text style={[styles.lineupEmpty, { color: colors.muted }]}>No performers listed yet.</Text>
-          ) : null}
-        </View>
-      </SectionFrame>
-
-      {venueMapSlot}
-
-      {actions && actions.length > 0 ? (
-        <View style={styles.actionRow}>
-          {actions.map((action) => (
-            <Button
-              key={action.label}
-              label={action.label}
-              onPress={action.onPress ?? (() => undefined)}
-              variant={action.primary ? 'primary' : 'secondary'}
-              danger={action.danger ?? false}
-              leftIcon={action.icon}
-              testID={action.testID}
-            />
-          ))}
-        </View>
-      ) : null}
-
-      {footerSlot}
-    </View>
+    </ShowCard>
   );
 }
 
 const styles = StyleSheet.create({
-  cellGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: 16,
-  },
-  cell: {
-    flexGrow: 1,
-    minWidth: 0,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: RADII.md,
-    gap: 2,
-  },
-  cellLabel: {
-    fontFamily: 'Figtree 600',
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  cellValue: {
-    fontFamily: 'Figtree 700',
-    fontSize: 16,
-    lineHeight: 20,
-  },
-  cellValueLink: {
-    textDecorationLine: 'underline',
-  },
-  cellSub: {
-    fontFamily: 'Figtree 400',
-    fontSize: 12,
-    lineHeight: 16,
-    fontVariant: ['tabular-nums'],
-  },
-  lineupRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 52,
-    paddingVertical: 6,
-    marginHorizontal: -8,
-    paddingHorizontal: 8,
-    borderRadius: RADII.sm,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: RADII.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  initials: {
-    fontFamily: 'Figtree 700',
-    fontSize: 14,
-  },
-  lineupText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  lineupName: {
-    fontFamily: 'Figtree 700',
-    fontSize: 16,
-    lineHeight: 20,
-  },
-  lineupRole: {
-    fontFamily: 'Figtree 400',
-    fontSize: 14,
-    lineHeight: 18,
-  },
-  lineupEmpty: {
-    fontFamily: 'Figtree 400',
-    fontSize: 14,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingTop: 20,
-  },
+  page: { gap: 16, paddingHorizontal: 16, paddingTop: 6 },
+  pair: { flexDirection: 'row', alignItems: 'flex-start', gap: 26 },
+  pile: { gap: 16, minWidth: 0 },
+  main: { flex: 1.48, gap: 20 },
+  aside: { flex: 1, gap: 20 },
+  small: { fontFamily: 'Figtree 400', fontSize: 14, lineHeight: 20 },
+  artist: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6 },
+  avatar: { width: 40, height: 40, borderRadius: RADII.pill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  initials: { fontFamily: 'Figtree 700', fontSize: 14 },
+  artistText: { flex: 1, minWidth: 0 },
+  artistName: { fontFamily: 'Figtree 700', fontSize: 16, lineHeight: 21 },
 });

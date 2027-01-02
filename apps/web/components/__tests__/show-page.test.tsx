@@ -92,6 +92,14 @@ describe('ShowHero', () => {
     assert.equal(view.container.querySelector('img'), null);
   });
 
+  it('offline on the night puts the saved seat where the button was', () => {
+    const view = render(
+      <ShowHero show={show} night={showNight(show, evening)} title="Golden Hour" photo={null} offline action={<button>Open tickets</button>} />,
+    );
+    assert.match(view.getByTestId('show-stub').textContent!, /Sec C.*Saved seat.*Bring your official ticket/);
+    assert.equal(view.queryByText('Open tickets'), null);
+  });
+
   it('is neutral and has no stub once it is over', () => {
     const view = hero({ state: 'past' });
     assert.equal(view.getByTestId('show-hero').dataset.look, 'archive');
@@ -163,7 +171,7 @@ describe('OverviewTab', () => {
   });
 });
 
-function MenuHarness({ toggles }: { toggles: string[] }) {
+function MenuHarness({ toggles, state = 'watching' }: { toggles: string[]; state?: string }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [status, setStatus] = useState<'sold_out' | 'cancelled' | null>(null);
@@ -172,7 +180,7 @@ function MenuHarness({ toggles }: { toggles: string[] }) {
       <button data-testid="more" onClick={() => setOpen(true)} />
       {open && (
         <ShowMenu
-          show={{ ...show, ticketStatus: status }}
+          show={{ ...show, state, ticketStatus: status }}
           artist={null}
           over={false}
           onClose={() => setOpen(false)}
@@ -210,5 +218,12 @@ describe('ShowMenu', () => {
     fireEvent.click(view.getByTestId('more'));
     assert.equal(view.getByTestId('action-mark-sold-out').textContent, 'Clear sold out');
     assert.deepEqual(toggles, ['sold_out']);
+  });
+
+  it("doesn't ask someone with a ticket whether it is sold out", () => {
+    const view = render(<MenuHarness toggles={[]} state="ticketed" />);
+    fireEvent.click(view.getByTestId('more'));
+    assert.equal(view.queryByTestId('action-mark-sold-out'), null);
+    assert.ok(view.getByTestId('action-mark-cancelled'));
   });
 });

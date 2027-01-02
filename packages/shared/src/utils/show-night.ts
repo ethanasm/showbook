@@ -173,6 +173,71 @@ export function planProblem({ start, doors }: { start?: string | null; doors?: s
   return start && doors && doors > start ? `Doors open before the show starts at ${formatClockTime(start)}.` : null;
 }
 
+/**
+ * A time as people type it, as HH:MM: "6:30", "630pm", "18:30", "7". A bare
+ * hour is the evening's; `late` is for when a show ends, where "1" is 1 AM.
+ * Null when it isn't a time.
+ */
+export function readClockTime(text: string, { late = false }: { late?: boolean } = {}): string | null {
+  const match = /^(\d{1,2})(?:[:.]?(\d{2}))?\s*([ap])?\.?m?\.?$/i.exec(text.trim());
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const half = match[3]?.toLowerCase();
+  if (half) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (half === 'p' ? 12 : 0);
+  } else if (!match[1]!.startsWith('0') && hour <= 12) {
+    hour = late && (hour === 12 || hour < 6) ? hour % 12 : (hour % 12) + 12;
+  }
+  const minute = Number(match[2] ?? 0);
+  if (hour > 23 || minute > 59) return null;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+export interface PlanInput {
+  /** Left out when a listing says it. */
+  start?: string | null;
+  doors: string | null;
+  ends: string | null;
+  entrance: string | null;
+  entryNotes: string | null;
+}
+
+/** What `shows.setPlan` will answer, for a phone that saves it later. */
+export function withPlan<
+  S extends Pick<ShowNightInput, 'date' | 'clock'> & { plan?: (Omit<PlanInput, 'start'> & { updatedAt: string }) | null },
+>(
+  show: S,
+  { start: ownStart, ...plan }: PlanInput,
+  now: number = Date.now(),
+): Omit<S, 'clock' | 'plan'> & { clock: ShowClock | null; plan: Omit<PlanInput, 'start'> & { updatedAt: string } } {
+  const old = show.clock;
+  const start = ownStart === undefined ? (old?.start ?? null) : ownStart;
+  const dayStart = ms(old?.dayStartsAt);
+  const at = (time: string | null, nextDay = false) =>
+    time && dayStart !== null
+      ? new Date(dayStart + (nextDay ? DAY_MS : 0) + (Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))) * 60_000).toISOString()
+      : null;
+  // An end that wasn't ours came from the listing, and stays.
+  const keepEnd = !plan.ends && !show.plan?.ends;
+  const endsAt = keepEnd ? (old?.endsAt ?? null) : at(plan.ends, plan.ends !== null && plan.ends <= (start ?? '12:00'));
+  const overAt = old?.overAt ?? null;
+  const clock: ShowClock | null = show.date
+    ? {
+        zone: old?.zone ?? null,
+        start,
+        doors: plan.doors,
+        ends: keepEnd ? (old?.ends ?? null) : plan.ends,
+        dayStartsAt: old?.dayStartsAt ?? null,
+        doorsAt: at(plan.doors),
+        startsAt: at(start),
+        endsAt,
+        overAt: endsAt && overAt && endsAt > overAt ? endsAt : overAt,
+      }
+    : null;
+  return { ...show, clock, plan: { ...plan, updatedAt: new Date(now).toISOString() } };
+}
+
 /** A route to the venue in the reader's maps app. */
 export function directionsUrl(venue: {
   name: string;

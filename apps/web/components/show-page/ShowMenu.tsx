@@ -21,6 +21,7 @@ export interface ShowMenuProps {
   show: {
     id: string;
     date: string | null;
+    state: string;
     ticketStatus?: "sold_out" | "cancelled" | null;
     venue: { id: string; name: string };
   };
@@ -60,12 +61,15 @@ export function ShowMenu({ show, artist, over, onClose, onPlan, onTicket, onWent
         <ShowRowLink icon={<Pencil size={19} />} title="Correct details" href={`/add?editId=${show.id}`} onClick={onClose} testId="action-edit-show" />
         {onTicketStatus && (
           <>
-            <ShowRowLink
-              icon={<CircleSlash size={19} />}
-              title={show.ticketStatus === "sold_out" ? "Clear sold out" : "Mark sold out"}
-              onClick={then(() => onTicketStatus("sold_out"))}
-              testId="action-mark-sold-out"
-            />
+            {/* Says nothing to someone who has a ticket. */}
+            {(show.state === "watching" || show.ticketStatus === "sold_out") && (
+              <ShowRowLink
+                icon={<CircleSlash size={19} />}
+                title={show.ticketStatus === "sold_out" ? "Clear sold out" : "Mark sold out"}
+                onClick={then(() => onTicketStatus("sold_out"))}
+                testId="action-mark-sold-out"
+              />
+            )}
             <ShowRowLink
               icon={<Ban size={19} />}
               title={show.ticketStatus === "cancelled" ? "Clear cancelled" : "Mark cancelled"}

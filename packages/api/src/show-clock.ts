@@ -1,6 +1,7 @@
 import { inArray } from 'drizzle-orm';
 import { performances, showPlans, type Database } from '@showbook/db';
 import { addDays, instantInZone, isTimeZone, showOverAt, type ShowClock } from '@showbook/shared';
+import { timeZoneAt } from './venue-time-zone';
 
 type Performance = Pick<
   typeof performances.$inferSelect,
@@ -14,7 +15,8 @@ export interface ClockedShow {
   endDate: string | null;
   performanceId: string | null;
   sourceRefs: unknown;
-  venue: { timeZone: string | null };
+  /** A new venue has coordinates at once, and its zone stored from the nightly job. */
+  venue: { timeZone: string | null; latitude?: number | null; longitude?: number | null };
 }
 
 /** "PT", or "GMT+1" where a zone has no such short name. */
@@ -41,7 +43,10 @@ export function showClock(show: ClockedShow, performance: Performance | null, pl
   // The listing may have moved on, or the show been given another day.
   const listed = performance?.localDate === date ? performance : null;
   const own = plan?.forDate === date ? plan : null;
-  const timeZone = [listed?.timeZone, show.venue.timeZone].find((zone) => isTimeZone(zone)) ?? null;
+  const { latitude, longitude } = show.venue;
+  const timeZone =
+    [listed?.timeZone, show.venue.timeZone].find((zone) => isTimeZone(zone)) ??
+    (latitude != null && longitude != null ? timeZoneAt(latitude, longitude) : null);
 
   const start = clockTime(listed?.localTime) ?? clockTime((show.sourceRefs as { startTime?: unknown } | null)?.startTime);
   const doors = clockTime(own?.doorsTime);
