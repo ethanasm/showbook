@@ -153,6 +153,7 @@ test.describe('photos added from the phone app', () => {
     await expect(converted).toHaveCount(1, { timeout: 60000 });
     await expect(frames.locator('img')).toHaveCount(2);
     for (const photo of await frames.locator('img').all()) await expectDrawn(photo);
+    await expect(converted).toHaveCount(1);
     await page.screenshot({ path: testInfo.outputPath('phone-photos.png'), fullPage: true });
   });
 });
