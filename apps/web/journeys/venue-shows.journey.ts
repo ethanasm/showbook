@@ -201,6 +201,8 @@ for (const action of ['Details', 'More actions', 'ArrowDown'] as const) {
       await page.keyboard.press('Escape');
     }
     await expect(panel).toBeHidden();
-    await expect(row.locator(':focus')).toBeInViewport();
+    const replacement = details ? wide : narrow;
+    await expect(replacement).toBeFocused();
+    await expect(replacement).toBeInViewport();
   });
 }

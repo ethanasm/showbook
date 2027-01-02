@@ -534,6 +534,8 @@ for (const source of ['Fill in', 'link field', 'PDF ticket'] as const) {
         await page.keyboard.press('Enter');
       }
       await expect.poll(() => attempts).toBe(1);
+      if (pdf) await expect(picker).toHaveAttribute('aria-busy', 'true');
+      else await expect(submit).toHaveText('Loading…');
       await expect.soft(target).toBeFocused({ timeout: 1000 });
     } finally {
       release();
@@ -542,8 +544,12 @@ for (const source of ['Fill in', 'link field', 'PDF ticket'] as const) {
     await expect.soft(error).toBeInViewport({ ratio: 1, timeout: 1500 });
     await expect.soft(target).toBeFocused({ timeout: 1000 });
     // A locator press would silently repair lost focus.
-    if (pdf) await choose();
-    else await page.keyboard.press('Enter');
+    expect(attempts).toBe(1);
+    const [reply] = await Promise.all([
+      page.waitForResponse((response) => response.url().includes(procedure), { timeout: 6000 }),
+      pdf ? choose() : page.keyboard.press('Enter'),
+    ]);
+    expect(reply.status()).toBe(503);
     await expect.poll(async () => (await faultLog()).slice(before)).toEqual([
       { mode: 'reject', procedure }, { mode: 'reject', procedure },
     ]);
