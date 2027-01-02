@@ -113,7 +113,17 @@ test('04B one of two tickets that look the same moves, and takes its pass along'
   ]));
   await page.goto(`/shows/${evening}`);
   await expect(page.getByTestId('schedule-change')).toContainText('Schedule changed');
-  const header = page.getByTestId('show-hero').or(page.locator('.sd-ticket__meta'));
+  // The show-night page brings its own clock. Its start must agree with the calendar.
+  const detail = await page.request.get('/api/trpc/shows.detail', {
+    params: { input: JSON.stringify({ json: { showId: evening } }) },
+  });
+  expect(detail.status()).toBe(200);
+  const show = (await detail.json()).result.data.json;
+  expect(show.showTime).toBe('21:30');
+  const hero = page.getByTestId('show-hero');
+  const hasHero = (await hero.count()) > 0;
+  if (hasHero || 'clock' in show) expect(show.clock).toMatchObject({ start: '21:30' });
+  const header = hasHero ? hero : page.locator('.sd-ticket__meta');
   await expect(header.getByText(/9:30 PM/)).toBeVisible();
   await page.goto(`/shows/${other}`);
   await expect(page.getByTestId('schedule-change')).toHaveCount(0);
@@ -125,13 +135,13 @@ test('04B one of two tickets that look the same moves, and takes its pass along'
   await apple.listen();
   try {
     const sent = () => apple.received.filter((item) => item.token === phone);
-    for (const _again of [1, 2]) await runJob('push/deliver');
+    for (const _again of [1, 2]) expect((await runJob('push/deliver')).state).toBe('completed');
     expect(await pushesFor(evening)).toMatchObject([{ kind: 'show_changed', status: 'done' }]);
     expect(sent()).toHaveLength(1);
 
     const due = instantInZone(check, '10:00', 'America/Los_Angeles');
     await setClock(`${due.getTime() - Date.now()}ms`);
-    for (const _again of [1, 2]) await runJob('push/deliver');
+    for (const _again of [1, 2]) expect((await runJob('push/deliver')).state).toBe('completed');
     expect(await pushesFor(evening)).toMatchObject([
       { kind: 'show_changed', status: 'done' },
       { kind: 'delivery_check', status: 'done' },
