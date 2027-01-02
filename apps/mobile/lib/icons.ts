@@ -51,6 +51,7 @@ export { default as Database } from 'lucide-react-native/icons/database';
 export { default as Disc3 } from 'lucide-react-native/icons/disc-3';
 export { default as Download } from 'lucide-react-native/icons/download';
 export { default as Drama } from 'lucide-react-native/icons/drama';
+export { default as Copy } from 'lucide-react-native/icons/copy';
 export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
 export { default as Eye } from 'lucide-react-native/icons/eye';
 export { default as EyeOff } from 'lucide-react-native/icons/eye-off';

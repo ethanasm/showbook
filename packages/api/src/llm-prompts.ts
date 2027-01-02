@@ -94,6 +94,8 @@ export const EXTRACT_SHOW_UPDATE_FROM_EMAIL_PROMPT =
   '- change: "cancelled", "postponed" (no new date yet), "date", "time" or "venue"\n' +
   '- new_date (YYYY-MM-DD), new_time (HH:MM), new_venue: what it changed to\n' +
   '- refund_by_date, refund_by_time: the last moment to ask for a refund, only if the email gives one\n' +
+  '- doors_time (HH:MM, 24-hour): for "info", when the doors open, not when the show starts\n' +
+  '- entrance (string): for "info", the door, gate or lobby to go in by, in the email\'s own words, e.g. "south lobby"\n' +
   '- instructions (array of strings): for "info", up to 6 short sentences COPIED WORD FOR WORD from the email\n' +
   '- confidence: "high", "medium" or "low"\n\n' +
   'Never work out, guess or complete a value. "Tomorrow" or "next Friday" is not a date. ' +

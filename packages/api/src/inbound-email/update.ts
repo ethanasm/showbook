@@ -2,8 +2,8 @@
  * Forwarded mail about a show that isn't a ticket: when tickets go on sale and
  * the code for it, a venue's instructions, or a change of plans.
  *
- * Off unless `EMAIL_UPDATES=on`: no screen shows these yet. What is found is
- * kept on the message's own row and changes no show.
+ * Off unless `EMAIL_UPDATES=on`. What is found is kept on the message's own
+ * row and changes no show; the person reviews it (`../show-news.ts`).
  *
  * A wrong deadline or code is worse than none, so everything the model says
  * has to be in the message too. A date has to be written there, with its year
@@ -79,6 +79,8 @@ const answerSchema = z.object({
   new_venue: text,
   refund_by_date: text,
   refund_by_time: text,
+  doors_time: text,
+  entrance: text,
   instructions: z.array(z.string()).nullish().transform((value) => value ?? null),
   confidence: z.enum(['high', 'medium', 'low']),
 });
@@ -205,6 +207,28 @@ function saidCode(said: string, value: string | null): string | null {
   return null;
 }
 
+/**
+ * The code is hidden until it is asked for, so nothing else may carry it: a
+ * link can have it in its address, and a program's name can be the code.
+ */
+export function withoutCode<T extends { code: string | null; program: string | null; link: string | null; headliner: string }>(sale: T): T {
+  if (!sale.code) return sale;
+  const code = sale.code.toLowerCase();
+  const has = (value: string) => value.toLowerCase().includes(code);
+  // One character at a time, so that a stray "%" can't hide the rest. A code is ASCII.
+  const decoded = (value: string) =>
+    value.replace(/\+/g, ' ').replace(/%([0-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  const inUrl = (value: string) => has(value) || has(decoded(value));
+  let { link } = sale;
+  if (link) {
+    const url = new URL(link);
+    if (inUrl(url.search) || inUrl(url.hash)) link = `${url.origin}${url.pathname}`;
+    // "WILCO" is also how a page about Wilco is called, and gives nothing away there.
+    if (inUrl(url.pathname) && !has(sale.headliner)) link = `${url.origin}/`;
+  }
+  return { ...sale, link, program: sale.program && has(sale.program) ? null : sale.program };
+}
+
 /** Whole sentences and whole lines, so that "No re-entry is allowed" can't lose its "No". */
 function sentences(said: string): Set<string> {
   const tidy = (line: string) => line.replace(/^[\s•·*-]+/, '').replace(/\s+/g, ' ').trim();
@@ -253,7 +277,7 @@ export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: 
     const closes = moment(answer.closes_date, answer.closes_time);
     const code = saidCode(said, answer.code);
     if (!opens && !closes && !code) return null;
-    return { kind: 'sale', ...about, program: phrase(answer.program), code, opens, closes };
+    return withoutCode({ kind: 'sale' as const, ...about, program: phrase(answer.program), code, opens, closes });
   }
   if (answer.kind === 'info') {
     const whole = sentences(said);
@@ -261,7 +285,10 @@ export function checkUpdate(answer: UpdateAnswer, email: UnwrappedEmail, links: 
       .map((line) => line.replace(/\s+/g, ' ').trim())
       .filter((line) => whole.has(line))
       .slice(0, MAX_INSTRUCTIONS);
-    return instructions.length > 0 ? { kind: 'info', ...about, instructions } : null;
+    const doors = saidTime(said, answer.doors_time);
+    const where = phrase(answer.entrance, 80);
+    const entrance = where && where[0]!.toUpperCase() + where.slice(1);
+    return instructions.length > 0 || doors || entrance ? { kind: 'info', ...about, instructions, doors, entrance } : null;
   }
   if (!answer.change) return null;
   // That it moved is worth knowing even when where to can't be trusted.

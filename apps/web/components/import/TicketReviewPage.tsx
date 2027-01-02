@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, CircleCheck, CirclePlus, Clock3, Info, Mail, Pencil, StickyNote, X } from "lucide-react";
 import {
@@ -27,6 +27,7 @@ import {
 import { Button, CenteredMessage, Field, FieldInput } from "@/components/design-system";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
+import { Choice, Note, Source } from "./ImportParts";
 import { ImportTicketCard } from "./ImportTicketCard";
 import "./import.css";
 
@@ -183,17 +184,9 @@ export function TicketReviewPage({ id }: { id: string }) {
       <div className="imp-cols">
         <div className="imp-side">
           <ImportTicketCard {...reviewHeader(picking ? { ...review, step: "time" } : review)} kind={saved?.kind ?? review.ticket.kind} />
-          <div className="imp-source">
-            <span className="imp-source__icon">
-              <Mail size={21} aria-hidden="true" />
-            </span>
-            <div>
-              <strong>{IMPORT_WORDS.source}</strong>
-              <span>
-                Received {new Date(review.receivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-              </span>
-            </div>
-          </div>
+          <Source icon={<Mail size={21} aria-hidden="true" />} title={IMPORT_WORDS.source}>
+            Received {new Date(review.receivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+          </Source>
           {note && (
             <Note icon={<StickyNote size={19} aria-hidden="true" />} title={IMPORT_WORDS.note}>
               {note}
@@ -272,18 +265,6 @@ export function TicketReviewPage({ id }: { id: string }) {
   );
 }
 
-function Note({ icon, title, tone, children }: { icon: ReactNode; title: string; tone?: "ok" | "check"; children: ReactNode }) {
-  return (
-    <div className={`imp-note${tone ? ` imp-note--${tone}` : ""}`}>
-      {icon}
-      <div>
-        <strong>{title}</strong>
-        <span>{children}</span>
-      </div>
-    </div>
-  );
-}
-
 function Details({
   result,
   title,
@@ -323,18 +304,6 @@ function Details({
         ))}
       </dl>
     </section>
-  );
-}
-
-function Choice({ checked, onPick, label, detail }: { checked: boolean; onPick: () => void; label: string; detail?: string }) {
-  return (
-    <label className={`imp-choice${checked ? " imp-choice--on" : ""}`}>
-      <input type="radio" name="import-choice" checked={checked} onChange={onPick} />
-      <span>
-        <strong>{label}</strong>
-        {detail && <span>{detail}</span>}
-      </span>
-    </label>
   );
 }
 

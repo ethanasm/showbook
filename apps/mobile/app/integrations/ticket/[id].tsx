@@ -45,6 +45,7 @@ import {
   ImportHeading,
   ImportLink,
   ImportNote,
+  ImportSource,
   ImportTicketCard,
 } from '../../../components/import/ImportParts';
 import { BackButton } from '../../../components/settings/SettingsList';
@@ -310,18 +311,11 @@ export default function TicketReviewScreen(): React.JSX.Element {
           {...reviewHeader(picking ? { ...review, step: 'time' } : review)}
           kind={saved?.kind ?? review.ticket.kind}
         />
-        <View style={styles.source}>
-          <View style={[styles.sourceIcon, { backgroundColor: colors.surfaceRaised }]}>
-            <Mail size={21} color={colors.ink} strokeWidth={2} />
-          </View>
-          <View style={styles.sourceText}>
-            <Text style={[styles.sourceTitle, { color: colors.ink }]}>{IMPORT_WORDS.source}</Text>
-            <Text style={[styles.text, { color: colors.muted }]}>
-              Received{' '}
-              {new Date(review.receivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-            </Text>
-          </View>
-        </View>
+        <ImportSource
+          Icon={Mail}
+          title={IMPORT_WORDS.source}
+          text={`Received ${new Date(review.receivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
+        />
         {saved?.notes ? <ImportNote Icon={StickyNote} title={IMPORT_WORDS.note} text={saved.notes} /> : null}
       </View>
       <View
@@ -560,17 +554,7 @@ const styles = StyleSheet.create({
   stack: { gap: 16 },
   side: { flex: 0.91, minWidth: 0 },
   box: { flex: 1.09, minWidth: 0, padding: 24, borderWidth: 1, borderRadius: RADII.md },
-  source: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  sourceIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: RADII.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sourceText: { flex: 1, minWidth: 0 },
   sourceTitle: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 21 },
-  text: { fontFamily: 'Figtree 400', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 21 },
   choices: { gap: 12 },
   pair: { flexDirection: 'row', gap: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 4 },
