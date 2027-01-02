@@ -51,6 +51,23 @@ describe('renderDailyDigest', () => {
     assert.match(html, /The Independent/);
   });
 
+  it('leads with the news once the alerts are on', async () => {
+    const notice = {
+      id: 'n1', title: 'North Coast added Saturday', where: 'Apr 10 · 8 PM PT · The Independent', action: 'See Saturday',
+      headline: 'North Coast added a night', text: 'You follow the artist.', lines: [{ label: 'Member presale', value: 'Mar 3 · 10 AM PT' }],
+    };
+    const html = await renderDailyDigest({
+      ...fullProps, todayShows: [], today: '2027-03-02', unsubscribeUrl: `${APP}/u`,
+      notices: [notice, { ...notice, id: 'n2', title: 'Rent runs longer' }],
+    });
+    assert.match(html, /March 2/);
+    assert.match(html, /North Coast added a night/);
+    assert.match(html, /Member presale/);
+    assert.ok(html.includes(`href="${APP}/notices/n1"`) && html.includes('See Saturday'));
+    assert.ok(html.includes(`href="${APP}/notices/n2"`) && html.includes('Rent runs longer'));
+    assert.match(html, /Unsubscribe in one click/);
+  });
+
   it('outputs a complete HTML document', async () => {
     const html = await renderDailyDigest(fullProps);
     assert.match(html, /<html[^>]*>/i);

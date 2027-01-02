@@ -652,6 +652,13 @@
       "when": 1798884000000,
       "tag": "0092_show_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798887600000,
+      "tag": "0093_show_notices",
+      "breakpoints": true
     }
   ]
 }

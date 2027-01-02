@@ -281,6 +281,19 @@ export const discoverRouter = router({
       };
     }),
 
+  /** One listing as a feed row, for the page an alert leads to. Null when it is gone or over. */
+  one: protectedProcedure.input(z.object({ announcementId: z.string().uuid() })).query(async ({ input, ctx }) => {
+    const rows = await db
+      .select({ ...feedColumns(), headlinerImageUrl: performers.imageUrl })
+      .from(announcements)
+      .innerJoin(venues, eq(announcements.venueId, venues.id))
+      .leftJoin(performers, eq(announcements.headlinerPerformerId, performers.id))
+      .where(and(eq(announcements.id, input.announcementId), stillUpcoming(requestToday(ctx))));
+    const items = rows.map((r) => ({ ...r.announcement, headlinerImageUrl: r.headlinerImageUrl, venue: r.venue }));
+    const [item] = await withListings(db, await applyNestedVenueNameOverrides(db, ctx.session.user.id, items, (it) => it.venue));
+    return item ?? null;
+  }),
+
   /**
    * The user's daily-digest snapshot, behind Discover's "New" filter.
    *

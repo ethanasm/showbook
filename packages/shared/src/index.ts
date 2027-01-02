@@ -27,3 +27,4 @@ export * from './import-review';
 export * from './show-alerts';
 export * from './sale-words';
 export * from './alert-words';
+export * from './notice-words';

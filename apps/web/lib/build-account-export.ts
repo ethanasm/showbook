@@ -20,6 +20,7 @@ import {
   pushNotifications,
   performanceSales,
   saleReminders,
+  showNotices,
   showPasses,
   showPassUses,
   shows,
@@ -331,6 +332,20 @@ export async function buildAccountExport(userId: string) {
     .where(eq(shows.userId, userId))
     .orderBy(saleReminders.createdAt);
 
+  const showAlerts = await db
+    .select({
+      kind: showNotices.kind,
+      because: showNotices.reasons,
+      title: showNotices.title,
+      venueId: showNotices.venueId,
+      performerIds: showNotices.performerIds,
+      dates: showNotices.dates,
+      foundAt: showNotices.createdAt,
+    })
+    .from(showNotices)
+    .where(eq(showNotices.userId, userId))
+    .orderBy(showNotices.createdAt);
+
   // Everything above names venues and artists by id, so include those rows:
   // the file has to make sense on its own.
   const venueIds = unique([
@@ -339,6 +354,7 @@ export async function buildAccountExport(userId: string) {
     venueNames,
     newForYou,
     showAnnouncements,
+    showAlerts,
   ].flatMap((rows) => rows.map((r) => r.venueId)));
   // How the operator has the venue's website read, and who took its photo, are
   // not about the user.
@@ -353,6 +369,7 @@ export async function buildAccountExport(userId: string) {
     performerNames,
     mediaPerformers,
     predictedSetlistsSeen,
+    showAlerts.flatMap((alert) => alert.performerIds.map((performerId) => ({ performerId }))),
   ].flatMap((rows) => rows.map((r) => r.performerId)));
   const performerRows =
     performerIds.length === 0
@@ -397,6 +414,7 @@ export async function buildAccountExport(userId: string) {
     ...(pass ? { showPass: { ...pass, reads: passReads } } : {}),
     ...(phones.length + notifications.length > 0 ? { phones, notifications } : {}),
     ...(ticketSaleReminders.length > 0 ? { ticketSaleReminders } : {}),
+    ...(showAlerts.length > 0 ? { showAlerts } : {}),
     emailForwarding: forwarding
       ? {
           address: inbound ? forwardingAddress(forwarding.token, inbound) : null,

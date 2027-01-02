@@ -1,5 +1,6 @@
 import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { showNotices } from './notices';
 import { performances } from './performances';
 import { shows } from './shows';
 import { users } from './users';
@@ -32,7 +33,8 @@ export const pushDevices = pgTable(
 );
 
 /**
- * Something to tell one person about one show, once. `dedupe_key` says what it
+ * Something to tell one person, once: about a show they saved, or a notice
+ * about one they haven't. Neither of the two: several notices at once. `dedupe_key` says what it
  * is about, so the same news queued twice is one row. Everything is checked
  * again when it is due; see packages/api/src/push/deliver.ts.
  */
@@ -43,10 +45,9 @@ export const pushNotifications = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    showId: uuid('show_id')
-      .notNull()
-      .references(() => shows.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['sale_soon', 'show_changed', 'show_cancelled'] }).notNull(),
+    showId: uuid('show_id').references(() => shows.id, { onDelete: 'cascade' }),
+    noticeId: uuid('notice_id').references(() => showNotices.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['sale_soon', 'show_changed', 'show_cancelled', 'notice', 'notices'] }).notNull(),
     dedupeKey: text('dedupe_key').notNull(),
     /** The performance and the revision of its schedule this was written for. */
     performanceId: uuid('performance_id').references(() => performances.id, { onDelete: 'cascade' }),
@@ -64,6 +65,7 @@ export const pushNotifications = pgTable(
     uniqueIndex('push_notifications_dedupe_uq').on(table.userId, table.dedupeKey),
     index('push_notifications_due_idx').on(table.sendAt).where(sql`${table.status} = 'pending'`),
     index('push_notifications_show_idx').on(table.showId),
+    index('push_notifications_notice_idx').on(table.noticeId),
     index('push_notifications_performance_idx').on(table.performanceId),
   ],
 );

@@ -2,8 +2,8 @@
 
 **State:** the server side is complete and switched off. It starts when
 `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` are set
-([self-hosting](../self-hosting.md)). [Sale reminders](#sale-reminders) are the
-only thing that queues a notification. The sale card on a watched show and the
+([self-hosting](../self-hosting.md)). [Sale reminders](#sale-reminders) and
+[news about what somebody follows](#news-about-what-somebody-follows) queue them. The sale card on a watched show and the
 Show alerts settings (`/preferences/alerts`, `/alerts` in the app) show only
 with `SHOW_ALERTS=on`, and no store build can receive a notification yet. Their
 words and rules are shared: `packages/shared/src/{sale,alert}-words.ts`.
@@ -77,6 +77,29 @@ minutes, an hour or a day before. The sale times come from
 - It is only for shows still being watched, and only in the plan that covers
   the show.
 
+## News about what somebody follows
+
+With `SHOW_ALERTS=on`, `notices/find` (`packages/jobs/src/find-notices.ts`)
+looks every morning, after Ticketmaster and the venue websites were read, at
+what was first listed in the last 36 hours. It makes one notice per person for
+each act at a venue: a night that was added, a run that goes on longer, a new
+show, or a followed artist who joined a bill.
+
+- Following the artist and the venue, or having seen the artist, is one notice
+  with more than one reason. Artists only count near the person's own areas;
+  a followed venue counts wherever it is.
+- What was there before somebody followed isn't news to them, nor is all that
+  the first read of a venue's website finds.
+- Only a listing's own nights are used. A VIP package for a known night isn't
+  an added one.
+- One notification for each, or a single one when there are more than three.
+  It opens `/notice/<id>`, which the app fills in for whoever is signed in. It
+  isn't sent if the night is over or cancelled, or they turned follow alerts off.
+- The notice's button opens Discover with that night at the top. Watching it
+  is a save of its own and leaves other watched nights alone.
+
+The same notices lead the daily email (`packages/jobs/src/notifications.ts`).
+
 ## Phones
 
 The app makes one random id per installation. `push.register` ties it and
@@ -107,6 +130,7 @@ entitlement and App Group with Apple, and raise the version.
 
 - Rules, retries and two workers at once: `packages/api/src/__tests__/push.integration.test.ts`
 - Sale reminders: `packages/api/src/__tests__/sale-reminders.integration.test.ts`, and the second look at Ticketmaster in `packages/jobs/src/__tests__/recheck-sales.integration.test.ts`
+- News about follows: `packages/jobs/src/__tests__/find-notices.integration.test.ts` and, from a new night to a saved one, `apps/web/journeys/notices.journey.ts`
 - Through the real worker, over HTTP/2 to a stand-in for Apple: `apps/web/journeys/push.journey.ts`
 - Registration, sign-out and links in the app: `apps/mobile/lib/__tests__/push.test.ts`
 - On a simulator: [journey tests](journey-tests.md#on-an-iphone)

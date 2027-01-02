@@ -7,6 +7,7 @@ import {
   ingestRegion,
 } from './discover-ingest';
 import { runDailyDigest } from './notifications';
+import { findNotices } from './find-notices';
 import { runSetlistRetry } from './setlist-retry';
 import { runShowsNightly } from './shows-nightly';
 import { runBackfillPerformerImages } from './backfill-performer-images';
@@ -40,6 +41,7 @@ import {
   forgetOldPushes,
   openApns,
   pushConfigured,
+  showAlertsOn,
   runForTarget,
   UnknownCostActorError,
   runSongIndexRebuild,
@@ -68,6 +70,7 @@ export const JOBS = {
   SETLIST_RETRY: 'enrichment/setlist-retry',
   DISCOVER_INGEST: 'discover/ingest',
   VENUE_LISTINGS: 'venues/read-listings',
+  FIND_NOTICES: 'notices/find',
   DISCOVER_INGEST_VENUE: 'discover/ingest-venue',
   DISCOVER_INGEST_PERFORMER: 'discover/ingest-performer',
   DISCOVER_INGEST_REGION: 'discover/ingest-region',
@@ -1068,10 +1071,22 @@ const JOBS_TABLE: JobEntry[] = [
       },
     }),
   },
+  // After the night's reading of Ticketmaster and the venues' websites, and
+  // before the first daily email of the day.
+  {
+    name: JOBS.FIND_NOTICES,
+    queueOptions: LONG_BATCH_CRON,
+    schedule: showAlertsOn() ? '20 7 * * *' : undefined,
+    handler: defineJobHandler({
+      name: JOBS.FIND_NOTICES,
+      run: () => findNotices(),
+    }),
+  },
   {
     name: JOBS.NOTIFICATIONS_DAILY_DIGEST,
     queueOptions: LONG_BATCH_CRON,
-    schedule: '0 8 * * *',
+    // With the alerts on, at 8 by each reader's own clock.
+    schedule: showAlertsOn() ? '0 * * * *' : '0 8 * * *',
     handler: defineJobHandler({
       name: JOBS.NOTIFICATIONS_DAILY_DIGEST,
       run: () => runDailyDigest(),

@@ -277,7 +277,8 @@ The morning health check at 07:00 ET reports the main ones if they didn't fire (
 | `venues/read-listings` | 06:35 | Daily | Reads the websites in `packages/scrapers/src/listings/sources.ts` and stores their shows, performances and ticket openings in `listed_productions` / `listed_performances` ([how](data-sources.md#venue-listings)). With `VENUE_SHOWS=on` it then puts them in Discover; without it, it takes them out again. About 7 page requests per venue, each after a look at robots.txt; no Ticketmaster, AI or paid call. Scheduled only on the live site; `VENUE_LISTINGS=off` stops it. |
 | `backfill/show-ticket-urls` | 06:45 | Daily | Fills `ticket_url` for future shows imported without a TM link. |
 | `health/morning-check` | 07:00 | Daily | Runs all health checks and emails the operator (one hour before the digest). |
-| `notifications/daily-digest` | 08:00 | Daily | Builds and sends each user's daily email digest. |
+| `notices/find` | 07:20 | Daily | Finds new nights, longer runs and new shows for the artists and venues people follow, and queues their notifications ([how](push-notifications.md#news-about-what-somebody-follows)). Reads only our own tables. Scheduled only with `SHOW_ALERTS=on`. |
+| `notifications/daily-digest` | 08:00, or hourly | Daily | Builds and sends each user's daily email digest. With `SHOW_ALERTS=on` it runs every hour and sends to those for whom it is 8 AM, by the clock where they last were (ET until that is known). |
 | `spotify/recently-played` | 09:00 | Daily | Recently-played priming-stat sweep (~6h post-show). |
 | `push/deliver` | every minute | Sub-daily | Sends the notifications that are due ([how](push-notifications.md)). Scheduled only where Apple's push key is set. |
 | `billing/check-subscriptions` | every 15 min | Sub-daily | Re-reads subscriptions around a renewal, after someone opened the payment page, and once a day, in case a webhook never came. Scheduled only where paying on the website is set up. |
