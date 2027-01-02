@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   daysUntil,
+  effectiveShows,
   groupByMonth,
   logbookYearButtons,
   relativeWhen,
@@ -206,7 +207,7 @@ test("computeStats totals, tops and superlatives", () => {
   assert.equal(empty.superlatives[2]?.detail, "");
 });
 
-test("computeStats Last 5 yrs excludes future-year shows beyond currentYear", () => {
+test("computeStats counts no ticket for a later year in any timeframe", () => {
   const chase = { id: "v-chase", name: "Chase Center", city: "San Francisco" };
   const levis = { id: "v-levis", name: "Levi's Stadium", city: "Santa Clara" };
   const dec30 = new Date(2026, 11, 30, 21, 30);
@@ -274,6 +275,22 @@ test("computeStats in January counts no ticket for a later month as attended", (
   assert.deepEqual([stats.total, stats.totalSpent, stats.ytdShows, stats.pace], [1, 30, 0, 0]);
   assert.deepEqual([stats.rhythm[0], stats.rhythm[2]], [{ attended: 0, ticketed: 1 }, { attended: 0, ticketed: 1 }]);
   assert.deepEqual(stats.superlatives.map((s) => s.value), ["--", "--", "--", "--"]);
+});
+
+test("a show from last night is in Stats before the nightly job has moved it", () => {
+  const lastNight = show({ id: "1", date: "2026-12-09", state: "ticketed", pricePaid: "50" });
+  const numbers = (rows: ShowData[]) => {
+    const { total, totalSpent, rhythm } = computeStats(rows, "all", TODAY);
+    return [total, totalSpent, rhythm[11]];
+  };
+  assert.deepEqual(numbers(effectiveShows([lastNight], true, TODAY)), [1, 50, { attended: 1, ticketed: 0 }]);
+  // The server's HTML keeps the stored state.
+  assert.equal(effectiveShows([lastNight], false, TODAY)[0]?.state, "ticketed");
+});
+
+test("computeStats leaves a cancelled ticket out of the months to come", () => {
+  const cancelled = { ...show({ id: "1", date: "2026-12-20", state: "ticketed" }), ticketStatus: "cancelled" as const };
+  assert.equal(computeStats([cancelled], "all", TODAY).rhythm[11]?.ticketed, 0);
 });
 
 test("timeframeLabelFor and formatSpent", () => {

@@ -158,6 +158,10 @@ export const MODE_LABELS: Record<
 // title-cases the month) lives in `@/lib/date-parts`.
 export { toDateParts };
 
+/** The shows as they stand now. Only the browser's clock can say, so the server's HTML has the stored state. */
+export const effectiveShows = (shows: ShowData[], hydrated: boolean, now: Date = new Date()): ShowData[] =>
+  hydrated ? shows.map((s) => applyEffectiveShowState(s, now.getTime())) : shows;
+
 export function defaultDirFor(field: SortField): "asc" | "desc" {
   return field === "date" || field === "paid" ? "desc" : "asc";
 }
