@@ -101,7 +101,7 @@ test('watching a listed run asks which performance and sends that one', async ({
 
   await page.goto('/discover');
   const row = page.getByTestId('discover-row-run-a-come-from-away').first();
-  await expect(row).toContainText('Theatre · 4 performances');
+  await expect(row).toContainText(/\w{3} \d+ – \w{3} \d+, \d{4} · 4 performances/);
   await expect(row).toContainText('Berkeley Playhouse · Julia Morgan Theater');
   await page.screenshot({ path: join(OUT_DIR, 'discover-performances-row.png'), animations: 'disabled' });
 
@@ -167,7 +167,7 @@ test('a run that names none of its performances says from when to when, and is s
   await page.goto('/discover');
   const row = page.getByTestId(`discover-row-run-${run.id}`).first();
   await expect(row).toContainText('Berkeley Playhouse · Creativity Theater');
-  await expect(row).toContainText(/On sale · Theatre · \w{3} \d+ – \w{3} \d+$/);
+  await expect(row).toContainText(/\w{3} \d+ – \w{3} \d+, \d{4} · Run only$/);
   await page.screenshot({ path: join(OUT_DIR, 'discover-run-row.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Watch Come From Away' }).click();
   await expect.poll(() => saved).toEqual([{ announcementId: run.id }]);

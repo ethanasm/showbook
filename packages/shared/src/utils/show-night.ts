@@ -147,6 +147,16 @@ export function showNight(show: ShowNightInput, now: number = Date.now()): ShowN
   return at('today', 'night', day, startsAt === null ? 'Time not confirmed' : 'Venue time', day);
 }
 
+/** What to do about the ticket before leaving for the show. */
+export const ENTRY_WORDS = {
+  row: 'Get ready for entry',
+  sub: 'Check ticket access before leaving',
+  title: 'Before leaving',
+  text: 'Open your official ticket while you’re online. Save it to your phone’s wallet if the seller allows it.',
+  email: 'Add venue email',
+  emailSub: 'For doors and entry instructions',
+} as const;
+
 /** Whether the "you were there" actions make sense yet: its first day has come, by the venue's clock. */
 export function showDayArrived(show: Pick<ShowNightInput, 'date' | 'clock'>, now: number = Date.now()): boolean {
   const start = ms(show.clock?.dayStartsAt);
@@ -316,18 +326,30 @@ export function eveningSource(
   show: Pick<ShowNightInput, 'date' | 'clock'> & {
     plan: { doors: string | null; ends: string | null; entrance: string | null; entryNotes: string | null; updatedAt: string } | null;
     listing: { source: string; checkedAt: string } | null;
+    /** The venue's email kept on the show. */
+    email?: { savedAt: Date | string | null; gave?: { doors: boolean; entrance: boolean } };
   },
   now: number = Date.now(),
 ): { title: string; sub: string; sources: { label: string; text: string }[] } {
   const { plan, listing, clock } = show;
-  const edited = plan && (plan.doors || plan.ends || plan.entrance || plan.entryNotes) ? `Edited by you · ${venueStamp(plan.updatedAt, show, now)}` : null;
+  // Saving the email wrote the plan at that very instant. An edit since is the person's.
+  const fromEmail = Boolean(plan && show.email?.savedAt && Date.parse(plan.updatedAt) === new Date(show.email.savedAt).getTime());
+  const theirs = { doors: fromEmail && (show.email!.gave?.doors ?? true) && plan!.doors, entrance: fromEmail && (show.email!.gave?.entrance ?? true) && plan!.entrance };
+  const edited = plan && (plan.doors || plan.ends || plan.entrance || plan.entryNotes) ? `${fromEmail ? 'Venue email' : 'Edited by you'} · ${venueStamp(plan.updatedAt, show, now)}` : null;
   const checked = listing && `${SOURCE_NAMES[listing.source] ?? 'Venue website'} · Checked ${venueStamp(listing.checkedAt, show, now)}`;
   const start = clock?.start ? (checked ?? 'From your ticket or your own entry') : null;
   const sources = [
     ...(start ? [{ label: 'Start', text: start }] : []),
-    ...(edited ? [{ label: [plan!.doors && 'Doors', plan!.ends && 'End', plan!.entrance && 'Entrance', plan!.entryNotes && 'Notes'].filter(Boolean).join(', '), text: edited }] : []),
+    ...(edited && fromEmail
+      ? [
+          { label: [theirs.doors && 'Doors', theirs.entrance && 'Entrance'].filter(Boolean).join(', '), text: edited },
+          { label: [!theirs.doors && plan!.doors && 'Doors', !theirs.entrance && plan!.entrance && 'Entrance', plan!.ends && 'End', plan!.entryNotes && 'Notes'].filter(Boolean).join(', '), text: 'Your own entry' },
+        ].filter(({ label }) => label)
+      : edited
+        ? [{ label: [plan!.doors && 'Doors', plan!.ends && 'End', plan!.entrance && 'Entrance', plan!.entryNotes && 'Notes'].filter(Boolean).join(', '), text: edited }]
+        : []),
   ];
-  if (edited) return { title: 'Your schedule', sub: edited, sources };
+  if (edited) return { title: theirs.doors || theirs.entrance ? 'From the venue' : 'Your schedule', sub: edited, sources };
   if (checked && start) return { title: 'Event timing', sub: start, sources };
   return { title: 'Entry details pending', sub: start ?? 'No times confirmed yet', sources };
 }

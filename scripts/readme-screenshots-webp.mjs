@@ -18,6 +18,7 @@ const sharp = createRequire(path.join(root, 'apps/web/package.json'))('sharp');
 const README_SCREENSHOTS = [
   'web-signin',
   'web-home-dark',
+  'web-show-night-dark',
   'web-show-media-dark',
   'web-predicted-setlist-light',
   'web-discover-light',

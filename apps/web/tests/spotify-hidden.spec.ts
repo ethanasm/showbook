@@ -114,7 +114,10 @@ test('importing artists from an empty account shows the Spotify terms before con
   const email = `e2e-empty-w${workerIndex()}@showbook.dev`;
   await page.goto(`/api/test/login?email=${encodeURIComponent(email)}`);
   await page.waitForURL('**/home');
-  await page.getByRole('button', { name: /spotify/i }).first().click();
+  // Home's first visit leads to Discover, where the import starts.
+  await page.getByRole('link', { name: 'Explore shows' }).click();
+  await page.waitForURL('**/discover');
+  await page.locator('.discover-empty').getByRole('button', { name: 'Import from Spotify' }).click();
   const dialog = page.getByRole('dialog', { name: 'Import from Spotify' });
   await expect(dialog.getByRole('button', { name: 'Connect Spotify' })).toBeVisible();
   await dialog.getByText('Privacy and terms for Spotify').click();
@@ -146,7 +149,10 @@ test('the import pop-up offers to connect again when Spotify refuses the connect
   const email = `e2e-empty-w${workerIndex()}@showbook.dev`;
   await page.goto(`/api/test/login?email=${encodeURIComponent(email)}`);
   await page.waitForURL('**/home');
-  await page.getByRole('button', { name: /spotify/i }).first().click();
+  // Home's first visit leads to Discover, where the import starts.
+  await page.getByRole('link', { name: 'Explore shows' }).click();
+  await page.waitForURL('**/discover');
+  await page.locator('.discover-empty').getByRole('button', { name: 'Import from Spotify' }).click();
   const dialog = page.getByRole('dialog', { name: 'Import from Spotify' });
   await dialog.getByRole('button', { name: 'Choose artists' }).click();
   await expect(dialog.getByText('Your Spotify connection has ended. Connect it again.')).toBeVisible();

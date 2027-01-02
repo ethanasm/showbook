@@ -1,17 +1,10 @@
 /**
- * Home (M2, plan Task 4.1) on the Expo Web bundle, tRPC mocked.
- *
- * - Every control the screen has is reachable at 390x844, 820x1180 and
- *   1366x1024: kind chips, search, Me, the Next up ticket and its More
- *   button, each row and its More button, long-press, See all links, the
- *   Get started checklist.
- * - The layout follows the width class: one column on phone, the lists two
- *   up on medium, ticket beside the lists on tablet.
- * - Loading-free states the mockups skip: empty logbook (Get started hub),
- *   a kind with no upcoming shows, and a failed load.
+ * Home on the Expo Web bundle, tRPC mocked: what it shows and where each
+ * part leads at phone and iPad sizes, the night of a show, the first visit,
+ * and a failed load.
  *
  * Set HOME_SHOTS_DIR to also write light and dark screenshots of the
- * populated screen and the hub at each viewport (used for PR before/after).
+ * populated screen and the first visit at each viewport (used for PR before/after).
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -89,7 +82,7 @@ const SHOWS = [
     showPerformers: [],
   }),
   show('p1', 'comedy', 'past', daysFromToday(-44), 'Fred Armisen', 'The Castro Theatre', 'San Francisco'),
-  show('p2', 'concert', 'past', daysFromToday(-70), 'The National', 'The Fillmore', 'San Francisco'),
+  show('p2', 'concert', 'past', daysFromToday(-70), 'The National', 'The Fillmore', 'San Francisco', { attendance: 'missed' }),
   show('p3', 'festival', 'past', daysFromToday(-120), 'Outside Lands', 'Golden Gate Park', null, {
     productionName: 'Outside Lands',
     showPerformers: [],
@@ -104,7 +97,6 @@ const DEFAULT_STUBS: Stubs = {
   'preferences.get': { preferences: { compactMode: false }, regions: [] },
   'venues.followed': [],
   'performers.followed': [],
-  // The Spotify door in Get started needs the account's Spotify switch.
   'account.access': { gmail: true, spotify: true },
 };
 
@@ -176,231 +168,187 @@ async function closeSheet(page: Page) {
   await expect(sheet(page)).toBeHidden({ timeout: 5_000 });
 }
 
+const sheetFromLongPress = async (page: Page, testId: string) => {
+  const target = page.getByTestId(testId);
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + 90, box.y + 30);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
+};
+
 for (const vp of VIEWPORTS) {
   test.describe(`home ${vp.width}x${vp.height}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
     });
 
-    test('every control is reachable', async ({ page }) => {
+    test('shows the next show, the lists and the setup steps', async ({ page }) => {
       await openHome(page);
-      await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
-
-      // Header: brand, stat line, search, Me.
-      await expect(page.getByText('showbook', { exact: true }).first()).toBeVisible();
-      await expect(page.getByText('4 on deck', { exact: false })).toBeVisible();
+      await expect(page.getByTestId('home-heading')).toHaveText('Next up', { timeout: 15_000 });
       await expect(page.getByTestId('search-button')).toBeVisible();
       await expect(page.getByTestId('me-button')).toBeVisible();
 
-      // Kind chips (the old Filter menu's options).
-      for (const k of ['all', 'concert', 'comedy', 'theatre', 'festival']) {
-        await expect(page.getByTestId(`home-kind-option-${k}`)).toBeVisible();
-      }
-
-      // Get started checklist: follow + region still to do.
-      await expect(page.getByTestId('get-started-card')).toBeVisible();
-      await expect(page.getByTestId('get-started-progress')).toHaveText('1 of 3');
-      await expect(page.getByTestId('get-started-step-follow')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Dismiss get started' })).toBeVisible();
-
-      // Next up ticket: headliner, countdown stub, More.
       const ticket = page.getByTestId('home-next-up');
-      await expect(ticket.getByText('Jeff Arcuri')).toBeVisible();
-      await expect(ticket.getByText(/7:00/)).toHaveCount(0);
-      await expect(ticket.getByText('days to go')).toBeVisible();
-      await page.getByRole('button', { name: 'More actions for Jeff Arcuri' }).click();
-      await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
-      await closeSheet(page);
+      await expect(ticket).toContainText('Jeff Arcuri');
+      await expect(ticket).toContainText('45 days to go');
+      // No start time is known, so none is shown.
+      await expect(ticket).not.toContainText(/\d (AM|PM)/);
 
-      // Rows: upcoming, recent, saved, each with More.
-      for (const name of ['Wolf Parade', 'Sylvan Esso', 'Hamilton', 'Fred Armisen', 'Khruangbin']) {
-        await expect(page.getByRole('button', { name: `More actions for ${name}` })).toBeVisible();
+      for (const [section, names] of [
+        ['upcoming', ['Wolf Parade', 'Sylvan Esso', 'Hamilton']],
+        ['recent', ['Fred Armisen', 'The National', 'Outside Lands']],
+        ['undated', ['Khruangbin']],
+      ] as const) {
+        const list = page.getByTestId(`home-section-${section}`);
+        const rows = list.getByTestId(/^home-row-/);
+        await expect(rows).toHaveCount(names.length);
+        for (const [n, name] of names.entries()) {
+          await expect(rows.nth(n)).toContainText(name);
+          expect((await rows.nth(n).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        }
       }
-      await page.getByRole('button', { name: 'More actions for Wolf Parade' }).click();
-      await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
+
+      // A narrow row has no room for every status, but always says this one.
+      await expect(page.getByTestId('home-row-p2')).toContainText('Missed');
+      await expect(page.getByTestId('home-row-p2')).toHaveAccessibleName(/Missed/);
+
+      await expect(page.getByTestId('get-started-progress')).toHaveText('1 of 3');
+      await page.getByRole('button', { name: 'Dismiss get started' }).click();
+      await expect(page.getByTestId('get-started-card')).toHaveCount(0);
+    });
+
+    test('a long press on a row or the ticket opens its actions', async ({ page }) => {
+      await openHome(page);
+      await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
+      await sheetFromLongPress(page, 'home-row-p1');
+      await expect(sheet(page)).toContainText('Fred Armisen');
       await closeSheet(page);
-
-      // Long-press still opens the same sheet.
-      const row = page.getByTestId('home-row-p1');
-      await row.scrollIntoViewIfNeeded();
-      const box = (await row.boundingBox())!;
-      await page.mouse.move(box.x + 90, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.waitForTimeout(700);
-      await page.mouse.up();
-      await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
-      await closeSheet(page);
-
-      // Section links, with their original accessibility labels.
-      await expect(page.getByRole('link', { name: 'See all upcoming shows' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'See all past shows' })).toBeVisible();
-      await expect(page.getByText('Watching', { exact: true }).first()).toBeVisible();
+      await sheetFromLongPress(page, 'home-next-up');
+      await expect(sheet(page)).toContainText('Jeff Arcuri');
+      expect(new URL(page.url()).pathname).toBe('/');
     });
 
-    test('a row opens its show', async ({ page }) => {
+    test('the links go where they say', async ({ page }) => {
       await openHome(page);
-      await page.getByTestId('home-row-u1').click({ timeout: 15_000 });
-      await expect(page).toHaveURL(/\/show\/u1/, { timeout: 10_000 });
+      for (const [press, url] of [
+        [() => page.getByTestId('home-row-u1').click({ timeout: 15_000 }), /\/show\/u1/],
+        [() => page.getByTestId('home-show-details').click(), /\/show\/h1/],
+        [() => page.getByTestId('home-all-shows').click(), /\/shows/],
+        [() => page.getByText('See all', { exact: true }).first().click(), /\/shows\?bucket=upcoming/],
+      ] as const) {
+        await press();
+        await expect(page).toHaveURL(url, { timeout: 10_000 });
+        await page.goto('/');
+        await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
+      }
     });
 
-    test('the ticket opens its show', async ({ page }) => {
-      await openHome(page);
-      await page.getByTestId('home-next-up-open').click({ timeout: 15_000 });
-      await expect(page).toHaveURL(/\/show\/h1/, { timeout: 10_000 });
-    });
-
-    test('See all upcoming opens Shows', async ({ page }) => {
-      await openHome(page);
-      await page.getByRole('link', { name: 'See all upcoming shows' }).click({ timeout: 15_000 });
-      await expect(page).toHaveURL(/\/shows/);
-    });
-
-    test('a kind with no upcoming shows says so', async ({ page }) => {
-      await openHome(page);
-      await page.getByTestId('home-kind-option-festival').click({ timeout: 15_000 });
-      await expect(page.getByText('No upcoming festival shows.')).toBeVisible({ timeout: 5_000 });
-      await expect(page.getByText('Outside Lands')).toBeVisible();
-      await page.getByTestId('home-kind-option-all').click();
-      await expect(page.getByTestId('home-next-up').getByText('Jeff Arcuri')).toBeVisible();
-    });
-
-    test('empty logbook shows the Get started hub', async ({ page }) => {
+    test('with nothing saved it offers adding a show, then looking around', async ({ page }) => {
       await openHome(page, { ...DEFAULT_STUBS, 'shows.list': [] });
-      await expect(page.getByText(/Build your\s*showbook/i).first()).toBeVisible({ timeout: 15_000 });
-      for (const door of ['add', 'discover', 'gmail', 'spotify']) {
-        await expect(page.getByTestId(`get-started-door-${door}`)).toBeVisible();
-      }
+      const first = page.getByTestId('home-first-visit');
+      await expect(first).toContainText('Remember every show', { timeout: 15_000 });
+      await expect(page.getByTestId('home-first-explore')).toBeVisible();
+      await page.getByTestId('home-first-add').click();
+      await expect(page).toHaveURL(/\/add/, { timeout: 10_000 });
     });
 
-    test('Get started leaves out the Spotify door without the account switch', async ({ page }) => {
-      await openHome(page, {
-        ...DEFAULT_STUBS,
-        'shows.list': [],
-        'account.access': { gmail: true, spotify: false },
-      });
-      await expect(page.getByText(/Build your\s*showbook/i).first()).toBeVisible({ timeout: 15_000 });
-      for (const door of ['add', 'discover', 'gmail']) {
-        await expect(page.getByTestId(`get-started-door-${door}`)).toBeVisible();
-      }
-      await expect(page.getByTestId('get-started-door-spotify')).toHaveCount(0);
-      await expect(page.getByText(/spotify/i)).toHaveCount(0);
-    });
-
-    test('a failed load offers a retry', async ({ page }) => {
+    test('a failed load offers a retry that works', async ({ page }) => {
       await openHome(page, DEFAULT_STUBS, ['shows.list']);
       await expect(page.getByText("Couldn't load your shows")).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await page.unroute('**/api/trpc/**');
+      await mockTrpc(page, DEFAULT_STUBS);
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
     });
   });
 }
+
+test.describe("home on a show's day", () => {
+  /** 6 PM in San Francisco, half an hour before doors. */
+  const NOW = new Date('2027-06-13T01:00:00Z');
+  const night = show('n1', 'concert', 'ticketed', '2027-06-12', 'Golden Hour', 'Greek Theatre', 'Berkeley', {
+    ticketUrl: 'https://tickets.example/n1',
+    seat: 'Sec C · Row 9 · 14',
+    clock: {
+      zone: 'PT', start: '19:00', doors: '18:30', ends: '22:00',
+      dayStartsAt: '2027-06-12T07:00:00Z', doorsAt: '2027-06-13T01:30:00Z', startsAt: '2027-06-13T02:00:00Z',
+      endsAt: '2027-06-13T05:00:00Z', overAt: '2027-06-13T11:00:00Z',
+    },
+  });
+  const stubs = { ...DEFAULT_STUBS, 'shows.list': [night] };
+
+  test('counts down to doors, opens the tickets and links the evening', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.setFixedTime(NOW);
+    await openHome(page, stubs);
+    await expect(page.getByTestId('home-heading')).toHaveText('Tonight', { timeout: 15_000 });
+    await expect(page.getByTestId('home-next-up')).toContainText('30m');
+    await expect(page.getByTestId('home-next-up')).toContainText('Until doors');
+    await expect(page.getByTestId('home-open-tickets')).toBeVisible();
+    await page.getByTestId('home-evening').click();
+    await expect(page).toHaveURL(/\/show\/n1/, { timeout: 10_000 });
+  });
+
+  test('says when it is over', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.setFixedTime(new Date('2027-06-13T05:30:00Z'));
+    await openHome(page, stubs);
+    await expect(page.getByTestId('home-heading')).toHaveText('After the show', { timeout: 15_000 });
+    await expect(page.getByTestId('home-show-details')).toBeVisible();
+    await expect(page.getByTestId('home-evening')).toHaveCount(0);
+  });
+});
 
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = async (page: Page, testId: string): Promise<Box> =>
   (await page.getByTestId(testId).first().boundingBox())!;
 
 test.describe('home layout per width class', () => {
-  test('phone: one column', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  const places = async (page: Page, width: number, height: number) => {
+    await page.setViewportSize({ width, height });
     await openHome(page);
     await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
-    const ticket = await boxOf(page, 'home-next-up');
-    const upcoming = await boxOf(page, 'home-section-upcoming');
-    const recent = await boxOf(page, 'home-section-recent');
-    expect(upcoming.y).toBeGreaterThan(ticket.y + ticket.height - 1);
-    expect(recent.y).toBeGreaterThan(upcoming.y + upcoming.height - 1);
-    expect(Math.abs(upcoming.x - recent.x)).toBeLessThan(2);
-  });
-
-  test('phone: header, chips and ticket stay pinned while the lists scroll', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openHome(page);
-    await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
-    const before = {
-      search: await boxOf(page, 'search-button'),
-      chips: await boxOf(page, 'home-kind-chips'),
+    return {
       ticket: await boxOf(page, 'home-next-up'),
+      upcoming: await boxOf(page, 'home-section-upcoming'),
       recent: await boxOf(page, 'home-section-recent'),
     };
+  };
 
-    await page.mouse.move(195, 760);
-    await page.mouse.wheel(0, 400);
-    await expect
-      .poll(async () => (await boxOf(page, 'home-section-recent')).y, { timeout: 5_000 })
-      .toBeLessThan(before.recent.y - 100);
+  for (const [name, width, height] of [['phone', 390, 844], ['iPad upright', 820, 1180]] as const) {
+    test(`${name}: one column`, async ({ page }) => {
+      const { ticket, upcoming, recent } = await places(page, width, height);
+      expect(upcoming.y).toBeGreaterThan(ticket.y + ticket.height - 1);
+      expect(recent.y).toBeGreaterThan(upcoming.y + upcoming.height - 1);
+      expect(Math.abs(upcoming.x - recent.x)).toBeLessThan(2);
+    });
+  }
 
-    for (const [id, was] of [
-      ['search-button', before.search],
-      ['home-kind-chips', before.chips],
-      ['home-next-up', before.ticket],
-    ] as const) {
-      const now = await boxOf(page, id);
-      expect(Math.abs(now.y - was.y), `${id} moved`).toBeLessThan(2);
-    }
+  test('phone: three upcoming rows clear the tab bar', async ({ page }) => {
+    await places(page, 390, 844);
+    const last = await boxOf(page, 'home-row-u3');
+    const bar = (await page.getByRole('tab', { name: 'Home' }).boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(bar.y);
   });
 
-  test('tablet: nothing is pinned, the header scrolls away', async ({ page }) => {
-    await page.setViewportSize({ width: 1366, height: 700 });
-    await openHome(page);
-    await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
-    const before = await boxOf(page, 'home-section-recent');
-    await page.mouse.move(900, 500);
-    await page.mouse.wheel(0, 400);
-    await expect
-      .poll(async () => (await boxOf(page, 'home-section-recent')).y, { timeout: 5_000 })
-      .toBeLessThan(before.y - 50);
-    expect((await boxOf(page, 'search-button')).y).toBeLessThan(0);
-  });
-
-  test('medium: ticket full width, lists two up, capped at 720', async ({ page }) => {
-    await page.setViewportSize({ width: 820, height: 1180 });
-    await openHome(page);
-    await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
-    const column = await boxOf(page, 'content-column');
-    expect(column.width).toBeLessThanOrEqual(721);
-    const ticket = await boxOf(page, 'home-next-up');
-    const upcoming = await boxOf(page, 'home-section-upcoming');
-    const recent = await boxOf(page, 'home-section-recent');
+  test('iPad sideways: the lists side by side under the ticket', async ({ page }) => {
+    const { ticket, upcoming, recent } = await places(page, 1194, 834);
     expect(upcoming.y).toBeGreaterThan(ticket.y + ticket.height - 1);
     expect(Math.abs(upcoming.y - recent.y)).toBeLessThan(2);
     expect(recent.x).toBeGreaterThan(upcoming.x + upcoming.width - 1);
   });
 
-  test('tablet: ticket beside the lists', async ({ page }) => {
-    await page.setViewportSize({ width: 1366, height: 1024 });
-    await openHome(page);
-    await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
-    const ticket = await boxOf(page, 'home-next-up');
-    const upcoming = await boxOf(page, 'home-section-upcoming');
-    const recent = await boxOf(page, 'home-section-recent');
-    expect(upcoming.x).toBeGreaterThan(ticket.x + ticket.width - 1);
-    expect(recent.y).toBeGreaterThan(upcoming.y + upcoming.height - 1);
-    expect(upcoming.y).toBeLessThan(ticket.y + ticket.height);
-  });
-
-  // Rotating an iPad crosses the 900pt switch (split <-> two up). The open
-  // sheet and the kind filter live above the layout switch, so they survive.
-  test('rotation across 900pt keeps the open sheet and the filter', async ({ page }) => {
-    await page.setViewportSize({ width: 1180, height: 820 });
-    await openHome(page);
-    await page.getByTestId('home-kind-option-comedy').click({ timeout: 15_000 });
-    await expect(page.getByText('Wolf Parade')).toHaveCount(0);
-    await page.getByRole('button', { name: 'More actions for Fred Armisen' }).click();
-    await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
-
+  // Turning an iPad crosses the 900pt switch. The open sheet lives above it.
+  test('turning an iPad keeps the open sheet', async ({ page }) => {
+    await places(page, 1180, 820);
+    await sheetFromLongPress(page, 'home-row-p1');
     await page.setViewportSize({ width: 820, height: 1180 });
-    await expect(page.getByTestId('content-column')).toBeVisible();
     await expect(sheet(page)).toBeVisible();
     await closeSheet(page);
-    await expect(page.getByText('Fred Armisen')).toBeVisible();
-    await expect(page.getByText('Wolf Parade')).toHaveCount(0);
-
-    await page.getByRole('button', { name: 'More actions for Fred Armisen' }).click();
-    await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
-    await page.setViewportSize({ width: 1180, height: 820 });
-    await expect(page.getByTestId('content-column')).toHaveCount(0);
-    await expect(sheet(page)).toBeVisible();
-    await closeSheet(page);
-    await expect(page.getByText('Wolf Parade')).toHaveCount(0);
+    await expect(page.getByTestId('home-row-p1')).toBeVisible();
   });
 });
 
@@ -431,15 +379,15 @@ test.describe('home screenshots', () => {
         await page.screenshot({ path: join(SHOTS_DIR!, `home-${theme}-${vp.name}.png`), fullPage: true });
       });
 
-      test(`capture hub ${theme} ${vp.name}`, async ({ page }) => {
+      test(`capture first visit ${theme} ${vp.name}`, async ({ page }) => {
         mkdirSync(SHOTS_DIR!, { recursive: true });
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await seed(page, theme);
         await mockTrpc(page, { ...DEFAULT_STUBS, 'shows.list': [] });
         await page.goto('/');
-        await expect(page.getByText(/Build your\s*showbook/i).first()).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByTestId('home-first-visit')).toBeVisible({ timeout: 15_000 });
         await page.waitForTimeout(800);
-        await page.screenshot({ path: join(SHOTS_DIR!, `hub-${theme}-${vp.name}.png`), fullPage: true });
+        await page.screenshot({ path: join(SHOTS_DIR!, `first-${theme}-${vp.name}.png`), fullPage: true });
       });
     }
   }

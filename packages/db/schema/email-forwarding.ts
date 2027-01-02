@@ -126,6 +126,10 @@ export type EmailUpdate = EmailUpdateAbout &
         /** HH:MM. Missing on rows from before it was read. */
         doors?: string | null;
         entrance?: string | null;
+        /** Once saved: what it put in the show's plan, and what was there before. */
+        gave?: { doors?: { was: string | null }; entrance?: { was: string | null } };
+        /** The night it was saved for. */
+        night?: { date: string | null; venueId: string };
       }
     | {
         kind: 'change';

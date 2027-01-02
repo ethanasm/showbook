@@ -138,7 +138,8 @@ test('02B a receipt with no start time asks, and 02A the evening becomes the tic
     await fresh.goto('/shows?view=upcoming');
     const rows = fresh.getByRole('main').locator('.show-row').filter({ hasText: title });
     await expect(rows).toHaveCount(2);
-    await rows.and(fresh.locator(`[data-show-id="${id}"]`)).locator('.show-row__date').click();
+    // While the page streams in, React holds a hidden copy of the rows.
+    await rows.and(fresh.locator(`[data-show-id="${id}"]`)).locator('.show-row__date').filter({ visible: true }).click();
     await fresh.waitForURL(`**/shows/${id}`);
     const hero = fresh.getByTestId('show-hero');
     await expect(hero.getByText(time)).toBeVisible();

@@ -350,7 +350,7 @@ function facetFromParam(value: string | null): Facet {
  * Read the filters from a link: `?tab=new`, and `?venue=`, `?artist=`,
  * `?region=` with "any" or comma-separated ids. The older `?tab=` names keep
  * working: the daily-digest email links `?tab=digest`, the Spotify importer
- * redirects to `?tab=artists`, and the Home get-started hub links
+ * redirects to `?tab=artists`, and Home's setup steps link
  * `?tab=regions`.
  */
 export function selectionFromParams(

@@ -35,7 +35,7 @@ export interface AuditRoute {
   auth: boolean | 'admin';
   /** True when the app shell (top bar or bottom bar) wraps the page. */
   shell: boolean;
-  /** Reseed the worker's user with no venue follows (GetStartedHub variant). */
+  /** Reseed the worker's user with no venue follows (Home's setup steps). */
   noFollows?: boolean;
   /** Runs after load: switch a client-side view or wait for a modal. */
   after?: (page: Page) => Promise<void>;
@@ -105,14 +105,14 @@ export const AUDIT_ROUTES: AuditRoute[] = [
   pub('terms', () => '/terms'),
   pub('account-deletion', () => '/account-deletion'),
   pub('support', () => '/support'),
-  // W2 Get started hub: shows but no follows. Last, because the specs reseed
+  // W2 setup steps: shows but no follows. Last, because the specs reseed
   // around it (see seedVariant), which changes every seeded show id.
   {
     ...app('home-get-started', () => '/home'),
     noFollows: true,
     after: async (page) => {
       await page
-        .locator('[data-testid="get-started-hub"], [data-testid="get-started-card"]')
+        .locator('[data-testid="get-started-card"]')
         .first()
         .waitFor({ state: 'visible', timeout: 8000 });
     },

@@ -113,6 +113,8 @@ export async function seedPersonas() {
   }
 }
 
+const madeUpKey = () => generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+
 export async function startStack() {
   mkdirSync(stateDir, { recursive: true });
   writeFileSync(ledgerPath, '');
@@ -152,8 +154,12 @@ export async function startStack() {
       GROQ_API_KEY: 'journey',
       APNS_KEY_ID: 'JOURNEY',
       APNS_TEAM_ID: 'JOURNEY',
-      APNS_PRIVATE_KEY: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
+      APNS_PRIVATE_KEY: madeUpKey(),
       APNS_ORIGIN: `http://localhost:${apnsPort}`,
+      APPLE_TEAM_ID: 'JOURNEY',
+      WEATHERKIT_SERVICE_ID: 'journey.weather',
+      WEATHERKIT_KEY_ID: 'JOURNEY',
+      WEATHERKIT_PRIVATE_KEY: madeUpKey(),
       WIKIDATA_ENRICHMENT_DISABLED: '1',
       // Off on the live site until it is switched on there.
       VENUE_SHOWS: 'on',

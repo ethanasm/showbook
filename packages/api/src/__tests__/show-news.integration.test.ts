@@ -142,6 +142,121 @@ describe('news on a saved show', () => {
     );
   });
 
+  it('puts doors and entrance on the night, and takes them off with the email', async () => {
+    const { userId, api, mail, save, open } = await setUp('evening');
+    const showId = await save({ state: 'ticketed', kind: 'concert' });
+    const detail = () => callerFor(userId).shows.detail({ showId });
+    await callerFor(userId).shows.setPlan({ showId, doors: '18:00', ends: '22:30', entrance: null, entryNotes: 'Meet at the bar' });
+    const id = await mail({ ...INFO, instructions: ['Clear bags only.', 'Curfew is 11 PM.'] });
+    // The doors somebody typed are theirs, so the email's are a question.
+    assert.equal((await open(id)).current.doors, '18:00');
+    await assert.rejects(api.saveNews({ id, showId }), { code: 'CONFLICT' });
+    await api.saveNews({ id, showId, doors: '18:15' });
+    let now = await detail();
+    assert.deepEqual([now.clock?.doors, now.plan?.entrance, now.plan?.ends, now.plan?.entryNotes], ['18:15', 'south lobby', '22:30', 'Meet at the bar']);
+    assert.deepEqual([now.venueInfo.curfew, now.venueInfo.rules?.text, now.news.map((n) => n.id)], ['23:00', 'Clear bags only', [id]]);
+    assert.equal(now.plan?.updatedAt, new Date(now.news[0]!.savedAt!).toISOString());
+
+    await api.dropNews({ id });
+    now = await detail();
+    // Back to the doors typed before it came.
+    assert.deepEqual([now.clock?.doors, now.plan?.entrance, now.plan?.ends, now.plan?.entryNotes], ['18:00', null, '22:30', 'Meet at the bar']);
+    assert.deepEqual([now.news, now.venueInfo.rules], [[], null]);
+
+    // Edited since: what the person wrote stays when the email goes.
+    const again = await mail({ ...INFO, doors: '18:00' });
+    await api.saveNews({ id: again, showId });
+    await callerFor(userId).shows.setPlan({ showId, doors: '18:20', ends: null, entrance: 'North door', entryNotes: null, was: {} });
+    await api.dropNews({ id: again });
+    assert.deepEqual([(await detail()).plan?.doors, (await detail()).plan?.entrance], ['18:20', 'North door']);
+  });
+
+  it('can be saved twice, and still takes back what it gave', async () => {
+    const { userId, api, mail, save, open } = await setUp('twice');
+    const showId = await save({ state: 'ticketed' });
+    const plan = async () => {
+      const { plan: now, news } = await callerFor(userId).shows.detail({ showId });
+      return [now?.doors, now?.entrance, news[0] && now?.updatedAt === new Date(news[0].savedAt!).toISOString()];
+    };
+    await callerFor(userId).shows.setPlan({ showId, doors: '18:00', ends: null, entrance: null, entryNotes: null });
+    const id = await mail(INFO);
+    await api.saveNews({ id, showId, doors: '18:15' });
+    const once = await plan();
+    assert.deepEqual(once, ['18:15', 'south lobby', true]);
+    // The first answer was lost, or it is open on a second device.
+    await api.saveNews({ id, showId, doors: '18:15' });
+    await api.saveNews({ id, showId });
+    assert.deepEqual(await plan(), once);
+    await api.saveNews({ id, showId, doors: '18:10', entrance: 'East door' });
+    assert.deepEqual(await plan(), ['18:10', 'East door', true]);
+    await api.dropNews({ id });
+    assert.deepEqual((await plan()).slice(0, 2), ['18:00', null]);
+
+    // Saved, then the plan is edited: saving again keeps the edit, and a second look asks nothing.
+    const later = await mail({ ...INFO, doors: '18:00' });
+    await api.saveNews({ id: later, showId });
+    await callerFor(userId).shows.setPlan({ showId, doors: '18:20', ends: null, entrance: 'North door', entryNotes: null, was: {} });
+    await api.saveNews({ id: later, showId });
+    assert.equal((await open(later)).saved, true);
+    assert.deepEqual((await plan()).slice(0, 2), ['18:20', 'North door']);
+  });
+
+  it('takes one email off while the next goes on', async () => {
+    const { api, mail, save } = await setUp('swap');
+    const showId = await save({ state: 'ticketed' });
+    for (let round = 0; round < 5; round++) {
+      const old = await mail({ ...INFO, doors: '18:00' });
+      await api.saveNews({ id: old, showId });
+      const next = await mail({ ...INFO, doors: '18:30', instructions: [`Round ${round}.`] });
+      await Promise.all([api.dropNews({ id: old }), api.saveNews({ id: next, showId, doors: '18:30' })]);
+      assert.deepEqual((await api.newsOfShow({ showId })).map((n) => n.id), [next]);
+      await api.dropNews({ id: next });
+    }
+  });
+
+  it('leaves what somebody typed alone when the email only has rules', async () => {
+    const { userId, api, mail, save } = await setUp('rules');
+    const showId = await save({ state: 'ticketed', kind: 'concert' });
+    const detail = () => callerFor(userId).shows.detail({ showId });
+    await callerFor(userId).shows.setPlan({ showId, doors: '18:00', ends: null, entrance: 'South door', entryNotes: null });
+    const typed = (await detail()).plan;
+    const bags = await mail({ ...INFO, doors: null, entrance: null });
+    await api.saveNews({ id: bags, showId });
+    let now = await detail();
+    assert.deepEqual(now.plan, typed, 'still says who wrote it, and when');
+    assert.deepEqual([now.venueInfo.rules?.text, now.news[0]?.gave], ['Clear bags only', { doors: false, entrance: false }]);
+
+    // The next one names an entrance, and a last one nothing new: taking it off goes back to what was typed.
+    const gate = await mail({ ...INFO, doors: null, entrance: 'North gate' });
+    await api.saveNews({ id: gate, showId, entrance: 'North gate' });
+    const last = await mail({ ...INFO, doors: null, entrance: null, instructions: ['No glass.'] });
+    await api.saveNews({ id: last, showId });
+    now = await detail();
+    assert.deepEqual([now.plan?.doors, now.plan?.entrance, now.news.map((n) => n.gave)], ['18:00', 'North gate', [{ doors: false, entrance: true }]]);
+    assert.ok(!JSON.stringify(now.news).includes('South door'));
+    await api.dropNews({ id: last });
+    now = await detail();
+    assert.deepEqual([now.plan?.doors, now.plan?.entrance], ['18:00', 'South door']);
+  });
+
+  it('drops an email’s rules and curfew when the show gets another night', async () => {
+    const { userId, api, mail, save } = await setUp('moved');
+    const showId = await save({ state: 'ticketed', kind: 'concert' });
+    const id = await mail({ ...INFO, instructions: ['Clear bags only.', 'Curfew is 11 PM.'] });
+    await api.saveNews({ id, showId });
+    await db.update(shows).set({ date: '2031-06-20' }).where(eq(shows.id, showId));
+    const now = await callerFor(userId).shows.detail({ showId });
+    assert.deepEqual([now.news.map((n) => [n.id, n.otherNight]), now.venueInfo.curfew, now.venueInfo.rules], [[[id, true]], null, null]);
+  });
+
+  it('asks for weather about one’s own outdoor show only', async () => {
+    const mine = await setUp('sky');
+    const other = await setUp('cloud');
+    const showId = await mine.save({ state: 'ticketed' });
+    assert.equal(await callerFor(mine.userId).shows.forecast({ showId }), null);
+    await assert.rejects(callerFor(other.userId).shows.forecast({ showId }), { code: 'NOT_FOUND' });
+  });
+
   it('keeps each sale with its own code', async () => {
     const { api, mail, save } = await setUp('sales');
     const showId = await save();

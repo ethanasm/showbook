@@ -125,6 +125,8 @@ export const adminRouter = router({
         city: z.string().trim().min(1).max(InputMaxLength.venueCity),
         stateRegion: z.string().trim().max(InputMaxLength.venueRegion).nullish(),
         country: z.string().trim().min(1).max(InputMaxLength.venueCountry),
+        /** A page that says shows here are outdoors. Null takes it away; left out, it stays. */
+        outdoorSource: z.string().url().startsWith('https://').max(500).nullish(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -154,7 +156,8 @@ export const adminRouter = router({
         latitude?: number;
         longitude?: number;
         googleCoordsAt?: Date | null;
-      } = { city, stateRegion, country };
+        outdoorSource?: string | null;
+      } = { city, stateRegion, country, outdoorSource: input.outdoorSource };
 
       // Only reach for the geocoder when we now have a real city but no
       // coordinates — fixing "Unknown" is exactly the case that unblocks

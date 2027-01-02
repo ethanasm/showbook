@@ -20,6 +20,7 @@ import { enqueueSetlistCorpusFill } from './job-queue';
 import { lastShowDaySql } from './last-show-day';
 import { resolvePerformerMbid } from './setlist-lookup';
 import { passEndLabel, passEndsAt, passSchedule, zoneName, zoneOf, type PassClock } from './show-pass-time';
+import { isOnePerformance } from './show-sales';
 import { cleanTime } from './ticket-match';
 import { loadVenueNameOverrides } from './venue-names';
 
@@ -44,7 +45,7 @@ async function loadClock(db: Pick<Database, 'select'>, userId: string, showId: s
     })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
-    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(performances, isOnePerformance())
     .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
     .where(and(eq(shows.id, showId), eq(shows.userId, userId)));
@@ -91,7 +92,7 @@ export async function passShows(
     })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
-    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(performances, isOnePerformance())
     .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .leftJoin(showPasses, and(eq(showPasses.userId, shows.userId), eq(showPasses.showId, shows.id)))
     .where(
@@ -183,7 +184,7 @@ export async function lookAtTicket(
     .select({ date: shows.date, startTime: sql<string | null>`${shows.sourceRefs}->>'startTime'`, venueZone: venues.timeZone, performance: performances })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
-    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(performances, isOnePerformance())
     .where(and(eq(shows.id, showId), eq(shows.userId, userId)));
   if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
   const sameDay = row.date ? await passShows(db, userId, { date: row.date, now }) : [];
@@ -213,7 +214,7 @@ export async function confirmStart(db: Database, userId: string, showId: string,
       updatedAt: new Date(),
     })
     .where(and(eq(shows.id, showId), eq(shows.userId, userId), isNotNull(shows.date), sql`not exists (
-      select 1 from ${performances} p where p.id = ${shows.performanceId} and p.local_date = ${shows.date} and p.local_time is not null
+      select 1 from ${performances} where ${isOnePerformance()} and ${performances.localDate} = ${shows.date} and ${performances.localTime} is not null
     )`, or(typedStart(), sql`coalesce(${shows.sourceRefs}->>'startTime', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]'`)))
     .returning({ id: shows.id });
   if (!changed) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });

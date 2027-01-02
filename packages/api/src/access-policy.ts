@@ -21,6 +21,7 @@ import { isDemoUserId, needsSubscription } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
 import type { CostActor } from './cost-actor';
 import { passEndsAt, passSchedule } from './show-pass-time';
+import { isOnePerformance } from './show-sales';
 import { getSubscriptionAccess } from './subscription';
 
 const log = child({ component: 'api.access' });
@@ -49,7 +50,7 @@ async function usedPasses(db: Db, now: Date, userId?: string) {
     .from(showPasses)
     .innerJoin(shows, and(eq(shows.id, showPasses.showId), eq(shows.userId, showPasses.userId)))
     .innerJoin(venues, eq(venues.id, shows.venueId))
-    .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(performances, isOnePerformance())
     .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .where(and(isNotNull(showPasses.claimedAt), userId ? eq(showPasses.userId, userId) : undefined));
   return rows.map((row) => {

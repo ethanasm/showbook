@@ -56,6 +56,7 @@ export function FromAlert({
           savedShow={saved.get(id)}
           onToggleWatch={onToggleWatch}
           showCity
+          first
           showDate
         />
       ) : (

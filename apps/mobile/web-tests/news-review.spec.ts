@@ -137,6 +137,17 @@ test('new doors wait for an answer, and a correction is what gets saved', async 
   await expect.poll(() => writes.map((w) => w.input)).toEqual([{ id: ID, showId: SHOW.id, doors: '18:20', entrance: 'North door' }]);
 });
 
+test('a saved email whose plan was edited since offers to remove it, never to skip it', async ({ page }) => {
+  await start(page, () => ({
+    ...base, saved: true, update: INFO, show: { ...SHOW, state: 'ticketed' }, current: { doors: '18:20', entrance: 'East gate', instructions: [] },
+  }));
+  await openNews(page);
+  await expect(page.getByText('From the venue')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('news-skip')).toHaveText('Remove');
+  await expect(page.getByText('View show')).toBeVisible();
+  await expect(page.getByTestId('news-save')).toHaveCount(0);
+});
+
 test('an email that could be for two shows asks which, and Skip deletes it', async ({ page }) => {
   const later = { ...SHOW, id: 'show-2', date: '2027-04-11' };
   const writes = await start(page, (showId) => (showId ? { ...base, show: later } : { ...base, step: 'which', show: null, choices: [SHOW, later] }));

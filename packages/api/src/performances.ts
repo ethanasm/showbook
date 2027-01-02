@@ -1,8 +1,9 @@
-import { and, eq, performances, shows, sql, type Database } from '@showbook/db';
+import { and, eq, performances, showPasses, shows, sql, type Database } from '@showbook/db';
 import { instantInZone, isTimeZone } from '@showbook/shared';
 import { changeSchedule, followsChanges, holdersOf, holdHolder, scheduleDiffers } from './schedule/changes';
 import { scheduleChangesOn, type LoadedNight } from './schedule/night';
 import { restorePass } from './show-pass';
+import { isOnePerformance } from './show-sales';
 
 export interface PerformanceInput {
   source: string;
@@ -137,7 +138,12 @@ async function store(db: Db, input: PerformanceInput, then?: (stored: typeof per
   if (row!.status === 'cancelled') {
     // Every time it is told, not only the first: a run that died in between is
     // finished by the next one, and giving back twice is refused by revision.
-    const saved = await db.select({ id: shows.id }).from(shows).where(eq(shows.performanceId, row!.id));
+    const saved = await db
+      .select({ id: shows.id })
+      .from(showPasses)
+      .innerJoin(shows, eq(shows.id, showPasses.showId))
+      .innerJoin(performances, isOnePerformance())
+      .where(eq(performances.id, row!.id));
     for (const show of saved) await restorePass(db, show.id, `${row!.id}:${row!.revision}`);
   }
   return row!;

@@ -359,11 +359,6 @@
   grid-template-columns: 1fr;
   gap: 16px;
 }
-.dbk-skel__strip {
-  display: flex;
-  gap: 8px;
-  overflow: hidden;
-}
 .dbk-skel__map {
   position: absolute;
   inset: 0;

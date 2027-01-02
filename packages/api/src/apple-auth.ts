@@ -30,7 +30,7 @@ export interface AppleConfig {
 }
 
 /** The .p8 file as pasted (with `\n` escapes) or as one base64 line. */
-function parsePrivateKey(raw: string): KeyObject {
+export function parsePrivateKey(raw: string): KeyObject {
   const text = raw.includes('BEGIN') ? raw : Buffer.from(raw, 'base64').toString('utf8');
   return createPrivateKey(text.replace(/\\n/g, '\n'));
 }
@@ -57,6 +57,13 @@ export function appleConfig(env: NodeJS.ProcessEnv = process.env): AppleConfig |
   }
 }
 
+/** A JWT signed with one of our Apple keys. */
+export function signAppleJwt(key: KeyObject, header: object, claims: object): string {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const body = `${part({ alg: 'ES256', ...header })}.${part(claims)}`;
+  return `${body}.${sign('sha256', Buffer.from(body), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
+}
+
 /** The short-lived ES256 token Apple takes as a client secret. */
 export function appleClientSecret(
   config: AppleConfig,
@@ -64,19 +71,11 @@ export function appleClientSecret(
   now: number = Date.now(),
 ): string {
   const iat = Math.floor(now / 1000);
-  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const body = `${part({ alg: 'ES256', kid: config.keyId })}.${part({
-    iss: config.teamId,
-    iat,
-    exp: iat + SECRET_SECONDS,
-    aud: ISSUER,
-    sub: clientId,
-  })}`;
-  const signature = sign('sha256', Buffer.from(body), {
-    key: config.privateKey,
-    dsaEncoding: 'ieee-p1363',
-  });
-  return `${body}.${signature.toString('base64url')}`;
+  return signAppleJwt(
+    config.privateKey,
+    { kid: config.keyId },
+    { iss: config.teamId, iat, exp: iat + SECRET_SECONDS, aud: ISSUER, sub: clientId },
+  );
 }
 
 function claimsOf(idToken: string): Record<string, unknown> {

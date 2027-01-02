@@ -139,7 +139,8 @@ export function StatsView({ shows, timeframe, onTimeframeChange }: StatsViewProp
           <div>
             <h2 className="sl-card-title">Shows by month, {currentYear}</h2>
             <span className="sl-card-sub">
-              {st.ytdShows} shows year-to-date · pace for ~{st.pace}
+              {st.ytdShows} {st.ytdShows === 1 ? "show" : "shows"} year-to-date
+              {st.ytdShows > 0 && ` · pace for ~${st.pace}`}
             </span>
           </div>
           <div className="sl-legend">

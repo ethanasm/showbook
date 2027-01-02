@@ -33,7 +33,8 @@ export interface TMVenue {
   city?: { name: string };
   state?: { name: string; stateCode: string };
   country?: { name: string; countryCode: string };
-  address?: { line1: string };
+  address?: { line1?: string };
+  generalInfo?: { generalRule?: string; childRule?: string };
   location?: { longitude: string; latitude: string };
   images?: TMImage[];
 }

@@ -70,6 +70,7 @@ pnpm verify:coverage    # build + lint + typecheck + unit + integration + merged
 pnpm test:unit          # Unit tests across all packages
 pnpm test:integration   # Integration tests against the isolated showbook_e2e DB
 pnpm test:journey       # Save-and-come-back tests against a real server, database and worker (docs/specs/journey-tests.md)
+pnpm test:journey:plans # The same with Free, Pass and Pro switched on
 pnpm test:e2e           # Prepare showbook_e2e and run Playwright on port 3003
 
 # Email + DB
@@ -82,6 +83,7 @@ pnpm dev:db:studio      # Open Drizzle Studio
 
 # README gallery
 pnpm screenshots:readme # Retake docs/screenshots (needs the dev Postgres)
+pnpm screenshots:store  # Take the App Store and Google Play pictures, into /tmp/showbook-store
 ```
 
 ## Built with
@@ -92,9 +94,9 @@ pnpm screenshots:readme # Retake docs/screenshots (needs the dev Postgres)
 - **Database:** PostgreSQL + Drizzle ORM
 - **API:** tRPC
 - **Background Jobs:** pg-boss
-- **LLM:** Groq (chat-mode Add, ticket emails and PDFs, playbill casts, festival posters, venue calendar pages, daily digest intro)
-- **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places (Nominatim as the geocoding fallback), Wikidata, iTunes song previews, venue calendar pages
-- **Imports:** Apple Music (library artists), Gmail bulk scan, ticket emails forwarded to a private address, setlist.fm attended (past shows)
+- **LLM:** Groq (chat-mode Add, ticket emails and PDFs, playbill casts, festival posters, flyers, venue calendar pages, daily digest intro)
+- **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places (Nominatim as the geocoding fallback), Wikidata, iTunes song previews, venue calendar pages and websites
+- **Imports:** Apple Music (library artists), Gmail bulk scan, ticket emails forwarded to a private address, PDF tickets (website), Apple Wallet tickets (iPhone), Ticketmaster links, setlist.fm attended (past shows)
 - **Playlists:** Apple Music
 - **Auth:** Google and Apple sign-in (Auth.js)
 - **Media:** Cloudflare R2
@@ -152,6 +154,8 @@ pnpm mobile:android:go  # Expo Go only; Google sign-in will not work
 pnpm mobile:typecheck
 pnpm mobile:lint
 pnpm mobile:test
+pnpm mobile:web:build   # export the web bundle the browser tests use
+pnpm mobile:web:test    # Playwright tests against that bundle
 pnpm mobile:e2e:ios     # Maestro flows on a local iOS simulator
 pnpm mobile:e2e:dry     # Dry-run Maestro flows (no device)
 pnpm mobile:trust-localhost-cert  # one-time iOS sim cert trust for https://localhost:3001

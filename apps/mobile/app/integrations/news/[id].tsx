@@ -82,9 +82,9 @@ export default function NewsReviewScreen(): React.JSX.Element {
   }, [step]);
 
   const refresh = () => {
-    // A change of plans gives the show another day, wherever it is listed. Its
-    // answer can get lost after it was saved.
-    if (review?.applies && review.show) {
+    // A change of plans gives the show another day, and a venue's email its
+    // doors, wherever it is listed. The answer can get lost after it was saved.
+    if (review?.show && (review.applies || review.update.kind === 'info')) {
       void utils.shows.detail.invalidate({ showId: review.show.id });
       void utils.schedule.invalidate();
       invalidateAllShowsLists(queryClient, utils);
@@ -147,7 +147,7 @@ export default function NewsReviewScreen(): React.JSX.Element {
         '',
         <OfflineEmptyState
           title="This needs a connection"
-          subtitle="The email is still waiting. It loads when you are back online."
+          subtitle="The email loads when you are back online."
         />,
       );
     }

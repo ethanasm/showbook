@@ -36,11 +36,15 @@ export interface ShowHeroProps {
   title: string;
   /** Where the name links to, for one artist. */
   titleHref?: string;
+  /** The days a show without a date yet runs, in place of its date. */
+  run?: string | null;
   photo: string | null;
   heading?: "h1" | "h2";
   offline?: boolean;
   /** The one main button, on the stub. */
   action?: ReactNode;
+  /** A show that is only watched has nothing for a stub. Home gives it one, for its button. */
+  watchStub?: boolean;
 }
 
 /**
@@ -49,7 +53,7 @@ export interface ShowHeroProps {
  * photo, or when it won't load, it stays the yellow one with a stripe in the
  * colour of its kind.
  */
-export function ShowHero({ show, night, title, titleHref, photo, heading: Heading = "h1", offline = false, action }: ShowHeroProps) {
+export function ShowHero({ show, night, title, titleHref, run, photo, heading: Heading = "h1", offline = false, action, watchStub = false }: ShowHeroProps) {
   const [broken, setBroken] = useState<string | null>(null);
   const art = photo && photo !== broken ? photo : null;
   const wide = night.look === "night" && art !== null;
@@ -64,7 +68,10 @@ export function ShowHero({ show, night, title, titleHref, photo, heading: Headin
   // Without a connection the seat is worth more than a button that can't open.
   const saved = offline && night.look === "night";
   const seatFirst = Boolean(seat) && (saved || ahead);
-  const stub = held && (ahead || night.look === "night" || night.phase === "wrap");
+  const stub = held
+    ? ahead || night.look === "night" || night.phase === "wrap"
+    : watchStub && show.state === "watching";
+  const small = ahead ? (seat ? night.lead : "Ticketed") : seatFirst ? "Saved seat" : night.hint;
   const picture = (sizes: string) => (
     <Image
       src={art!}
@@ -114,7 +121,7 @@ export function ShowHero({ show, night, title, titleHref, photo, heading: Headin
               </div>
             )}
           </div>
-          <div className="sp-hero__when">{ticketDate(show, { withYear: !ahead && show.state !== "watching" })}</div>
+          <div className="sp-hero__when">{(!show.date && run) || ticketDate(show, { withYear: !ahead && show.state !== "watching" })}</div>
           {night.look === "night" && ((seat && !saved) || doors) && (
             <div className="sp-hero__seat">{[!saved && seat, doors && `Doors ${doors}`].filter(Boolean).join(" · ")}</div>
           )}
@@ -123,9 +130,7 @@ export function ShowHero({ show, night, title, titleHref, photo, heading: Headin
           <div className="sp-hero__stub" data-testid="show-stub">
             <div>
               <b>{seatFirst ? seat : night.lead}</b>
-              <small data-testid="show-countdown">
-                {ahead ? (seat ? night.lead : "Ticketed") : seatFirst ? "Saved seat" : night.hint}
-              </small>
+              {small && <small data-testid="show-countdown">{small}</small>}
             </div>
             {saved ? <span className="sp-hero__bring">Bring your official ticket for entry.</span> : action}
           </div>

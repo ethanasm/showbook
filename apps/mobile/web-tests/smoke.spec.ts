@@ -342,26 +342,17 @@ test.describe('Datebook shell: phone (390)', () => {
     await popup.close();
   });
 
-  test('Home: a show row\'s More button opens the sheet without navigating', async ({
-    page,
-  }) => {
-    await seedDatebook(page);
-    await page.goto('/');
-    const more = page.getByRole('button', { name: 'More actions for The Midnight' }).first();
-    await expect(more).toBeVisible({ timeout: 15_000 });
-    await more.click();
-    const panel = page.getByTestId('sheet-panel');
-    await expect(panel).toBeVisible({ timeout: 5_000 });
-    await expect(panel.getByText('Edit show')).toBeVisible();
-    expect(new URL(page.url()).pathname).not.toContain('/show/');
-  });
-
   test('Home: the sheet has the same header and "Get tickets" as on Shows', async ({ page }) => {
     await seedDatebook(page, { 'shows.list': [DATEBOOK_SHOW, WATCHING_SHOW] });
     await page.goto('/');
-    const more = page.getByRole('button', { name: 'More actions for Wet Leg' }).first();
-    await expect(more).toBeVisible({ timeout: 15_000 });
-    await more.click();
+    // Home's rows have no More button; a long press opens their actions.
+    const row = page.getByTestId(/^home-(row-|next-up$)/).filter({ hasText: 'Wet Leg' }).first();
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    const box = (await row.boundingBox())!;
+    await page.mouse.move(box.x + 90, box.y + 30);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
     await expect(page.getByTestId('sheet-panel')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('show-action-sheet-title')).toHaveText('Wet Leg');
     await expect(

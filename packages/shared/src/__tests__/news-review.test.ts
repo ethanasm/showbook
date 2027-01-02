@@ -75,6 +75,12 @@ describe('news review words', () => {
     );
   });
 
+  it('leaves a saved email alone when the plan was edited afterwards', () => {
+    const review = news(INFO, { saved: true, current: { doors: '18:00', entrance: 'North door' } });
+    assert.deepEqual([doorsToChoose(review), savedEntrance(review)], [null, undefined]);
+    assert.deepEqual([newsCopy(review).title, newsCopy(review).save], ['From the venue', null]);
+  });
+
   it('says what saving does, and offers it only where there is something to save', () => {
     assert.equal(newsCopy(news(SALE)).save, 'Save privately');
     assert.equal(newsCopy(news(INFO)).save, 'Save instructions');

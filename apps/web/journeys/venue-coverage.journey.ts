@@ -172,6 +172,7 @@ test('01D 01B a run on another stage has no date until one is typed, and keeps i
   await expect(undated).toContainText('No performance selected');
   await expect(undated).toContainText('Creativity Theater · 221 4th Street');
   await expect(page.getByText(/days to go/)).toHaveCount(0);
+  await expect(page.getByTestId('show-hero'), 'the ticket says when it runs').toContainText(' – ');
   await shoot(page, 'undated-run');
   await undated.getByTestId('pick-performance').click();
   const form = page.getByTestId('undated-form');
