@@ -11,7 +11,8 @@
     "test:integration:coverage": "mkdir -p coverage && LCOV_OUT=$PWD/coverage/integration.info node ../../scripts/run-integration.mjs packages/api --coverage",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint --no-config-lookup -c ../../eslint.config.packages.mjs src",
-    "probe-audio-features": "tsx scripts/probe-audio-features.ts"
+    "probe-audio-features": "tsx scripts/probe-audio-features.ts",
+    "try-email-updates": "tsx scripts/try-email-updates.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

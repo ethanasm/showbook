@@ -296,9 +296,20 @@ are in `packages/api/src/show-news.ts`:
   no end given it goes by the day of the show, and with neither by 180 days from
   when the mail came. News whose show is gone goes too.
 
-Before switching it on: saved news on the show page itself (`newsOfShow`; until
-then only its review page shows it), a line in the privacy page and in the words people agree
-to when they turn forwarding on, and a run with the real model.
+Before switching it on:
+
+- saved news on the show page itself (`newsOfShow`; until then only its review
+  page shows it);
+- whoever turned forwarding on before the permission text named presales and
+  venue news (PR 1045) agreed to ticket details only. Look for a `created_at`
+  in `email_forwarding_addresses` from before it went live, and have them turn
+  forwarding off and on again. That gives them a new address;
+- a run with the real model.
+
+That run is
+`pnpm prod:tools pnpm --filter @showbook/api try-email-updates` on the server.
+It reads invented emails, says which answers are wrong, and saves nothing. Each
+run is about ten small Groq calls, which count towards the app's daily limit.
 
 ## Which show a ticket goes on
 
