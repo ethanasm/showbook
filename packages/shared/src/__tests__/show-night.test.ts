@@ -77,6 +77,13 @@ describe('showNight', () => {
     assert.equal(showNight({ ...ticket, ticketStatus: 'sold_out', schedule: 'rescheduled' }, at(during)).look, 'night');
   });
 
+  it('says a show has moved until its night comes', () => {
+    const moved = { ...ticket, schedule: 'rescheduled' as const };
+    assert.equal(showNight(moved, at('2027-02-10T20:00:00Z')).tag, 'Rescheduled');
+    assert.equal(showNight({ ...moved, state: 'watching' }, at('2027-02-10T20:00:00Z')).tag, 'Rescheduled');
+    assert.equal(showNight(moved, at('2027-02-21T01:48:00Z')).tag, 'Tonight');
+  });
+
   it('says a festival is on now after its first day, and follows its last', () => {
     const festival = { ...ticket, kind: 'festival', endDate: '2027-02-22', clock: { ...clock, overAt: '2027-02-23T12:00:00Z' } };
     assert.equal(showNight(festival, at('2027-02-21T01:48:00Z')).lead, '42m');

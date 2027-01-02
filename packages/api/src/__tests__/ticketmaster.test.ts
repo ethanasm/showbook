@@ -724,3 +724,23 @@ test('a user past their daily Ticketmaster share is refused before any request i
     else process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY = saved;
   }
 });
+
+test('a clock set back does not hold the next request until it catches up', async () => {
+  const now = Date.now;
+  const fetched = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ id: 'e1' }))) as typeof fetch;
+  try {
+    Date.now = () => now() + 60 * 60 * 1000;
+    await getEvent('e1');
+    Date.now = now;
+    const startedAt = performance.now();
+    await Promise.race([
+      getEvent('e1'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('still waiting')), 3_000).unref()),
+    ]);
+    assert.ok(performance.now() - startedAt < 2_000);
+  } finally {
+    Date.now = now;
+    globalThis.fetch = fetched;
+  }
+});

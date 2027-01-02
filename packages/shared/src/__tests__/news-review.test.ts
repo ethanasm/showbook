@@ -36,6 +36,13 @@ describe('news review words', () => {
     assert.deepEqual(newsDetails(news(change('date'), { show: null })).map(([label]) => label), ['New date', 'New start', 'Ask for a refund by']);
   });
 
+  it('offers to put a change on the show only where that works', () => {
+    assert.equal(newsCopy(news(change('date'))).save, null);
+    assert.deepEqual(newsCopy(news(change('date'), { applies: true })), {
+      title: 'This show has a new date', intro: 'Check it before your show changes. Your ticket, seat and notes stay.', save: 'Update my show',
+    });
+  });
+
   it('names the site a link goes to, and offers no other kind', () => {
     assert.equal(newsLink(SALE), 'Presale page on hall.test');
     assert.equal(newsLink({ ...SALE, hasCode: false, program: null } as ShownNews), 'Ticket sale page on hall.test');

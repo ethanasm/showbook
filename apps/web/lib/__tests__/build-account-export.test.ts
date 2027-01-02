@@ -67,6 +67,13 @@ const COLUMNS_NOT_EXPORTED: Record<string, Record<string, string>> = {
     firstDate: 'the first of the dates',
     lastDate: 'the last of the dates',
   },
+  calendarFeeds: { token: SECRET },
+  showSchedules: {
+    refundAt: 'the exported deadline as an instant',
+    refundReplaced: 'whether the page calls the deadline new',
+    calendarSequence: 'a count for the calendar apps',
+    calendarHash: 'a one-way fingerprint',
+  },
   saleReminders: { saleId: 'exported as the sale itself' },
   showPassUses: { submissionKey: 'a one-way fingerprint' },
   mcpOauthGrants: { clientId: 'exported as the name of the assistant' },

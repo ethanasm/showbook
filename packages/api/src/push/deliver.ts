@@ -32,6 +32,8 @@ import { todayInTimeZone } from '@showbook/shared';
 import { covers, getAccess } from '../access-policy';
 import { showAlertsOn } from '../show-alerts';
 import { accessPolicyOn } from '../billing/mode';
+import { changeStands } from '../schedule/changes';
+import { scheduleReminderStands } from '../schedule/reminders';
 import { reminderStands } from '../show-sales';
 import type { PushMessage, PushResult } from './apns';
 import { quietSpan, type QuietHours } from './quiet-hours';
@@ -44,6 +46,8 @@ const WORDS: Record<PushKind, { title: string; body: string }> = {
   sale_soon: { title: 'Tickets go on sale soon', body: 'For a show you’re watching. Open Showbook for the details.' },
   show_changed: { title: 'A show changed', body: 'One of your shows has a new date or time. Open Showbook to see it.' },
   show_cancelled: { title: 'A show was cancelled', body: 'Open Showbook to see which one.' },
+  refund_soon: { title: 'A refund deadline is close', body: 'For one of your shows. Open Showbook for the details.' },
+  delivery_check: { title: 'Check on your tickets', body: 'You asked to be reminded about a delivery. Open Showbook to see it.' },
   notice: { title: 'New for you', body: 'Something you follow has a new date. Open Showbook to see it.' },
   notices: { title: 'New for you', body: 'Artists and venues you follow have new dates. Open Showbook to see them.' },
 };
@@ -82,7 +86,16 @@ export async function queuePush(db: Database, input: QueueInput): Promise<boolea
       performanceRevision: show.revision,
       dedupeKey: [input.kind, input.showId, about, show.revision ?? 0].join(':'),
     })
-    .onConflictDoNothing()
+    .onConflictDoUpdate({
+      target: [pushNotifications.userId, pushNotifications.dedupeKey],
+      set: { status: 'pending', reason: null, finishedAt: null, sendAt: input.sendAt, expiresAt: input.expiresAt },
+      // A reminder that was taken away before it went out, and then set again.
+      setWhere: and(
+        eq(pushNotifications.status, 'skipped'),
+        inArray(pushNotifications.kind, ['refund_soon', 'delivery_check']),
+        inArray(pushNotifications.reason, ['superseded', 'muted', 'opted_out']),
+      ),
+    })
     .returning({ id: pushNotifications.id });
   return queued.length > 0;
 }
@@ -112,6 +125,7 @@ async function readCurrent(db: Database, due: Due) {
   const [current] = await db
     .select({
       state: shows.state,
+      ticketStatus: shows.ticketStatus,
       muted: shows.alertsMuted,
       wants: userPreferences.pushNotifications,
       performance: performances,
@@ -174,14 +188,25 @@ const quietHours = ({ start, end, timeZone, venueZone }: Partial<Pick<Current, '
 /** Why a queued notification shouldn't go out after all, or null to send it. */
 async function staleBecause(db: Database, due: Due, current: Current | undefined, now: Date): Promise<string | null> {
   if (due.expiresAt <= now) return 'expired';
-  if (!current || current.state === 'past') return 'show_over';
+  if (!current) return 'show_over';
   if (current.wants === false) return 'opted_out';
   if (current.muted) return 'muted';
-  // Another performance was picked, or its schedule moved since.
-  if ((current.performance?.id ?? null) !== due.performanceId) return 'superseded';
-  if (due.performanceRevision !== (current.performance?.revision ?? null)) return 'superseded';
-  const cancelled = current.performance?.status === 'cancelled';
-  if (cancelled !== (due.kind === 'show_cancelled')) return 'superseded';
+  // These follow what the person set and not the listing. A refund can be due
+  // after a cancelled show's night, and after its pass was given back.
+  if (due.kind === 'refund_soon' || due.kind === 'delivery_check') {
+    return (await scheduleReminderStands(db, due.showId!, due.kind, due.expiresAt)) ? null : 'superseded';
+  }
+  if (current.state === 'past') return 'show_over';
+  if (due.kind === 'show_changed' || due.kind === 'show_cancelled') {
+    // `show_changed:<show>:<change>:<revision>`. The listing can say more since, such as when it ends.
+    if (!(await changeStands(db, due.showId!, due.dedupeKey.split(':')[2]!))) return 'superseded';
+  } else {
+    // Another performance was picked, or its schedule moved since.
+    if ((current.performance?.id ?? null) !== due.performanceId) return 'superseded';
+    if (due.performanceRevision !== (current.performance?.revision ?? null)) return 'superseded';
+    // A show that isn't tied to the seller's performance says so itself.
+    if (current.performance?.status === 'cancelled' || current.ticketStatus === 'cancelled') return 'superseded';
+  }
   // A ticket in hand makes its sale old news.
   if (due.kind === 'sale_soon' && current.state !== 'watching') return 'has_ticket';
   // Moved, taken down or turned off since, such as between two tries.

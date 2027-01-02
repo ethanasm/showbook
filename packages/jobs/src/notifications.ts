@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
 import { createHash } from 'node:crypto';
-import { db } from '@showbook/db';
+import { db, showSchedules } from '@showbook/db';
 import {
   users,
   userPreferences,
@@ -14,7 +14,7 @@ import {
   venues,
   userDigestEntries,
 } from '@showbook/db';
-import { and, eq, gte, lte, inArray, asc } from 'drizzle-orm';
+import { and, eq, gte, lte, inArray, asc, sql, type SQL } from 'drizzle-orm';
 import { renderDailyDigest } from '@showbook/emails';
 import {
   generateDigestPreamble,
@@ -26,6 +26,7 @@ import {
   canUseApp,
   noticesSince,
   paidWork,
+  planIncludesShow,
   showAlertsOn,
 } from '@showbook/api';
 import { child, withTrace } from '@showbook/observability';
@@ -50,6 +51,13 @@ const DEFAULT_FROM_ADDRESS = 'Showbook <digest@example.com>';
 // otherwise-legitimate hostnames that happen to contain the string
 // "example.com" as a substring (CodeQL js/incomplete-url-substring-sanitization).
 const PLACEHOLDER_SENDER_RE = /@example\.com\b/i;
+
+/** A cancelled or postponed show keeps its date, and isn't on that day. */
+const isStillOn = (): SQL => sql`(
+  ${shows.ticketStatus} IS DISTINCT FROM 'cancelled'
+  AND NOT EXISTS (
+    SELECT 1 FROM ${showSchedules} put_off
+    WHERE put_off.show_id = ${shows.id} AND put_off.for_date = ${shows.date} AND put_off.status = 'postponed'))`;
 
 export function getFromAddress(): string {
   const candidate = process.env.EMAIL_FROM ?? DEFAULT_FROM_ADDRESS;
@@ -672,6 +680,7 @@ export async function runDailyDigest(
           and(
             eq(shows.userId, user.userId),
             eq(shows.state, 'ticketed'),
+            isStillOn(),
             eq(shows.date, todayStr),
           ),
         );
@@ -695,6 +704,7 @@ export async function runDailyDigest(
       // setlistSpoilers preference. Falls through silently on
       // prediction failure so the digest still ships.
       const todayPredictions = await buildTodayPredictions({
+        userId: user.userId,
         showIds: todayRows.map((r) => r.id),
         targetDate: todayStr,
       });
@@ -729,6 +739,7 @@ export async function runDailyDigest(
           and(
             eq(shows.userId, user.userId),
             eq(shows.state, 'ticketed'),
+            isStillOn(),
             gte(shows.date, todayStr),
             lte(shows.date, nextWeekStr),
           ),
@@ -971,6 +982,7 @@ export interface PredictedSetlistTile {
  * silent — the digest still ships with the standard headliner row.
  */
 async function buildTodayPredictions(opts: {
+  userId: string;
   showIds: string[];
   targetDate: string;
 }): Promise<Map<string, DigestPrediction>> {
@@ -998,6 +1010,7 @@ async function buildTodayPredictions(opts: {
 
   for (const [showId, performerId] of headlinerByShow) {
     try {
+      if (!(await planIncludesShow(db, opts.userId, showId))) continue;
       const result = await predictedSetlistCached({
         performerId,
         targetDate: opts.targetDate,

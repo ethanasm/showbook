@@ -39,6 +39,7 @@ import {
   runAsUserId,
   deliverDuePushes,
   queueDueSaleReminders,
+  queueDueScheduleReminders,
   forgetOldPushes,
   openApns,
   pushConfigured,
@@ -323,6 +324,9 @@ const JOBS_TABLE: JobEntry[] = [
           // Everything else waiting still goes out when this fails.
           await queueDueSaleReminders(db).catch((err: unknown) =>
             log.error({ err, event: 'sale_reminders.failed', alert: 'action' }, 'Sale reminders could not be queued'),
+          );
+          await queueDueScheduleReminders(db).catch((err: unknown) =>
+            log.error({ err, event: 'schedule_reminders.failed', alert: 'action' }, 'Refund and delivery reminders could not be queued'),
           );
           return await deliverDuePushes(db, apns.send);
         } finally {

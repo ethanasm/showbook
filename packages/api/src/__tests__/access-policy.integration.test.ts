@@ -10,8 +10,9 @@
 
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { and, eq, inArray, like } from 'drizzle-orm';
+import { and, eq, gte, inArray, like, sql } from 'drizzle-orm';
 import {
+  accounts,
   db,
   emailForwardingAddresses,
   emailImports,
@@ -21,6 +22,7 @@ import {
   showPasses,
   showPerformers,
   shows,
+  usedTrials,
   userPerformerFollows,
   userSubscriptions,
   userVenueFollows,
@@ -28,13 +30,14 @@ import {
   venues,
 } from '@showbook/db';
 import { DEMO_USER_ID } from '@showbook/shared';
-import { getAccess, paidWork, planCovers } from '../access-policy';
+import { getAccess, paidWork, planCovers, planIncludesShow } from '../access-policy';
 import { runAsUser, runForTarget } from '../cost-actor';
 import { PlanRequiredError } from '../daily-limit';
 import { forwardingAddress, inboundEmailConfig } from '../inbound-email/config';
 import { processInboundEmail } from '../inbound-email/process';
 import { readFlyer } from '../flyer';
 import { recordPerformance } from '../performances';
+import { loadHypeSource, loadPlaylistShow } from '../playlist-source';
 import { admitPassUse, claimPass, extendPass, passShows, prepareSetlist, restorePass } from '../show-pass';
 import { chargePaidCall, reserveLlmSpend, takeFestivalFill, takeSetlistFmCall, takeTicketmasterCall } from '../spend';
 import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
@@ -47,6 +50,7 @@ const DAY = 86_400_000;
 const user = (name: string) => `${PREFIX}-${name}`;
 const showId = (name: string) => fakeUuid(PREFIX, name);
 const saved = { ...process.env };
+const STARTED = new Date(Date.now() - 1000);
 
 /** Before every show below, which are all on 2031-05-10. */
 const NOW = new Date('2031-05-01T12:00:00Z');
@@ -56,6 +60,8 @@ async function cleanup() {
   await db.delete(shows).where(like(shows.userId, `${PREFIX}%`));
   await db.delete(performances).where(eq(performances.source, PREFIX));
   await cleanupByPrefix(PREFIX);
+  // Has no link to an account. The names below are the same every run.
+  await db.delete(usedTrials).where(gte(usedTrials.usedAt, STARTED));
 }
 
 async function account(name: string, showNames: string[] = [], state: 'watching' | 'ticketed' = 'watching') {
@@ -92,6 +98,7 @@ after(cleanup);
 beforeEach(() => {
   process.env.BILLING_MODE = 'test';
   process.env.ACCESS_POLICY = 'enforce';
+  process.env.TOKEN_KEY = '0'.repeat(64);
 });
 afterEach(() => {
   process.env = { ...saved };
@@ -533,6 +540,92 @@ describe('00D the pass', () => {
     const admitted = `m${emails.indexOf(true)}`;
     assert.equal(await use('email', admitted), true);
     assert.equal(await admitPassUse(db, id, showId('race-a'), 'email', 'm1'), false);
+  });
+});
+
+describe('00D one pass a person', () => {
+  const marks = async () => Number((await db.select({ n: sql`count(*)` }).from(usedTrials))[0]!.n);
+  const signUp = async (name: string, email: string, sub: string) => {
+    const id = user(name);
+    await db.insert(users).values({ id, email: `${PREFIX}-${email}@test.local` });
+    await db.insert(accounts).values({ userId: id, type: 'oauth', provider: 'google', providerAccountId: `${PREFIX}-${sub}` });
+    await createTestShow({ id: showId(name), userId: id, venueId: VENUE, state: 'watching', date: '2031-05-10' });
+    return id;
+  };
+  const available = async (id: string) => (await callerFor(id).pass.status())!.passAvailable;
+  const remove = (id: string) => callerFor(id).account.delete({ confirmation: 'DELETE' });
+
+  it('stays used after deleting the account, by email or by sign-in', async () => {
+    const first = await signUp('again-1', 'again', 'sub-again');
+    assert.equal(await available(first), true);
+    await claimPass(db, first, showId('again-1'), NOW);
+    const before = await marks();
+    await remove(first);
+    assert.equal(await marks(), before + 2, 'only when the account goes, and only hashes');
+
+    const sameSignIn = await signUp('again-2', 'new-address', 'sub-again');
+    assert.equal(await available(sameSignIn), false);
+    await assert.rejects(claimPass(db, sameSignIn, showId('again-2'), NOW), { code: 'CONFLICT' });
+    assert.equal(await passOf(sameSignIn), undefined);
+    // Deleted a second time, the new email is known too.
+    await remove(sameSignIn);
+    assert.equal(await available(await signUp('again-3', 'new-address', 'sub-new')), false);
+  });
+
+  it('is there again for somebody who never used it, or got it back', async () => {
+    const unused = await signUp('unused-1', 'unused', 'sub-unused');
+    const restored = await signUp('restored-1', 'restored', 'sub-restored');
+    await claimPass(db, restored, showId('restored-1'), NOW);
+    assert.equal(await restorePass(db, showId('restored-1'), 'cancelled-1'), true);
+    const before = await marks();
+    await remove(unused);
+    await remove(restored);
+    assert.equal(await marks(), before);
+    assert.equal(await available(await signUp('unused-2', 'unused', 'sub-unused')), true);
+    const back = await signUp('restored-2', 'restored', 'sub-restored');
+    await claimPass(db, back, showId('restored-2'), NOW);
+
+    // Nothing is kept while this is off, and nobody is asked for a key.
+    Object.assign(process.env, { ACCESS_POLICY: '', BILLING_MODE: 'off', TOKEN_KEY: '' });
+    await remove(back);
+    assert.equal(await marks(), before);
+  });
+});
+
+describe('00D predictions', () => {
+  it('are for the show of a pass and for Pro, and for everybody while this is off', async () => {
+    const artist = fakeUuid(PREFIX, 'predicted');
+    await db.insert(performers).values({ id: artist, name: `${PREFIX}-predicted`, musicbrainzId: artist });
+    const ids = {
+      free: await account('sees-free', ['sees-free']),
+      pass: await account('sees-pass', ['sees-pass', 'sees-pass-other']),
+      pro: await account('sees-pro', ['sees-pro']),
+    };
+    await subscribe(ids.pro);
+    for (const show of ['sees-free', 'sees-pass', 'sees-pass-other', 'sees-pro']) {
+      await db.insert(showPerformers).values({ showId: showId(show), performerId: artist, role: 'headliner', sortOrder: 0 });
+      await db.update(shows).set({ kind: 'concert' }).where(eq(shows.id, showId(show)));
+    }
+    await claimPass(db, ids.pass, showId('sees-pass'), NOW);
+    const reason = async (id: string, show: string) => {
+      const answer = await callerFor(id).setlistIntel.predictedSetlist({ showId: showId(show) });
+      return answer.style === 'cold' ? answer.reason : answer.style;
+    };
+    // Nobody has setlists of this artist, which only those who may see them hear.
+    assert.equal(await reason(ids.free, 'sees-free'), 'needs_pro');
+    assert.equal(await reason(ids.pass, 'sees-pass-other'), 'needs_pro');
+    assert.equal(await reason(ids.pass, 'sees-pass'), 'no_corpus');
+    assert.equal(await reason(ids.pro, 'sees-pro'), 'no_corpus');
+    assert.equal(await planIncludesShow(db, DEMO_USER_ID, showId('sees-free')), true);
+
+    await db.update(shows).set({ kind: 'festival' }).where(eq(shows.id, showId('sees-free')));
+    const { entries } = await callerFor(ids.free).setlistIntel.predictedFestivalSetlists({ showId: showId('sees-free') });
+    assert.deepEqual(entries.map(({ prediction }) => prediction.style === 'cold' && prediction.reason), ['needs_pro']);
+    const source = await loadPlaylistShow(db, ids.free, showId('sees-free'), 'hype');
+    await assert.rejects(loadHypeSource(source), { message: 'prediction_cold:needs_pro' });
+
+    Object.assign(process.env, { ACCESS_POLICY: '', BILLING_MODE: 'off' });
+    assert.equal(await reason(ids.free, 'sees-free'), 'no_corpus');
   });
 });
 

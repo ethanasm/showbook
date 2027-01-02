@@ -8,6 +8,7 @@ import { closeBilling } from '../billing/sync';
 import { closeCostActor, reopenCostActor } from '../cost-actor';
 import { enqueueCloseBilling } from '../job-queue';
 import { keepLimitsOfDeletedUser } from '../limit-carryover';
+import { keepUsedPass } from '../used-passes';
 import { webBilling } from '../subscription';
 import { router, protectedProcedure } from '../trpc';
 
@@ -146,6 +147,7 @@ export const accountRouter = router({
       const result = await ctx.db
         .transaction(async (tx) => {
           await keepLimitsOfDeletedUser(tx, userId);
+          await keepUsedPass(tx, userId);
           return tx
             .delete(users)
             .where(eq(users.id, userId))

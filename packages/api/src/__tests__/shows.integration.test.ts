@@ -16,6 +16,7 @@ import { markSaved } from '../saved-show-tickets';
 import {
   db,
   shows,
+  showSchedules,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -1406,6 +1407,23 @@ describe('shows router', () => {
         (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
       );
       assert.equal((await caller.shows.detail({ showId })).state, state);
+    }
+  });
+
+  it('setAttendance leaves a postponed show waiting for its new date', async () => {
+    const caller = callerFor(USER);
+    const showId = fakeUuid(PREFIX, 'attpostponed');
+    await createTestShow({ id: showId, userId: USER, venueId: VENUE, state: 'ticketed', kind: 'concert', date: '2024-05-05' });
+    await db.insert(showSchedules).values({ showId, forDate: '2024-05-05', status: 'postponed' });
+    process.env.SCHEDULE_CHANGES = 'on';
+    try {
+      await assert.rejects(
+        () => caller.shows.setAttendance({ showId, attendance: 'missed' }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+      assert.equal((await caller.shows.detail({ showId })).state, 'ticketed');
+    } finally {
+      delete process.env.SCHEDULE_CHANGES;
     }
   });
 

@@ -217,9 +217,10 @@ export const TM_INTERACTIVE: Readonly<TMRequestOptions> = Object.freeze({
  */
 async function waitForSlot(): Promise<void> {
   const timeSinceLastRequest = Date.now() - lastRequestTime;
+  // A clock set back leaves the last request in the future: wait one interval, not until then.
   if (timeSinceLastRequest < MIN_INTERVAL_MS) {
     await new Promise((resolve) =>
-      setTimeout(resolve, MIN_INTERVAL_MS - timeSinceLastRequest),
+      setTimeout(resolve, Math.min(MIN_INTERVAL_MS, MIN_INTERVAL_MS - timeSinceLastRequest)),
     );
   }
   lastRequestTime = Date.now();
@@ -714,6 +715,8 @@ export interface TmListing {
   status: 'scheduled' | 'postponed' | 'cancelled';
   sourceStatus: string | null;
   ticketUrl: string | null;
+  /** Where it is played now, with Ticketmaster's id for it. */
+  venue: TMVenue | null;
   /** Null when the answer said nothing about sales, which isn't the same as none. */
   sales: SaleInput[] | null;
 }
@@ -763,6 +766,7 @@ export function readTmListing(event: TMEvent): TmListing | null {
     sourceStatus: code,
     // The other links are resale ones that don't open.
     ticketUrl: isPrimaryEventUrl(event.url) ? event.url! : null,
+    venue: event._embedded?.venues?.[0] ?? null,
     sales: sales
       ? [
           ...(sales.public ? [window('public', sales.public, sales.public.startTBD || sales.public.startTBA)] : []),

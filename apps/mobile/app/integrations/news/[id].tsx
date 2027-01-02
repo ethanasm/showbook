@@ -9,6 +9,7 @@
 
 import React from 'react';
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -40,6 +41,7 @@ import {
   ImportTicketCard,
 } from '../../../components/import/ImportParts';
 import { BackButton } from '../../../components/settings/SettingsList';
+import { invalidateAllShowsLists } from '@/lib/cache';
 import { FORWARDING_ROUTE } from '@/lib/email-forwarding';
 import { ArrowUpRight, Copy, Eye, EyeOff, Lock, Mail, StickyNote } from '@/lib/icons';
 import { useNetwork } from '@/lib/network';
@@ -57,6 +59,7 @@ export default function NewsReviewScreen(): React.JSX.Element {
   const router = useRouter();
   const network = useNetwork();
   const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
 
   const [width, setWidth] = React.useState(0);
   const [showId, setShowId] = React.useState<string | undefined>();
@@ -78,7 +81,16 @@ export default function NewsReviewScreen(): React.JSX.Element {
     scroller.current?.scrollTo({ y: 0, animated: false });
   }, [step]);
 
-  const refresh = () => utils.emailForwarding.invalidate();
+  const refresh = () => {
+    // A change of plans gives the show another day, wherever it is listed. Its
+    // answer can get lost after it was saved.
+    if (review?.applies && review.show) {
+      void utils.shows.detail.invalidate({ showId: review.show.id });
+      void utils.schedule.invalidate();
+      invalidateAllShowsLists(queryClient, utils);
+    }
+    return utils.emailForwarding.invalidate();
+  };
   // Back from adding or editing the show, this page may be out of date.
   const left = React.useRef(false);
   const lookAgain = React.useRef(refresh);

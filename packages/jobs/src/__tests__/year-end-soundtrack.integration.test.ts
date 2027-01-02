@@ -168,6 +168,13 @@ describe('runYearEndSoundtrack', () => {
     ]);
   });
 
+  it('leaves out a show that was cancelled', async () => {
+    await seedShows(3);
+    await db.update(shows).set({ ticketStatus: 'cancelled' }).where(eq(shows.id, id(3, 2)));
+    await runYearEndSoundtrack({ year: YEAR, userId: USER });
+    assert.deepEqual(writes, [{ method: 'POST', playlist: 'playlist-1', count: 2 }]);
+  });
+
   it('fails the job when a user fails, and the retry fills the same playlist', async () => {
     await seedShows(2);
     addStatus = 500;

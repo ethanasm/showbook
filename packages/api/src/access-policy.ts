@@ -15,12 +15,12 @@
  */
 
 import { and, eq, inArray, isNotNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { performances, shows, showPasses, users, venues, type Database } from '@showbook/db';
+import { performances, shows, showPasses, showSchedules, users, venues, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { isDemoUserId, needsSubscription } from '@showbook/shared';
 import { accessPolicyOn } from './billing/mode';
 import type { CostActor } from './cost-actor';
-import { passEndsAt } from './show-pass-time';
+import { passEndsAt, passSchedule } from './show-pass-time';
 import { getSubscriptionAccess } from './subscription';
 
 const log = child({ component: 'api.access' });
@@ -32,27 +32,29 @@ export type Access =
   | { tier: 'pass'; showId: string; venueId: string; endsAt: Date | null }
   | { tier: 'pro' };
 
-/** The running pass of an account, if it has one. */
-async function runningPasses(db: Db, now: Date, userId?: string) {
+/** Every pass that was used, or one account's, and whether it has ended. */
+async function usedPasses(db: Db, now: Date, userId?: string) {
   const rows = await db
     .select({
-      userId: showPasses.userId,
       showId: shows.id,
       venueId: shows.venueId,
       ticketedAt: showPasses.ticketedAt,
       lastDay: showPasses.lastDay,
       state: shows.state,
+      date: shows.date,
       venueZone: venues.timeZone,
+      schedule: showSchedules,
       performance: performances,
     })
     .from(showPasses)
     .innerJoin(shows, and(eq(shows.id, showPasses.showId), eq(shows.userId, showPasses.userId)))
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(performances, eq(performances.id, shows.performanceId))
+    .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
     .where(and(isNotNull(showPasses.claimedAt), userId ? eq(showPasses.userId, userId) : undefined));
-  return rows.flatMap((row) => {
-    const endsAt = passEndsAt(row);
-    return endsAt && endsAt <= now ? [] : [{ userId: row.userId, showId: row.showId, venueId: row.venueId, endsAt }];
+  return rows.map((row) => {
+    const endsAt = passEndsAt({ ...row, performance: passSchedule(row) });
+    return { showId: row.showId, venueId: row.venueId, endsAt, ended: endsAt !== null && endsAt <= now };
   });
 }
 
@@ -67,7 +69,7 @@ async function hasPro(db: Db, userId: string, now: Date): Promise<boolean> {
 /** What an account has right now. Only meaningful while the policy is on. */
 export async function getAccess(db: Db, userId: string, now: Date = new Date()): Promise<Access> {
   if (await hasPro(db, userId, now)) return { tier: 'pro' };
-  const [pass] = await runningPasses(db, now, userId);
+  const pass = (await usedPasses(db, now, userId)).find(({ ended }) => !ended);
   return pass ? { tier: 'pass', showId: pass.showId, venueId: pass.venueId, endsAt: pass.endsAt } : { tier: 'free' };
 }
 
@@ -102,6 +104,16 @@ export async function planCovers(
   return false;
 }
 
+/**
+ * Whether somebody's plan shows them what was worked out for this show, such as
+ * its predicted setlist. That costs nothing to read, so it isn't refused where
+ * money is spent. The demo shows everything.
+ */
+export async function planIncludesShow(db: Db, userId: string, showId: string, now: Date = new Date()): Promise<boolean> {
+  if (!accessPolicyOn() || isDemoUserId(userId)) return true;
+  return covers(await getAccess(db, userId, now), { showId });
+}
+
 // ---------------------------------------------------------------------------
 // Nightly jobs
 // ---------------------------------------------------------------------------
@@ -111,6 +123,8 @@ export interface PaidWork {
   /** Accounts with Pro. */
   userIds: string[];
   show: (columns?: { id: SQLWrapper; userId: SQLWrapper }) => SQL;
+  /** The show of a pass that has ended. Its setlist is still looked up, once. */
+  endedPass: (showId: SQLWrapper) => SQL<boolean>;
   /** On a covered show's bill, or followed by somebody with Pro. */
   performer: (id: SQLWrapper) => SQL;
   /** Where a covered show is, or followed by somebody with Pro. */
@@ -123,13 +137,16 @@ export async function paidWork(db: Db, now: Date = new Date()): Promise<PaidWork
   const everyone = await db.select({ id: users.id }).from(users);
   const userIds: string[] = [];
   for (const { id } of everyone) if (await hasPro(db, id, now)) userIds.push(id);
-  const passShows = (await runningPasses(db, now)).map((pass) => pass.showId);
+  const passes = await usedPasses(db, now);
+  const passShows = passes.filter(({ ended }) => !ended).map((pass) => pass.showId);
+  const endedShows = passes.filter(({ ended }) => ended).map((pass) => pass.showId);
   const show: PaidWork['show'] = (columns = { id: shows.id, userId: shows.userId }) =>
     or(inArray(columns.userId as typeof shows.userId, userIds), inArray(columns.id as typeof shows.id, passShows))!;
   const aliased = show({ id: sql`s.id`, userId: sql`s.user_id` });
   return {
     userIds,
     show,
+    endedPass: (id) => inArray(id as typeof shows.id, endedShows) as SQL<boolean>,
     performer: (id) => sql`(
       EXISTS (SELECT 1 FROM show_performers sp JOIN shows s ON s.id = sp.show_id WHERE sp.performer_id = ${id} AND ${aliased})
       OR EXISTS (SELECT 1 FROM user_performer_follows f WHERE f.performer_id = ${id} AND ${inArray(sql`f.user_id`, userIds)}))`,

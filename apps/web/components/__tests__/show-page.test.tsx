@@ -16,7 +16,16 @@ afterEach(cleanup);
 
 /** What the server says about the watched show's sale. Null while the alert screens are off. */
 let sales: unknown = null;
-mock.module('@/lib/trpc', { namedExports: { trpc: { sales: { forShow: { useQuery: () => ({ data: sales }) } } } } });
+/** What changed about the show. Null while schedule changes are off. */
+let schedule: unknown = null;
+mock.module('@/lib/trpc', { namedExports: { trpc: {
+  sales: { forShow: { useQuery: () => ({ data: sales }) } },
+  schedule: {
+    forShow: { useQuery: () => ({ data: schedule }) },
+    setDeliveryReminder: { useMutation: () => ({ mutate: () => {}, isPending: false }) },
+  },
+  useUtils: () => ({ schedule: { forShow: { invalidate: () => {} } } }),
+} } });
 let plan: unknown = null;
 mock.module('@/lib/useSubscription', { namedExports: { useSubscription: () => ({ plan }) } });
 let OverviewTab: typeof Overview;
@@ -256,6 +265,18 @@ describe('OverviewTab', () => {
     assert.match(view.getByTestId('ticket-card').textContent!, /SeatSec C/);
     assert.equal(view.queryByTestId('edit-ticket'), null);
     assert.equal(view.queryByTestId('add-to-calendar'), null);
+  });
+
+  it('asks about the delivery on the ticket, and has one calendar row', () => {
+    schedule = { change: null, refund: null, conflict: null, hasPhone: true, delivery: { date: null, label: 'Waiting for delivery?', lastDay: null }, calendar: { label: 'See it in your own calendar app' } };
+    try {
+      const view = overview({});
+      assert.match(view.getByTestId('ticket-card').textContent!, /Waiting for delivery\?$/);
+      assert.equal(view.getByTestId('private-calendar-row').getAttribute('href'), '/shows/s1/calendar');
+      assert.equal(view.queryByTestId('add-to-calendar'), null);
+    } finally {
+      schedule = null;
+    }
   });
 });
 

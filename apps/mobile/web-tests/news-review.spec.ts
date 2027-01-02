@@ -159,6 +159,22 @@ test('a presale for a show with tickets offers nothing to save', async ({ page }
   await shoot(page, 'phone-bought');
 });
 
+test('a change of plans goes on the show when the person says so', async ({ page }) => {
+  const update = {
+    ...ABOUT, kind: 'change', change: 'date', new_date: '2027-05-01', new_time: '19:30', new_venue: null,
+    refund_by: { date: '2027-04-20', time: '17:00', zone: 'PT' },
+  };
+  const writes = await start(page, () => ({ ...base, update, applies: true, show: { ...SHOW, state: 'ticketed' } }));
+  await openNews(page);
+  await expect(page.getByText('This show has a new date')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Sat, May 1, 2027')).toBeVisible();
+  await expect(page.getByText('Edit my show')).toHaveCount(0);
+  await shoot(page, 'phone-change');
+  await page.getByTestId('news-save').click();
+  await expect.poll(() => writes).toEqual([{ path: 'emailForwarding.saveNews', input: { id: ID, showId: SHOW.id } }]);
+  await expect(page).toHaveURL(/\/show\/show-1$/);
+});
+
 test('a save that no longer fits says so', async ({ page }) => {
   await start(page, () => base, { refuse: 'emailForwarding.saveNews' });
   await openNews(page);

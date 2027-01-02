@@ -76,6 +76,7 @@ import {
   type CalendarSpan,
 } from '../../components/CalendarGrid';
 import { CalendarSwipeHint } from '../../components/CalendarSwipeHint';
+import { PrivateCalendarEntry } from '../../components/schedule';
 import { ShowActionSheet, type ShowActionSheetHeader } from '../../components/ShowActionSheet';
 import { MarkTicketedSheet } from '../../components/MarkTicketedSheet';
 import { SplitViewLayout, useSelectedShow } from '../../components/SplitViewLayout';
@@ -1274,6 +1275,7 @@ function CalendarView({
       <View style={styles.calendarStack}>
         {gridBlock}
         {listBlock}
+        <PrivateCalendarEntry />
       </View>
     </ScrollView>
   );

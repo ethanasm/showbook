@@ -14,7 +14,7 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import { createServer, type Http2Server } from 'node:http2';
 import { createServer as createTcpServer, type AddressInfo } from 'node:net';
 import { and, eq, like } from 'drizzle-orm';
-import { db, performances, pushDeliveries, pushDevices, pushNotifications, shows, userPreferences, userSubscriptions } from '@showbook/db';
+import { db, performances, pushDeliveries, pushDevices, pushNotifications, showChanges, shows, userPreferences, userSubscriptions } from '@showbook/db';
 import { recordPerformance } from '../performances';
 import { openApns, pushConfigured, readAnswer, type PushMessage, type PushResult } from '../push/apns';
 import { deliverDuePushes, forgetOldPushes, queuePush, type QueueInput } from '../push/deliver';
@@ -62,8 +62,18 @@ async function setUp(name: string, tokens: (number | null)[]) {
       installationId: phone(`${name}-${i}`), token: n === null ? null : token(n), sandbox: false,
     });
   }
-  const queue = (more: Partial<QueueInput> = {}) =>
-    queuePush(db, { userId: id, showId: showId(name), kind: 'show_changed', about: 'time', sendAt: NOW, expiresAt: later(600), ...more });
+  const queue = async ({ about = 'time', ...more }: Partial<QueueInput> = {}) => {
+    const input = { userId: id, showId: showId(name), kind: 'show_changed' as const, sendAt: NOW, expiresAt: later(600), ...more };
+    if (input.kind === 'sale_soon') return queuePush(db, { ...input, about });
+    // News about a schedule names the change that the page shows, one for each schedule.
+    const [listed] = await db.select().from(performances).where(eq(performances.id, performance.id));
+    const change = fakeUuid(PREFIX, `change-${name}-${about}-${listed!.revision}`);
+    await db.insert(showChanges).values({
+      id: change, showId: input.showId, source: 'seller', kind: input.kind === 'show_cancelled' ? 'cancelled' : 'moved', fromStatus: 'scheduled', checkedAt: NOW,
+      toDate: input.kind === 'show_cancelled' ? null : '2031-05-10',
+    }).onConflictDoNothing();
+    return queuePush(db, { ...input, about: change });
+  };
   const sent: PushMessage[] = [];
   const answers: PushResult[] = [];
   const deliver = (now = NOW) =>
@@ -277,8 +287,8 @@ describe('00G what is still true when it is due', () => {
       periodStartedAt: new Date('2026-01-01'), expiresAt: later(5), willRenew: false,
     });
     await queue();
-    await queue({ about: 'later', sendAt: later(10) });
     assert.equal((await deliver()).accepted, 1);
+    await queue({ about: 'later', sendAt: later(10) });
     assert.deepEqual((await deliver(later(10))).reasons, { not_in_plan: 1 });
   });
 

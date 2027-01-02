@@ -32,6 +32,7 @@ describe('readTmListing', () => {
       eventId: 'e1',
       localDate: '2027-03-12',
       dateSettled: true,
+      venue: null,
       localTime: '20:00:00',
       timeZone: 'America/Los_Angeles',
       endsAt: null,
