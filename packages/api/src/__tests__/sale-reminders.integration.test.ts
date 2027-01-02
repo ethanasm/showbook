@@ -15,7 +15,7 @@ import { recordPerformance } from '../performances';
 import { recordSales, type SaleInput } from '../performance-sales';
 import type { PushMessage, PushResult } from '../push/apns';
 import { deliverDuePushes } from '../push/deliver';
-import { queueDueSaleReminders, salesOfShow, setSaleReminder } from '../sale-reminders';
+import { queueDueSaleReminders, salesCard, salesOfShow, setSaleReminder } from '../sale-reminders';
 import { callerFor, cleanupByPrefix, createTestShow, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
 
 const PREFIX = 'b05b0002';
@@ -285,15 +285,180 @@ describe('a reminder', () => {
   });
 });
 
+describe('when it goes out', () => {
+  const set = async (t: Awaited<ReturnType<typeof setUp>>, minutesBefore: 15 | 60 | 1440, now = NOW) =>
+    setSaleReminder(db, t.userId, { showId: t.showId, saleId: (await t.sales())[0]!.id, on: true, minutesBefore }, now);
+  const prefs = (userId: string, values: Partial<typeof userPreferences.$inferInsert>) =>
+    db.insert(userPreferences).values({ userId, ...values }).onConflictDoUpdate({ target: userPreferences.userId, set: values });
+
+  it('is the time they chose, and a new choice after it went out counts', async () => {
+    const t = await setUp('offsets', [sale(null, at(3 * DAY))]);
+    await set(t, 1440);
+    assert.equal((await t.sales())[0]!.minutesBefore, 1440);
+    assert.equal(await t.minute(at(2 * DAY - 1)), 0);
+    assert.equal(await t.minute(at(2 * DAY)), 1);
+    await set(t, 1440, at(2 * DAY + 1));
+    assert.equal(await t.minute(at(2 * DAY + 2)), 1, 'saving the same again sends nothing');
+    await set(t, 15, at(2 * DAY + 5));
+    assert.equal(await t.minute(at(3 * DAY - 16)), 1);
+    assert.equal(await t.minute(at(3 * DAY - 15)), 2);
+    await assert.rejects(set(t, 60, at(3 * DAY - 30)), { code: 'BAD_REQUEST' });
+  });
+
+  it('waits for the end of quiet hours when the sale opens later than that', async () => {
+    // 8:30 AM in Oakland, with quiet hours until 8.
+    const opens = new Date('2031-05-03T15:30:00Z');
+    const t = await setUp('quiet', [sale(null, opens)]);
+    await prefs(t.userId, { timeZone: 'America/Los_Angeles' });
+    await set(t, 60);
+    assert.equal(await t.minute(new Date('2031-05-03T14:59:00Z')), 0);
+    assert.equal(await t.minute(new Date('2031-05-03T15:00:00Z')), 1);
+    assert.match(JSON.stringify(t.sent[0]!.payload), /"sound":"default"/);
+  });
+
+  it('comes the evening before when the sale opens in quiet hours, or silently when asked for at night', async () => {
+    const opens = new Date('2031-05-03T13:00:00Z'); // 6 AM
+    const early = await setUp('evening', [sale(null, opens)]);
+    await prefs(early.userId, { timeZone: 'America/Los_Angeles' });
+    await set(early, 60);
+    assert.equal(await early.minute(new Date('2031-05-03T04:54:00Z')), 0);
+    assert.equal(await early.minute(new Date('2031-05-03T04:55:00Z')), 1);
+
+    const late = await setUp('night', [sale(null, opens)]);
+    await prefs(late.userId, { timeZone: 'America/Los_Angeles' });
+    await set(late, 60, new Date('2031-05-03T06:00:00Z'));
+    assert.equal(await late.minute(new Date('2031-05-03T11:59:00Z')), 0);
+    assert.equal(await late.minute(new Date('2031-05-03T12:00:00Z')), 1);
+    assert.deepEqual((late.sent[0]!.payload as { aps: unknown }).aps, {
+      alert: { title: 'Tickets go on sale soon', body: 'For a show you’re watching. Open Showbook for the details.' },
+      'interruption-level': 'passive',
+    });
+  });
+
+  it('has its own time for each of two sales that open together', async () => {
+    const t = await setUp('two-times', [sale('Fan presale', at(2 * DAY)), sale('Venue presale', at(2 * DAY))]);
+    for (const [i, minutesBefore] of [1440, 15].entries()) {
+      await setSaleReminder(db, t.userId, { showId: t.showId, saleId: (await t.sales())[i]!.id, on: true, minutesBefore: minutesBefore as 15 }, NOW);
+    }
+    assert.equal(await t.minute(at(DAY)), 1);
+    assert.equal(await t.minute(at(2 * DAY - 16)), 1);
+    assert.equal(await t.minute(at(2 * DAY - 15)), 2);
+  });
+
+  it('waits for the morning when a sale moves closer overnight', async () => {
+    const t = await setUp('overnight', [sale(null, at(9 * DAY))]);
+    await prefs(t.userId, { timeZone: 'America/Los_Angeles' });
+    await set(t, 1440);
+    // Learned at 2:10 AM: it opens at 10 AM the same day.
+    const night = new Date('2031-05-03T09:10:00Z');
+    await db.transaction((tx) => recordSales(tx, t.performance.id, [sale(null, new Date('2031-05-03T17:00:00Z'))], night));
+    assert.equal(await t.minute(night), 0);
+    assert.equal(await t.minute(new Date('2031-05-03T14:59:00Z')), 0);
+    assert.equal(await t.minute(new Date('2031-05-03T15:00:00Z')), 1);
+    assert.match(JSON.stringify(t.sent[0]!.payload), /"sound"/);
+  });
+
+  it("isn't sent for a muted show, and comes back with the sound on", async () => {
+    const t = await setUp('muted', [sale(null, at(DAY))]);
+    await set(t, 60);
+    await db.update(shows).set({ alertsMuted: true }).where(eq(shows.id, t.showId));
+    assert.equal(await t.minute(at(DAY - 50)), 0);
+    await db.update(shows).set({ alertsMuted: false }).where(eq(shows.id, t.showId));
+    assert.equal(await t.minute(at(DAY - 40)), 1);
+  });
+});
+
+describe('the sale card', () => {
+  const card = (t: Awaited<ReturnType<typeof setUp>>, now = NOW) => salesCard(db, t.userId, t.showId, now);
+
+  it('leads with what opens next, says what it was moved from and when we last looked', async () => {
+    const t = await setUp('card', [sale('Fan presale', at(-60)), sale('SFJAZZ Members presale', at(DAY)), sale(null, at(3 * DAY))]);
+    await db.insert(userPreferences).values({ userId: t.userId, presalePrograms: ['sfjazz members'] })
+      .onConflictDoUpdate({ target: userPreferences.userId, set: { presalePrograms: ['sfjazz members'] } });
+    await t.list(t.performance.id, [sale('Fan presale', at(-60)), sale('SFJAZZ Members presale', at(2 * DAY)), sale(null, at(3 * DAY))]);
+    await db.update(performances).set({ lastSeenAt: at(-60) }).where(eq(performances.id, t.performance.id));
+    const seen = await card(t);
+    const next = seen.sales.find((s) => s.id === seen.nextId)!;
+    assert.deepEqual(
+      [next.name, next.startsAt, next.movedFrom, next.ownProgram],
+      ['SFJAZZ Members presale', at(2 * DAY), at(DAY), true],
+    );
+    assert.deepEqual(
+      [seen.checkedAt, seen.delayed, seen.offSale, seen.canRemind, seen.hasPhone, seen.officialUrl],
+      [at(-60), false, false, true, true, 'https://tickets.example/card/main'],
+    );
+    const later = await card(t, at(47 * 60 + 1));
+    assert.equal(later.delayed, true);
+    assert.equal(later.sales.length, 3, 'and what we knew stays');
+  });
+
+  it("doesn't call off sale sold out, and not while another sale is coming", async () => {
+    const t = await setUp('offsale', [sale(null, at(-DAY))]);
+    const status = (sourceStatus: string) => db.update(performances).set({ sourceStatus }).where(eq(performances.id, t.performance.id));
+    await status('onsale');
+    assert.equal((await card(t)).offSale, false);
+    await status('offsale');
+    assert.equal((await card(t)).offSale, true);
+    await t.list(t.performance.id, [sale(null, at(-DAY)), sale('Late presale', at(DAY))]);
+    assert.equal((await card(t)).offSale, false);
+  });
+
+  it("finds Ticketmaster's sale times for a night saved from the venue's own listing", async () => {
+    const t = await setUp('venue-row', [sale(null, at(DAY))]);
+    await db.update(performances).set({ source: 'ticketmaster', sourceId: `${PREFIX}-tm` }).where(eq(performances.id, t.performance.id));
+    try {
+      const own = (localTime: string) => t.night(`own-${localTime.slice(0, 2)}`, '2031-08-10', localTime);
+      await db.update(shows).set({ performanceId: (await own('20:00:00')).id }).where(eq(shows.id, t.showId));
+      assert.equal((await t.sales()).length, 1);
+      await t.remind(null);
+      assert.equal(await t.minute(at(DAY - 30)), 1);
+      await t.minute(at(DAY - 29));
+      assert.equal(t.sent.length, 1);
+      await db.update(shows).set({ performanceId: (await own('14:00:00')).id }).where(eq(shows.id, t.showId));
+      assert.deepEqual(await t.sales(), [], "the matinee has another ticket");
+    } finally {
+      await db.delete(performances).where(eq(performances.sourceId, `${PREFIX}-tm`));
+    }
+  });
+
+  it("doesn't call it a move when a later presale takes over the name", async () => {
+    const t = await setUp('same-name', [sale('Fan presale', at(-DAY))]);
+    await t.list(t.performance.id, [sale('Fan presale', at(DAY))]);
+    assert.deepEqual((await card(t)).sales.map((s) => [s.startsAt, s.movedFrom]), [[at(DAY), null]]);
+  });
+
+  it("isn't delayed by a VIP package that was taken down", async () => {
+    const t = await setUp('old-vip', [sale(null, at(DAY))]);
+    const vip = await t.night('vip');
+    await db.update(performances).set({ lastSeenAt: at(-9 * DAY), sourceStatus: 'onsale' }).where(eq(performances.id, vip.id));
+    await db.update(performances).set({ lastSeenAt: at(-60), sourceStatus: 'offsale' }).where(eq(performances.id, t.performance.id));
+    await t.list(t.performance.id, []);
+    const seen = await card(t);
+    assert.deepEqual([seen.checkedAt, seen.delayed, seen.offSale], [at(-60), false, true]);
+  });
+
+  it('has nothing for a show whose listing is not known', async () => {
+    const t = await setUp('unknown', [sale(null, at(DAY))]);
+    await db.delete(showAnnouncementLinks).where(eq(showAnnouncementLinks.showId, t.showId));
+    const seen = await card(t);
+    assert.deepEqual([seen.sales, seen.nextId, seen.checkedAt, seen.delayed, seen.offSale], [[], null, null, false, false]);
+  });
+});
+
 describe('the API', () => {
-  it('answers "not found" while push is off', async () => {
+  it('shows nothing while the screens are off, and needs push for a reminder', async () => {
     const t = await setUp('api', [sale(null, new Date('2099-01-01T00:00:00Z'))]);
     const { sales } = callerFor(t.userId);
-    const [listed] = await sales.forShow({ showId: t.showId });
-    await sales.setReminder({ showId: t.showId, saleId: listed!.id, on: true });
-    assert.equal((await sales.forShow({ showId: t.showId }))[0]!.reminder, true);
+    assert.equal(await sales.forShow({ showId: t.showId }), null);
+    process.env.SHOW_ALERTS = 'on';
+    const saleId = (await sales.forShow({ showId: t.showId }))!.nextId!;
+    await sales.setReminder({ showId: t.showId, saleId, on: true, minutesBefore: 15 });
+    assert.equal((await sales.forShow({ showId: t.showId }))!.sales[0]!.minutesBefore, 15);
     delete process.env.APNS_KEY_ID;
-    await assert.rejects(sales.forShow({ showId: t.showId }), { code: 'NOT_FOUND' });
-    await assert.rejects(sales.setReminder({ showId: t.showId, saleId: listed!.id, on: false }), { code: 'NOT_FOUND' });
+    assert.equal((await sales.forShow({ showId: t.showId }))!.canRemind, false);
+    await assert.rejects(sales.setReminder({ showId: t.showId, saleId, on: true }), { code: 'NOT_FOUND' });
+    await sales.setReminder({ showId: t.showId, saleId, on: false });
+    assert.equal((await sales.forShow({ showId: t.showId }))!.sales[0]!.reminder, false);
+    await assert.rejects(callerFor(`${PREFIX}-card`).sales.forShow({ showId: t.showId }), { code: 'NOT_FOUND' });
   });
 });

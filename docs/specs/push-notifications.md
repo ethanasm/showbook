@@ -3,7 +3,8 @@
 **State:** the server side is complete and switched off. It starts when
 `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` are set
 ([self-hosting](../self-hosting.md)). [Sale reminders](#sale-reminders) are the
-only thing that queues a notification, no screen offers them yet, and no store
+only thing that queues a notification, no screen offers them yet
+(`SHOW_ALERTS=on` lets the API answer for the ones being built), and no store
 build can receive one.
 
 ## From news to phone
@@ -14,7 +15,7 @@ build can receive one.
 2. `push/deliver` runs every minute and takes what is due. Right before
    sending it reads everything again: the account's plan and settings, the
    show, the date. News that no longer holds ends as `skipped` with a reason
-   (`expired`, `show_over`, `opted_out`, `superseded`, `has_ticket`,
+   (`expired`, `show_over`, `opted_out`, `muted`, `superseded`, `has_ticket`,
    `not_in_plan`, `no_device`).
 3. Each phone has its own row in `push_deliveries`. A run holds a phone for two
    minutes while it sends, so two runs can't both send. After five tries it
@@ -27,20 +28,46 @@ is signed in, and someone else gets "not found".
 
 Rows are deleted after 30 days.
 
+## Quiet hours
+
+Nothing makes a sound between 10 PM and 8 AM, or the hours somebody chose
+(`alerts.save`), by the clock where their phone last was. Until a phone or
+browser has said, the venue's clock counts (`push/quiet-hours.ts`).
+
+- News about a show waits until they end. If it would be too late by then, it
+  arrives at once, without a sound or a lit screen.
+- A sale reminder due in quiet hours goes out when they end, if that is at
+  least 10 minutes before the sale. Otherwise it goes out 5 minutes before they
+  begin. Somebody who asks for it later than that gets it at the time they
+  chose, silently. So does one for a sale whose time we only learned that night.
+
+A muted show (`alerts.muteShow`) sends nothing. Setting a reminder on it turns
+it back on.
+
 ## Sale reminders
 
-`sales.forShow` lists the public sale and presales of a show somebody saved,
-and `sales.setReminder` turns the reminder for one of them on or off. Both
-answer "not found" while push is off. The sale times come from
+`sales.forShow` answers with what the sale card shows: the public sale and
+presales of a show somebody saved, which one is next, the time one was moved
+from, when the listing was last read, and whether the official page is off
+sale. `sales.setReminder` turns the reminder for one of them on or off, 15
+minutes, an hour or a day before. The sale times come from
 [Ticketmaster](data-sources.md#ticket-sale-times).
 
 - A show's sales are those of the performance it is tied to, or of every
   performance on its date in the listing it was saved from. A show without a
   date has none.
 - A night the ingest joined into a run is found through the run.
+- A night saved from a venue's own listing also finds the sales of
+  Ticketmaster's performance at the same place and time.
+- Before that, `recheckSales` (`packages/jobs/src/recheck-sales.ts`) asks
+  Ticketmaster again about a sale whose reminder is due within half an hour or
+  that opens within three, if it last asked over two hours ago: five events a
+  minute at most. A sale that moved takes its reminder along, and an event
+  Ticketmaster says twice it no longer has isn't announced. Without an answer the last known
+  time stands, and it asks again 15 minutes later.
 - Each minute, before sending, `queueDueSaleReminders`
-  (`packages/api/src/sale-reminders.ts`) queues the sales that open within the
-  hour, 200 at most. It reads the sale as it is then, so a sale that moved is
+  (`packages/api/src/sale-reminders.ts`) queues the reminders that are due,
+  200 at most. It reads the sale as it is then, so a sale that moved is
   announced at its new time and one that Ticketmaster took off the event isn't
   announced at all. Two sales that open together are one notification. A
   second try checks the sale again too.
@@ -48,12 +75,6 @@ answer "not found" while push is off. The sale times come from
   phone that registers during the hour still gets it.
 - It is only for shows still being watched, and only in the plan that covers
   the show.
-
-Before this is switched on: sale times are read once a night, so a sale moved
-on its last day is announced at the old time. They need another look on that
-day. An event that Ticketmaster stops listing altogether keeps its last known
-sales and would still be announced; that second look has to catch it. There are
-also no quiet hours.
 
 ## Phones
 
@@ -84,7 +105,7 @@ entitlement and App Group with Apple, and raise the version.
 ## Checks
 
 - Rules, retries and two workers at once: `packages/api/src/__tests__/push.integration.test.ts`
-- Sale reminders: `packages/api/src/__tests__/sale-reminders.integration.test.ts`
+- Sale reminders: `packages/api/src/__tests__/sale-reminders.integration.test.ts`, and the second look at Ticketmaster in `packages/jobs/src/__tests__/recheck-sales.integration.test.ts`
 - Through the real worker, over HTTP/2 to a stand-in for Apple: `apps/web/journeys/push.journey.ts`
 - Registration, sign-out and links in the app: `apps/mobile/lib/__tests__/push.test.ts`
 - On a simulator: [journey tests](journey-tests.md#on-an-iphone)

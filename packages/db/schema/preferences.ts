@@ -1,4 +1,5 @@
-import { boolean, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, pgEnum, pgTable, text, time, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { users } from './users';
 
 export const themeEnum = pgEnum('theme', ['system', 'light', 'dark']);
@@ -23,6 +24,17 @@ export const userPreferences = pgTable('user_preferences', {
   compactMode: boolean('compact_mode').default(false),
   emailNotifications: boolean('email_notifications').default(true),
   pushNotifications: boolean('push_notifications').default(true),
+  // No notification makes a sound between these, by the clock in `timeZone`.
+  // The same time twice means no quiet hours.
+  quietStart: time('quiet_start').notNull().default('22:00'),
+  quietEnd: time('quiet_end').notNull().default('08:00'),
+  /** Where the person is, as their phone or browser last said. */
+  timeZone: text('time_zone'),
+  // News about artists and venues they follow, and artists they have seen.
+  followAlerts: boolean('follow_alerts').notNull().default(true),
+  seenArtistAlerts: boolean('seen_artist_alerts').notNull().default(false),
+  // Presale programs they belong to, names only. Nothing here proves it.
+  presalePrograms: text('presale_programs').array().notNull().default(sql`'{}'`),
   lastDigestSentAt: timestamp('last_digest_sent_at', { withTimezone: true }),
   // Snapshot idempotency guard for the Discover "New for you" tab, distinct
   // from `lastDigestSentAt` (email only). The digest job advances this for

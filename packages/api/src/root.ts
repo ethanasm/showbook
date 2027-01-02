@@ -19,6 +19,8 @@ import { accountRouter } from './routers/account';
 import { telemetryRouter } from './routers/telemetry';
 import { mcpConnectionsRouter } from './routers/mcp-connections';
 import { emailForwardingRouter } from './routers/email-forwarding';
+import { alertsRouter } from './routers/alerts';
+import { followsRouter } from './routers/follows';
 import { pushRouter } from './routers/push';
 import { passRouter } from './routers/pass';
 import { salesRouter } from './routers/sales';
@@ -48,6 +50,8 @@ export const appRouter = router({
   pass: passRouter,
   push: pushRouter,
   sales: salesRouter,
+  alerts: alertsRouter,
+  follows: followsRouter,
 });
 
 export type AppRouter = typeof appRouter;

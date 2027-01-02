@@ -12,7 +12,7 @@ export const pushRouter = router({
     .mutation(async ({ ctx, input }) => {
       // The app asks this before it asks the person for permission.
       if (!pushConfigured()) throw new TRPCError({ code: 'NOT_FOUND', message: 'Not available' });
-      await registerDevice(ctx.db, ctx.session.user.id, input);
+      await registerDevice(ctx.db, ctx.session.user.id, { ...input, timeZone: ctx.timeZone });
     }),
 
   /** Always there, so a phone can sign out after push was switched off. */

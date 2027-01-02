@@ -645,6 +645,13 @@
       "when": 1798845600000,
       "tag": "0091_email_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798884000000,
+      "tag": "0092_show_alerts",
+      "breakpoints": true
     }
   ]
 }
