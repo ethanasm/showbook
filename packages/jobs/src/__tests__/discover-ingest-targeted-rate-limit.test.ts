@@ -89,6 +89,7 @@ mock.module('@showbook/api', {
     extractMusicbrainzId: () => null,
     extractFestivalName: (name: string) => name,
     isPrimaryEventUrl: () => true,
+    eventTimeZone: () => 'America/Los_Angeles',
     matchOrCreateVenue: async () => ({ venue: { id: 'v1' }, created: false }),
     matchOrCreatePerformer: async (input: { name: string }) => ({
       performer: { id: `perf-${input.name}`, name: input.name },

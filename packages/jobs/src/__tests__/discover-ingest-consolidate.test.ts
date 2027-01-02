@@ -92,6 +92,7 @@ mock.module('@showbook/api', {
     determineOnSaleStatus: () => 'on_sale',
     parseOnSaleDate: () => null,
     isPrimaryEventUrl: () => true,
+    eventTimeZone: () => 'America/Los_Angeles',
     matchOrCreateVenue: async () => ({ venue: { id: 'v1' }, created: false }),
     matchOrCreatePerformer: async (i: { name: string }) => ({
       performer: { id: `perf-${i.name}`, name: i.name },
