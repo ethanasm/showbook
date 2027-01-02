@@ -43,15 +43,16 @@ beforeEach(() => {
     'apps/mobile/native.txt': 'v1',
     'apps/mobile/lib/a.ts': '1',
     'package.json': '{}',
+    'pnpm-lock.yaml': 'packages:',
   });
 });
 
-function decide(from = base, { install = 0 } = {}) {
+function decide(from = base, { install = 0, jobs = false } = {}) {
   const bin = path.join(root, `bin-${n}`);
   mkdirSync(bin, { recursive: true });
   // The real pnpm prints to stdout, which must not reach the answer.
   writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho "Done"\nexit ${install}\n`, { mode: 0o755 });
-  const out = execFileSync('bash', [`scripts/${SCRIPT}`, from], {
+  const out = execFileSync('bash', [`scripts/${SCRIPT}`, from, ...(jobs ? ['--jobs'] : [])], {
     cwd: repo,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -113,4 +114,69 @@ test('it runs when the fingerprint fails', () => {
   git('rm', '-q', 'apps/mobile/native.txt');
   git('commit', '-qm', 'break');
   assert.equal(decide(), 'true');
+});
+
+const smoke = 'apps/mobile/e2e/ios-smoke/launch.yaml';
+const journey = 'apps/mobile/e2e/ios-journey/1-save.yaml';
+const preview = 'apps/mobile/native-preview/screen.tsx';
+const both = 'launch=true\njourney=true';
+const jobs = (from = base, install = 0) => decide(from, { jobs: true, install });
+
+test('a real-server flow and widget preview change only need the journey build', () => {
+  commit({ [journey]: 'save', [preview]: 'widget', 'apps/mobile/lib/a.ts': '2' });
+  assert.equal(jobs(), 'launch=false\njourney=true');
+  assert.equal(decide(), 'true');
+});
+
+test('a preview edit alone runs the journey, a plain JavaScript edit runs neither', () => {
+  const js = commit({ 'apps/mobile/lib/a.ts': '2' });
+  assert.equal(jobs(), 'launch=false\njourney=false');
+  commit({ [preview]: 'widget' });
+  assert.equal(jobs(js), 'launch=false\njourney=true');
+});
+
+test('a launch flow runs both launch OS versions without rebuilding the journey', () => {
+  commit({ [smoke]: 'launch' });
+  assert.equal(jobs(), 'launch=true\njourney=false');
+  commit({ [journey]: 'save' });
+  assert.equal(jobs(), both);
+});
+
+test('moving a flow between suites covers the removal as well as the addition', () => {
+  const before = commit({ [smoke]: 'same' });
+  git('rm', '-q', smoke);
+  commit({ [journey]: 'same' });
+  assert.equal(jobs(before), both);
+});
+
+for (const [file, value] of Object.entries({
+  'apps/mobile/native.txt': 'v2',
+  'apps/mobile/modules/sdk/ios/Sdk.swift': 'native',
+  'pnpm-lock.yaml': lock('58.0.22', '1.0.42'),
+  '.github/workflows/mobile-ios.yml': 'changed',
+})) {
+  test(`a journey edit cannot hide a shared change in ${file}`, () => {
+    commit({ [journey]: 'save', [file]: value });
+    assert.equal(jobs(), both);
+  });
+}
+
+test('an uncertain comparison never suppresses a Mac job', () => {
+  commit({ [journey]: 'save' });
+  assert.equal(jobs(''), both);
+  assert.equal(jobs(base, 1), both);
+  assert.equal(jobs('0'.repeat(40)), both);
+  commit({ 'apps/mobile/native.txt': '' });
+  assert.equal(jobs(), both);
+});
+
+test('a missing lockfile cannot suppress a build', () => {
+  git('rm', '-q', 'pnpm-lock.yaml');
+  commit({ [preview]: 'widget' });
+  assert.equal(jobs(), both);
+});
+
+test('a changed native fingerprint takes priority over a launch-only edit', () => {
+  commit({ [smoke]: 'launch', 'apps/mobile/native.txt': 'v2' });
+  assert.equal(jobs(), both);
 });
