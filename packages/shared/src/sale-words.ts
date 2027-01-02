@@ -73,8 +73,10 @@ const letters = (moment: Date, timeZone: string | null) =>
   part(moment, timeZone, { timeZoneName: 'short', hour: 'numeric' }).split(/\s/).pop() ?? '';
 
 /** Phoenix keeps MST all year, so calling it "MT" would be an hour off Denver's in summer. */
-const changesClocks = (moment: Date, timeZone: string | null) =>
-  letters(moment, timeZone) !== letters(new Date(moment.getTime() + 182 * 86_400_000), timeZone);
+const changesClocks = (moment: Date, timeZone: string | null) => {
+  const [winter, summer] = [0, 6].map((month) => letters(new Date(Date.UTC(moment.getUTCFullYear(), month, 15)), timeZone));
+  return winter !== summer;
+};
 
 /** "PT" for PST and PDT: people say when it is, not which half of the year. */
 export function zoneLetters(moment: Date, timeZone: string | null): string {
@@ -85,7 +87,7 @@ export function zoneLetters(moment: Date, timeZone: string | null): string {
 /** "Pacific time", for a line that explains whose clock it is. */
 export function zoneWords(timeZone: string | null, now: Date = new Date()): string {
   const long = part(now, timeZone, { timeZoneName: 'long', hour: 'numeric' }).replace(/^\d+\s*[AP]M\s*/, '');
-  return changesClocks(now, timeZone) ? long.replace(/ (Standard|Daylight) Time$/, ' time') : long.replace(/ Time$/, ' time');
+  return changesClocks(now, timeZone) ? long.replace(/ (Standard|Daylight) Time$/, ' time') : long;
 }
 
 export const saleDay = (moment: Moment, timeZone: string | null) =>
@@ -126,14 +128,13 @@ function salesNow(facts: SalesFacts, now: Date): Pick<SalesFacts, 'nextId'> & { 
   return { sales, nextId: lead?.id ?? null };
 }
 
-/** How long until what the card says changes, to ask again then. False when nothing does today. */
+/** How long until what the card says changes, a day at most, to ask again then. False when nothing will. */
 export function saleCardStaysFor(facts: SalesFacts | null | undefined, now: Date = new Date()): number | false {
   const ahead = (facts?.sales ?? [])
     .flatMap((sale) => [sale.startsAt, sale.endsAt])
     .flatMap((moment) => (moment ? [at(moment).getTime() - now.getTime()] : []))
     .filter((ms) => ms > 0);
-  const first = Math.min(...ahead);
-  return first < 86_400_000 ? first + 1000 : false;
+  return ahead.length > 0 && Math.min(...ahead, 86_400_000) + 1000;
 }
 
 /** Null when there is nothing worth a card. */

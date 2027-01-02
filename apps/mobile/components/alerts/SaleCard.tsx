@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { remindableSales, saleCard, saleCardStaysFor } from '@showbook/shared';
 
 import { Button } from '../design-system';
@@ -25,10 +25,16 @@ export function SaleCard({ showId }: { showId: string }): React.JSX.Element | nu
   const { showToast } = useFeedback();
   const [editing, setEditing] = React.useState(false);
   const [all, setAll] = React.useState(false);
-  const { data } = trpc.sales.forShow.useQuery(
+  const { data, refetch } = trpc.sales.forShow.useQuery(
     { showId },
     { refetchInterval: ({ state }) => saleCardStaysFor(state.data) },
   );
+  React.useEffect(() => {
+    const back = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refetch();
+    });
+    return () => back.remove();
+  }, [refetch]);
   const card = data ? saleCard(data) : null;
   if (!data || !card) return null;
 

@@ -79,17 +79,25 @@ export default function ShowAlertsScreen(): React.JSX.Element {
     const problem = alertProblem(draft);
     setFailed(problem);
     if (problem) return;
-    const input = alertSave(changes, draft);
-    const { muted, ...others } = changes;
+    // Ticked and unticked again is no change.
+    const touched = alertsLeft(changes, alertDraft(settings));
+    const input = alertSave(touched, draft);
+    const { muted } = touched;
+    const query = showId ? { showId } : undefined;
     try {
       if (input) await save.mutateAsync(input);
-      setChanges((now) => alertsLeft(now, others));
+      // Known at once, so that nothing flips back while it is read again.
+      utils.alerts.get.setData(query, (old) => old && { ...old, ...input });
+      setChanges((now) => alertsLeft(now, { ...draft, muted: undefined }));
     } catch (err) {
       setFailed(toUserMessage(err, ALERT_WORDS.failed));
       return;
     }
     try {
-      if (settings.show && muted !== undefined) await mute.mutateAsync({ showId: settings.show.id, muted });
+      if (settings.show && muted !== undefined) {
+        await mute.mutateAsync({ showId: settings.show.id, muted });
+        utils.alerts.get.setData(query, (old) => old && { ...old, show: old.show && { ...old.show, muted } });
+      }
     } catch (err) {
       setFailed(input ? ALERT_WORDS.muteFailed : toUserMessage(err, ALERT_WORDS.failed));
       return;
@@ -98,7 +106,7 @@ export default function ShowAlertsScreen(): React.JSX.Element {
       void utils.preferences.invalidate();
       await utils.alerts.get.invalidate();
     }
-    setChanges((now) => alertsLeft(now, { muted }));
+    setChanges((now) => alertsLeft(now, { muted: draft.muted }));
     showToast({ kind: 'success', text: ALERT_WORDS.saved });
   };
   const check = (

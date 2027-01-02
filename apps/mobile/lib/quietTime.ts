@@ -11,5 +11,6 @@ export const isClock = (value: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.t
  */
 export function quietTime(typed: string, current: string): string {
   if (typed === current) return current;
-  return parseTime(typed) ?? `${typed.trimEnd()} `;
+  const text = typed.trimEnd();
+  return parseTime(text) ?? (text && `${text} `);
 }

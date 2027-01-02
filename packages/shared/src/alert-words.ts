@@ -107,7 +107,7 @@ export function alertSave(changes: Partial<AlertDraft>, draft: AlertDraft) {
   return Object.keys(input).length > 0 ? input : null;
 }
 
-/** What is left to save once `saved` is: anything changed again in the meantime. */
+/** What is left to save: every change that isn't in `saved`. */
 export function alertsLeft(changes: Partial<AlertDraft>, saved: Partial<AlertDraft>): Partial<AlertDraft> {
   const keys = Object.keys(changes) as (keyof AlertDraft)[];
   return Object.fromEntries(keys.filter((key) => changes[key] !== saved[key]).map((key) => [key, changes[key]]));

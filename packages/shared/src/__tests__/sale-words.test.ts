@@ -77,7 +77,8 @@ describe('the sale card', () => {
     assert.deepEqual([gone.title, gone.lines], ['Your watch', []]);
 
     assert.equal(saleCardStaysFor(read, new Date('2027-03-03T17:59:00Z')), 61_000);
-    assert.equal(saleCardStaysFor(read, NOW), false);
+    assert.equal(saleCardStaysFor(read, NOW), 86_401_000);
+    assert.equal(saleCardStaysFor(read, new Date('2028-01-01T00:00:00Z')), false);
     assert.equal(saleCardStaysFor(undefined), false);
   });
 
@@ -162,7 +163,10 @@ describe('zones', () => {
     // An hour off Denver in summer.
     assert.equal(zoneLetters(new Date('2027-07-01T00:00:00Z'), 'America/Phoenix'), 'MST');
     assert.equal(zoneLetters(new Date('2027-07-01T00:00:00Z'), 'America/Denver'), 'MT');
-    assert.equal(zoneWords('America/Phoenix'), 'Mountain Standard time');
+    assert.equal(zoneWords('America/Phoenix'), 'Mountain Standard Time');
+    // Summer time is longer than half a year.
+    for (const month of ['03-20', '04-15', '10-01', '10-30']) assert.equal(zoneLetters(new Date(`2027-${month}T12:00:00Z`), PT), 'PT', month);
+    assert.equal(zoneWords(PT, new Date('2027-04-15T12:00:00Z')), 'Pacific time');
     assert.match(saleMoment('2027-03-03T18:00:00Z', 'Not/AZone'), /^Mar \d · /);
   });
 });

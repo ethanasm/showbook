@@ -18,8 +18,8 @@ export type PushPermission = 'unavailable' | 'checking' | 'granted' | 'unregiste
 export function usePushPermission(): { permission: PushPermission; allow: () => Promise<void> } {
   const utils = trpc.useUtils();
   const [permission, setPermission] = React.useState<PushPermission>(pushNative ? 'checking' : 'unavailable');
-  /** It was off when this opened, so the start of the app registered nothing. */
-  const unregistered = React.useRef(false);
+  /** Until the server has it from here: what the start of the app sent may not have arrived. */
+  const unregistered = React.useRef(true);
 
   const look = React.useCallback(async () => {
     if (!pushNative) return;
