@@ -4,7 +4,7 @@
  */
 
 import { formatClockTime } from './utils/performance-label';
-import { parseValidTicketCount } from './show-validation';
+import { parseValidTicketCount, validatePricePaid, validateShowDate, validateTicketCount } from './show-validation';
 import { parseLocalDate } from './utils/dates';
 
 export interface ReviewedShow {
@@ -81,8 +81,18 @@ export function reviewPrice(price: string): string {
   return Number(price).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 }
 
+/** What the ticket at the top shows. */
+export interface ImportHeader {
+  badge: string;
+  title: string;
+  venue: string;
+  city: string | null;
+  day: string;
+  time: string;
+}
+
 /** The ticket at the top: what is known, and plainly what isn't. */
-export function reviewHeader(review: TicketReview) {
+export function reviewHeader(review: TicketReview): ImportHeader {
   const { ticket, step, shows } = review;
   const saved = shows.length === 1 && step !== 'which' && step !== 'time' ? shows[0]! : null;
   const time = saved?.time ?? ticket.time;
@@ -210,12 +220,59 @@ export interface TicketDraftEdits {
   ticketCount?: number;
 }
 
+/** What is wrong with the form, by field. Empty when it can be saved. */
+export function draftErrors(draft: TicketDraft): Partial<Record<keyof TicketDraft, string>> {
+  const time = draft.time.trim();
+  const errors = {
+    date: draft.date ? validateShowDate(draft.date) : 'Enter a date.',
+    time: time && !parseClockTime(time) ? 'Enter a time like 7:30 PM.' : null,
+    ticketCount: validateTicketCount(draft.ticketCount),
+    price: validatePricePaid(draft.price),
+  };
+  return Object.fromEntries(Object.entries(errors).filter(([, problem]) => problem)) as Partial<Record<keyof TicketDraft, string>>;
+}
+
+/** "7:30 PM", "7pm" or "19:30" as "19:30". Null for anything else, a bare "7" included: it could be either. */
+export function parseClockTime(text: string): string | null {
+  const match = /^(\d{1,2})(?::([0-5]\d))?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim());
+  if (!match) return null;
+  const [, h, minutes, half] = match;
+  const hour = Number(h);
+  if (half ? hour < 1 || hour > 12 : !minutes || hour > 23) return null;
+  const on24 = half ? (hour % 12) + (half.toLowerCase() === 'p' ? 12 : 0) : hour;
+  return `${String(on24).padStart(2, '0')}:${minutes ?? '00'}`;
+}
+
+/** The seat, the count and the total, with the gaps named. */
+export function reviewDetails(ticket: Pick<TicketReview['ticket'], 'seat' | 'price' | 'ticketCount'>): [string, string][] {
+  return [
+    ['Seat', ticket.seat ?? 'Not given'],
+    ['Tickets', String(ticket.ticketCount ?? 1)],
+    ['Total paid', ticket.price ? reviewPrice(ticket.price) : 'Unknown'],
+  ];
+}
+
+/** What the email says, where the saved ticket says something else. */
+export function emailSays({ seat, ticketCount, price }: TicketReview['ticket']): string {
+  return [seat, ticketCount && `${ticketCount} ${ticketCount === 1 ? 'ticket' : 'tickets'}`, price && reviewPrice(price)]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** What is known about a start the person could pick. */
+export function timeDetail(review: Pick<TicketReview, 'shows' | 'others'>, time: string): string {
+  const show = [...review.shows, ...review.others].find((s) => s.time === time);
+  if (!show) return 'A separate show';
+  return show.state === 'watching' ? 'The show you’re watching' : 'Already in your shows';
+}
+
 /** What of the form differs from the ticket. Only that is sent. */
 export function editsOf(review: Pick<TicketReview, 'ticket'>, draft: TicketDraft): TicketDraftEdits {
   const was = draftOf(review);
+  const time = parseClockTime(draft.time);
   return {
     ...(draft.date && draft.date !== was.date && { date: draft.date }),
-    ...(draft.time && draft.time !== was.time && { time: draft.time }),
+    ...(time && time !== was.time && { time }),
     ...(draft.seat.trim() !== was.seat && { seat: draft.seat.trim() }),
     ...(draft.price.trim() !== was.price && { price: draft.price.trim() }),
     ...(draft.ticketCount.trim() !== was.ticketCount && { ticketCount: parseValidTicketCount(draft.ticketCount) }),

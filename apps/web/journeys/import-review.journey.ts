@@ -76,7 +76,9 @@ test('02B a receipt with no start time asks, and 02A the evening becomes the tic
   };
 
   const page = await session();
-  await page.goto(`/add/import/${await forward(receipt)}`);
+  await forward(receipt);
+  await page.goto('/preferences#email-forwarding');
+  await page.getByRole('link', { name: `Review ${title}` }).first().click();
   await expect(page.getByRole('heading', { name: 'Which performance?' })).toBeVisible();
   const go = page.getByRole('button', { name: 'Review tickets' });
   await expect(go).toBeDisabled();

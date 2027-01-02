@@ -4,18 +4,19 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, CircleCheck, Clock3, Info, Mail, Pencil, StickyNote, X } from "lucide-react";
 import {
+  draftErrors,
   draftOf,
   editsOf,
+  emailSays,
   IMPORT_WORDS,
   localIsoDate,
   reviewCopy,
+  reviewDetails,
   reviewHeader,
-  reviewPrice,
   reviewTime,
   showWhen,
-  validatePricePaid,
+  timeDetail,
   validateShowDate,
-  validateTicketCount,
   type TicketDraft,
   type TicketDraftEdits,
   type TicketReview,
@@ -227,13 +228,7 @@ export function TicketReviewPage({ id }: { id: string }) {
               )}
               {review.step === "differs" && (
                 <Note icon={<Mail size={19} aria-hidden="true" />} title="In the email">
-                  {[
-                    review.ticket.seat,
-                    review.ticket.ticketCount && `${review.ticket.ticketCount} tickets`,
-                    review.ticket.price && reviewPrice(review.ticket.price),
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
+                  {emailSays(review.ticket)}
                 </Note>
               )}
               {review.times.length > 1 && (
@@ -295,11 +290,6 @@ function Details({
   onEdit?: () => void;
   editHref?: string;
 }) {
-  const rows: [string, string][] = [
-    ["Seat", ticket.seat ?? "Not given"],
-    ["Tickets", String(ticket.ticketCount ?? 1)],
-    ["Total paid", ticket.price ? reviewPrice(ticket.price) : "Unknown"],
-  ];
   return (
     <section aria-label={title}>
       <div className="imp-details__head">
@@ -317,7 +307,7 @@ function Details({
         )}
       </div>
       <dl className="imp-details">
-        {rows.map(([label, value]) => (
+        {reviewDetails(ticket).map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
@@ -343,23 +333,19 @@ function Choice({ checked, onPick, label, detail }: { checked: boolean; onPick: 
 /** Nothing is picked to start with: a guess here is a show at the wrong time. */
 function TimePicker({ review, busy, onPick, onLater }: { review: TicketReview; busy: boolean; onPick: (time: string) => void; onLater: () => void }) {
   const [time, setTime] = useState<string | null>(null);
-  const savedAt = (at: string) => [...review.shows, ...review.others].find((show) => show.time === at);
   return (
     <>
       <fieldset className="imp-choices">
         <legend className="imp-choices__title">{showWhen({ date: review.ticket.date, time: null, timeZone: null })}</legend>
-        {review.times.map((option) => {
-          const show = savedAt(option.time);
-          return (
-            <Choice
-              key={option.time}
-              checked={time === option.time}
-              onPick={() => setTime(option.time)}
-              label={reviewTime(option.time, option.timeZone)}
-              detail={show ? (show.state === "watching" ? "The show you’re watching" : "Already in your shows") : "A separate show"}
-            />
-          );
-        })}
+        {review.times.map((option) => (
+          <Choice
+            key={option.time}
+            checked={time === option.time}
+            onPick={() => setTime(option.time)}
+            label={reviewTime(option.time, option.timeZone)}
+            detail={timeDetail(review, option.time)}
+          />
+        ))}
       </fieldset>
       <div className="imp-actions">
         <Button variant="soft" onClick={onLater}>{IMPORT_WORDS.later}</Button>
@@ -400,12 +386,8 @@ function EditForm({ review, onSave, onCancel }: { review: TicketReview; onSave: 
   const [draft, setDraft] = useState<TicketDraft>(() => draftOf(review));
   const [tried, setTried] = useState(false);
   const set = (key: keyof TicketDraft) => (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value });
-  const errors = {
-    date: draft.date ? validateShowDate(draft.date) : "Enter a date.",
-    ticketCount: validateTicketCount(draft.ticketCount),
-    price: validatePricePaid(draft.price),
-  };
-  const shown = (key: keyof typeof errors) => (tried ? (errors[key] ?? undefined) : undefined);
+  const errors = draftErrors(draft);
+  const shown = (key: keyof TicketDraft) => (tried ? errors[key] : undefined);
   return (
     <form
       className="imp-form"
@@ -413,7 +395,7 @@ function EditForm({ review, onSave, onCancel }: { review: TicketReview; onSave: 
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
-        if (!Object.values(errors).some(Boolean)) onSave(editsOf(review, draft));
+        if (Object.keys(errors).length === 0) onSave(editsOf(review, draft));
       }}
     >
       <div className="imp-form__pair">
