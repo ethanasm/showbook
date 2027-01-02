@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   daysUntil,
+  effectiveShows,
   groupByMonth,
   logbookYearButtons,
   relativeWhen,
@@ -140,24 +141,26 @@ test("computeStats totals, tops and superlatives", () => {
   const shows = [
     show({ id: "1", date: "2026-07-11", pricePaid: "25" }),
     show({ id: "2", date: "2026-07-24", pricePaid: "148", venue: castro, kind: "theatre" }),
-    show({ id: "3", date: "2026-08-16", venue: castro, state: "ticketed" }),
+    show({ id: "3", date: "2026-08-16", venue: castro, state: "ticketed", pricePaid: "90" }),
     show({ id: "4", date: "2019-05-01", pricePaid: "40" }),
     show({ id: "5", date: null as unknown as string, state: "watching" }),
   ];
   const all = computeStats(shows, "all", TODAY);
   assert.equal(all.timeframeLabel, "All time");
-  assert.equal(all.total, 5);
+  // Neither the ticket nor the watched show has happened yet.
+  assert.equal(all.total, 3);
   assert.equal(all.totalSpent, 213);
   assert.equal(all.uniqueVenues, 2);
   assert.equal(all.topVenues[0]?.name, "Fox Theater");
-  assert.equal(all.topVenues[0]?.count, 3);
+  assert.equal(all.topVenues[0]?.count, 2);
   assert.equal(all.topArtists[0]?.name, "Sylvan Esso");
   assert.equal(all.topArtists[0]?.id, "p1");
   assert.equal(all.kindMix[0]?.kind, "concert");
   assert.equal(all.rhythm[6]?.attended, 2);
   assert.equal(all.rhythm[7]?.ticketed, 1);
-  assert.equal(all.ytdShows, 3);
-  assert.equal(all.pace, 3);
+  assert.equal(all.rhythm[7]?.attended, 0);
+  assert.equal(all.ytdShows, 2);
+  assert.equal(all.pace, 2);
   assert.equal(all.newArtistsThisYear, 0);
 
   const [priciest, cheapest, best, spent] = all.superlatives;
@@ -170,10 +173,11 @@ test("computeStats totals, tops and superlatives", () => {
   assert.equal(spent?.value, "$173");
 
   const year = computeStats(shows, "year", TODAY);
-  assert.equal(year.total, 3);
+  assert.equal(year.total, 2);
+  assert.equal(year.totalSpent, 173);
   assert.equal(year.timeframeLabel, "2026");
   const five = computeStats(shows, "5years", TODAY);
-  assert.equal(five.total, 3);
+  assert.equal(five.total, 2);
   assert.equal(five.timeframeLabel, "2022–2026");
 
   // An artist first seen before this timeframe is not "new" this year.
@@ -203,7 +207,7 @@ test("computeStats totals, tops and superlatives", () => {
   assert.equal(empty.superlatives[2]?.detail, "");
 });
 
-test("computeStats Last 5 yrs excludes future-year shows beyond currentYear", () => {
+test("computeStats counts no ticket for a later year in any timeframe", () => {
   const chase = { id: "v-chase", name: "Chase Center", city: "San Francisco" };
   const levis = { id: "v-levis", name: "Levi's Stadium", city: "Santa Clara" };
   const dec30 = new Date(2026, 11, 30, 21, 30);
@@ -260,9 +264,33 @@ test("computeStats Last 5 yrs excludes future-year shows beyond currentYear", ()
   );
 
   const allTime = computeStats(shows, "all", dec30);
-  assert.equal(allTime.total, 2);
-  assert.equal(allTime.totalSpent, 240);
+  assert.equal(allTime.total, 1);
+  assert.equal(allTime.totalSpent, 0);
   assert.equal(allTime.rotationVenues, 0);
+});
+
+test("computeStats in January counts no ticket for a later month as attended", () => {
+  const ahead = ["2027-01-20", "2027-03-02"].map((date, i) => show({ id: `t${i}`, date, state: "ticketed", pricePaid: "50" }));
+  const stats = computeStats([...ahead, show({ id: "p", date: "2026-11-01", pricePaid: "30" })], "all", new Date(2027, 0, 2));
+  assert.deepEqual([stats.total, stats.totalSpent, stats.ytdShows, stats.pace], [1, 30, 0, 0]);
+  assert.deepEqual([stats.rhythm[0], stats.rhythm[2]], [{ attended: 0, ticketed: 1 }, { attended: 0, ticketed: 1 }]);
+  assert.deepEqual(stats.superlatives.map((s) => s.value), ["--", "--", "--", "--"]);
+});
+
+test("a show from last night is in Stats before the nightly job has moved it", () => {
+  const lastNight = show({ id: "1", date: "2026-12-09", state: "ticketed", pricePaid: "50" });
+  const numbers = (rows: ShowData[]) => {
+    const { total, totalSpent, rhythm } = computeStats(rows, "all", TODAY);
+    return [total, totalSpent, rhythm[11]];
+  };
+  assert.deepEqual(numbers(effectiveShows([lastNight], true, TODAY)), [1, 50, { attended: 1, ticketed: 0 }]);
+  // The server's HTML keeps the stored state.
+  assert.equal(effectiveShows([lastNight], false, TODAY)[0]?.state, "ticketed");
+});
+
+test("computeStats leaves a cancelled ticket out of the months to come", () => {
+  const cancelled = { ...show({ id: "1", date: "2026-12-20", state: "ticketed" }), ticketStatus: "cancelled" as const };
+  assert.equal(computeStats([cancelled], "all", TODAY).rhythm[11]?.ticketed, 0);
 });
 
 test("timeframeLabelFor and formatSpent", () => {
