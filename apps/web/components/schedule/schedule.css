@@ -1,0 +1,234 @@
+/* Cards about a show's schedule, and the calendar and resale pages. */
+.sch-stack {
+  display: grid;
+  gap: 16px;
+}
+.sch-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 23px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.sch-card h2,
+.sch-card p,
+.sch-card dl,
+.sch-page h1,
+.sch-page > p {
+  margin: 0;
+}
+.sch-card h2 {
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.027em;
+  overflow-wrap: anywhere;
+}
+.sch-head {
+  display: grid;
+  gap: 4px;
+}
+.sch-text {
+  font-size: var(--fs-row);
+  line-height: 1.45;
+  color: var(--muted);
+}
+.sch-small {
+  font-size: var(--fs-body);
+  line-height: 1.43;
+  color: var(--muted);
+}
+.sch-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 0;
+  border-top: 1px solid var(--rule-strong);
+}
+.sch-line:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.sch-line:last-child {
+  padding-bottom: 0;
+}
+.sch-line dt {
+  flex: none;
+  color: var(--muted);
+}
+.sch-line dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.sch-note {
+  display: flex;
+  gap: 12px;
+  padding: 15px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--accent-strong);
+  font-size: var(--fs-body);
+  line-height: 1.43;
+}
+.sch-note--ok {
+  background: color-mix(in srgb, var(--positive) 14%, var(--surface));
+  color: var(--positive);
+}
+.sch-note svg {
+  flex: none;
+}
+.sch-note strong {
+  display: block;
+  font-size: var(--fs-row);
+  font-weight: 700;
+}
+.sch-note div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sch-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sch-link:hover {
+  background: var(--surface2);
+}
+.sch-link:disabled {
+  cursor: default;
+  opacity: 0.56;
+}
+.sch-link svg {
+  flex: none;
+}
+.sch-card .dbk-btn,
+.sch-actions .dbk-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
+  white-space: normal;
+}
+.sch-card .dbk-btn--soft {
+  background: var(--surface3);
+}
+.sch-actions {
+  display: grid;
+  gap: 10px;
+}
+.sch-form {
+  display: grid;
+  gap: 16px;
+}
+.sch-form p {
+  margin: 0;
+}
+.sch-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 62px;
+  padding: 8px 5px;
+  border-radius: 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.sch-row:hover {
+  background: var(--surface2);
+}
+.sch-row__tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--surface2);
+}
+.sch-row__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sch-row__text strong {
+  display: block;
+  font-size: var(--fs-row);
+  font-weight: 700;
+}
+.sch-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+.sch-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sch-list li + li {
+  border-top: 1px solid var(--rule-strong);
+}
+.sch-list li {
+  padding: 8px 0;
+}
+.sch-page {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 730px;
+  box-sizing: content-box;
+  margin: 0 auto;
+  padding: 28px var(--page-pad-x) 48px;
+}
+.sch-page .sch-page__head {
+  display: grid;
+  gap: 4px;
+}
+.sch-page h1 {
+  font-size: clamp(28px, 3.4vw, 34px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+}
+.sch-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.sch-back:hover {
+  color: var(--ink);
+}
+@media (max-width: 599px) {
+  .sch-card {
+    padding: 18px;
+  }
+  .sch-page {
+    gap: 14px;
+    width: auto;
+    padding-top: 12px;
+  }
+}

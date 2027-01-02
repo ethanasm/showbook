@@ -52,6 +52,7 @@ import { useOfflineSync } from '@/lib/network';
 import { useDeleteShow } from '@/lib/useDeleteShow';
 import { useMarkWent } from '@/lib/useMarkWent';
 import { useThemedRefreshControl } from '../PullToRefresh';
+import { DeliveryReminder, PrivateCalendarRow, ScheduleChange } from '../schedule';
 import { ShowTabBar } from './ShowTabBar';
 import { MarkTicketedSheet } from '../MarkTicketedSheet';
 import { showsWentAction } from '@/lib/show-action-sheet';
@@ -484,6 +485,8 @@ export function ShowDetailTabsView({
   const openEdit = React.useCallback(() => router.push(`/show/${show.id}/edit`), [router, show.id]);
 
   const overviewPanel = (
+    <>
+    <ScheduleChange showId={show.id} style={styles.scheduleChange} />
     <OverviewTab
       cells={overviewCells}
       columns={overviewCellColumns(layout)}
@@ -512,17 +515,24 @@ export function ShowDetailTabsView({
         ) : null
       }
       footerSlot={
-        <View style={styles.deleteRow}>
-          <Button
-            label="Delete show"
-            variant="ghost"
-            danger
-            onPress={confirmDelete}
-            testID="action-delete-show"
-          />
-        </View>
+        <>
+          <View style={styles.scheduleRows}>
+            <DeliveryReminder showId={show.id} />
+            <PrivateCalendarRow showId={show.id} />
+          </View>
+          <View style={styles.deleteRow}>
+            <Button
+              label="Delete show"
+              variant="ghost"
+              danger
+              onPress={confirmDelete}
+              testID="action-delete-show"
+            />
+          </View>
+        </>
       }
     />
+    </>
   );
 
   const setlistPanel = isFestival ? (
@@ -764,6 +774,8 @@ const styles = StyleSheet.create({
   scroll: {
     paddingBottom: 48,
   },
+  scheduleChange: { paddingHorizontal: 16, paddingBottom: 16 },
+  scheduleRows: { paddingHorizontal: 16 },
   deleteRow: {
     paddingHorizontal: 16,
     paddingTop: 24,

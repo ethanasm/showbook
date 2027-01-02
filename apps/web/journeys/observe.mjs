@@ -88,3 +88,28 @@ export function savedPerformances(persona, title) {
     WHERE s.user_id = ${persona.id} AND s.production_name = ${title}
     ORDER BY s.created_at`;
 }
+
+/** Setup: the venue is one Ticketmaster knows, under this id. */
+export async function knownToSeller(name, id) {
+  const [row] = await sql`UPDATE venues SET ticketmaster_venue_id = ${id} WHERE name = ${name} RETURNING id`;
+  return row.id;
+}
+
+/** The listing and the one performance that a read of the seller left. */
+export async function listedShow(headliner) {
+  const [row] = await sql`SELECT id, show_date::text AS date FROM announcements WHERE headliner = ${headliner}`;
+  return row && { ...row };
+}
+
+/** What a show's schedule was and became, oldest first. */
+export async function scheduleChanges(showId) {
+  const rows = await sql`
+    SELECT kind, from_date::text AS "from", to_date::text AS "to", source, pass_restored AS restored, seen_at IS NOT NULL AS seen
+    FROM show_changes WHERE show_id = ${showId} ORDER BY created_at`;
+  return rows.map((row) => ({ ...row }));
+}
+
+export async function deliveryCheck(showId) {
+  const [row] = await sql`SELECT delivery_date::text AS date FROM show_schedules WHERE show_id = ${showId}`;
+  return row?.date ?? null;
+}

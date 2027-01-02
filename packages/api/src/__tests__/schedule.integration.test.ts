@@ -167,7 +167,11 @@ describe('a show its seller moved', () => {
     await t.list({ sourceVenueId: 'B', venueId: OTHER, seenAt: later(3) });
     assert.equal((await t.show()).venueId, OTHER);
     const { change } = await t.page();
-    assert.deepEqual([change!.previously, change!.now, change!.newVenueId], [`${PREFIX} Hall`, `${PREFIX} Annex · Oakland`, OTHER]);
+    assert.deepEqual([change!.previously, change!.now, change!.directionsUrl], [
+      `${PREFIX} Hall`,
+      `${PREFIX} Annex · Oakland`,
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${PREFIX} Annex, Oakland`)}`,
+    ]);
   });
 
   it('does nothing while it is switched off', async () => {

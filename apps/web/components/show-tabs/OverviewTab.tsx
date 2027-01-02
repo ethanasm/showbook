@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ExternalLink, MoreHorizontal } from "lucide-react";
 import { SHOW_STATE_ACTIONS } from "@showbook/shared";
 import { Button, Modal } from "@/components/design-system";
+import { DeliveryReminder, PrivateCalendarRow, ScheduleChange } from "@/components/schedule";
 import { useWidthClass } from "@/lib/useWidthClass";
 import { SectionFrame } from "./SectionFrame";
 import { StatRow, type StatCell } from "./StatRow";
@@ -72,6 +73,7 @@ function roleLabel(role: string): string {
  * bar, with the secondary ones behind a "Show actions" sheet.
  */
 export function OverviewTab({
+  showId,
   isPast,
   state,
   kind = "unknown",
@@ -183,6 +185,7 @@ export function OverviewTab({
 
       <div className="sd-cols">
         <div className="sd-stack">
+          <ScheduleChange showId={showId} />
           {musicLayerPlaceholder && (
             <SectionFrame title={isPast ? "Show shape" : "Music layer"}>
               {musicLayerPlaceholder}
@@ -220,6 +223,8 @@ export function OverviewTab({
               </div>
             )}
           </SectionFrame>
+          <DeliveryReminder showId={showId} />
+          <PrivateCalendarRow showId={showId} />
         </div>
 
         {!compact && (

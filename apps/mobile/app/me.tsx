@@ -22,6 +22,7 @@ import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
 import { AI_SETTING, canSubscribe, isDemoUserId, planSummary, subscriptionSummary } from '@showbook/shared';
 import {
+  CalendarDays,
   Download,
   EyeOff,
   Heart,
@@ -108,6 +109,8 @@ export default function MeScreen(): React.JSX.Element {
   // Null while the subscription is off, which hides the row.
   const { status: subscription, plan } = useSubscription(live);
   const withoutPro = plan !== null && plan.tier !== 'pro';
+  // Null while it is switched off, which hides the row.
+  const calendarQuery = trpc.schedule.calendar.useQuery({}, live);
   const assistantsQuery = trpc.mcpConnections.list.useQuery(undefined, live);
   const ticketEmails = ticketEmailsRow(
     network.online,
@@ -225,6 +228,16 @@ export default function MeScreen(): React.JSX.Element {
           onPress={() => router.push(ticketEmails.route)}
           testID="me-ticket-emails-row"
         />
+        {calendarQuery.data ? (
+          <SettingsRow
+            icon={CalendarDays}
+            label="Private calendar"
+            detail={calendarQuery.data.url ? 'On' : 'Off'}
+            accessory="chevron"
+            onPress={() => router.push('/integrations/calendar')}
+            testID="me-calendar-row"
+          />
+        ) : null}
         <SettingsRow
           icon={Sparkles}
           label="AI assistants"

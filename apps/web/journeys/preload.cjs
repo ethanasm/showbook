@@ -17,6 +17,7 @@ function record(entry) {
 }
 
 const modelPath = process.env.JOURNEY_MODEL ?? '';
+const sellerPath = process.env.JOURNEY_SELLER ?? '';
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
@@ -25,7 +26,16 @@ const json = (body, status = 200) =>
 
 /** What each service says when it knows nothing about what was asked. */
 const ANSWERS = {
-  'app.ticketmaster.com': () => json({ page: { size: 0, totalElements: 0, totalPages: 0, number: 0 } }),
+  // What the test says is listed at the venue asked about (`sellerLists`).
+  'app.ticketmaster.com': (url) => {
+    const listed = url.pathname.endsWith('/events.json') && fs.existsSync(sellerPath) ? fs.readFileSync(sellerPath, 'utf8') : '';
+    const venue = url.searchParams.get('venueId');
+    const events = (listed ? JSON.parse(listed) : []).filter((e) => venue && e._embedded.venues[0].id === venue);
+    return json({
+      ...(events.length > 0 && { _embedded: { events } }),
+      page: { size: events.length, totalElements: events.length, totalPages: events.length > 0 ? 1 : 0, number: 0 },
+    });
+  },
   'places.googleapis.com': (url) => json(url.pathname.includes('autocomplete') ? { suggestions: [] } : { places: [] }),
   'nominatim.openstreetmap.org': () => json([]),
   'api.setlist.fm': () => json({ code: 404, status: 'Not Found' }, 404),

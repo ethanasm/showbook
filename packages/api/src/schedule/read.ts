@@ -157,7 +157,10 @@ export async function scheduleOfShow(db: Database, userId: string, showId: strin
       ...(shown.source === 'email' && shown.kind === 'cancelled' && { detail: 'Your original purchase stays in your logbook.' }),
       previously: both(before, place(shown.fromVenueId)),
       now: shown.kind === 'cancelled' ? null : both(after, place(shown.toVenueId, true)),
-      newVenueId: rooms && shown.kind !== 'cancelled' ? shown.toVenueId : null,
+      directionsUrl:
+        rooms && shown.kind !== 'cancelled'
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((place(shown.toVenueId, true) ?? '').replace(' · ', ', '))}`
+          : null,
       checked:
         shown.source === 'seller'
           ? `Official seller · Checked ${momentLabel(shown.checkedAt, zone ?? venue.timeZone, now)}`

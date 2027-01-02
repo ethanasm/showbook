@@ -62,10 +62,16 @@ const startTimeOf = () => sql<string | null>`coalesce(${shows.sourceRefs}->>'sta
   where ${shows.performanceId} is null and ${shows.kind} <> 'festival' and ${isOfShow()}
   having count(distinct ${performances.localTime}) = 1))`;
 
+/** For a venue whose zone isn't known: the one its listing has. */
+const listedZone = () => sql<string | null>`coalesce(${venues.timeZone}, (
+  select min(${performances.timeZone}) from ${performances}
+  where ${shows.performanceId} is null and ${isOfShow()}
+  having count(distinct ${performances.timeZone}) = 1))`;
+
 /** Shows with everything `nightOf` needs. */
 export async function loadNights(db: Pick<Database, 'select'>, where: SQL | undefined) {
   const rows = await db
-    .select({ show: shows, ticketTime: startTimeOf(), venue: venues, schedule: showSchedules, performance: performances })
+    .select({ show: shows, ticketTime: startTimeOf(), zone: listedZone(), venue: venues, schedule: showSchedules, performance: performances })
     .from(shows)
     .innerJoin(venues, eq(venues.id, shows.venueId))
     .leftJoin(showSchedules, eq(showSchedules.showId, shows.id))
@@ -77,7 +83,7 @@ export async function loadNights(db: Pick<Database, 'select'>, where: SQL | unde
       date: row.show.date,
       ticketStatus: row.show.ticketStatus,
       ticketTime: row.ticketTime,
-      venueZone: row.venue.timeZone,
+      venueZone: row.zone,
       schedule: row.schedule,
       performance: row.performance,
     }),

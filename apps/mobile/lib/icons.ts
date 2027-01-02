@@ -15,8 +15,10 @@
 
 export type { LucideIcon, LucideProps } from 'lucide-react-native';
 
+export { default as AlarmClock } from 'lucide-react-native/icons/alarm-clock';
 export { default as AlertCircle } from 'lucide-react-native/icons/circle-exclamation-point';
 export { default as AlertTriangle } from 'lucide-react-native/icons/triangle-exclamation-point';
+export { default as ArrowLeft } from 'lucide-react-native/icons/arrow-left';
 export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right';
 export { default as ArrowUpRight } from 'lucide-react-native/icons/arrow-up-right';
 export { default as Ban } from 'lucide-react-native/icons/ban';
@@ -25,6 +27,9 @@ export { default as Bookmark } from 'lucide-react-native/icons/bookmark';
 export { default as BookmarkCheck } from 'lucide-react-native/icons/bookmark-check';
 export { default as BookmarkPlus } from 'lucide-react-native/icons/bookmark-plus';
 export { default as Calendar } from 'lucide-react-native/icons/calendar';
+export { default as CalendarCheck } from 'lucide-react-native/icons/calendar-check';
+export { default as CalendarDays } from 'lucide-react-native/icons/calendar-days';
+export { default as CalendarPlus } from 'lucide-react-native/icons/calendar-plus';
 export { default as Camera } from 'lucide-react-native/icons/camera';
 export { default as Check } from 'lucide-react-native/icons/check';
 export { default as CheckCircle } from 'lucide-react-native/icons/circle-check-big';
@@ -33,7 +38,9 @@ export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
 export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
 export { default as Circle } from 'lucide-react-native/icons/circle';
 export { default as Clock } from 'lucide-react-native/icons/clock';
+export { default as ClockAlert } from 'lucide-react-native/icons/clock-alert';
 export { default as Compass } from 'lucide-react-native/icons/compass';
+export { default as Copy } from 'lucide-react-native/icons/copy';
 export { default as Database } from 'lucide-react-native/icons/database';
 export { default as Disc3 } from 'lucide-react-native/icons/disc-3';
 export { default as Download } from 'lucide-react-native/icons/download';
@@ -55,6 +62,7 @@ export { default as Library } from 'lucide-react-native/icons/library';
 export { default as Link } from 'lucide-react-native/icons/link';
 export { default as List } from 'lucide-react-native/icons/list';
 export { default as ListMusic } from 'lucide-react-native/icons/list-music';
+export { default as Lock } from 'lucide-react-native/icons/lock';
 export { default as LogOut } from 'lucide-react-native/icons/log-out';
 export { default as Mail } from 'lucide-react-native/icons/mail';
 export { default as Map } from 'lucide-react-native/icons/map';
