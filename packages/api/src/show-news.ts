@@ -59,7 +59,7 @@ async function sameTitle(db: Database, userId: string, update: EmailUpdate, now:
 const MAX_INSTRUCTIONS = 6;
 /** The time in a line that says nothing but when the doors open: "Doors open at 6:30 PM." */
 function onlyDoors(line: string): string | null {
-  const [, time] = /^(?:the )?doors?(?: will)?(?: opens?)?(?: at|:)? (\d[\d:]*\s?(?:[ap]\.?m\b\.?)?)[.!]?$/i.exec(line.trim()) ?? [];
+  const [, time] = /^(?:the )?doors?(?: will| are| now)?(?: opens?)?(?: at|:)? (\d[\d:]*\s?(?:[ap]\.?m\b\.?)?)[.!]?$/i.exec(line.trim()) ?? [];
   return time ? parseClockTime(time) : null;
 }
 
@@ -155,9 +155,13 @@ export const saveNewsInput = z.object({
   entrance: z.string().trim().max(100).nullish(),
 });
 
-/** One sale, sent again. A saved code is only replaced by itself: two programs without a name can't be told apart. */
-const sameSale = (a: EmailUpdate | null, b: EmailUpdate): boolean =>
-  a?.kind === 'sale' && b.kind === 'sale' && nameKey(a.program) === nameKey(b.program) && a.opens?.date === b.opens?.date && (!b.code || a.code === b.code);
+/** One sale, sent again. A saved code is only replaced by itself, and a sale without a name only by one that opens at the same time. */
+function sameSale(a: EmailUpdate | null, b: EmailUpdate): boolean {
+  if (a?.kind !== 'sale' || b.kind !== 'sale') return false;
+  const program = nameKey(a.program);
+  if (program !== nameKey(b.program) || a.opens?.date !== b.opens?.date) return false;
+  return a.code === b.code ? Boolean(program) || a.opens?.time === b.opens?.time : Boolean(program) && !b.code;
+}
 
 /** Puts the news on the show, in place of what an earlier email said about the same thing. */
 export async function saveNews(

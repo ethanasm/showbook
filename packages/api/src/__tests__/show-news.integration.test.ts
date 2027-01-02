@@ -164,6 +164,12 @@ describe('news on a saved show', () => {
     const other = await put({ program: null, code: 'CARD22' });
     assert.deepEqual(await kept(), [general, longer, one, other].sort());
     assert.deepEqual(await api.revealCode({ id: one }), { code: 'FANS11' });
+    // An unnamed presale on the day of the general sale isn't the general sale.
+    const early = await put({ program: null, code: 'A1', opens: { date: '2031-01-18', time: '08:00', zone: 'PT' } });
+    const late = await put({ program: null, code: null, opens: { date: '2031-01-18', time: '12:00', zone: 'PT' } });
+    assert.deepEqual(await kept(), [general, longer, one, other, early, late].sort());
+    const again = await put({ program: null, code: null, opens: { date: '2031-01-18', time: '12:00', zone: 'PT' } });
+    assert.deepEqual(await kept(), [general, longer, one, other, early, again].sort());
   });
 
   it('cuts the code out of a link and a program', async () => {
