@@ -59,6 +59,8 @@ export interface OverviewTabProps {
   musicLayerSlot?: React.ReactNode;
   /** Inline venue mini-map (VenueMapCard), on iPad widths. */
   venueMapSlot?: React.ReactNode;
+  /** The free pass on this show (`ShowPassCard`), which shows itself or nothing. */
+  passSlot?: React.ReactNode;
   /** Rendered last (the Delete show button). */
   footerSlot?: React.ReactNode;
   /** Fact cells per row. */
@@ -83,6 +85,7 @@ export function OverviewTab({
   saleSlot,
   musicLayerSlot,
   venueMapSlot,
+  passSlot,
   footerSlot,
   columns = 2,
   kind = 'concert',
@@ -193,6 +196,8 @@ export function OverviewTab({
           ) : null}
         </View>
       </SectionFrame>
+
+      {passSlot}
 
       {venueMapSlot}
 

@@ -41,6 +41,7 @@ const state: {
   status: Status | undefined;
   tickets: Ticket[];
   confirmation: Confirmation | null;
+  updates: unknown[];
   pendingOptions: { enabled?: boolean; refetchInterval?: number | false } | undefined;
   pendingMutations: Set<string>;
   calls: Array<[string, unknown]>;
@@ -50,6 +51,7 @@ const state: {
 } = {
   status: undefined,
   tickets: [],
+  updates: [],
   confirmation: null,
   pendingOptions: undefined,
   pendingMutations: new Set(),
@@ -100,7 +102,7 @@ mock.module('@/lib/trpc', {
             state.pendingOptions = opts;
             return {
               data: opts?.enabled
-                ? { tickets: state.tickets, confirmation: state.confirmation }
+                ? { tickets: state.tickets, updates: state.updates, confirmation: state.confirmation }
                 : undefined,
             };
           },
@@ -172,6 +174,7 @@ beforeEach(() => {
   cleanup();
   state.status = on;
   state.tickets = [];
+  state.updates = [];
   state.confirmation = null;
   state.pendingOptions = undefined;
   state.pendingMutations = new Set();
@@ -238,6 +241,21 @@ describe('TicketEmailsRow', () => {
     state.confirmation = null;
     rerender(<Mod.TicketEmailsRow />);
     assert.equal(detail(), 'Forwarding is off');
+  });
+
+  it('lists news about a show, each with its own page, and never a code', () => {
+    const about = { receivedAt: new Date(), headliner: 'North Coast', production_name: null, venue_name: 'The Independent' };
+    state.updates = [
+      { ...about, id: 'n1', kind: 'sale', hasCode: true },
+      { ...about, id: 'n2', kind: 'info', production_name: 'Come From Away' },
+    ];
+    const { getByTestId, getByRole, queryByTestId } = render(<Mod.TicketEmailsRow />);
+    fireEvent.click(getByRole('button', { name: /^Ticket emails/ }));
+    assert.equal(document.querySelector('.set-line__detail')?.textContent, '2 to review');
+    assert.match(getByTestId('forwarding-news').textContent ?? '', /North CoastPresale, The Independent/);
+    assert.equal(getByRole('link', { name: 'Review presale for North Coast' }).getAttribute('href'), '/add/news/n1');
+    assert.equal(getByRole('link', { name: 'Review venue message for Come From Away' }).getAttribute('href'), '/add/news/n2');
+    assert.equal(queryByTestId('forwarding-pending'), null);
   });
 
   it('arrives open from a link to it', () => {

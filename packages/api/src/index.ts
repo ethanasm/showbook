@@ -487,6 +487,7 @@ export {
 export type { DailySpendReport, UserSpend } from './spend-report';
 export { countersUsable } from './budget';
 export { pruneCarriedLimits, restoreLimitsOfNewUser } from './limit-carryover';
+export { pruneNews } from './show-news';
 export { createGroqClient } from './groq-client';
 export { logDailyLimitUsage, recordEmailsSent } from './limit-usage';
 export type { WithdrawalJob } from './job-queue';

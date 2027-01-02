@@ -162,6 +162,7 @@ export async function startStack() {
       JOURNEY_MODEL: modelPath,
       INBOUND_EMAIL_DOMAIN: 'in.journey.test',
       INBOUND_EMAIL_SECRET: MAIL_SECRET,
+      EMAIL_UPDATES: 'on',
       ...(process.env.JOURNEY_PLANS === '1' && {
         BILLING_MODE: 'test',
         ACCESS_POLICY: 'enforce',

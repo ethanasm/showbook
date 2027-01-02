@@ -25,6 +25,7 @@ export * from './signin-copy';
 export * from './photo-credit';
 export * from './import-review';
 export * from './show-alerts';
+export * from './news-review';
 export * from './sale-words';
 export * from './alert-words';
 export * from './notice-words';

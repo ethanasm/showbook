@@ -67,7 +67,7 @@ const NO_UPDATE: UpdateAnswer = {
   kind: 'none', headliner: null, production_name: null, venue_name: null, venue_city: null, date: null, time: null,
   program: null, code: null, opens_date: null, opens_time: null, closes_date: null, closes_time: null, time_zone: null,
   link: null, change: null, new_date: null, new_time: null, new_venue: null, refund_by_date: null, refund_by_time: null,
-  instructions: null, confidence: 'high',
+  instructions: null, doors_time: null, entrance: null, confidence: 'high',
 };
 
 let messageSeq = 0;
@@ -734,9 +734,10 @@ describe('email forwarding', () => {
       assert.deepEqual(row!.update.opens, { date: '2030-01-14', time: '10:00', zone: 'PT' });
       const [after] = await db.select().from(shows).where(eq(shows.id, saved.id));
       assert.deepEqual([after!.state, after!.date], ['watching', '2030-04-17']);
-      // Nothing to review yet: no screen shows these.
-      assert.deepEqual((await callerFor(id).emailForwarding.pending()).tickets, []);
-      assert.equal((await callerFor(id).emailForwarding.pendingCount()).count, 0);
+      const listed = await callerFor(id).emailForwarding.pending();
+      assert.deepEqual([listed.tickets.length, listed.updates.length], [0, 1]);
+      assert.ok(!JSON.stringify(listed).includes('SECRET27'), 'the list must not carry the code');
+      assert.equal((await callerFor(id).emailForwarding.pendingCount()).count, 1);
     });
 
     it('takes a show that moved as a change, never as a ticket for the new day', async () => {
@@ -989,6 +990,7 @@ describe('email forwarding', () => {
       const newBandId = byName.get('New Band')!.id;
       assert.deepEqual(await callerFor(stranger).emailForwarding.pending(), {
         tickets: [],
+        updates: [],
         confirmation: null,
       });
       assert.deepEqual(await callerFor(stranger).emailForwarding.importTickets({ ids: [newBandId] }), {

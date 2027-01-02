@@ -65,6 +65,12 @@ export async function activeFollowIds(db: Reader, userId: string, kind: FollowKi
   return countingIds(await followRows(db, userId, kind), limits?.[kind]);
 }
 
+/** How many more than Free Logbook keeps active, so there is something to choose. */
+export async function followsOver(db: Reader, userId: string): Promise<number> {
+  const over = async (kind: FollowKind) => Math.max(0, (await followRows(db, userId, kind)).length - FREE_FOLLOWS[kind]);
+  return (await over('artists')) + (await over('venues'));
+}
+
 export async function listFollows(db: Database, userId: string): Promise<FollowList> {
   const limits = await followLimits(db, userId);
   const list = async (kind: FollowKind): Promise<FollowedItem[]> => {

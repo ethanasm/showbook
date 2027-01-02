@@ -9,10 +9,11 @@ import { z } from 'zod';
 import { eq, showPasses } from '@showbook/db';
 import type { PlanStatus } from '@showbook/shared';
 import { getAccess } from '../access-policy';
+import { followsOver } from '../active-follows';
 import { accessPolicyOn } from '../billing/mode';
 import { inboundEmailConfig } from '../inbound-email/config';
 import { claimPass, confirmStart, lookAtTicket, passEmails, passShows, prepareSetlist } from '../show-pass';
-import { readSubscriptionStatus } from '../subscription';
+import { readStorePlans, readSubscriptionStatus } from '../subscription';
 import { protectedProcedure, router } from '../trpc';
 
 const planProcedure = protectedProcedure.use(({ next }) => {
@@ -39,6 +40,8 @@ export const passRouter = router({
       passEmails: pass ? await passEmails(ctx.db, userId) : 0,
       emailImport: inboundEmailConfig() !== null,
       subscription,
+      ...(await readStorePlans(ctx.db, userId)),
+      followsOver: access.tier === 'pro' ? 0 : await followsOver(ctx.db, userId),
     };
   }),
 

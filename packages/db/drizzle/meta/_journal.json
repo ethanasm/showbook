@@ -657,7 +657,14 @@
       "idx": 93,
       "version": "7",
       "when": 1798887600000,
-      "tag": "0093_show_notices",
+      "tag": "0093_saved_show_news",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798891200000,
+      "tag": "0094_show_notices",
       "breakpoints": true
     }
   ]
