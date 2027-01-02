@@ -49,6 +49,13 @@ describe('seatsAgree', () => {
     ['SEC 101 · ROW C · SEAT 4', 'Section 101, Row D, Seat 4', false],
     ['SEC 101 · ROW C · SEAT 5', 'Section 101, Row C, Seats 3, 4', false],
     ['SEAT 4', 'Row 4, Seat 9', false],
+    ['C 4', 'Row C, Seat 4', true],
+    ['Section 101, Row 5', 'Section 101, Seat 5', false],
+    ['Section 101, Row 5', 'Section 101, Row C, Seat 5', false],
+    ['Section 12, Row 4', 'Section 12, Row 8, Seat 4', false],
+    ['Balcony, Seat 4', 'Balcony, Row 4, Seat 9', false],
+    ['Section 101, Row 2, Seat 2', 'Section 101, Row 2, Seats 4, 5 (2 tickets)', false],
+    ['Section 101, Row 2, Seat 4', 'Section 101, Row 2, Seats 4, 5 (2 tickets)', true],
   ] as const) it(`${a} and ${b}: ${same}`, () => assert.deepEqual([seatsAgree(a, b), seatsAgree(b, a)], [same, same]));
 });
 

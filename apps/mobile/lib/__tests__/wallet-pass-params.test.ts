@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { InputMaxLength } from '@showbook/shared';
+
 import { formPatchFromParams } from '../addShow';
 import type { ParsedPass } from '../wallet/parse-pkpass';
 import { passFormParams, passFromParams, passRoute } from '../wallet/pass-params';
@@ -24,6 +26,8 @@ describe('Wallet pass params', () => {
     const { params } = passRoute({ ...PARSED, showDate: null, startTime: null, seat: null, kindHint: null });
     assert.deepEqual(Object.keys(passFromParams(params)), ['serialNumber', 'passTypeIdentifier', 'title', 'venueName']);
     assert.equal(passFromParams({ walletDate: '2027-02-31' }).date, undefined);
+    // Longer than the server takes.
+    assert.equal(passFromParams({ seatHint: 'x'.repeat(500) }).seat?.length, InputMaxLength.seat);
   });
 
   it('opens the form when there is nothing to match', () => {

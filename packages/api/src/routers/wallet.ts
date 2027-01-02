@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, sql } from 'drizzle-orm';
 import { child } from '@showbook/observability';
-import { shows, type Database, type EmailImportTicket } from '@showbook/db';
+import { venues, type Database, type EmailImportTicket } from '@showbook/db';
 import { InputMaxLength, isRealCalendarDate } from '@showbook/shared';
 import { router, protectedProcedure } from '../trpc';
 import { applyEdits, listingOf, reviewOf, ticketEditsSchema, type TicketEdits } from '../import-review';
 import { choiceSchema, saveTicket, ticketShow } from '../import-ticket';
+import { showWithPass } from '../saved-show-tickets';
 import { cleanTime } from '../ticket-match';
 
 const log = child({ component: 'api.wallet' });
@@ -44,19 +45,28 @@ async function ticketOf(db: Database, pass: Pass, edits?: TicketEdits): Promise<
     },
     edits,
   );
-  const { kind } = await listingOf(db, ticket);
-  const listed = kind === 'film' || kind === 'unknown' ? null : kind;
-  return { ...ticket, kind_hint: listed ?? pass.kind ?? 'concert' };
+  const listing = await listingOf(db, ticket);
+  const place = listing.venue ?? (await onlyVenueNamed(db, pass.venueName));
+  return {
+    ...ticket,
+    kind_hint: listing.kind ?? pass.kind ?? 'concert',
+    ...(place && { venue_name: place.name, venue_city: place.city, venue_state: place.stateRegion }),
+  };
+}
+
+/** A venue by that name, when it is the only one we know. Without its city a new show would get a venue of its own. */
+async function onlyVenueNamed(db: Database, name: string) {
+  const found = await db
+    .select({ name: venues.name, city: venues.city, stateRegion: venues.stateRegion })
+    .from(venues)
+    .where(and(sql`lower(${venues.name}) = lower(${name})`, sql`lower(${venues.city}) NOT LIKE 'unknown%'`))
+    .limit(2);
+  return found.length === 1 ? found[0]! : null;
 }
 
 async function review(db: Database, userId: string, { pass, edits, choice }: z.infer<typeof reviewInput>) {
   const ticket = await ticketOf(db, pass, edits);
-  const [saved] = await db
-    .select({ id: shows.id })
-    .from(shows)
-    .where(and(eq(shows.userId, userId), sql`${shows.sourceRefs}->'wallet'->>'serialNumber' = ${pass.serialNumber}`))
-    .orderBy(asc(shows.createdAt))
-    .limit(1);
+  const saved = await showWithPass(db, userId, pass.serialNumber);
   const result = await reviewOf(db, userId, ticket, saved?.id ?? choice);
   // This very pass is on a show whose day or place was changed since.
   if (saved && result.shows[0]?.id !== saved.id) return { open: false as const, status: 'imported' as const, showId: saved.id };
@@ -102,8 +112,8 @@ export const walletRouter = router({
               importedAt: new Date().toISOString(),
               // `shows.create` matches a pass itself otherwise, against the person's answer.
               reviewed: true,
-              ...(input.edits?.ticketCount && { countTyped: true }),
             },
+            ...(!input.edits?.ticketCount && { countUnsaid: true }),
             ...(time && { startTime: time }),
           },
         },

@@ -158,7 +158,7 @@ function composeSeat(ticket: NonNullable<PassJsonShape['eventTicket']>): string 
   const row = findFirstNonEmpty(fields, ROW_KEYS);
   const seat = findFirstNonEmpty(fields, SEAT_KEYS);
   const parts: string[] = [];
-  if (section) parts.push(/^\w{1,4}$/.test(section) ? `Section ${section}` : section);
+  if (section) parts.push(/\d|^(?!GA$)[A-Z]{1,2}$/i.test(section) ? `Section ${section}` : section);
   if (row) parts.push(`Row ${row}`);
   if (seat) parts.push(`Seat ${seat}`);
   if (parts.length > 0) return parts.join(' · ');

@@ -145,7 +145,7 @@ export function reviewHeader(review: TicketReview): ImportHeader {
                 : 'Have tickets',
     title: saved?.title ?? ticket.title,
     venue: saved?.venueName ?? ticket.venueName ?? 'Venue not given',
-    city: saved?.venueCity ?? ticket.venueCity,
+    city: saved ? saved.venueCity : (ticket.venueCity ?? (step === 'new' ? 'City not given' : null)),
     day: date ? reviewDay(date) : 'No date given',
     time: time ? reviewTime(time, zone) : step === 'time' ? 'Check the time' : 'Time not given',
   };
@@ -168,7 +168,7 @@ export function reviewCopy(review: TicketReview, source: TicketSource = 'email')
   const [show] = review.shows;
   const stays = show?.notes ? 'Your note stays. ' : '';
   const from = source === 'wallet' ? 'pass' : 'email';
-  const check = source === 'wallet' ? 'Check the showtime and your seat.' : 'Check the showtime and the total.';
+  const check = source === 'wallet' ? (review.ticket.seat ? 'Check the showtime and your seat.' : 'Check the showtime.') : 'Check the showtime and the total.';
   const { adds } = review;
   const gap = adds.price ? `${reviewPrice(adds.price)} is added to your spending. ` : hasAdds(review) ? 'Only the gaps are filled in. ' : '';
   switch (review.step) {

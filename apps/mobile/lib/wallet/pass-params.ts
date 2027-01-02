@@ -4,7 +4,7 @@
  * reads the same names.
  */
 
-import { isRealCalendarDate, type TicketDraftEdits } from '@showbook/shared';
+import { InputMaxLength, isRealCalendarDate, type TicketDraftEdits } from '@showbook/shared';
 
 import { paramString, type FormParams } from '../addShow';
 import type { ParsedPass, PassKind } from './parse-pkpass';
@@ -46,12 +46,12 @@ export function passFromParams(params: FormParams): PassTicket {
   const kind = said('kindHint', 20);
   const date = said('walletDate', 10);
   const time = said('walletTime', 5);
-  const seat = said('seatHint', 200);
+  const seat = said('seatHint', InputMaxLength.seat);
   return {
     serialNumber: said('walletSerial', 256),
     passTypeIdentifier: said('walletPassType', 256),
-    title: said('headliner', 200),
-    venueName: said('venueHint', 200),
+    title: said('headliner', InputMaxLength.performerName),
+    venueName: said('venueHint', InputMaxLength.venueName),
     ...(KINDS.includes(kind) && { kind: kind as PassKind }),
     ...(isRealCalendarDate(date) && { date }),
     ...(/^([01]\d|2[0-3]):[0-5]\d$/.test(time) && { time }),

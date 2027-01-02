@@ -27,7 +27,7 @@ export interface SavedShow {
   seat: string | null;
   pricePaid: string | null;
   ticketCount: number;
-  /** It came from a Wallet pass, which doesn't say how many were bought. */
+  /** Its seat came from a Wallet pass, which doesn't say how many were bought. */
   countUnsaid?: boolean;
 }
 
@@ -61,21 +61,44 @@ export function nameKey(value: string | null | undefined): string {
     .replace(/^the (?=\S)/, '');
 }
 
-const seatWords = (seat: string): string[] =>
-  nameKey(seat)
-    .split(' ')
-    .filter((word) => !/^(sec|sect|section|row|seats?)$/.test(word));
+interface SeatParts {
+  section: string;
+  row: string;
+  seats: string[];
+  /** All of it, for a seat that doesn't say what its words are. */
+  words: string;
+  labelled: boolean;
+}
+
+function seatParts(seat: string): SeatParts {
+  const parts = { section: [] as string[], row: [] as string[], seats: [] as string[] };
+  let at: keyof typeof parts = 'section';
+  let labelled = false;
+  // "(2 tickets)" is no seat.
+  for (const word of nameKey(seat.replace(/\([^)]*\)/g, ' ').replace(/\d+ tickets?\b/gi, ' ')).split(' ')) {
+    const label = /^(sec|sect|section)$/.test(word) ? 'section' : word === 'row' ? 'row' : /^seats?$/.test(word) ? 'seats' : null;
+    if (label) {
+      at = label;
+      labelled ||= label !== 'section';
+      continue;
+    }
+    parts[at].push(word);
+    // A row is one word: in "Row C 4" the 4 is the seat.
+    if (at === 'row') at = 'seats';
+  }
+  const { section, row, seats } = parts;
+  return { section: section.join(' '), row: row.join(' '), seats, words: [...section, ...row, ...seats].join(' '), labelled };
+}
 
 /**
  * Whether two sources mean the same seat: "SEC Orchestra · ROW C · SEAT 4" on a
  * pass is "Orchestra, Row C, Seat 4" on a receipt, and one of its "Seats 4, 5".
  */
 export function seatsAgree(a: string, b: string): boolean {
-  const [few, many] = [seatWords(a), seatWords(b)].sort((x, y) => x.length - y.length) as [string[], string[]];
-  if (few.join(' ') === many.join(' ')) return true;
-  const place = few.slice(0, -1);
-  // A number with nothing to say where it is could be a row as well as a seat.
-  return place.length > 0 && place.every((word, i) => word === many[i]) && many.slice(place.length).includes(few.at(-1)!);
+  const [x, y] = [seatParts(a), seatParts(b)];
+  if (!x.labelled || !y.labelled) return x.words === y.words;
+  if (x.section !== y.section || x.row !== y.row || Boolean(x.seats.length) !== Boolean(y.seats.length)) return false;
+  return x.seats.every((seat) => y.seats.includes(seat)) || y.seats.every((seat) => x.seats.includes(seat));
 }
 
 /** HH:MM on a 24-hour clock, or null for anything else. */

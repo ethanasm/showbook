@@ -81,12 +81,19 @@ export interface ReviewShow {
 interface Listing {
   /** Earliest first. */
   times: { time: string; timeZone: string | null }[];
-  kind: (typeof announcements.$inferSelect)['kind'] | null;
+  /** Null where the listings disagree or don't say. */
+  kind: EmailImportTicket['kind_hint'];
+  venue: { name: string; city: string; stateRegion: string | null } | null;
+}
+
+/** The one thing they all say, or null. */
+function agreed<T>(values: T[]): T | null {
+  return new Set(values.map((value) => JSON.stringify(value))).size === 1 ? values[0]! : null;
 }
 
 /** What is listed for this ticket's show on its day. */
 export async function listingOf(db: Database, ticket: EmailImportTicket): Promise<Listing> {
-  if (!ticket.date) return { times: [], kind: null };
+  if (!ticket.date) return { times: [], kind: null, venue: null };
   const said = [ticket.headliner, ticket.production_name].map(nameKey).filter(Boolean);
   const rows = await db
     .select({
@@ -97,22 +104,25 @@ export async function listingOf(db: Database, ticket: EmailImportTicket): Promis
       production: announcements.productionName,
       venue: venues.name,
       city: venues.city,
+      stateRegion: venues.stateRegion,
     })
     .from(performances)
     .innerJoin(announcements, eq(announcements.id, performances.announcementId))
     .innerJoin(venues, eq(venues.id, performances.venueId))
     .where(and(eq(performances.localDate, ticket.date), ne(performances.status, 'cancelled')));
   const times = new Map<string, string | null>();
-  let kind: Listing['kind'] = null;
+  const kinds: NonNullable<Listing['kind']>[] = [];
+  const places: NonNullable<Listing['venue']>[] = [];
   for (const row of rows) {
     const time = cleanTime(row.time);
     const named = [row.headliner, row.production].some((name) => said.includes(nameKey(name)));
     const there = fitVenue({ name: row.venue, city: row.city }, { name: ticket.venue_name, city: ticket.venue_city });
     if (!named || there !== 'yes') continue;
-    kind = row.kind;
+    if (row.kind !== 'unknown' && row.kind !== 'film') kinds.push(row.kind);
+    places.push({ name: row.venue, city: row.city, stateRegion: row.stateRegion });
     if (time) times.set(time, row.timeZone);
   }
-  return { times: [...times].map(([time, timeZone]) => ({ time, timeZone })).sort((a, b) => a.time.localeCompare(b.time)), kind };
+  return { times: [...times].map(([time, timeZone]) => ({ time, timeZone })).sort((a, b) => a.time.localeCompare(b.time)), kind: agreed(kinds), venue: agreed(places) };
 }
 
 /**

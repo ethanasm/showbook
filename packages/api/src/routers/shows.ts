@@ -33,7 +33,7 @@ import {
 import { runForTarget } from '../cost-actor';
 import { extendPass } from '../show-pass';
 import { backfillVenuePlace } from '../venue-places';
-import { addToSavedShow, savedShows, type LineupAct } from '../saved-show-tickets';
+import { addToSavedShow, hasPass, passSerial, savedShows, showWithPass, type LineupAct } from '../saved-show-tickets';
 import { assertUnderShowCap } from '../show-cap';
 import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
@@ -588,7 +588,7 @@ export const showsRouter = router({
         .where(
           and(
             eq(shows.userId, userId),
-            sql`${shows.sourceRefs}->'wallet'->>'serialNumber' = ${input.serialNumber}`,
+            hasPass(input.serialNumber),
           ),
         )
         .limit(1);
@@ -694,8 +694,11 @@ export const showsRouter = router({
 
       // A ticket from Gmail or Apple Wallet goes on the show it is for, when
       // that is certain. Done here so the phone apps already out there do it too.
-      // A pass from the review screen was matched there (`wallet.save`).
-      if (input.sourceRefs?.gmail || (input.sourceRefs?.wallet && !input.sourceRefs.wallet.reviewed)) {
+      // A pass from the review screen was matched there (`wallet.save`), and one
+      // that is on a show already stays on it, whatever day that has by now.
+      const serial = passSerial(input.sourceRefs);
+      const known = serial ? await showWithPass(ctx.db, userId, serial) : null;
+      if (known || input.sourceRefs?.gmail || (input.sourceRefs?.wallet && !input.sourceRefs.wallet.reviewed)) {
         const ticket = {
           headliner: input.headliner.name,
           production_name: input.productionName ?? null,
@@ -705,7 +708,9 @@ export const showsRouter = router({
           time: typeof input.sourceRefs.startTime === 'string' ? input.sourceRefs.startTime : null,
           seat: input.seat ?? null,
         };
-        const match = matchTicket(ticket, await savedShows(ctx.db, userId, [input.date]));
+        const match = known
+          ? { kind: 'match' as const, show: known }
+          : matchTicket(ticket, await savedShows(ctx.db, userId, [input.date]));
         const lineup: LineupAct[] = [];
         for (const p of (match.kind === 'match' && input.performers) || []) {
           const { performer } = await matchOrCreatePerformer(p);

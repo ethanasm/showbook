@@ -4,7 +4,7 @@
  * passes.
  */
 
-import { and, eq, exists, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, eq, exists, gte, inArray, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
   performances,
@@ -48,15 +48,44 @@ export function ticketValues(ticket: Pick<EmailImportTicket, 'seat' | 'price' | 
   };
 }
 
-function countUnsaid(sourceRefs: unknown): boolean {
-  const wallet = (sourceRefs as { wallet?: { countTyped?: boolean } } | null)?.wallet;
-  return Boolean(wallet) && !wallet?.countTyped;
+/** The shows a Wallet pass is on. An order for two is two passes on one show. */
+export const hasPass = (serialNumber: string) =>
+  sql`(${shows.sourceRefs}->'wallet'->>'serialNumber' = ${serialNumber}::text OR ${shows.sourceRefs}->'walletSerials' ? ${serialNumber}::text)`;
+
+interface TicketRefs {
+  wallet?: { serialNumber?: unknown };
+  /** The passes after the first. */
+  walletSerials?: string[];
+  /** The ticket says nothing about how many there are. */
+  countUnsaid?: boolean;
+  startTime?: string;
+}
+
+/** The serial number of the pass a ticket came from. */
+export function passSerial(sourceRefs: unknown): string | null {
+  const serial = (sourceRefs as TicketRefs | null)?.wallet?.serialNumber;
+  return typeof serial === 'string' && serial ? serial : null;
 }
 
 /** The user's shows that a ticket for one of these days could be for. */
-export async function savedShows(db: Database, userId: string, dates: string[]): Promise<SavedShow[]> {
-  if (dates.length === 0) return [];
+export const savedShows = async (db: Database, userId: string, dates: string[]): Promise<SavedShow[]> =>
+  dates.length === 0 ? [] : loadSaved(db, userId, onDays(dates));
+
+/** The show this very pass is on, whatever day it has by now. */
+export async function showWithPass(db: Database, userId: string, serialNumber: string): Promise<SavedShow | null> {
+  return (await loadSaved(db, userId, hasPass(serialNumber)))[0] ?? null;
+}
+
+function onDays(dates: string[]) {
   const sorted = [...dates].sort();
+  return or(
+    inArray(shows.date, dates),
+    and(eq(shows.kind, 'festival'), lte(shows.date, sorted.at(-1)!), gte(shows.endDate, sorted[0]!)),
+    and(isNull(shows.date), eq(shows.state, 'watching')),
+  );
+}
+
+async function loadSaved(db: Database, userId: string, which: SQL | undefined): Promise<SavedShow[]> {
   const other = alias(performances, 'other');
   const rows = await db
     .select({
@@ -106,16 +135,8 @@ export async function savedShows(db: Database, userId: string, dates: string[]):
       and(eq(showPerformers.showId, shows.id), eq(showPerformers.role, 'headliner')),
     )
     .leftJoin(performers, eq(performers.id, showPerformers.performerId))
-    .where(
-      and(
-        eq(shows.userId, userId),
-        or(
-          inArray(shows.date, dates),
-          and(eq(shows.kind, 'festival'), lte(shows.date, sorted.at(-1)!), gte(shows.endDate, sorted[0]!)),
-          and(isNull(shows.date), eq(shows.state, 'watching')),
-        ),
-      ),
-    );
+    .where(and(eq(shows.userId, userId), which))
+    .orderBy(shows.createdAt);
 
   const byId = new Map<string, SavedShow>();
   for (const { headliner, productionName, performanceTime, sourceRefs, ...row } of rows) {
@@ -124,7 +145,7 @@ export async function savedShows(db: Database, userId: string, dates: string[]):
       time: cleanTime(performanceTime ?? (sourceRefs as { startTime?: string } | null)?.startTime),
       production: productionName,
       headliners: [],
-      countUnsaid: countUnsaid(sourceRefs),
+      countUnsaid: (sourceRefs as TicketRefs | null)?.countUnsaid === true,
     };
     if (headliner) show.headliners.push(headliner);
     byId.set(row.id, show);
@@ -169,6 +190,12 @@ export async function addToSavedShow(
   lineup: LineupAct[] = [],
 ): Promise<boolean> {
   const adds = ticketAdds(show, input);
+  const { countUnsaid, ...given } = (input.sourceRefs ?? {}) as TicketRefs;
+  // Only where the pass brings the seat. A count next to a seat of their own is theirs.
+  const refs: TicketRefs = { ...given, ...(countUnsaid && adds.seat && !show.pricePaid && show.ticketCount === 1 && { countUnsaid }) };
+  // The ticket's start was for its own day, and the show has moved since.
+  if (show.date && !show.endDate && show.date !== input.date) delete refs.startTime;
+  const serial = passSerial(refs);
   const notes = input.notes?.trim() || null;
   const typedEnd = show.kind === 'festival' ? input.endDate : undefined;
   const state = deriveShowState({
@@ -208,9 +235,12 @@ export async function addToSavedShow(
         ...(typedEnd && { endDate: sql`coalesce(${shows.endDate}, greatest(${shows.date}, ${typedEnd}::date))` }),
         // What the show came from first stays: the Wallet import reads it. Only a
         // start typed by hand (`confirmStart`) gives way to the ticket's own.
-        sourceRefs: sql`${JSON.stringify(input.sourceRefs)}::jsonb || (coalesce(${shows.sourceRefs}, '{}'::jsonb) - CASE
-          WHEN ${shows.sourceRefs}->>'startTimeTyped' = 'true' AND ${JSON.stringify(input.sourceRefs)}::jsonb ? 'startTime'
-          THEN ARRAY['startTime', 'startTimeTyped'] ELSE ARRAY[]::text[] END)`,
+        sourceRefs: sql`${JSON.stringify(refs)}::jsonb || (coalesce(${shows.sourceRefs}, '{}'::jsonb) - CASE
+          WHEN ${shows.sourceRefs}->>'startTimeTyped' = 'true' AND ${JSON.stringify(refs)}::jsonb ? 'startTime'
+          THEN ARRAY['startTime', 'startTimeTyped'] ELSE ARRAY[]::text[] END)
+          || CASE WHEN ${serial}::text IS NOT NULL AND ${shows.sourceRefs}->'wallet' IS NOT NULL AND NOT coalesce(${hasPass(serial ?? '')}, false)
+          THEN jsonb_build_object('walletSerials', coalesce(${shows.sourceRefs}->'walletSerials', '[]'::jsonb) || to_jsonb(${serial}::text))
+          ELSE '{}'::jsonb END`,
         updatedAt: new Date(),
       })
       .where(

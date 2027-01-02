@@ -346,7 +346,8 @@ An Apple Wallet pass shared to the phone app gets the same page, at
 `wallet.review` and `wallet.save` (`packages/api/src/routers/wallet.ts`) use the
 same rules and the same `seen` check. Nothing waits on the server, so Cancel
 drops it and the pass can be shared again. A pass is recognised by its serial
-number: shared again it is always for the show it is on, and where that show has
+number, kept for every pass of an order (`walletSerials`): shared again, here or
+through the form, it is always for the show it is on, and where that show has
 another day by now, the page only points to it. A pass doesn't say the total or
 how many tickets were bought, so a receipt that comes later fills in both, once.
 Seats are compared without their words ("SEC 101 · ROW C · SEAT 4" is "Section

@@ -7,7 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { eq, like } from 'drizzle-orm';
-import { announcements, db, emailImports, shows, users } from '@showbook/db';
+import { announcements, db, emailImports, shows, users, venues } from '@showbook/db';
 import type { TicketEdits } from '../import-review';
 import { recordPerformance } from '../performances';
 import { callerFor, cleanupByPrefix, createTestUser, createTestVenue, fakeUuid } from './_test-helpers';
@@ -142,6 +142,50 @@ describe('reviewing a Wallet ticket', () => {
     );
   });
 
+  it('saves a new show at the venue that is listed, or the only one by that name', async () => {
+    const { open, save, saved } = await setUp('venue');
+    const review = await open();
+    assert.equal(review.ticket.venueCity, 'New York');
+    await save(review.seen);
+    const unlisted = { serialNumber: 'w-later', date: '2031-06-01' };
+    await save((await open(unlisted)).seen, unlisted);
+    assert.deepEqual((await saved()).map((s) => s.venueId), [VENUE, VENUE]);
+    // Two by that name: nothing says which.
+    await createTestVenue({ id: fakeUuid(PREFIX, 'twin'), name: VENUE_NAME, city: 'Chicago' });
+    assert.equal((await open({ serialNumber: 'w-x', date: '2031-06-02' })).ticket.venueCity, null);
+    assert.equal((await open({ serialNumber: 'w-y' })).ticket.venueCity, 'New York');
+    await db.delete(venues).where(eq(venues.id, fakeUuid(PREFIX, 'twin')));
+  });
+
+  it('knows both passes of an order, wherever the show moves', async () => {
+    const { api, watch, open, save, saved } = await setUp('order');
+    const showId = await watch();
+    await save((await open()).seen);
+    const second = { serialNumber: 'w-seat-5', seat: 'SEC Orchestra · ROW C · SEAT 5' };
+    const differs = await open(second);
+    assert.deepEqual([differs.step, differs.known], ['differs', false]);
+    for (let sent = 0; sent < 2; sent++) await save((await open(second)).seen, second);
+    assert.equal((await open(second)).known, true);
+    const refs = (await saved())[0]?.sourceRefs as { wallet: { serialNumber: string }; walletSerials: string[] };
+    assert.deepEqual([refs.wallet.serialNumber, refs.walletSerials], ['w-evening', ['w-seat-5']]);
+
+    // What editing the day does to the start the ticket gave.
+    const { startTime: _old, ...moved } = refs as typeof refs & { startTime?: string };
+    await db.update(shows).set({ date: '2031-03-01', performanceId: null, sourceRefs: moved }).where(eq(shows.id, showId));
+    for (const pass of [PASS, { ...PASS, ...second }]) {
+      assert.deepEqual(await api.wallet.review({ pass }), { open: false, status: 'imported', showId });
+      assert.deepEqual(await api.shows.findByWalletSerial({ serialNumber: pass.serialNumber }), { id: showId });
+      // The Add form, filled in by hand: another title, and the pass's own day.
+      const byHand = await api.shows.create({
+        kind: 'theatre', headliner: { name: `${TITLE} (by hand)` }, venue: { name: VENUE_NAME, city: 'New York' }, date: DAY, ticketCount: 1,
+        hasTickets: true, sourceRefs: { wallet: { serialNumber: pass.serialNumber }, startTime: '19:00' },
+      });
+      assert.equal(byHand?.id, showId);
+    }
+    const [show, ...more] = await saved();
+    assert.deepEqual([show?.date, more.length, 'startTime' in (show?.sourceRefs as object)], ['2031-03-01', 0, false]);
+  });
+
   it('asks for a day and a start the pass does not give', async () => {
     const { watch, open } = await setUp('gaps');
     await watch();
@@ -200,5 +244,10 @@ describe('reviewing a Wallet ticket', () => {
     await save((await open({}, edits)).seen, {}, { edits });
     const { review } = await receipt();
     assert.deepEqual([review.step, review.adds.ticketCount, review.result.ticketCount], ['differs', undefined, 1]);
+
+    const own = await setUp('own-count');
+    await own.watch({ state: 'ticketed', seat: SEAT });
+    await own.save((await own.open()).seen);
+    assert.equal((await own.receipt()).review.adds.ticketCount, undefined);
   });
 });

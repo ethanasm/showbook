@@ -22,6 +22,7 @@ import {
   formatClockTime,
   hasAdds,
   IMPORT_WORDS,
+  InputMaxLength,
   movesShow,
   reviewCopy,
   reviewDetails,
@@ -243,7 +244,7 @@ export function TicketReviewPage({
       return <EditForm review={review} onCancel={() => setMode('review')} onSave={change} />;
     }
     if (picking) return <TimePicker review={review} busy={busy} later={later} onLater={leave} onPick={(time) => change({ time })} onOther={() => setMode('edit')} />;
-    if (review.step === 'date') return <DateForm busy={busy} later={later} onLater={leave} onSave={(date) => change({ date })} />;
+    if (review.step === 'date') return <DateForm busy={busy} missing={intake.source === 'wallet' ? 'Enter the date.' : 'Enter the date, or decide later.'} later={later} onLater={leave} onSave={(date) => change({ date })} />;
     if (review.step === 'which') return <ShowPicker review={review} busy={busy} later={later} onLater={leave} onPick={decide} />;
     return (
       <>
@@ -441,11 +442,14 @@ function TimePicker({
 function DateForm({
   busy,
   onSave,
+  missing,
   later,
   onLater,
 }: {
   busy: boolean;
   onSave: (date: string) => void;
+  /** Said when it is left empty. */
+  missing: string;
   later: string;
   onLater: () => void;
 }): React.JSX.Element {
@@ -462,7 +466,7 @@ function DateForm({
           disabled={busy}
           onPress={() => {
             const iso = normalizeDateInput(date);
-            const problem = iso ? validateShowDate(iso) : later === IMPORT_WORDS.later ? 'Enter the date, or decide later.' : 'Enter the date.';
+            const problem = iso ? validateShowDate(iso) : missing;
             setError(problem ?? undefined);
             if (!problem) onSave(iso);
           }}
@@ -508,7 +512,7 @@ function EditForm({
         label="Seat"
         value={draft.seat}
         onChangeText={set('seat')}
-        maxLength={200}
+        maxLength={InputMaxLength.seat}
         testID="import-edit-seat"
       />
       <View style={styles.pair}>
