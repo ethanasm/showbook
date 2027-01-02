@@ -7,7 +7,7 @@ test('demo: open it, look around, get refused on a write, leave', async ({ page 
   await page.getByRole('button', { name: 'Try the demo' }).click();
   await page.waitForURL('**/home');
   const banner = page.getByRole('complementary', { name: 'Demo' });
-  await expect(banner).toContainText("Changes aren't saved");
+  await expect(banner).toContainText("Changes won't be saved");
   await expect(page.getByText(/^Last \d+ of \d+$/)).toBeVisible();
 
   // A past show stays past, so this doesn't depend on today's date.
@@ -28,7 +28,7 @@ test('demo: open it, look around, get refused on a write, leave', async ({ page 
   await page.getByRole('button', { name: /follow/i }).first().click();
   await expect(page.getByText("This is the demo, so changes aren't saved.", { exact: false })).toBeVisible();
 
-  await banner.getByRole('button', { name: 'Sign in to start your own' }).click();
+  await banner.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
   await page.goto('/home');
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);

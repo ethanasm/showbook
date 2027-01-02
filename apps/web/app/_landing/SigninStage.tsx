@@ -116,7 +116,7 @@ export function SigninStage() {
             <p>Waxahatchee</p>
             <small>Just announced</small>
           </div>
-          <span className="signin-art__save">Save</span>
+          <span className="signin-art__save">Watch</span>
         </div>
         <div className="signin-art__countdown" data-art="countdown">
           <b>15</b>days to go

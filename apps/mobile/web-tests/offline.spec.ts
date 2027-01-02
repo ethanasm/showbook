@@ -87,7 +87,7 @@ test.describe('offline mode', () => {
   }) => {
     await signInViaShim(page, 'showbook-demo');
     await page.goto('/');
-    const demo = page.getByText("You're in the demo. Changes aren't saved.");
+    const demo = page.getByText("Demo · Changes won't be saved.");
     await expect(demo).toBeVisible({ timeout: 15_000 });
     await flipNetworkOffline(page);
     const offline = page.getByText("You're offline", { exact: true });

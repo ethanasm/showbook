@@ -147,7 +147,7 @@ describe('showRowStatusText', () => {
   });
 
   it('falls back to the state chip word, nothing for a past show', () => {
-    assert.equal(showRowStatusText('watching'), 'Saved');
+    assert.equal(showRowStatusText('watching'), 'Watching');
     assert.equal(showRowStatusText('ticketed', null), 'Have tickets');
     assert.equal(showRowStatusText('past'), '');
   });

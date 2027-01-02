@@ -93,7 +93,7 @@ Examples:
 **Discover:**
 - Followed tab with announcements grouped by venue
 - Near You tab
-- Saved state (after tapping Save)
+- Watching state (after tapping Watch), with Undo
 - Empty state (no followed venues)
 
 **Map:**
@@ -366,7 +366,7 @@ When an agent takes a screenshot, it should check against these design rules fro
 **State rendering in Shows list:**
 - Past: solid kind-color left bar, no chip
 - Ticketed: reads "Have tickets"
-- Watching: reads "Saved"
+- Watching: reads "Watching"
 
 **Marquee Gold accent:**
 - Light mode: #E5A800

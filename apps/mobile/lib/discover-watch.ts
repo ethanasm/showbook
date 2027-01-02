@@ -53,6 +53,7 @@ export function useSavedShows(enabled: boolean): ReadonlyMap<string, SavedShow> 
   );
 }
 
+/** Resolves true once the server has made the change, which Undo needs. */
 export type WatchToggle = (
   announcementId: string,
   currentlyWatching: boolean,
@@ -61,7 +62,13 @@ export type WatchToggle = (
    * sure yet". It saves or moves the show even when it is already watched.
    */
   pick?: { performanceId: string | null },
-) => Promise<void>;
+) => Promise<WatchResult>;
+
+/**
+ * False when nothing changed on the server (yet). `restorable` is false when
+ * the show that went held something watching it again wouldn't bring back.
+ */
+export type WatchResult = false | { restorable: boolean };
 
 export const performancesCacheKey = (announcementId: string) =>
   ['mobile', 'discover', 'performances', announcementId] as const;
@@ -80,13 +87,14 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
   return React.useCallback(
     async (announcementId, watching, pick) => {
       const currentlyWatching = watching && !pick;
+      let changed: WatchResult = { restorable: true };
       try {
         // Stop a refetch already in flight from landing on top of the
         // optimistic write. Awaited because cancelling also restores the
         // query's pre-fetch data.
         const session = cacheSession();
         await queryClient.cancelQueries({ queryKey: WATCHED_IDS_CACHE_KEY });
-        if (cacheSession() !== session) return;
+        if (cacheSession() !== session) return false;
         await runOptimisticMutation<
           { announcementId: string; performanceId?: string | null },
           readonly string[] | null,
@@ -100,10 +108,13 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
             const result = await utils.client.discover.unwatchlist.mutate(input);
             // Marked as ticketed since this list loaded: the show stays.
             if (result.success === false) {
+              changed = false;
               showToast({
                 kind: 'info',
                 text: 'You have tickets for this one, so it stays in your shows.',
               });
+            } else {
+              changed = { restorable: result.restorable !== false };
             }
             return result;
           },
@@ -146,13 +157,14 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
             onReconcile?.();
           },
         });
+        return changed;
       } catch (err) {
         // The server said no, so it isn't waiting to be sent.
         if (pick && isTerminal(err)) {
           void queryClient.invalidateQueries({ queryKey: performancesCacheKey(announcementId) });
           const { message, data } = err as { message: string; data?: { code?: string } };
           showToast({ kind: 'error', text: data?.code === 'BAD_REQUEST' ? message : "That didn't save." });
-          return;
+          return false;
         }
         showToast({
           kind: 'info',
@@ -160,6 +172,7 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
             ? "We'll remove it when you're back online."
             : "We'll save it when you're back online.",
         });
+        return false;
       }
     },
     [utils, queryClient, showToast, onReconcile],

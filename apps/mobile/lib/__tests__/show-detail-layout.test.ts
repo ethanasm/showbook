@@ -98,7 +98,7 @@ describe('cell labels', () => {
   it('names the state', () => {
     assert.equal(stateLabel(true, 'ticketed'), 'Went');
     assert.equal(stateLabel(false, 'ticketed'), 'Have tickets');
-    assert.equal(stateLabel(false, 'watching'), 'Saved');
+    assert.equal(stateLabel(false, 'watching'), 'Watching');
   });
   it('prints the price with a per-ticket line', () => {
     assert.deepEqual(paidCell('142', 2), { value: '$142.00', sub: '$71.00 each' });

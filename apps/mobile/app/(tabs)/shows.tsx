@@ -1163,7 +1163,7 @@ function CalendarView({
             {calendarMode === 'year' ? String(cursor.year) : `${MONTH_LONG[cursor.month]} ${cursor.year}`}
           </Text>
           <Text style={[styles.monthCount, { color: colors.muted }]}>
-            {counts.past} went · {counts.ticketed} have tickets · {counts.watching} saved
+            {counts.past} went · {counts.ticketed} have tickets · {counts.watching} watching
           </Text>
         </View>
         {navButton(

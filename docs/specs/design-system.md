@@ -35,6 +35,7 @@ Rules that hold everywhere:
 | `--faint` / `faint` | `#9299A6` | `#6B7180` |
 | `--rule` / `rule` | `#E6E8EC` | `#2B2E37` |
 | `--rule-strong` / `ruleStrong` | `#DDE0E6` | `#343741` |
+| `--control-line` / `controlLine` (outlined buttons, 3:1) | `#858A96` | `#747989` |
 | `--rule-faint` | `#EEF0F3` | `#262830` |
 | `--float` / `float` (new: popovers, sheets) | `#FFFFFF` | `#262830` |
 | `--accent` / `accent` | `#FFD166` | `#FFD166` |
@@ -144,7 +145,7 @@ Per screen:
 | Screen | compact | medium | expanded | wide |
 |:--|:--|:--|:--|:--|
 | Home | Ticket stacks stub under body; day strip scrolls sideways; one column | Ticket side by side; lists in two columns | Two columns: ticket and day strip, then lists | As drawn |
-| Discover | Row: date tile, text, Watch, more button; All, New and the Venue, Artist and Region menus in one row that scrolls sideways, each menu a sheet; Following opens as a full sheet | Same, list capped at 720 | Following panel opens as a 360 side panel over the list | Following panel sits beside the list |
+| Discover | One date heading per day; row: act, venue, sale status, and Watch as its only button, a tap anywhere else opens the details in a sheet; one Filters button opens every filter in a sheet; Following opens as a full sheet | Same, list capped at 720 | Following panel opens as a 360 side panel over the list | Following panel sits beside the list |
 | Shows list | Cards as on mobile; Upcoming and Past segment full width; view toggle and Import in a second row | Rows with venue on a second line | Rows with a venue column, no relative-time column | As drawn, five columns |
 | Shows calendar | Month grid with dots, selected day list below | Grid with event labels; month list below | Grid plus side list | As drawn |
 | Shows stats | Tiles two up; one card per row | Tiles four up; cards two up | As drawn | As drawn |
