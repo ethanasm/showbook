@@ -41,7 +41,7 @@ export const GMAIL_AUTO_FORWARD_STEPS: readonly string[] = [
 ];
 
 export const GROQ_DISCLOSURE =
-  'Turning this on gives you a private address. Mail you forward to it is sent to Groq, a third-party AI provider, to pull out the ticket details. Showbook keeps the details it finds, not the email.';
+  'Turning this on gives you a private address. Mail you forward to it is sent to Groq, a third-party AI provider, to pull out ticket details, presale times and codes, and news from the venue. Showbook keeps what it finds, not the email.';
 
 /**
  * The Ticket emails row on Me: its second line and the screen it opens. A

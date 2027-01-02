@@ -58,11 +58,14 @@ export function ImportTicketCard({
 export function ImportNote({
   Icon,
   title,
+  label = title,
   text,
   tone,
 }: {
   Icon: LucideIcon;
-  title: string;
+  title?: string;
+  /** What it is, for VoiceOver, where the icon says it on screen. */
+  label?: string;
   text: string;
   tone?: 'ok' | 'check';
 }): React.JSX.Element {
@@ -72,10 +75,10 @@ export function ImportNote({
   const fill =
     tone === 'ok' ? `${colors.positive}29` : tone === 'check' ? colors.accentFaded : colors.surfaceRaised;
   return (
-    <View style={[styles.note, { backgroundColor: fill }]}>
+    <View accessible accessibilityLabel={[label, text].filter(Boolean).join(': ')} style={[styles.note, { backgroundColor: fill }]}>
       <Icon size={20} color={ink} strokeWidth={2} />
       <View style={styles.grow}>
-        <Text style={[styles.strong, { color: ink }]}>{title}</Text>
+        {title ? <Text style={[styles.strong, { color: ink }]}>{title}</Text> : null}
         <Text style={[styles.text, { color: ink }]}>{text}</Text>
       </View>
     </View>

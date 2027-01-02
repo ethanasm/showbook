@@ -1,5 +1,6 @@
 /**
- * The words of the forwarded-ticket review, for the website and the phone.
+ * The words of the ticket review, for the website and the phone: an email that
+ * was forwarded, or a pass shared from Apple Wallet.
  * What each step means is decided in `packages/api/src/import-review.ts`.
  */
 
@@ -11,6 +12,7 @@ import { parseLocalDate } from './utils/dates';
 export interface ReviewedShow {
   id: string;
   state: 'watching' | 'ticketed' | 'past';
+  kind?: string;
   title: string;
   venueName: string | null;
   venueCity: string | null;
@@ -59,6 +61,10 @@ export const IMPORT_WORDS = {
   unlistedTime: 'Another time',
   different: 'This is a different show',
   source: 'Email you forwarded',
+  wallet: 'Apple Wallet',
+  walletSource: 'Read on this device',
+  byHand: 'Enter details by hand',
+  otherKind: 'Change the show, venue or type',
   inEmail: 'This ticket says',
   editIntro: 'Only what Showbook saves changes. Your ticket stays as issued.',
   closed: 'This ticket was already taken care of',
@@ -139,7 +145,7 @@ export function reviewHeader(review: TicketReview): ImportHeader {
                 : 'Have tickets',
     title: saved?.title ?? ticket.title,
     venue: saved?.venueName ?? ticket.venueName ?? 'Venue not given',
-    city: saved?.venueCity ?? ticket.venueCity,
+    city: saved ? saved.venueCity : (ticket.venueCity ?? (step === 'new' ? 'City not given' : null)),
     day: date ? reviewDay(date) : 'No date given',
     time: time ? reviewTime(time, zone) : step === 'time' ? 'Check the time' : 'Time not given',
   };
@@ -148,8 +154,11 @@ export function reviewHeader(review: TicketReview): ImportHeader {
 /** Saving fills a gap in the saved show. */
 export const hasAdds = ({ adds }: Pick<TicketReview, 'adds'>): boolean => Boolean(adds.seat || adds.price || adds.ticketCount);
 
+/** Where the ticket came from. */
+export type TicketSource = 'email' | 'wallet';
+
 /** The heading, what will happen, and the button that does it. */
-export function reviewCopy(review: TicketReview): {
+export function reviewCopy(review: TicketReview, source: TicketSource = 'email'): {
   title: string;
   intro: string;
   notice: { tone: 'ok' | 'check'; title: string; text: string } | null;
@@ -158,19 +167,21 @@ export function reviewCopy(review: TicketReview): {
 } {
   const [show] = review.shows;
   const stays = show?.notes ? 'Your note stays. ' : '';
+  const from = source === 'wallet' ? 'pass' : 'email';
+  const check = source === 'wallet' ? (review.ticket.seat ? 'Check the showtime and your seat.' : 'Check the showtime.') : 'Check the showtime and the total.';
   const { adds } = review;
   const gap = adds.price ? `${reviewPrice(adds.price)} is added to your spending. ` : hasAdds(review) ? 'Only the gaps are filled in. ' : '';
   switch (review.step) {
     case 'date':
-      return { title: 'When is it?', intro: 'The email gives no date for this show.', notice: null, save: null };
+      return { title: 'When is it?', intro: `The ${from} gives no date for this show.`, notice: null, save: null };
     case 'time':
-      return { title: 'Which performance?', intro: 'The email gives a date but no start time.', notice: null, save: null };
+      return { title: 'Which performance?', intro: `The ${from} gives a date but no start time.`, notice: null, save: null };
     case 'which':
-      return { title: 'Is it this show?', intro: 'The email could be for a show you already saved.', notice: null, save: null };
+      return { title: 'Is it this show?', intro: `The ${from} could be for a show you already saved.`, notice: null, save: null };
     case 'watch':
       return {
         title: IMPORT_WORDS.review,
-        intro: 'Check the showtime and the total.',
+        intro: check,
         notice: {
           tone: 'ok',
           title: 'Matches the show you’re watching',
@@ -196,14 +207,14 @@ export function reviewCopy(review: TicketReview): {
     case 'differs':
       return {
         title: 'Keep what you saved?',
-        intro: 'This email differs from the ticket in your shows.',
+        intro: `This ${from} differs from the ticket in your shows.`,
         notice: { tone: 'check', title: 'Your saved details stay', text: `${gap}${gap ? 'The rest stays as you saved it.' : 'To change them, edit the show.'}` },
         save: adds.price ? 'Add price' : hasAdds(review) ? 'Add details' : 'Keep my details',
       };
     case 'same':
       return {
         title: 'Already in your shows',
-        intro: 'This email adds nothing new.',
+        intro: `This ${from} adds nothing new.`,
         notice: { tone: 'ok', title: 'One show, no extra spending', text: `${stays}Nothing changes.` },
         save: 'Done',
       };
@@ -211,7 +222,7 @@ export function reviewCopy(review: TicketReview): {
       return review.others.length > 0
         ? {
             title: 'Add a separate show?',
-            intro: 'Check the showtime and the total.',
+            intro: check,
             notice: {
               tone: 'check',
               title: 'Another performance',
