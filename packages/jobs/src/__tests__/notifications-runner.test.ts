@@ -143,6 +143,7 @@ mock.module('@showbook/api', {
     paidWork: async () => null,
     isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     isListed: () => undefined,
+    isOfShow: () => undefined,
     isOnePerformance: () => undefined,
     wasThere: () => undefined,
     // Deterministic HMAC-shaped token for assertions; the real

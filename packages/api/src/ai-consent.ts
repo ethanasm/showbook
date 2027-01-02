@@ -4,7 +4,7 @@
  * asking first. The clients ask; this is the check that holds when they
  * don't. Two separate answers, both on `user_preferences`:
  *
- * - `ai`: what they type, upload and save, and their daily email's opening.
+ * - `ai`: what they type, upload and save.
  * - `gmail`: the ticket emails a Gmail scan reads.
  *
  * Email forwarding is its own yes: no address exists until it is turned on.

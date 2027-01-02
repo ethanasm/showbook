@@ -630,6 +630,21 @@ describe('runDailyDigest', () => {
     assert.equal(after.length, 0, 'snapshot cleared when nothing is new');
   });
 
+  it('says the same with the alerts off', async () => {
+    const sent: { to: string; subject: string; html: string }[] = [];
+    await runDailyDigest({
+      alerts: false,
+      userIds: [USER_WITH_ANNOUNCEMENT, USER_REGION_ONLY],
+      resend: { emails: { send: async (mail) => (sent.push(mail), { data: { id: '1' }, error: null }) } },
+    });
+    const subjects = sent.map((mail) => mail.subject).sort();
+    assert.equal(subjects.length, 2);
+    assert.match(subjects[1]!, /^Just announced: Fresh Region Announcement at /);
+    assert.match(subjects[0]!, /^Fresh (Artist|Venue) Announcement at /);
+    const followed = sent.find((mail) => !mail.subject.startsWith('Just'))!.html;
+    assert.ok(followed.includes('Fresh Artist Announcement') && followed.includes('Fresh Venue Announcement'));
+  });
+
   it('retry after snapshot persisted (but email unsent) still ships a non-empty digest', async () => {
     // Models a hard-kill retry: the user's snapshot was already built this run
     // (lastDigestComputedAt = today, so the snapshot-persist step is a guarded

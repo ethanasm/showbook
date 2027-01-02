@@ -1283,12 +1283,20 @@ export async function runDiscoverIngest(): Promise<{
       });
       freshEvents += fresh.length;
       const known = new Set(fresh.map((e) => e.id));
-      const events = [...fresh, ...(await fetchAllEvents({ ...around, endDateTime: end })).filter((e) => !known.has(e.id))];
-      const filtered = events.filter((e) => {
-        const tmVenue = e._embedded?.venues?.[0];
-        return !(tmVenue?.id && followedTmVenueIds.has(tmVenue.id));
+      // What was just announced is kept also when this one fails. They are
+      // stored together, so the nights of one run can be joined.
+      let failure: unknown;
+      const usual = await fetchAllEvents({ ...around, endDateTime: end }).catch((err: unknown) => {
+        failure = err;
+        return [];
       });
-      phase2Events += await ingestTmEvents(filtered, existingSourceIds, sales);
+      const others = usual.filter((e) => {
+        const tmVenue = e._embedded?.venues?.[0];
+        return !known.has(e.id) && !(tmVenue?.id && followedTmVenueIds.has(tmVenue.id));
+      });
+      // Not without the followed venues: their own question stops a year ahead.
+      phase2Events += await ingestTmEvents([...fresh, ...others], existingSourceIds, sales);
+      if (failure !== undefined) throw failure;
     } catch (err) {
       if (isTmRateLimited(err)) {
         log.warn(

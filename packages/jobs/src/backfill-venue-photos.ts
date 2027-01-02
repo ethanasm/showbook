@@ -27,7 +27,7 @@ const WAIT_MS = 1100;
  * Paid Places calls this job may make per night. It runs with no user behind
  * it, so each call draws on the daily system allowance
  * (`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD`, default $2), which the venue scraper
- * and the digest preambles share. At list price a place-ID lookup is one
+ * and the health check's preamble share. At list price a place-ID lookup is one
  * autocomplete request plus one Essentials details call ($0.00783) and a
  * coordinate refresh is one Essentials details call ($0.005), so a full run
  * is 40 x $0.00783 + 60 x $0.005 = $0.61.

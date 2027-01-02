@@ -95,6 +95,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** How its tickets stand. Nothing when nobody said. `when` starts in lower case. */
 function saleState(listing: Listing, { nextSale, now }: Reader): { label: string; when: string } | null {
+  if (listing.onSaleStatus === 'cancelled') return null;
   const next = nextSale.get(listing.id);
   // An open general sale says more than another presale.
   const open = listing.onSaleDate !== null && listing.onSaleDate <= now;
@@ -137,14 +138,19 @@ const stopOf = (listing: Listing): Stop => ({
 });
 
 /** An act with every place it plays. */
-function actStory(stops: Stop[], kicker: string, reader: Reader, allHref: string | null, note: string | null = null): DigestStory {
+function actStory(stops: Stop[], kicker: string, reader: Reader): DigestStory {
   const sorted = [...stops].sort((a, b) => a.first.localeCompare(b.first));
   const [first] = sorted as [Stop, ...Stop[]];
   const { listing } = first;
   const cities = [...new Set(sorted.flatMap((stop) => cityOf(stop.listing) ?? []))];
   const act = listing.headliner;
   const one = sorted.length === 1;
-  const sale = sorted.map((stop) => saleState(stop.listing, reader)).find((state) => state !== null) ?? null;
+  const sales = sorted.map((stop) => saleState(stop.listing, reader));
+  const sale = sales.find((state) => state !== null) ?? null;
+  // One city's sale doesn't speak for the others.
+  const differ = sales.some((state) => state?.label !== sale?.label || state?.when !== sale?.when);
+  const saleStop = sorted[sales.indexOf(sale)];
+  const inCity = sale && differ && saleStop ? ` in ${cityOf(saleStop.listing) ?? saleStop.listing.venueName}` : '';
   const where = one || cities.length === 0
     ? `at ${listing.venueName}`
     : cities.length > 3 ? `in ${cities.length} cities` : `in ${joinAnd(cities)}`;
@@ -157,18 +163,21 @@ function actStory(stops: Stop[], kicker: string, reader: Reader, allHref: string
       ...(one
         ? [{ label: cityOf(listing) ?? listing.venueName, value: rangeWords(first.first, first.last, reader.today) }]
         : sorted.slice(0, 4).map((stop) => ({ label: placeOf(stop.listing), value: rangeWords(stop.first, stop.last, reader.today), href: stop.href }))),
-      ...saleLines(sale),
+      ...(sorted.length > 4 ? [{ label: `And ${sorted.length - 4} more`, value: '' }] : []),
+      ...saleLines(sale).map((line) => ({ ...line, label: `${line.label}${inCity}` })),
     ],
     action: one && first.first === first.last ? 'See the show' : 'See the dates',
-    href: one ? first.href : (allHref ?? first.href),
+    // The artist's page has every date.
+    href: one || !listing.headlinerPerformerId ? first.href : `/artists/${listing.headlinerPerformerId}`,
     image: emailPicture(listing.imageUrl),
     kind: listing.kind,
-    date: first.first,
+    // A run that has started has no first night to go to.
+    date: first.first < reader.today && first.last >= reader.today ? reader.today : first.first,
     name: act,
     where: one
       ? [placeOf(listing), first.last > first.first ? `through ${short(first.last, reader.today)}` : null].filter(Boolean).join(', ')
-      : sorted.slice(0, 3).map((stop) => `${cityOf(stop.listing) ?? stop.listing.venueName} ${rangeWords(stop.first, stop.last, reader.today)}`).join(', '),
-    note: note ?? saleNote(sale),
+      : sorted.slice(0, 3).map((stop) => `${cityOf(stop.listing) ?? stop.listing.venueName} ${rangeWords(stop.first, stop.last, reader.today)}`).join(', ') + (sorted.length > 3 ? ` and ${sorted.length - 3} more` : ''),
+    note: sale && `${saleNote(sale)}${inCity}`,
   };
 }
 
@@ -181,8 +190,9 @@ function followKicker(reasons: ReadonlySet<NoticeReason>, act: string, venues: r
   return venues.length === 1 ? `You follow ${venues[0]}` : 'You follow these venues';
 }
 
-const isFresh = (listing: Listing | null, now: Date) =>
-  listing?.onSaleDate != null && listing.onSaleDate.getTime() > now.getTime() - FRESH_DAYS * DAY_MS;
+/** Its general sale is new or still ahead. Before that has a time, a presale that is ahead says so. */
+const isFresh = (listing: Listing, { now, nextSale }: Reader) =>
+  listing.onSaleDate === null ? nextSale.has(listing.id) : listing.onSaleDate.getTime() > now.getTime() - FRESH_DAYS * DAY_MS;
 
 /**
  * News about who they follow, what to lead with first: artists before venues,
@@ -220,7 +230,7 @@ export function followedStories(
       const [listing] = item.stops.map((stop) => stop.listing);
       const rank = [
         item.reasons.has('artist') || item.reasons.has('seen') ? 0 : 1,
-        item.stops.some((stop) => isFresh(stop.listing, reader.now)) ? 0 : 1,
+        item.stops.some((stop) => isFresh(stop.listing, reader)) ? 0 : 1,
         -(listing?.upcomingEvents ?? 0),
       ];
       return { item, listing, rank };
@@ -230,12 +240,7 @@ export function followedStories(
       const [notice] = item.notices;
       if (notice && item.notices.length === 1 && item.stops.length <= 1) return noticeStory(notice, reader);
       const venues = [...new Set(item.stops.map((stop) => stop.listing.venueName))];
-      return actStory(
-        item.stops,
-        followKicker(item.reasons, listing!.headliner, venues),
-        reader,
-        item.reasons.has('artist') && listing!.headlinerPerformerId ? `/discover?artist=${listing!.headlinerPerformerId}` : null,
-      );
+      return actStory(item.stops, followKicker(item.reasons, listing!.headliner, venues), reader);
     });
 }
 
@@ -278,11 +283,16 @@ export interface NearReader extends Reader {
   seenPerformerIds: ReadonlySet<string>;
 }
 
+/** A musical that stays has a thousand performances, which says nothing about its size. */
+const MOST_COUNTED = 20;
+
 /** How much an act is worth a place. One at home counts as if it were four times as big. */
 function pull(listing: Listing, reader: NearReader): number {
   const home = reader.regions.find((region) => region.id === reader.homeRegionId);
   const atHome = home && listing.venueLat !== null && listing.venueLng !== null && isPointInAnyRegion(listing.venueLat, listing.venueLng, [home]);
-  return Math.log2(1 + (listing.upcomingEvents ?? 0)) + (atHome ? 2 : 0);
+  const size = listing.upcomingEvents ?? 0;
+  const tours = listing.kind === 'concert' || listing.kind === 'comedy' || listing.kind === 'festival';
+  return Math.log2(1 + (tours ? size : Math.min(size, MOST_COUNTED))) + (atHome ? 2 : 0);
 }
 
 /**
@@ -295,12 +305,12 @@ export function nearStories(listings: readonly Listing[], reader: NearReader): D
   const taken: Listing[] = [];
   const candidates = listings
     .filter((listing) =>
-      isFresh(listing, reader.now) && listing.onSaleStatus !== 'sold_out' && listing.onSaleStatus !== 'cancelled' && !NOT_A_SHOW.test(listing.headliner))
+      isFresh(listing, reader) && listing.onSaleStatus !== 'sold_out' && listing.onSaleStatus !== 'cancelled' && !NOT_A_SHOW.test(listing.headliner))
     // The plain name before "… 360°", sold apart for the same night.
     .sort((a, b) => a.headliner.length - b.headliner.length);
   for (const listing of candidates) {
     const again = taken.some((other) =>
-      other.venueId === listing.venueId && other.showDate === listing.showDate && plain(listing.headliner).startsWith(plain(other.headliner)));
+      other.venueId === listing.venueId && other.showDate === listing.showDate && `${plain(listing.headliner)} `.startsWith(`${plain(other.headliner)} `));
     if (again) continue;
     taken.push(listing);
     acts.set(actKey(listing), [...(acts.get(actKey(listing)) ?? []), listing]);
@@ -321,7 +331,7 @@ export function nearStories(listings: readonly Listing[], reader: NearReader): D
     })
     .slice(0, MAX_NEAR)
     .map(({ stops, seen }) =>
-      actStory(stops.map(stopOf), seen ? `Just announced. You’ve seen ${stops[0]!.headliner}` : 'Just announced near you', reader, null));
+      actStory(stops.map(stopOf), seen ? `Just announced. You’ve seen ${stops[0]!.headliner}` : 'Just announced near you', reader));
 }
 
 /** How much more Discover has that is new in each of their areas, home first. */

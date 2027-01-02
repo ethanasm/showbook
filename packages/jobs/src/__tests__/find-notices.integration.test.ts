@@ -430,6 +430,28 @@ describe('the morning email without news from who they follow', () => {
     assert.ok(!email!.html.includes('Old Sale'));
   });
 
+  it('names a show we had already, the first time its tickets have a date, and only then', async () => {
+    const old = await list({ at: LONG_AGO, nights: [{ date: '2031-09-10' }] });
+    assert.deepEqual(await morning(), [], 'nothing to say yet');
+    const sale = { performanceId: old.nights[0]!.id, kind: 'presale' as const, name: 'Artist presale', startsAt: new Date('2031-03-05T18:00:00Z'), lastSeenAt: NOW };
+    const [row] = await db.insert(performanceSales).values({ ...sale, firstSeenAt: LONG_AGO }).returning();
+    assert.deepEqual(await morning(), [], 'known for weeks');
+    // It was listed without a time, which came last night.
+    await db.update(performanceSales).set({ movedAt: FRESH }).where(eq(performanceSales.id, row!.id));
+    const [email] = await morning();
+    assert.equal(email!.subject, `Just announced: ${P} North Coast at ${P} The Independent`);
+  });
+
+  it('leaves out what is called off, over, or saved already', async () => {
+    const onSaleDate = new Date('2031-03-07T18:00:00Z');
+    await followVenue();
+    await list({ nights: [{ date: '2031-04-01' }], headliner: 'Called off', headlinerPerformerId: null, onSaleDate: LONG_AGO, onSaleStatus: 'cancelled' });
+    await list({ nights: [{ date: '2031-03-01' }], headliner: 'Last night', headlinerPerformerId: null, onSaleDate });
+    const mine = await list({ nights: [{ date: '2031-04-11' }], onSaleDate });
+    await db.insert(shows).values({ userId: USER, venueId: venue, kind: 'concert', state: 'watching', date: '2031-04-11', performanceId: mine.nights[0]!.id });
+    assert.deepEqual(await morning(), []);
+  });
+
   it("isn't sent for shows that are only new to Discover", async () => {
     await list({ nights: [{ date: '2031-03-08' }], onSaleDate: LONG_AGO, onSaleStatus: 'on_sale' });
     assert.deepEqual(await morning(), []);

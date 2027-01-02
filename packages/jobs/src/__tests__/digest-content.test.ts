@@ -47,6 +47,16 @@ describe('shows near them', () => {
     assert.deepEqual(picked, ['Opened yesterday', 'Opens in March']);
   });
 
+  it('count one with only a presale ahead, before the general sale has a time', () => {
+    const early = show('Early', { onSaleDate: null });
+    const nextSale = new Map([[early.id, { kind: 'presale' as const, name: 'Artist presale', startsAt: days(1) }]]);
+    assert.deepEqual(names([early, show('No sale known', { onSaleDate: null })], { nextSale }), ['Early']);
+  });
+
+  it("don't let a musical that stays crowd out a tour", () => {
+    assert.deepEqual(names([show('Long musical', { kind: 'theatre', upcomingEvents: 1500 }), show('Stadium act', { upcomingEvents: 25 })]), ['Stadium act', 'Long musical']);
+  });
+
   it('leave out what nobody can buy or what is no show', () => {
     const picked = names([
       show('Gone', { onSaleStatus: 'sold_out' }),
@@ -68,11 +78,27 @@ describe('shows near them', () => {
   it('name one act once, take two a venue and stop at five', () => {
     const at = { venueId: 'arena', venueName: 'Arena' };
     assert.deepEqual(names([show('Tame Impala 360°', at), show('Tame Impala', at)]), ['Tame Impala']);
+    assert.equal(names([show('Kiss', at), show('Kissing Booth', at)]).length, 2, 'only whole words');
     assert.equal(names(['A', 'B', 'C'].map((name) => show(name, at))).length, 2);
     assert.equal(names(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name) => show(name))).length, 5);
     const [both] = nearStories([show('Duo', { showDate: '2027-07-01', ...inLa }), show('Duo')], reader);
     assert.equal(both!.title, 'Duo in San Francisco and Los Angeles');
     assert.equal(both!.where, 'San Francisco Jun 5, Los Angeles Jul 1');
+    assert.equal(both!.href, '/artists/p-Duo');
+  });
+
+  it('say how many more dates a tour has, and whose sale it is when they differ', () => {
+    const cities = ['Oakland', 'San Jose', 'Napa', 'Davis', 'Fresno', 'Reno'];
+    const [tour] = nearStories(cities.map((city, i) => show('Tour', { city, showDate: `2027-06-0${i + 1}`, ...(i === 0 && { onSaleDate: days(-1) }) })), reader);
+    assert.equal(tour!.title, 'Tour in 6 cities');
+    assert.ok(tour!.where.endsWith('Napa Jun 3 and 3 more'));
+    assert.deepEqual(tour!.lines.slice(4).map((l) => l.label), ['And 2 more', 'Tickets in Oakland']);
+    assert.equal(tour!.note, 'On sale now in Oakland');
+  });
+
+  it('give a run that has started the date of today', () => {
+    const [run] = nearStories([show('Musical', { showDate: '2026-12-20', runStartDate: '2026-12-20', runEndDate: '2027-02-01' })], reader);
+    assert.equal(run!.date, '2027-01-02');
   });
 });
 
@@ -93,6 +119,7 @@ describe('how tickets stand', () => {
     assert.equal(note({ onSaleDate: days(-3), onSaleStatus: 'on_sale' }, later), 'On sale now');
     assert.equal(note({ onSaleDate: days(-3), onSaleStatus: 'sold_out' }), 'Sold out');
     assert.equal(note({ onSaleDate: null, onSaleStatus: 'on_sale' }), null);
+    assert.equal(note({ onSaleDate: days(-3), onSaleStatus: 'cancelled' }), null);
   });
 });
 
@@ -111,7 +138,7 @@ describe('who they follow', () => {
     assert.equal(story!.title, 'Calvin Harris in Oakland and Los Angeles');
     assert.equal(story!.kicker, 'You follow Calvin Harris');
     assert.deepEqual(story!.lines.map((l) => [l.value, l.href]), [['May 7 – 9', '/notices/n2'], ['May 27 – 30', '/notices/n1'], ['Fri, Jan 8, 8 AM PT', undefined]]);
-    assert.equal(story!.href, '/discover?artist=p-Calvin Harris');
+    assert.equal(story!.href, '/artists/p-Calvin Harris');
   });
 
   it('puts artists before venues, and new tickets before ones long on sale', () => {

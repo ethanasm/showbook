@@ -58,12 +58,12 @@ describe('renderDailyDigest', () => {
     const [lead, ...rest] = news.followed;
     const html = await render({ ...news, followed: [{ ...lead!, image: PICTURE }, ...rest] });
     assert.ok(html.includes(PICTURE));
-    assert.ok(!(await render(news)).includes('s1.ticketm.net'));
+    assert.ok(!(await render(news)).includes(PICTURE));
   });
 
   it('sends people to Discover for what it left out, one link for each area', async () => {
     const html = await render({ ...news, moreFollowed: true });
-    for (const text of ['San Francisco', '52 shows', `href="${APP}/discover?tab=new&amp;region=1"`]) assert.ok(html.includes(text), text);
+    for (const text of ['San Francisco', '31 shows', `href="${APP}/discover?tab=new&amp;region=1"`]) assert.ok(html.includes(text), text);
     assert.ok(!(await render({ ...news, areas: [] })).includes('All new in Discover'));
   });
 

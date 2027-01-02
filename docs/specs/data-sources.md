@@ -211,7 +211,9 @@ Every event carries its public sale and its presales under `sales`, in the same 
 One question returns at most 1,000 events, and a big city has more in a year, so
 a new show can stay out of the answer for months. The nightly run first asks each
 area for events whose general sale opened in the last 7 days or is still ahead
-(`onsaleStartDateTime`, up to 24 months out), then asks the usual question. An
+(`onsaleStartDateTime`, up to 24 months out), then asks the usual question. A show
+more than 12 months out stops being looked at a week after its sale opens, until it
+is 12 months away, so a cancellation in between is missed until then. An
 act's `upcomingEvents._total` is kept as `performers.upcoming_events`, which the
 daily email uses as its size.
 

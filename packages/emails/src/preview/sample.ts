@@ -48,8 +48,8 @@ export const SAMPLE_DAYS = {
 export const sampleDigest = (day: keyof typeof SAMPLE_DAYS, appUrl: string): DailyDigestProps => ({
   ...SAMPLE_DAYS[day],
   areas: [
-    { name: 'San Francisco', count: 52, href: '/discover?tab=new&region=1' },
-    { name: 'Los Angeles', count: 33, href: '/discover?tab=new&region=2' },
+    { name: 'San Francisco', count: 31, href: '/discover?tab=new&region=1' },
+    { name: 'Los Angeles', count: 14, href: '/discover?tab=new&region=2' },
   ],
   today: '2027-01-02',
   appUrl,
