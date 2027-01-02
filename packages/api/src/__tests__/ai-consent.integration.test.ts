@@ -38,6 +38,7 @@ type Caller = ReturnType<typeof callerFor>;
 const AI_CALLS: Record<string, (c: Caller) => Promise<unknown>> = {
   parseChat: (c) => c.enrichment.parseChat({ freeText: 'Radiohead at MSG' }),
   extractCast: (c) => c.enrichment.extractCast({ imageBase64: IMAGE }),
+  readFlyer: (c) => c.enrichment.readFlyer({ imageBase64: IMAGE }),
   extractFestivalLineup: (c) =>
     c.enrichment.extractFestivalLineup({ imageBase64: IMAGE }),
   extractFromPdf: (c) => c.enrichment.extractFromPdf({ fileBase64: PDF }),

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isDemoUserId, isSameArtistName, resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
+import { isDemoUserId, isHttpsLink, isSameArtistName, resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
 import { TRPCError } from '@trpc/server';
 import { withTrace, child } from '@showbook/observability';
 import { router, protectedProcedure, aiProcedure, gmailScanProcedure } from '../trpc';
@@ -49,6 +49,7 @@ import {
 import { geocodeVenue } from '../geocode';
 import { loadVenueNameOverrides } from '../venue-names';
 import { extractPdfTextBounded } from '../pdf-extract';
+import { flyerChoiceSchema, linkFlyer, readFlyer, reviewFlyer } from '../flyer';
 import { mergeTickets } from '../ticket-match';
 
 /**
@@ -588,6 +589,47 @@ export const enrichmentRouter = router({
         },
         { userId: ctx.session.user.id, tags: ['enrichment', 'llm', 'pdf'] },
       );
+    }),
+
+  // ---------------------------------------------------------------------------
+  // A flyer: read it, compare it with the person's shows, and put a listed
+  // performance on an undated watch. Saving a new watch is `shows.create`.
+  // ---------------------------------------------------------------------------
+  readFlyer: aiProcedure
+    .input(z.object({ imageBase64: z.string().min(1).max(IMAGE_BASE64_MAX_LEN) }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      await enforceLLMQuota(userId);
+      return withTrace(
+        'trpc.enrichment.readFlyer',
+        async () => {
+          const flyer = await readFlyer(ctx.db, userId, input.imageBase64);
+          log.info(
+            { event: 'flyer.read', userId, stops: flyer.stops.length, hasTitle: flyer.title !== null },
+            'Flyer read',
+          );
+          return flyer;
+        },
+        { userId, tags: ['enrichment', 'llm', 'flyer'] },
+      );
+    }),
+
+  reviewFlyer: protectedProcedure
+    .input(flyerChoiceSchema)
+    .query(({ ctx, input }) => reviewFlyer(ctx.db, ctx.session.user.id, input)),
+
+  linkFlyer: protectedProcedure
+    .input(
+      z.object({
+        showId: z.string().uuid(),
+        performanceId: z.string().uuid(),
+        link: z.string().max(500).refine(isHttpsLink).nullish(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const result = await linkFlyer(ctx.db, ctx.session.user.id, input);
+      log.info({ event: 'flyer.linked', userId: ctx.session.user.id, showId: input.showId, result }, 'Flyer performance linked');
+      return { result };
     }),
 
   // ---------------------------------------------------------------------------

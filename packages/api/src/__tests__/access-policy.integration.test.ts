@@ -33,6 +33,7 @@ import { runAsUser, runForTarget } from '../cost-actor';
 import { PlanRequiredError } from '../daily-limit';
 import { forwardingAddress, inboundEmailConfig } from '../inbound-email/config';
 import { processInboundEmail } from '../inbound-email/process';
+import { readFlyer } from '../flyer';
 import { recordPerformance } from '../performances';
 import { admitPassUse, claimPass, extendPass, passShows, prepareSetlist, restorePass } from '../show-pass';
 import { chargePaidCall, reserveLlmSpend, takeFestivalFill, takeSetlistFmCall, takeTicketmasterCall } from '../spend';
@@ -248,6 +249,22 @@ describe('00D the pass', () => {
     const held = (await passOf(id))!.showId!;
     // The reply got lost: asking again for the same show succeeds.
     assert.equal((await claimPass(db, id, held, NOW)).showId, held);
+  });
+
+  it('reads one flyer on a pass, and the same picture again for free', async () => {
+    const id = await account('flyer', ['flyer']);
+    const reads: string[] = [];
+    const read = (image: string, fail = false) =>
+      readFlyer(db, id, image, async (sent) => {
+        reads.push(sent);
+        if (fail) throw new Error('timeout');
+        return { title: 'Rent', kind: 'theatre', link: null, stops: [] };
+      });
+    await claimPass(db, id, showId('flyer'), new Date());
+    await assert.rejects(read('one', true), /timeout/);
+    assert.equal((await read('one')).title, 'Rent');
+    await assert.rejects(read('two'), (err: unknown) => err instanceof PlanRequiredError);
+    assert.deepEqual(reads, ['one', 'one']);
   });
 
   it("refuses another account's show, a show that is over, and one without a date", async () => {
