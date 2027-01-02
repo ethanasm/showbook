@@ -151,8 +151,12 @@ describe('OverviewTab', () => {
     };
     try {
       const view = overview({ state: 'watching' });
-      assert.ok(view.getByTestId('sale-card'));
+      assert.match(view.getByTestId('sale-card').textContent!, /^Currently off sale/);
       assert.equal(view.queryByTestId('watch-card'), null);
+      cleanup();
+      // With no sale to lead with, it still says how far off the show is.
+      sales = { ...(sales as object), offSale: false };
+      assert.match(overview({ state: 'watching' }).getByTestId('sale-card').textContent!, /^Your watch8 days to goOfficial booking$/);
       cleanup();
       const off = overview({ state: 'watching', ticketStatus: 'cancelled' });
       assert.ok(off.getByTestId('watch-card'));

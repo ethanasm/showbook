@@ -82,6 +82,9 @@ test('a moved sale, a silent source and an off-sale listing each say what they a
   await expect(page.getByTestId('sale-official')).toContainText('Check official seller');
   await expect(card).not.toContainText(/sold out/i);
   await shoot(page, 'phone-off-sale');
+  server.sales = { ...OFF_SALE, offSale: false };
+  await page.reload();
+  await expect(card).toContainText(/Your watch\d+ days to go/);
 });
 
 test('nothing shows while the screens are off', async ({ page }) => {
@@ -91,6 +94,7 @@ test('nothing shows while the screens are off', async ({ page }) => {
   await expect.poll(() => server.asked['sales.forShow']).toBe(1);
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('sale-card')).toHaveCount(0);
+  await expect(page.getByTestId('watch-card')).toBeVisible();
   await page.goto('/me');
   await expect.poll(() => server.asked['alerts.get']).toBe(1);
   await page.waitForLoadState('networkidle');

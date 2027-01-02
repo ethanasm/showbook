@@ -158,7 +158,7 @@ export function OverviewTab(props: OverviewTabProps): React.JSX.Element {
         stopped ? (
           watch
         ) : (
-          <SaleCard showId={show.id}>{watch}</SaleCard>
+          <SaleCard showId={show.id} lead={night.lead}>{watch}</SaleCard>
         )
       ) : (
         <ShowCard

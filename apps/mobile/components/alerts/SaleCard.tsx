@@ -20,7 +20,16 @@ import { trpc } from '@/lib/trpc';
 
 const ICONS = { moved: CalendarSync, delayed: ClockAlert, silent: BellOff };
 
-export function SaleCard({ showId, children = null }: { showId: string; children?: React.ReactNode }): React.ReactNode {
+export function SaleCard({
+  showId,
+  lead,
+  children = null,
+}: {
+  showId: string;
+  /** How far off the show is, where the card has no sale date to lead with. */
+  lead?: string;
+  children?: React.ReactNode;
+}): React.ReactNode {
   const { colors } = useTheme().tokens;
   const { showToast } = useFeedback();
   const [editing, setEditing] = React.useState(false);
@@ -37,6 +46,7 @@ export function SaleCard({ showId, children = null }: { showId: string; children
   }, [refetch]);
   const card = data ? saleCard(data) : null;
   if (!data || !card) return children;
+  const lines = lead && card.title === 'Your watch' ? [lead, ...card.lines] : card.lines;
 
   const remind = card.main === 'remind' || card.main === 'edit';
   const openOfficial = () => {
@@ -57,7 +67,7 @@ export function SaleCard({ showId, children = null }: { showId: string; children
         />
       ))}
       {card.when ? <Text style={[styles.when, { color: colors.ink }]}>{card.when}</Text> : null}
-      {card.lines.map((line, i) =>
+      {lines.map((line, i) =>
         i === 0 ? (
           <Text key={line} style={[styles.line, { color: colors.muted }]}>
             {line}

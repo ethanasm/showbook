@@ -188,7 +188,7 @@ export function OverviewTab({ show, night, now, note, lineup, songs, music, onEd
           stopped ? (
             watch
           ) : (
-            <SaleCard showId={show.id}>{watch}</SaleCard>
+            <SaleCard showId={show.id} lead={night.lead}>{watch}</SaleCard>
           )
         ) : (
           <ShowCard

@@ -18,7 +18,16 @@ const external = { target: "_blank", rel: "noopener noreferrer" } as const;
  * `children` while the alert screens are off (`SHOW_ALERTS`) or when there is
  * nothing to say. Phone twin: `apps/mobile/components/alerts/SaleCard.tsx`.
  */
-export function SaleCard({ showId, children = null }: { showId: string; children?: ReactNode }) {
+export function SaleCard({
+  showId,
+  lead,
+  children = null,
+}: {
+  showId: string;
+  /** How far off the show is, where the card has no sale date to lead with. */
+  lead?: string;
+  children?: ReactNode;
+}) {
   const [editing, setEditing] = useState(false);
   const { data } = trpc.sales.forShow.useQuery({ showId }, {
     refetchOnWindowFocus: true,
@@ -26,6 +35,7 @@ export function SaleCard({ showId, children = null }: { showId: string; children
   });
   const card = data ? saleCard(data) : null;
   if (!data || !card) return children;
+  const lines = lead && card.title === "Your watch" ? [lead, ...card.lines] : card.lines;
   const remind = card.main === "remind" || card.main === "edit";
 
   return (
@@ -40,7 +50,7 @@ export function SaleCard({ showId, children = null }: { showId: string; children
         />
       ))}
       {card.when && <p className="al-when">{card.when}</p>}
-      {card.lines.map((line, i) => (
+      {lines.map((line, i) => (
         <p key={line} className={i === 0 ? "al-line" : "al-small"}>
           {line}
         </p>
