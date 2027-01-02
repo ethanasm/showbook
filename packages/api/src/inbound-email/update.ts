@@ -55,15 +55,14 @@ type Words = Pick<UnwrappedEmail, 'subject' | 'body'>;
 /** The message less every paragraph that tells its reader what to answer, and whether there was one. */
 export function withoutOrders<T extends Words>(email: T): { email: T; ordered: boolean } {
   const orders = (part: string) => {
-    const flat = part.replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ');
+    const flat = part.replace(/\p{Cf}/gu, '').replace(/\s{2,}|[^\S ]/g, ' ');
     return ORDERS.some((pattern) => pattern.test(flat));
   };
-  const parts = email.body.split(/\n\s*\n/);
-  const kept = parts.filter((part) => !orders(part));
   const inSubject = orders(email.subject);
-  // Split over two paragraphs, neither of them says it.
-  const ordered = inSubject || kept.length < parts.length || orders(email.body);
-  return ordered ? { email: { ...email, subject: inSubject ? '' : email.subject, body: kept.join('\n\n') }, ordered } : { email, ordered };
+  // The whole first: an order can be split over two paragraphs, and most mail has none.
+  if (!inSubject && !orders(email.body)) return { email, ordered: false };
+  const body = email.body.split(/\n\s*\n/).filter((part) => !orders(part)).join('\n\n');
+  return { email: { ...email, subject: inSubject ? '' : email.subject, body }, ordered: true };
 }
 
 /**
