@@ -21,6 +21,7 @@ import {
   type PerformerSetlist,
   type ShowLike,
 } from '@showbook/shared';
+import { planIncludesShow } from './access-policy';
 import { predictedSetlistCached, type HotPrediction } from './setlist-predict';
 
 export type PlaylistKind = 'hype' | 'heard';
@@ -210,6 +211,9 @@ export interface PlaylistSource {
 
 /** The predicted setlist, in show order. Throws when there is none. */
 export async function loadHypeSource(ctx: PlaylistShow): Promise<PlaylistSource> {
+  if (!(await planIncludesShow(db, ctx.show.userId, ctx.show.id))) {
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'prediction_cold:needs_pro' });
+  }
   const prediction = await predictedSetlistCached({
     performerId: ctx.performerId,
     targetDate: ctx.date,

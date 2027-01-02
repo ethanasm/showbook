@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { storedShows } from './observe.mjs';
 import { mintSession, PERSONAS, SESSION_COOKIE } from './personas.mjs';
 import { databaseUrl, setClock } from './stack.mjs';
@@ -107,7 +107,24 @@ test('04C leaving checkout changes nothing, buying opens Pro, and a failed renew
   await expect(follows.getByRole('alert').filter({ hasText: 'Choose' })).toHaveText('Choose up to 3 artists.');
   await expect(follows.getByRole('button', { name: 'Keep my selection' })).toBeDisabled();
   await follows.getByRole('button', { name: 'Followed Artist 1' }).click();
-  await follows.getByRole('button', { name: 'Keep my selection' }).click();
+  // A save that fails says so once, and leaves the button free to try again.
+  const keep = follows.getByRole('button', { name: 'Keep my selection' });
+  const saving = /\/api\/trpc\/[^?]*follows\.setActive/;
+  const failures = [
+    { width: 390, fail: (route: Route) => route.abort('connectionreset') },
+    { width: 320, fail: (route: Route) => route.fulfill({ status: 503, body: 'Unavailable' }) },
+  ];
+  for (const { width, fail } of failures) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.route(saving, fail, { times: 1 });
+    await keep.click();
+    await expect(follows.getByRole('alert')).toContainText("That didn't save");
+    await page.waitForTimeout(600); // a notification would have slid in by now, and leaves after 4 s
+    expect(await page.locator('[data-sonner-toast]').count()).toBe(0);
+    await keep.click({ trial: true, timeout: 1_000 });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await keep.click();
   await expect(card).toBeVisible();
   await page.goto(`${SUBSCRIPTION}/follows`);
   await expect(on).toHaveText(['Followed Artist 2', 'Followed Artist 3', 'Followed Artist 4', 'Followed Room 1']);
@@ -161,10 +178,19 @@ test('04A the pass is previewed and used from the show itself, and ends by the c
   await inDatabase((sql) => sql`UPDATE user_subscriptions SET expires_at = now() - interval '5 days', will_renew = false WHERE user_id = ${persona.id}`);
   const show = await saveShow(request, persona, 'Pass Band', inDays(20));
   const other = await saveShow(request, persona, 'Other Band', inDays(25));
+  // Matched with setlist.fm, which a prediction needs.
+  await inDatabase((sql) => sql`UPDATE performers SET musicbrainz_id = gen_random_uuid()::text WHERE name IN ('Pass Band', 'Other Band')`);
   await signIn(page, persona, baseURL);
   const card = page.getByTestId('show-pass-card');
   await page.goto(`/shows/${show.id}`);
   await expect(card).toContainText('Try Pro on this show. No card required.');
+  const songs = page.getByTestId('setlist-tab-cold-needs_pro');
+  await page.getByRole('tab', { name: 'Setlist' }).click();
+  await expect(songs).toContainText('Predicted setlists come with Pro');
+  if (process.env.PLAN_SHOTS) await page.screenshot({ path: `${process.env.PLAN_SHOTS}/web-setlist-free.png`, animations: 'disabled' });
+  await songs.getByRole('link', { name: 'See Showbook Pro' }).click();
+  await expect(page.getByTestId('pro-paywall')).toBeVisible();
+  await page.goto(`/shows/${show.id}`);
   // Back before the preview has loaded, then from the preview itself.
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
@@ -184,8 +210,13 @@ test('04A the pass is previewed and used from the show itself, and ends by the c
   await expect(page.getByTestId('pass-active')).toBeVisible();
   await page.goto(`/shows/${show.id}`);
   await expect(card).toContainText('Active through');
+  await page.getByRole('tab', { name: 'Setlist' }).click();
+  await expect(page.getByTestId(/^setlist-tab-cold-/)).toBeVisible();
+  await expect(songs).toBeHidden();
   await page.goto(`/shows/${other.id}`);
   await expect(card).toContainText('Your pass covers Pass Band.');
+  await page.getByRole('tab', { name: 'Setlist' }).click();
+  await expect(songs).toBeVisible();
 
   await setClock('+23d');
   await page.goto(`/shows/${other.id}`);

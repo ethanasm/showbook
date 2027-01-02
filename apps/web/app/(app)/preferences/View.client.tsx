@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import {
   Bell,
+  CalendarDays,
   CircleHelp,
   Download,
   EyeOff,
@@ -53,6 +54,7 @@ export default function PreferencesView() {
   const prefsQuery = trpc.preferences.get.useQuery(undefined, {
     staleTime: 60_000,
   });
+  const calendar = trpc.schedule.calendar.useQuery({});
   // Same procedure and staleTime as AppShell's avatar menu gate.
   const amIAdminQuery = trpc.admin.amIAdmin.useQuery(undefined, {
     staleTime: 5 * 60_000,
@@ -101,6 +103,14 @@ export default function PreferencesView() {
       <SettingsGroup title="Connections">
         <MusicServiceRows />
         <TicketEmailsRow />
+        {calendar.data && (
+          <SettingsLinkLine
+            href="/preferences/calendar"
+            icon={CalendarDays}
+            label="Private calendar"
+            detail={calendar.data.url ? "On" : "Off"}
+          />
+        )}
         <ConnectedApps />
       </SettingsGroup>
 
@@ -108,7 +118,7 @@ export default function PreferencesView() {
         {alertsOn ? (
           <SettingsLinkLine href="/preferences/alerts" icon={Bell} label={ALERT_WORDS.title} detail={ALERT_WORDS.rowDetail} />
         ) : (
-          <SettingsLine icon={Mail} label="Daily email" detail="Sent at 8 AM ET">
+          <SettingsLine icon={Mail} label="Daily email" detail="Sent every morning">
             <Toggle
               ariaLabel="Daily email"
               checked={prefs?.emailNotifications ?? false}

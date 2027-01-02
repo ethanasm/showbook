@@ -19,6 +19,8 @@ export function useSubscription(options: {
   return {
     status: locking.data ?? (off ? plan && plan.subscription : undefined),
     plan: off ? (plan ?? null) : null,
+    /** When the server last said so. The phone keeps old answers for offline. */
+    planAsOf: plans.dataUpdatedAt,
     isLoading: locking.isLoading || plans.isLoading,
     /** Nothing could be read, which isn't the same as nothing being sold. */
     failed: (locking.isError && locking.data === undefined) || (off && plans.isError && plans.data === undefined),
@@ -30,7 +32,12 @@ export function useSubscription(options: {
 export function useRefreshSubscription(): () => Promise<unknown> {
   const utils = trpc.useUtils();
   return useCallback(
-    () => Promise.all([utils.subscription.status.invalidate(), utils.pass.status.invalidate()]),
+    () => Promise.all([
+      utils.subscription.status.invalidate(),
+      utils.pass.status.invalidate(),
+      utils.setlistIntel.predictedSetlist.invalidate(),
+      utils.setlistIntel.predictedFestivalSetlists.invalidate(),
+    ]),
     [utils],
   );
 }

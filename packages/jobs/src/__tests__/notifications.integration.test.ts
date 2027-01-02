@@ -19,6 +19,7 @@ import {
   userRegions,
   shows,
   showPerformers,
+  showSchedules,
   performers,
   venues,
   announcements,
@@ -318,7 +319,7 @@ async function resetDigestState(): Promise<void> {
   await db.delete(userDigestEntries).where(like(userDigestEntries.userId, `${PREFIX}%`));
   await db
     .update(userPreferences)
-    .set({ lastDigestComputedAt: null, lastDigestSentAt: null })
+    .set({ lastDigestComputedAt: null, lastDigestSentAt: null, lastDigestDay: null })
     .where(like(userPreferences.userId, `${PREFIX}%`));
   await db
     .update(userPreferences)
@@ -446,6 +447,27 @@ describe('runDailyDigest', () => {
         'no new Resend calls expected on a same-day re-run',
       );
       assert.equal(second.sent, 0, 'no users marked sent on retry');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('leaves out shows that are cancelled, or waiting for a date, tonight and this week', async () => {
+    process.env.RESEND_API_KEY = 're_test_key_off';
+    await db.update(shows).set({ ticketStatus: 'cancelled' }).where(eq(shows.id, SHOW_TODAY));
+    const [upcoming] = await db.select().from(shows).where(eq(shows.id, SHOW_UPCOMING));
+    await db.insert(showSchedules).values({ showId: SHOW_UPCOMING, forDate: upcoming!.date!, status: 'postponed' });
+    const originalFetch = globalThis.fetch;
+    const to: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes('resend')) return originalFetch(input as RequestInfo | URL, init);
+      to.push(String(init?.body));
+      return Response.json({ id: 'sent-email-id' });
+    }) as typeof fetch;
+    try {
+      await runDailyDigest();
+      assert.ok(to.length > 0);
+      assert.ok(!to.some((m) => m.includes('today@test.local') || m.includes('upcoming@test.local')), 'nothing else to tell them');
     } finally {
       globalThis.fetch = originalFetch;
     }

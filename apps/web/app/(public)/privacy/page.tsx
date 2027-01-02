@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { readLegalSettings } from "@/lib/legal";
+import { accessPolicyOn } from "@showbook/api/src/billing/mode";
 import { subscriptionsOpen } from "@/lib/subscriptions-open";
 import { ContactEmail } from "../contact-email";
 
@@ -66,7 +67,9 @@ export default function PrivacyPage() {
         <li>
           <strong>Follows and preferences</strong> — venues and artists
           you follow, your region(s) for nearby-show discovery, your own
-          names for venues and artists, theme settings, notification toggles.
+          names for venues and artists, theme settings, notification toggles,
+          and, for alerts and the daily email, the time zone of the phone or
+          browser you used last.
         </li>
         <li>
           <strong>Location (mobile, optional)</strong> — if you allow
@@ -399,6 +402,13 @@ export default function PrivacyPage() {
           you delete your account, for as long as we offer trials. On their
           own they can&apos;t be turned back into your email.
         </li>
+        {accessPolicyOn() && (
+          <li>
+            <strong>The free show pass</strong> is one per person too. If you
+            used it, we keep the same kind of fingerprints after you delete
+            your account, for as long as we offer it.
+          </li>
+        )}
         <li>
           <strong>Deleting your account</strong> cancels a subscription
           bought on the website and deletes your RevenueCat record. One

@@ -23,6 +23,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AI_SETTING, ALERT_WORDS, canSubscribe, isDemoUserId, planSummary, subscriptionSummary } from '@showbook/shared';
 import {
   Bell,
+  CalendarDays,
   Download,
   EyeOff,
   Heart,
@@ -111,6 +112,8 @@ export default function MeScreen(): React.JSX.Element {
   // Null while the alert screens are off; the daily email keeps its own row then.
   const alertsOn = Boolean(trpc.alerts.get.useQuery(undefined, live).data);
   const withoutPro = plan !== null && plan.tier !== 'pro';
+  // Null while it is switched off, which hides the row.
+  const calendarQuery = trpc.schedule.calendar.useQuery({}, live);
   const assistantsQuery = trpc.mcpConnections.list.useQuery(undefined, live);
   const ticketEmails = ticketEmailsRow(
     network.online,
@@ -228,6 +231,16 @@ export default function MeScreen(): React.JSX.Element {
           onPress={() => router.push(ticketEmails.route)}
           testID="me-ticket-emails-row"
         />
+        {calendarQuery.data ? (
+          <SettingsRow
+            icon={CalendarDays}
+            label="Private calendar"
+            detail={calendarQuery.data.url ? 'On' : 'Off'}
+            accessory="chevron"
+            onPress={() => router.push('/integrations/calendar')}
+            testID="me-calendar-row"
+          />
+        ) : null}
         <SettingsRow
           icon={Sparkles}
           label="AI assistants"
@@ -252,7 +265,7 @@ export default function MeScreen(): React.JSX.Element {
           <SettingsRow
             icon={Mail}
             label="Daily email"
-            detail="Sent at 8 AM ET"
+            detail="Sent every morning"
             accessory={
               <SettingsSwitch
                 on={preferences.values.emailNotifications}

@@ -35,6 +35,7 @@ import { child } from '@showbook/observability';
 import { roundRegionCoordinate } from '@showbook/shared';
 import { TicketSales } from './collect-ticket-sales';
 import { listedNight, MovedDates, nightsOf } from './moved-dates';
+import { isWaitingForDate } from './prune-past-announcements';
 import { determineOnSaleStatus, parseOnSaleDate } from './on-sale-status';
 import {
   filterValidAttractions,
@@ -803,7 +804,7 @@ async function ingestTmEvents(
   resolvedVenueId?: string,
 ): Promise<number> {
   sales.read(events);
-  const movedDates = new MovedDates();
+  const movedDates = new MovedDates(sales.left);
   const normalized: NormalizedEvent[] = [];
   // (venueId, productionName) pairs for every festival row touched by this
   // ingest — written to by both the refresh path and the run/single insert
@@ -1372,7 +1373,8 @@ export async function runDiscoverIngest(): Promise<{
   const deleted = await db
     .delete(announcements)
     .where(
-      sql`coalesce(${announcements.runEndDate}, ${announcements.showDate}) < ${cutoffDate}`,
+      sql`coalesce(${announcements.runEndDate}, ${announcements.showDate}) < ${cutoffDate}
+        AND NOT ${isWaitingForDate(announcements.id)}`,
     )
     .returning({ id: announcements.id });
   const pruned = deleted.length;

@@ -20,6 +20,10 @@ import {
   pushNotifications,
   performanceSales,
   saleReminders,
+  calendarFeeds,
+  showChanges,
+  showSchedules,
+  showNotices,
   showPasses,
   showPlans,
   showPassUses,
@@ -332,6 +336,65 @@ export async function buildAccountExport(userId: string) {
     .where(eq(shows.userId, userId))
     .orderBy(saleReminders.createdAt);
 
+  const scheduleChanges = await db
+    .select({
+      showId: showChanges.showId,
+      change: showChanges.kind,
+      source: showChanges.source,
+      fromStatus: showChanges.fromStatus,
+      fromDate: showChanges.fromDate,
+      fromTime: showChanges.fromTime,
+      fromVenueId: showChanges.fromVenueId,
+      fromVenueName: showChanges.fromVenueName,
+      toDate: showChanges.toDate,
+      toTime: showChanges.toTime,
+      toVenueId: showChanges.toVenueId,
+      timeZone: showChanges.timeZone,
+      checkedAt: showChanges.checkedAt,
+      passRestored: showChanges.passRestored,
+      acknowledgedAt: showChanges.seenAt,
+    })
+    .from(showChanges)
+    .innerJoin(shows, eq(shows.id, showChanges.showId))
+    .where(eq(shows.userId, userId))
+    .orderBy(showChanges.createdAt);
+  const showDetails = await db
+    .select({
+      showId: showSchedules.showId,
+      date: showSchedules.forDate,
+      status: showSchedules.status,
+      startTime: showSchedules.startTime,
+      timeZone: showSchedules.timeZone,
+      refundDeadline: showSchedules.refundDate,
+      refundTime: showSchedules.refundTime,
+      refundZone: showSchedules.refundZone,
+      refundLink: showSchedules.refundUrl,
+      refundReminder: showSchedules.refundReminder,
+      checkDeliveryOn: showSchedules.deliveryDate,
+      inCalendarSince: showSchedules.calendarChangedAt,
+    })
+    .from(showSchedules)
+    .innerJoin(shows, eq(shows.id, showSchedules.showId))
+    .where(eq(shows.userId, userId));
+  // The address is a key, so the file only says that there is one.
+  const [privateCalendar] = await db
+    .select({ createdAt: calendarFeeds.createdAt })
+    .from(calendarFeeds)
+    .where(eq(calendarFeeds.userId, userId));
+  const showAlerts = await db
+    .select({
+      kind: showNotices.kind,
+      because: showNotices.reasons,
+      title: showNotices.title,
+      venueId: showNotices.venueId,
+      performerIds: showNotices.performerIds,
+      dates: showNotices.dates,
+      foundAt: showNotices.createdAt,
+    })
+    .from(showNotices)
+    .where(eq(showNotices.userId, userId))
+    .orderBy(showNotices.createdAt);
+
   const showPlanRows = await db
     .select({
       showId: showPlans.showId,
@@ -354,6 +417,8 @@ export async function buildAccountExport(userId: string) {
     venueNames,
     newForYou,
     showAnnouncements,
+    scheduleChanges.flatMap((c) => [{ venueId: c.fromVenueId }, { venueId: c.toVenueId }]),
+    showAlerts,
   ].flatMap((rows) => rows.map((r) => r.venueId)));
   // How the operator has the venue's website read, and who took its photo, are
   // not about the user.
@@ -368,6 +433,7 @@ export async function buildAccountExport(userId: string) {
     performerNames,
     mediaPerformers,
     predictedSetlistsSeen,
+    showAlerts.flatMap((alert) => alert.performerIds.map((performerId) => ({ performerId }))),
   ].flatMap((rows) => rows.map((r) => r.performerId)));
   const performerRows =
     performerIds.length === 0
@@ -413,6 +479,10 @@ export async function buildAccountExport(userId: string) {
     ...(pass ? { showPass: { ...pass, reads: passReads } } : {}),
     ...(phones.length + notifications.length > 0 ? { phones, notifications } : {}),
     ...(ticketSaleReminders.length > 0 ? { ticketSaleReminders } : {}),
+    ...(scheduleChanges.length > 0 ? { scheduleChanges } : {}),
+    ...(showDetails.length > 0 ? { showDetails } : {}),
+    ...(privateCalendar ? { privateCalendar } : {}),
+    ...(showAlerts.length > 0 ? { showAlerts } : {}),
     emailForwarding: forwarding
       ? {
           address: inbound ? forwardingAddress(forwarding.token, inbound) : null,

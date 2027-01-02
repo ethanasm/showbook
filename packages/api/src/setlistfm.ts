@@ -157,7 +157,7 @@ async function rateLimit(): Promise<void> {
   const elapsed = now - lastRequestTime;
   if (elapsed < MIN_REQUEST_INTERVAL_MS) {
     await new Promise((resolve) =>
-      setTimeout(resolve, MIN_REQUEST_INTERVAL_MS - elapsed),
+      setTimeout(resolve, Math.min(MIN_REQUEST_INTERVAL_MS, MIN_REQUEST_INTERVAL_MS - elapsed)),
     );
   }
   lastRequestTime = Date.now();

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { showClock, zoneLabel, type ClockedShow } from '../show-clock';
 
 const show: ClockedShow = {
-  id: 's', date: '2027-02-20', endDate: null, performanceId: 'p', sourceRefs: null, venue: { timeZone: 'America/Los_Angeles' },
+  id: 's', date: '2027-02-20', endDate: null, performanceId: 'p', sourceRefs: null, ticketStatus: null,
+  venue: { timeZone: 'America/Los_Angeles' },
 };
 const listed = {
   localDate: '2027-02-20', localTime: '23:00:00', timeZone: null, endsAt: null, source: 'ticketmaster', lastSeenAt: new Date(),
@@ -37,6 +38,15 @@ describe('showClock', () => {
     assert.equal(showClock(own, null, null)!.startsAt, '2027-02-21T03:30:00.000Z');
     const clock = showClock(show, { ...listed, endsAt: new Date('2027-02-21T07:30:00Z') }, null)!;
     assert.equal(clock.ends, '23:30');
+  });
+
+  it('follows a change of plans, and only on the day it is about', () => {
+    const change = { forDate: '2027-02-20', status: 'scheduled' as const, startTime: '21:00:00', timeZone: null };
+    const ends = { ...listed, endsAt: new Date('2027-02-21T07:30:00Z') };
+    const clock = showClock(show, ends, null, change)!;
+    assert.deepEqual([clock.start, clock.startsAt, clock.ends], ['21:00', '2027-02-21T05:00:00.000Z', null], 'the old end went with the old start');
+    assert.equal(showClock(show, ends, null, { ...change, startTime: null })!.ends, '23:30');
+    assert.equal(showClock(show, ends, null, { ...change, forDate: '2027-02-21' })!.start, '23:00');
   });
 
   it("gives no instants without the venue's zone, and nothing without a date", () => {

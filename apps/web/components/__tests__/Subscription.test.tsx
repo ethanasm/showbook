@@ -92,6 +92,10 @@ mock.module('@/lib/trpc', {
       useUtils: () => ({
         invalidate: async () => {},
         subscription: { status: { invalidate: async () => {} } },
+        setlistIntel: {
+          predictedSetlist: { invalidate: async () => {} },
+          predictedFestivalSetlists: { invalidate: async () => {} },
+        },
         pass: { status: { invalidate: async () => {} }, shows: { invalidate: async () => {} }, invalidate: async () => {} },
         shows: { invalidate: async () => {} },
       }),
@@ -660,6 +664,11 @@ describe('the Pro screen', () => {
       assert.ok(page.getByText(words));
       page.unmount();
     }
+    // Asked again, the list no longer has a show that is over.
+    state.claimError = { message: 'This show is over.', data: { code: 'BAD_REQUEST' } };
+    state.shows = [wilco];
+    const list = within(render(<ShowPass show="play" />).getByTestId('pass-picker'));
+    assert.equal(list.getByRole('alert').textContent, 'This show is over.');
   });
 
   it('sells nothing where the website does not, and nothing to Pro', () => {

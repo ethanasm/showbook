@@ -8,6 +8,9 @@ import { lastShowDay, resolveRequestToday } from '@showbook/shared';
  * when the user said they have tickets (`hasTickets`) or entered a
  * seat or price (both imply tickets), otherwise `watching`.
  *
+ * A postponed show waits for its new date (`awaitsDate`), so its old one never
+ * makes it `past`.
+ *
  * "Today" is a calendar day, compared as a YYYY-MM-DD string: the
  * client's local day when it sent one (`clientToday`, accepted within a
  * day of UTC), else the server's local day. Comparing `Date` objects
@@ -24,12 +27,13 @@ export function deriveShowState(
     pricePaid?: string | null;
     hasTickets?: boolean;
     clientToday?: string | null;
+    awaitsDate?: boolean;
   },
   now: Date = new Date(),
 ): DerivedShowState {
   const today = resolveRequestToday(input.clientToday, now);
   const lastDay = lastShowDay(input.date.slice(0, 10), input.endDate?.slice(0, 10));
-  if (lastDay < today) return 'past';
+  if (lastDay < today && !input.awaitsDate) return 'past';
   if (input.hasTickets || input.seat || input.pricePaid) return 'ticketed';
   return 'watching';
 }

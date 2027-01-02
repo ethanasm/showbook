@@ -20,10 +20,12 @@ import { telemetryRouter } from './routers/telemetry';
 import { mcpConnectionsRouter } from './routers/mcp-connections';
 import { emailForwardingRouter } from './routers/email-forwarding';
 import { alertsRouter } from './routers/alerts';
+import { noticesRouter } from './routers/notices';
 import { followsRouter } from './routers/follows';
 import { pushRouter } from './routers/push';
 import { passRouter } from './routers/pass';
 import { salesRouter } from './routers/sales';
+import { scheduleRouter } from './routers/schedule';
 import { subscriptionRouter } from './routers/subscription';
 export const appRouter = router({
   shows: showsRouter,
@@ -50,7 +52,9 @@ export const appRouter = router({
   pass: passRouter,
   push: pushRouter,
   sales: salesRouter,
+  schedule: scheduleRouter,
   alerts: alertsRouter,
+  notices: noticesRouter,
   follows: followsRouter,
 });
 

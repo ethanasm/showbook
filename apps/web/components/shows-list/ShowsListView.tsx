@@ -22,6 +22,7 @@ import {
   type ViewMode,
 } from "./helpers";
 import { StatsView } from "./StatsView";
+import { PrivateCalendarEntry } from "@/components/schedule";
 import { CalendarView } from "./CalendarView";
 import { FilterBar } from "./FilterBar";
 import { ShowsListRow } from "./ShowsListRow";
@@ -639,6 +640,7 @@ export default function ShowsListView({ mode, serverToday, onViewChange }: Shows
           setCalYear={setCalYear}
         />
       )}
+      {viewMode === "calendar" && <PrivateCalendarEntry />}
       {viewMode === "stats" && (
         <StatsView
           shows={allShowsUnfiltered}

@@ -62,7 +62,7 @@ async function rateLimitedFetch(
   const timeSinceLastRequest = now - lastRequestTime;
   if (timeSinceLastRequest < MIN_INTERVAL_MS) {
     await new Promise((resolve) =>
-      setTimeout(resolve, MIN_INTERVAL_MS - timeSinceLastRequest),
+      setTimeout(resolve, Math.min(MIN_INTERVAL_MS, MIN_INTERVAL_MS - timeSinceLastRequest)),
     );
   }
   lastRequestTime = Date.now();

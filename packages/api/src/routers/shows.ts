@@ -7,6 +7,7 @@ import {
   shows,
   showPerformers,
   showPlans,
+  showSchedules,
   showAnnouncementLinks,
   announcements,
   enrichmentQueue,
@@ -36,6 +37,7 @@ import { extendPass } from '../show-pass';
 import { backfillVenuePlace } from '../venue-places';
 import { addToSavedShow, savedShows, type LineupAct } from '../saved-show-tickets';
 import { assertUnderShowCap } from '../show-cap';
+import { awaitsDate } from '../schedule/night';
 import { deriveShowState } from '../show-state';
 import { planRetry, startTimeOf, withoutKept, type RetryPlan, type SentShow } from '../retried-save';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
@@ -318,7 +320,7 @@ async function reindexShowAfterWrite(showId: string): Promise<void> {
 function retriedState(
   show: typeof shows.$inferSelect,
   { keep }: RetryPlan,
-  input: { hasTickets?: boolean; clientToday?: string },
+  input: { hasTickets?: boolean; clientToday?: string; awaitsDate?: boolean },
 ): (typeof shows.$inferSelect)['state'] {
   if ((['date', 'tickets', 'seat', 'price'] as const).every((part) => keep.has(part))) return show.state;
   if (!show.date) return 'watching';
@@ -330,6 +332,7 @@ function retriedState(
     // A show filed as past says nothing about tickets for another night.
     hasTickets: keep.has('tickets') && show.state !== 'past' ? show.state === 'ticketed' : input.hasTickets,
     clientToday: input.clientToday,
+    awaitsDate: input.awaitsDate,
   });
 }
 
@@ -1213,6 +1216,13 @@ export const showsRouter = router({
             })
             .where(eq(shows.id, input.showId));
         }
+        // A change of plans gave it a start, which its owner has corrected.
+        if (input.start !== undefined && isCurrent && show.date) {
+          await tx
+            .update(showSchedules)
+            .set({ startTime: input.start })
+            .where(and(eq(showSchedules.showId, input.showId), eq(showSchedules.forDate, show.date)));
+        }
       });
       const [show] = await ctx.db.query.shows.findMany({
         where: and(eq(shows.id, input.showId), eq(shows.userId, userId)),
@@ -1345,6 +1355,8 @@ export const showsRouter = router({
          * what differs from them is written (`retried-save.ts`).
          */
         sent: z.array(z.object(showFormShape)).min(1).max(10).optional(),
+        /** What the form was opened with. A date or place left alone in it doesn't undo a seller's change. */
+        opened: z.object({ date: calendarDateSchema.nullable(), venueId: z.string().uuid() }).optional(),
       })
       .refine((v) => v.kind !== 'festival' || !v.endDate || !v.date || v.endDate >= v.date, {
         message: 'End date must be on or after the start date',
@@ -1367,32 +1379,52 @@ export const showsRouter = router({
       if (!existing) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
-      if (!input.date && existing.date && input.hasTickets !== false) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Pick a date' });
-      }
 
+      const { opened } = input;
+
+      // What the form means for the show as it is when it is saved, which a
+      // seller can have changed while its venue and artists were looked up.
+      //
       // An edit never takes tickets away. A ticketed show with no seat
       // (from "Got tickets? Yes") stays ticketed while its date is ahead,
       // and a past show whose date moves forward becomes ticketed, not
       // watching: the nightly job deletes past-dated watching shows, so a
       // date typo fixed back and forth would otherwise lose the show.
-      const endDate = endDateFor(input);
-      const state = input.date
-        ? deriveShowState({
-            ...input,
-            date: input.date,
-            endDate,
-            hasTickets: input.hasTickets ?? existing.state !== 'watching',
-          })
-        : 'watching';
-      // The edit forms don't send this back, and it says where the show came
-      // from, which the Wallet import reads to avoid adding it twice.
-      let sourceRefs = input.sourceRefs ?? existing.sourceRefs;
-      // The start a ticket gave was for the old day.
-      if (!input.sourceRefs && input.date !== existing.date && typeof sourceRefs === 'object' && sourceRefs && 'startTime' in sourceRefs) {
-        const { startTime: _old, startTimeTyped: _typed, ...rest } = sourceRefs;
-        sourceRefs = rest;
-      }
+      const settle = (current: typeof existing, waits: boolean, formVenueId: string) => {
+        const dateMoved = opened && current.date && input.date === opened.date && current.date !== opened.date;
+        if (!input.date && current.date && !dateMoved && input.hasTickets !== false) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'Pick a date' });
+        }
+        const dates = dateMoved ? { date: current.date!, endDate: current.endDate ?? undefined } : { date: input.date, endDate: input.endDate };
+        const endDate = endDateFor({ ...input, ...dates });
+        const state = dates.date
+          ? deriveShowState({
+              ...input,
+              date: dates.date,
+              endDate,
+              hasTickets: input.hasTickets ?? current.state !== 'watching',
+              awaitsDate: waits && dates.date === current.date,
+            })
+          : 'watching';
+        // The edit forms don't send this back, and it says where the show came
+        // from, which the Wallet import reads to avoid adding it twice.
+        let sourceRefs = input.sourceRefs ?? current.sourceRefs;
+        // The start a ticket gave was for the old day.
+        if (!input.sourceRefs && dates.date !== current.date && typeof sourceRefs === 'object' && sourceRefs && 'startTime' in sourceRefs) {
+          const { startTime: _old, startTimeTyped: _typed, ...rest } = sourceRefs;
+          sourceRefs = rest;
+        }
+        const venueId = formVenueId === opened?.venueId ? current.venueId : formVenueId;
+        return {
+          date: dates.date,
+          endDate,
+          state,
+          sourceRefs,
+          venueId,
+          // Another day or place is another performance.
+          performanceId: dates.date === current.date && venueId === current.venueId ? current.performanceId : null,
+        };
+      };
 
       // Resolve venue + performer rows BEFORE the transaction. These touch
       // external APIs (TM, geocoding) and we don't want to hold a tx open
@@ -1459,18 +1491,6 @@ export const showsRouter = router({
       if (resolvedHeadlinerId) newLineupIds.add(resolvedHeadlinerId);
       for (const { id } of resolvedSupport) newLineupIds.add(id);
 
-      const mergedSetlists: PerformerSetlistsMap = {};
-      if (existing.setlists) {
-        for (const [performerId, setlist] of Object.entries(existing.setlists)) {
-          if (newLineupIds.has(performerId)) {
-            mergedSetlists[performerId] = setlist;
-          }
-        }
-      }
-      for (const [performerId, setlist] of Object.entries(incomingSetlists)) {
-        mergedSetlists[performerId] = setlist;
-      }
-
       const lineupKey = (
         kind: string,
         title: string | null,
@@ -1518,12 +1538,12 @@ export const showsRouter = router({
           })
         : null;
       const keep = retry?.keep ?? new Set<never>();
-      let setlists = mergedSetlists;
+      // The setlists a retry leaves the show with.
+      const retriedSetlists: PerformerSetlistsMap = { ...existing.setlists };
       if (retry) {
         // One act at a time: a setlist is written when it changed here and
         // nothing newer is stored for that act.
         const stored = existing.setlists ?? {};
-        setlists = { ...stored };
         if (!keep.has('setlists')) {
           const versions: PerformerSetlistsMap[] = [];
           for (const show of input.sent ?? []) {
@@ -1541,19 +1561,13 @@ export const showsRouter = router({
             if (same(now, stored[id]) || versions.every((v) => same(v[id], now))) continue;
             if (stored[id] && !versions.some((v) => same(v[id], stored[id]))) {
               if (!retry.newer.includes('setlists')) retry.newer.push('setlists');
-            } else if (now) setlists[id] = now;
-            else delete setlists[id];
+            } else if (now) retriedSetlists[id] = now;
+            else delete retriedSetlists[id];
           }
         }
         if (!keep.has('lineup')) {
-          for (const id of Object.keys(setlists)) if (!newLineupIds.has(id)) delete setlists[id];
+          for (const id of Object.keys(retriedSetlists)) if (!newLineupIds.has(id)) delete retriedSetlists[id];
         }
-      }
-      if (retry && !retry.keep.has('date')) {
-        // Only the start time was typed here; where the show came from stays.
-        const { startTime: _old, startTimeTyped: _typed, ...rest } = (existing.sourceRefs ?? {}) as Record<string, unknown>;
-        const startTime = startTimeOf(input.sourceRefs);
-        sourceRefs = { ...rest, ...(startTime ? { startTime } : {}) };
       }
 
       // Atomic: delete old performer rows, insert new ones, update show.
@@ -1561,37 +1575,57 @@ export const showsRouter = router({
       // transaction, so a partial failure could leave a show with no
       // performers. The UPDATE retains a userId guard (defense-in-depth on
       // top of the SELECT-first ownership check above).
-      const values = withoutKept(
-        {
-          kind: input.kind,
-          venueId: venueResult.venue.id,
-          date: input.date,
-          endDate,
-          seat: input.seat ?? null,
-          pricePaid: input.pricePaid ?? null,
-          ticketCount: input.ticketCount,
-          tourName: input.tourName ?? null,
-          productionName,
-          setlists: Object.keys(setlists).length > 0 ? setlists : null,
-          notes: input.notes ?? null,
-          sourceRefs,
-        },
-        keep,
-      );
-      const merged = { ...existing, ...values };
-
       await ctx.db.transaction(async (tx) => {
-        if (retry) {
-          // The plan was made from the show as it was read above.
-          const [locked] = await tx
-            .select({ updatedAt: shows.updatedAt })
-            .from(shows)
-            .where(eq(shows.id, input.showId))
-            .for('update');
-          if (locked?.updatedAt.getTime() !== existing.updatedAt.getTime()) {
-            throw new TRPCError({ code: 'CONFLICT', message: 'This show just changed on another device. Try again.' });
-          }
+        const [current] = await tx
+          .select()
+          .from(shows)
+          .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)))
+          .for('update');
+        if (!current) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+        // A retry's plan was made from the show as it was read above.
+        if (retry && current.updatedAt.getTime() !== existing.updatedAt.getTime()) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'This show just changed on another device. Try again.' });
         }
+        const waits = await awaitsDate(tx, input.showId);
+        const settled = settle(current, waits, venueResult.venue.id);
+
+        let setlists = retriedSetlists;
+        if (!retry) {
+          setlists = {};
+          for (const [performerId, setlist] of Object.entries(current.setlists ?? {})) {
+            if (newLineupIds.has(performerId)) setlists[performerId] = setlist;
+          }
+          Object.assign(setlists, incomingSetlists);
+        }
+        if (retry && !keep.has('date')) {
+          // Only the start time was typed here; where the show came from stays.
+          const { startTime: _old, startTimeTyped: _typed, ...rest } = (current.sourceRefs ?? {}) as Record<string, unknown>;
+          const startTime = startTimeOf(input.sourceRefs);
+          settled.sourceRefs = { ...rest, ...(startTime ? { startTime } : {}) };
+        }
+        // A form opened without a night had no seat or price to send.
+        const nightCame = opened?.date === null && !input.date && settled.date !== null;
+        const values = withoutKept(
+          {
+            kind: input.kind,
+            ...settled,
+            seat: input.seat ?? (nightCame ? current.seat : null),
+            pricePaid: input.pricePaid ?? (nightCame ? current.pricePaid : null),
+            ticketCount: nightCame ? current.ticketCount : input.ticketCount,
+            tourName: input.tourName ?? null,
+            productionName,
+            setlists: Object.keys(setlists).length > 0 ? setlists : null,
+            notes: input.notes ?? null,
+          },
+          keep,
+        );
+        if (retry) {
+          const merged = { ...current, ...values, state: current.state };
+          const sameDate = merged.date === current.date;
+          values.state = retriedState(merged, retry, { ...input, awaitsDate: waits && sameDate });
+          values.performanceId = sameDate && merged.venueId === current.venueId ? current.performanceId : null;
+        }
+
         if (!retry?.keep.has('lineup')) {
           await tx
             .delete(showPerformers)
@@ -1625,12 +1659,6 @@ export const showsRouter = router({
           .update(shows)
           .set({
             ...values,
-            state: retry ? retriedState(merged, retry, input) : state,
-            // Another day or place is another performance.
-            performanceId:
-              merged.date === existing.date && merged.venueId === existing.venueId
-                ? existing.performanceId
-                : null,
             updatedAt: new Date(),
           })
           .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)));

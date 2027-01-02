@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alertServer, DELAYED, MOVED, OFF_SALE, PRESALE_ID, SALES, SETTINGS, SHOW_ID, shoot } from './alerts-fixtures';
+import { alertServer, DELAYED, MOVED, NOTICE, NOTICE_ID, OFF_SALE, PRESALE_ID, SALES, SETTINGS, SHOW_ID, shoot } from './alerts-fixtures';
 
 // The sale card on a watched show, its reminder, and the Show alerts screen,
 // against a stand-in server (alerts-fixtures.ts).
@@ -62,7 +62,44 @@ for (const [size, width, height] of SIZES) {
     await expect(page.getByTestId('alerts-muted')).toBeChecked();
     await expect(page.getByTestId('alerts-quiet-start')).toHaveValue('11:30 PM');
   });
+
+  test(`an alert leads to the new night on a ${size}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await alertServer(page);
+    await page.goto(`/notice/${NOTICE_ID}`);
+    const card = page.getByTestId('notice');
+    await expect(card).toContainText('North Coast added Saturday');
+    await expect(card).toContainText('Your Friday watch stays separate.');
+    await shoot(page, `${size}-notice`);
+    await page.getByTestId('notice-open').click();
+    const found = page.getByTestId('discover-from-alert');
+    await expect(found).toContainText('North Coast');
+    await shoot(page, `${size}-from-alert`);
+    await found.getByRole('button', { name: 'Close' }).click();
+    await expect(found).toHaveCount(0);
+  });
 }
+
+test('an alert about something called off, one that is saved and one of somebody else', async ({ page }) => {
+  const server = await alertServer(page);
+  server.notice = { ...NOTICE, words: null };
+  await page.goto(`/notice/${NOTICE_ID}`);
+  await expect(page.getByTestId('notice')).toContainText('This is no longer listed.');
+  await expect(page.getByTestId('notice-open')).toContainText('Open Discover');
+  server.notice = null;
+  await page.reload();
+  await expect(page.getByTestId('notice')).toContainText('This alert isn’t available.');
+  server.notice = { ...NOTICE, showId: SHOW_ID };
+  await page.reload();
+  await page.getByTestId('notice-open').click();
+  await expect(page).toHaveURL(new RegExp(`/show/${SHOW_ID}`));
+});
+
+test('an alert about several things opens what is new', async ({ page }) => {
+  await alertServer(page);
+  await page.goto('/discover?tab=new');
+  await expect(page.getByRole('button', { name: 'Filters, 1 on' })).toBeVisible();
+});
 
 test('a moved sale, a silent source and an off-sale listing each say what they are', async ({ page }) => {
   const server = await alertServer(page, { sales: MOVED });

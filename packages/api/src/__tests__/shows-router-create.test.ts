@@ -226,7 +226,7 @@ describe('showsRouter.update (unit)', () => {
   it('updates an existing show', async () => {
     const existing = { id: '11111111-1111-4111-8111-111111111111', userId: 'test-user', state: 'past' };
     const db = makeFakeDb({
-      selectResults: [[existing]],
+      selectResults: [[existing], [existing]], // and again, held for the save
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
       shows: { findFirst: async () => ({ id: existing.id }) } as never,
@@ -245,7 +245,7 @@ describe('showsRouter.update (unit)', () => {
   it('updates a theatre show with productionName', async () => {
     const existing = { id: '11111111-1111-4111-8111-111111111111', userId: 'test-user', state: 'past' };
     const db = makeFakeDb({
-      selectResults: [[existing]],
+      selectResults: [[existing], [existing]], // and again, held for the save
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
       shows: { findFirst: async () => ({ id: existing.id }) } as never,

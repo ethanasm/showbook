@@ -17,6 +17,7 @@ import {
 } from '@showbook/db';
 import { cleanImportedPrice, InputMaxLength, isRealCalendarDate } from '@showbook/shared';
 import { extendPass } from './show-pass';
+import { awaitsDate } from './schedule/night';
 import { deriveShowState } from './show-state';
 import { cleanTime, ticketAdds, ticketStatus, type SavedShow } from './ticket-match';
 
@@ -173,6 +174,7 @@ export async function addToSavedShow(
     seat: input.seat,
     pricePaid: input.pricePaid,
     clientToday: input.clientToday,
+    awaitsDate: await awaitsDate(db, show.id),
   });
   const hasNotes = sql`strpos(E'\\n\\n' || coalesce(${shows.notes}, '') || E'\\n\\n', E'\\n\\n' || ${notes}::text || E'\\n\\n') > 0`;
   const updated = await db.transaction(async (tx) => {

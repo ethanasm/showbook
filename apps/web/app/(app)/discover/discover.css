@@ -1578,3 +1578,39 @@ button.discover-day:hover {
     display: none;
   }
 }
+
+/* The listing an alert led to */
+.discover-from-alert {
+  margin: 0 0 20px;
+  padding: 10px 18px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.discover-from-alert > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.discover-from-alert h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+.discover-from-alert > header button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -13px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.discover-from-alert > p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: var(--fs-row);
+}

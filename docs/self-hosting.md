@@ -68,7 +68,7 @@ defaults and inline notes. The groups are below.
 
 `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` file's text, line breaks as `\n`): Apple's push key. Unset → no phone is registered and nothing is sent. Don't set them yet: no published app can receive notifications. [How it works](specs/push-notifications.md)
 
-`SHOW_ALERTS=on` shows ticket sales on watched shows and the Show alerts settings, on the website and in the app. Still being built. Off unless set
+`SHOW_ALERTS=on` shows ticket sales on watched shows and the Show alerts settings, on the website and in the app, finds news about followed artists and venues, and sends the daily email at 8 AM by each reader's clock, in its new look and led by that news. Still being built. Off unless set
 
 ### Venue listings (optional)
 
@@ -100,6 +100,8 @@ Langfuse and Axiom keys. Langfuse records model, token usage and outcome for eve
 
 `INBOUND_EMAIL_DOMAIN` (the domain or subdomain that receives forwarded ticket mail) and `INBOUND_EMAIL_SECRET` (32+ characters, shared with the Cloudflare Email Worker in `infra/email-worker`). Both unset → the feature is off: `/api/inbound-email` answers 404 and the settings card is hidden. `INBOUND_EMAIL_ADDRESS_MODE` (`subaddress` default, or `catchall` for an apex domain) and `INBOUND_EMAIL_MAILBOX` (default `tickets`) pick the address shape. Leave `EMAIL_UPDATES` unset: `on` also reads presale codes, venue instructions and changes, which isn't ready for real use (see the guide). Setup, including the Cloudflare Email Routing steps: [`docs/specs/operations/email-forwarding.md`](specs/operations/email-forwarding.md).
 
+`SCHEDULE_CHANGES=on` makes saved shows follow a seller's new date, postponement or cancellation, offers refund and delivery reminders, and adds the private calendar feed at `/api/calendar/<token>.ics`. Off unless set. Taking it away hides the screens and makes every feed answer 404; dates that already moved stay moved. Before you set it, say on the privacy page that a calendar link can be made and who can read it. How it works: [`docs/specs/schema.md`](specs/schema.md#schedule-changes).
+
 ### Per-user guardrails (optional overrides)
 
 `SHOWBOOK_LLM_CALLS_PER_DAY` (default 50), `SHOWBOOK_BULK_SCAN_PER_HOUR` (default 5), `SHOWBOOK_BULK_SCAN_MESSAGE_CAP` (default 200), `SHOWBOOK_INBOUND_EMAILS_PER_DAY` (default 25 forwarded emails processed per user per day), `SHOWBOOK_INBOUND_EMAIL_MAX_BYTES` (default 5 MiB per forwarded email). See [`docs/GUARDRAILS.md`](GUARDRAILS.md) for the full list.
@@ -126,7 +128,7 @@ An admin (`ADMIN_EMAILS`) manages accounts on the admin page, on web and in the 
 
 ## Daily email
 
-The daily digest is a Resend-backed email sent at 08:00 ET to users with the
+The daily digest is a Resend-backed email sent at 08:00 ET (by each reader's own clock with `SHOW_ALERTS=on`) to users with the
 daily email switched on in Settings. The HTML template lives in
 `packages/emails/src/DailyDigest.tsx` and is sent from the digest job in
 `packages/jobs/src/notifications.ts`.
